@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 
-	type Props = { lessons: { id: string; title: string; usedAt: Date }[] };
-	let { lessons }: Props = $props();
+	type Props = { lessons: { id: string; title: string; usedAt: Date }[]; lang: string };
+	let { lessons, lang }: Props = $props();
 
 	const date = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
 </script>
@@ -11,7 +11,7 @@
 	{#each lessons as { id, title, usedAt } (id)}
 		<li>
 			<a href="/teacher/{id}" aria-current={page.params.lesson === id ? 'page' : undefined}>
-				<span>{title}</span>
+				<span {lang}>{title}</span>
 				<time datetime={usedAt.toISOString()}>{date.format(usedAt)}</time>
 			</a>
 		</li>

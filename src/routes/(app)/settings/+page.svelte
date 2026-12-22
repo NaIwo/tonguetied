@@ -9,6 +9,8 @@
 	let { data, form }: PageProps = $props();
 
 	const settings = $derived(data.settings);
+	/** Everything else can wait until there is enough to start a lesson. */
+	const ready = $derived(settings.nativeLanguage && settings.learningLanguage && settings.level);
 	const languages = $derived(
 		data.languages.map(({ code, name, greeting, rtl, taught }) => ({
 			value: code,
@@ -64,71 +66,73 @@
 	</Form>
 </section>
 
-<section aria-labelledby="interests-title">
-	<h2 id="interests-title">Interests</h2>
-	<Form action="?/interests">
-		{#snippet children(pending)}
-			<Field
-				name="interests"
-				label="What do you like to talk about?"
-				hint="One per line. The teacher adds what you mention in lessons."
-				rows={5}
-				value={form?.interests ?? settings.interests}
-				error={form?.interestsError}
-			/>
-			<Save label="Save interests" {pending} saved={form?.interestsSaved} />
-		{/snippet}
-	</Form>
-</section>
+{#if ready}
+	<section aria-labelledby="interests-title">
+		<h2 id="interests-title">Interests</h2>
+		<Form action="?/interests">
+			{#snippet children(pending)}
+				<Field
+					name="interests"
+					label="What do you like to talk about?"
+					hint="One per line. The teacher adds what you mention in lessons."
+					rows={5}
+					value={form?.interests ?? settings.interests}
+					error={form?.interestsError}
+				/>
+				<Save label="Save interests" {pending} saved={form?.interestsSaved} />
+			{/snippet}
+		</Form>
+	</section>
 
-<section aria-labelledby="name-title">
-	<h2 id="name-title">Name</h2>
-	<Form action="?/name">
-		{#snippet children(pending)}
-			<Field
-				name="name"
-				label="What should we call you?"
-				hint="You still log in as {settings.username}."
-				value={form?.name ?? settings.name}
-				error={form?.nameError}
-				autocomplete="given-name"
-			/>
-			<Save label="Save name" {pending} saved={form?.nameSaved} />
-		{/snippet}
-	</Form>
-</section>
+	<section aria-labelledby="name-title">
+		<h2 id="name-title">Name</h2>
+		<Form action="?/name">
+			{#snippet children(pending)}
+				<Field
+					name="name"
+					label="What should we call you?"
+					hint="You still log in as {settings.username}."
+					value={form?.name ?? settings.name}
+					error={form?.nameError}
+					autocomplete="given-name"
+				/>
+				<Save label="Save name" {pending} saved={form?.nameSaved} />
+			{/snippet}
+		</Form>
+	</section>
 
-<section aria-labelledby="password-title">
-	<h2 id="password-title">Password</h2>
-	<Form action="?/password" reset>
-		{#snippet children(pending)}
-			<input
-				type="text"
-				name="username"
-				defaultValue={settings.username}
-				autocomplete="username"
-				readonly
-				hidden
-			/>
-			<Field
-				name="current"
-				type="password"
-				label="Current password"
-				error={form?.currentError}
-				autocomplete="current-password"
-			/>
-			<Field
-				name="next"
-				type="password"
-				label="New password"
-				hint="At least 8 characters. Logs out your other devices."
-				error={form?.nextError}
-				autocomplete="new-password"
-			/>
-			<Save label="Change password" {pending} saved={form?.passwordSaved} />
-		{/snippet}
-	</Form>
-</section>
+	<section aria-labelledby="password-title">
+		<h2 id="password-title">Password</h2>
+		<Form action="?/password" reset>
+			{#snippet children(pending)}
+				<input
+					type="text"
+					name="username"
+					defaultValue={settings.username}
+					autocomplete="username"
+					readonly
+					hidden
+				/>
+				<Field
+					name="current"
+					type="password"
+					label="Current password"
+					error={form?.currentError}
+					autocomplete="current-password"
+				/>
+				<Field
+					name="next"
+					type="password"
+					label="New password"
+					hint="At least 8 characters. Logs out your other devices."
+					error={form?.nextError}
+					autocomplete="new-password"
+				/>
+				<Save label="Change password" {pending} saved={form?.passwordSaved} />
+			{/snippet}
+		</Form>
+	</section>
+{/if}
 
 <form class="wide" method="POST" action="?/logout">
 	<button class="link">Log out</button>

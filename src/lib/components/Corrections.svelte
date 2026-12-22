@@ -14,7 +14,13 @@
 <ul aria-label="Corrections">
 	{#each corrections as { wrong, right, why }, index (index)}
 		<li>
-			<p {lang}><del>{wrong}</del> <span aria-hidden="true">→</span> <ins>{right}</ins></p>
+			<p {lang}>
+				<span class="visually-hidden" lang="en">Wrong:</span>
+				<del>{wrong}</del>
+				<span aria-hidden="true">→</span>
+				<span class="visually-hidden" lang="en">Right:</span>
+				<ins>{right}</ins>
+			</p>
 			<div lang={explainedIn}><Markdown text={why} boldLang={lang} /></div>
 		</li>
 	{/each}

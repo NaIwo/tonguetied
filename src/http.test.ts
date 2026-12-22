@@ -95,10 +95,10 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 });
 
 it('signs up with a cookie that scripts cannot read', async () => {
-	const { browser, username } = await signUp();
+	const { browser } = await signUp();
 	expect(browser.setCookie).toMatch(/HttpOnly/i);
 	expect(browser.setCookie).toMatch(/SameSite=Lax/i);
-	expect((await browser.get('/settings')).html).toContain(`You still log in as ${username}`);
+	expect((await browser.get('/settings')).html).toContain('I speak');
 	expect(await browser.get('/')).toMatchObject({ status: 303, location: '/teacher' });
 	expect(await browser.get('/teacher')).toMatchObject({ status: 303, location: '/settings' });
 });
@@ -153,12 +153,18 @@ it('teaches a lesson to a browser without JavaScript', async () => {
 	const sent = await browser.post(`${lesson}?/send`, { text: 'son la una' });
 	expect(sent.html).toContain('http-equiv="refresh"');
 	await settles(browser, lesson, 'es la una</ins>');
+	expect((await browser.get(lesson)).html).toContain('One hour.<br/>Not two.');
 	expect((await browser.post(`${lesson}?/send`, { text: ' ' })).status).toBe(400);
 
 	await browser.post(`${lesson}?/finish`, {});
 	await settles(browser, lesson, 'You can say what time it is.');
 	expect((await browser.get('/teacher/lessons')).html).toContain('A lesson</span>');
 	expect((await browser.get('/settings')).html).toContain('climbing');
+});
+
+it('shows a lesson whatever the teacher writes', async () => {
+	const browser = await setUp();
+	await settles(browser, await startLesson(browser, '[deep]'), '>> deep');
 });
 
 it('hides a lesson from everybody else', async () => {
@@ -215,6 +221,18 @@ it('sends security headers', async () => {
 	expect(headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
 	expect(headers.get('x-content-type-options')).toBe('nosniff');
 	expect(headers.get('cache-control')).toBe('no-store');
+});
+
+it('takes one message at a time, and only so many in an hour', async () => {
+	const browser = await setUp();
+	await browser.post('/settings/teacher?/models', { teacher: 'slow', helper: 'slow' });
+	const lesson = await startLesson(browser);
+	expect((await browser.post(`${lesson}?/send`, { text: 'Hola' })).status).toBe(409);
+	let status = 200;
+	for (let i = 0; i < 125 && status === 200; i++)
+		({ status } = await browser.post('/teacher?/retry', {}));
+	expect(status).toBe(429);
+	expect((await browser.post('/teacher?/start', { text: 'Hola' })).status).toBe(429);
 });
 
 // Keep this test last: it stops the server.

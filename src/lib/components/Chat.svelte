@@ -6,6 +6,7 @@
 
 	type Props = {
 		title: string;
+		titleLang?: string;
 		/** Buttons and links in the bar. */
 		actions?: Snippet;
 		/** Where a new message is posted, as `text`. */
@@ -18,29 +19,48 @@
 		failed?: { text: string; error: string } | null;
 		children: Snippet;
 	};
-	let { title, actions, action, busy, language, failed, children }: Props = $props();
+	let { title, titleLang, actions, action, busy, language, failed, children }: Props = $props();
 
 	function setUp(field: HTMLTextAreaElement) {
 		// On a phone this would open the keyboard over the conversation.
 		if (matchMedia('(pointer: fine)').matches) field.focus({ preventScroll: true });
 	}
 
+	/** Keeps the messages where they were when a longer text makes the field grow over them. */
+	function makeRoom(footer: HTMLElement) {
+		let height = footer.offsetHeight;
+		const observer = new ResizeObserver(() => {
+			const grown = footer.offsetHeight - height;
+			height += grown;
+			if (grown > 0) scrollBy(0, grown);
+		});
+		observer.observe(footer);
+		return () => observer.disconnect();
+	}
+
+	function skipEmpty(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+		const field = event.currentTarget.form?.elements.namedItem('text');
+		if (!(field instanceof HTMLTextAreaElement) || field.value.trim()) return;
+		event.preventDefault();
+		field.focus();
+	}
+
 	function sendOnEnter(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
 		// Enter also confirms a word in Japanese and similar keyboards.
 		if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
 		event.preventDefault();
-		if (!busy) event.currentTarget.form?.requestSubmit();
+		if (!busy && event.currentTarget.value.trim()) event.currentTarget.form?.requestSubmit();
 	}
 </script>
 
 <div class="bar">
-	<h1>{title}</h1>
+	<h1 lang={titleLang}>{title}</h1>
 	{@render actions?.()}
 </div>
 
 <main>{@render children()}</main>
 
-<footer>
+<footer {@attach makeRoom}>
 	<Form {action} reset>
 		{#snippet children(pending)}
 			{#if failed?.error}<p class="error" role="alert">{failed.error}</p>{/if}
@@ -59,7 +79,12 @@
 					onkeydown={sendOnEnter}
 					{@attach setUp}
 				></textarea>
-				<button class="button" aria-label="Send" aria-disabled={pending || busy}>
+				<button
+					class="button"
+					aria-label="Send"
+					aria-disabled={pending || busy}
+					onclick={skipEmpty}
+				>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg>
 				</button>
 			</div>
@@ -75,21 +100,33 @@
 	}
 
 	.bar {
-		position: sticky;
-		z-index: 1;
-		top: 0;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 1.25rem;
+		gap: 0 1.25rem;
 		min-height: 3.5rem;
 		padding-block: 0.35rem;
 		background: var(--ground);
 	}
 
+	/* Not on a low screen, such as a phone with its keyboard open. */
+	@media (min-height: 30rem) {
+		.bar {
+			position: sticky;
+			z-index: 1;
+			top: 0;
+		}
+	}
+
 	h1 {
-		flex: 1;
+		display: -webkit-box;
+		flex: 1 1 8rem;
 		min-width: 0;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		margin: 0;
 		font: 700 clamp(1.1rem, 4.5vw, 1.5rem) / 1.25 var(--display);
 		letter-spacing: -0.03em;

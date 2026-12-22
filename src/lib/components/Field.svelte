@@ -13,9 +13,7 @@
 
 	const id = $props.id();
 	const isPassword = $derived(type === 'password');
-	const notes = $derived(
-		[error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(' ') || undefined
-	);
+	const note = $derived(error || hint);
 
 	let visible = $state(false);
 	// The button needs JavaScript, so it only appears once JavaScript runs.
@@ -39,7 +37,7 @@
 				{rows}
 				{value}
 				aria-invalid={error ? 'true' : undefined}
-				aria-describedby={notes}
+				aria-describedby={note && `${id}-note`}
 			></textarea>
 		{:else}
 			<input
@@ -51,7 +49,7 @@
 				class={{ 'with-toggle': isPassword }}
 				required
 				aria-invalid={error ? 'true' : undefined}
-				aria-describedby={notes}
+				aria-describedby={note && `${id}-note`}
 				{@attach setUp}
 			/>
 		{/if}
@@ -65,11 +63,8 @@
 			</button>
 		{/if}
 	</div>
-	{#if error}
-		<p class="error" id="{id}-error">{error}</p>
-	{/if}
-	{#if hint}
-		<p id="{id}-hint">{hint}</p>
+	{#if note}
+		<p class={{ error }} id="{id}-note">{note}</p>
 	{/if}
 </div>
 
@@ -105,8 +100,8 @@
 		resize: vertical;
 	}
 
-	input:hover,
-	textarea:hover {
+	input:hover:not([aria-invalid]),
+	textarea:hover:not([aria-invalid]) {
 		border-color: var(--muted);
 	}
 

@@ -32,6 +32,7 @@
 
 	button {
 		display: grid;
+		align-content: start;
 		gap: 0.15rem;
 		width: 100%;
 		height: 100%;

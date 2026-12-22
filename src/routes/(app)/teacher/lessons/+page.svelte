@@ -11,7 +11,7 @@
 
 <main>
 	<h1>Lessons</h1>
-	<LessonList lessons={data.lessons} />
+	<LessonList lessons={data.lessons} lang={data.lessonLanguage} />
 	<a class="button" href="/teacher">New lesson</a>
 </main>
 

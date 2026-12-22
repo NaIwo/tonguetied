@@ -14,6 +14,22 @@
 	const closed = $derived(text.split('**').length % 2 ? text : `${text}**`);
 
 	const childrenOf = (token: Token): Token[] => ('tokens' in token && token.tokens) || [];
+
+	const MAX_DEPTH = 12;
+	const isDeep = (tokens: Token[], depth = 0): boolean =>
+		depth > MAX_DEPTH ||
+		tokens.some((token) =>
+			isDeep([...childrenOf(token), ...('items' in token ? token.items : [])], depth + 1)
+		);
+	/** Null for text nested so deeply that taking it apart could end in a stack overflow. */
+	const parsed = $derived.by(() => {
+		try {
+			const tokens = lexer(closed, { gfm: true, breaks: true });
+			return isDeep(tokens) ? null : tokens;
+		} catch {
+			return null;
+		}
+	});
 </script>
 
 {#snippet inline(tokens: Token[])}
@@ -73,7 +89,9 @@
 	{/each}
 {/snippet}
 
-<div class="markdown">{@render blocks(lexer(closed, { breaks: true }))}</div>
+<div class="markdown">
+	{#if parsed}{@render blocks(parsed)}{:else}<p>{text}</p>{/if}
+</div>
 
 <style>
 	.markdown {

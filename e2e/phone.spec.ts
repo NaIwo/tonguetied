@@ -99,6 +99,45 @@ test('a long message, sent from the keyboard', async ({ page }) => {
 	await expectComfortable(page);
 });
 
+test('reading while the teacher writes', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/teacher');
+	await page.getByLabel('Lessons').fill('half-a-second');
+	await page.getByRole('button', { name: 'Save models' }).tap();
+	await expect(page.getByText('Saved')).toBeVisible();
+	await page.goto('/teacher');
+	const field = page.getByRole('textbox', { name: 'Your message' });
+	const teacher = page.getByText('Hola <b>there</b>');
+	const send = async (text: string) => {
+		await field.fill(text);
+		await page.getByRole('button', { name: 'Send' }).tap();
+	};
+	for (let answers = 1; answers <= 5; answers++) {
+		await send('son la una');
+		await expect(teacher).toHaveCount(answers);
+	}
+	await send('gracias');
+	await expect(page.getByText('gracias')).toBeInViewport();
+	await page.evaluate(() => scrollTo(0, 40));
+	await expect(teacher).toHaveCount(6);
+	await page.waitForTimeout(300);
+	expect(await page.evaluate(() => scrollY)).toBe(40);
+});
+
+test('very large text', async ({ page }) => {
+	await setUp(page);
+	await page.getByRole('button', { name: 'Food' }).tap();
+	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
+	await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+	const title = await page.getByRole('heading', { name: 'A lesson' }).boundingBox();
+	expect(title?.width).toBeGreaterThan(200);
+	const { width, scrollWidth } = await page.evaluate(() => ({
+		width: innerWidth,
+		scrollWidth: document.documentElement.scrollWidth
+	}));
+	expect(scrollWidth).toBeLessThanOrEqual(width);
+});
+
 test('the settings', async ({ page }) => {
 	await setUp(page);
 	await page.getByRole('link', { name: 'Settings' }).tap();

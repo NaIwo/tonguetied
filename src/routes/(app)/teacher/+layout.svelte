@@ -9,6 +9,7 @@
 </script>
 
 <div class="teacher">
+	<div class="page">{@render children()}</div>
 	<!-- On a small screen this list has a page of its own. -->
 	{#if data.lessons.length && !onLessonsPage}
 		<aside aria-labelledby="lessons-title">
@@ -16,10 +17,9 @@
 				<h2 id="lessons-title">Lessons</h2>
 				{#if page.params.lesson}<a class="link" href="/teacher">New</a>{/if}
 			</div>
-			<LessonList lessons={data.lessons} />
+			<LessonList lessons={data.lessons} lang={data.lessonLanguage} />
 		</aside>
 	{/if}
-	<div class="page">{@render children()}</div>
 </div>
 
 <style>
@@ -70,7 +70,6 @@
 			position: sticky;
 			top: 0;
 			display: block;
-			order: 1;
 			align-self: start;
 			max-height: 100svh;
 			padding: 0 0.9rem 2rem;

@@ -36,6 +36,8 @@
 		{/if}
 	</div>
 
+	<p class="visually-hidden" role="status">{data.job ? 'The teacher is writing' : ''}</p>
+
 	{#if data.opening}
 		<Form action="?/start">
 			{#snippet children()}

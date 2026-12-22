@@ -44,11 +44,6 @@
 		white-space: pre-wrap;
 	}
 
-	.learner,
-	.teacher {
-		animation: arrive 0.18s ease-out;
-	}
-
 	@keyframes arrive {
 		from {
 			opacity: 0;
@@ -57,6 +52,7 @@
 	}
 
 	.typing {
+		animation: arrive 0.18s ease-out;
 		display: flex;
 		gap: 0.35rem;
 		padding-block: 1.3rem;
