@@ -1,7 +1,8 @@
 # Tonguetied
 
-Learn a language in conversation with a teacher that remembers what you can and cannot do yet, and
-keep the words you need with spaced repetition that works like Anki.
+Learn a language in conversation with a teacher that remembers what you can and cannot do yet, read
+texts in which every word can be tapped, and keep the words you need with spaced repetition that
+works like Anki.
 
 You need [Docker](https://docs.docker.com/get-docker/) and a Claude plan that includes
 [Claude Code](https://code.claude.com/docs/en/overview).
@@ -12,6 +13,11 @@ docker compose exec app claude auth login
 ```
 
 Then open <http://localhost:3000>.
+
+## Reading
+
+Have a text written about anything, or bring your own: paste it, or open a PDF, photos of a page or a
+text file. Longer PDFs need text that can be selected; up to 15 pages can be scans.
 
 ## Anki
 

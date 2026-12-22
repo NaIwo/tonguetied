@@ -29,15 +29,19 @@ when it starts.
 - `learner.ts` holds what the app knows about a person: level, interests, skills, mistakes. Every
   way of learning reads and updates it there.
 - `teacher/` is the first way of learning. Its prompts are in `prompts.ts`. A new one gets a folder
-  next to it, a route in `(app)` and a line in `src/lib/modes.ts`, which also gives it a page in the settings.
+  next to it, a route in `(app)` and a line in `src/lib/modes.ts`, which can also give it a page in the settings.
+- `reading/` is the second: texts that Claude writes or people import, kept in pages. `layout.ts` makes
+  paragraphs and pages, `glosses.ts` finds the explained words in them, `writer.ts` has all the jobs.
+  What the browser needs too is in `src/lib/reading.ts`; places in a text are offsets in the page's body.
 - `words/` is the vocabulary of a course. `store.ts` is the only way in, so that no word is there twice
   (`keys.ts` says which words are the same); `writer.ts` has Claude propose and complete them;
   `schedule.ts` is our own FSRS-6 with Anki's steps, limits and rounding, tested against recordings of
   the real Anki; `import.ts` and `export.ts` move words and progress.
-- `anki/` reads and writes Anki packages and knows nothing about words. Files from people are only
-  read through `isolate.ts`, in a process with little memory and time, as they can be made to use up
-  both. Never change the fields or the names of the templates of the exported note type: Anki would
-  stop updating the cards people have.
+- `anki/` reads and writes Anki packages and knows nothing about words; `pdf/` takes the text out of
+  PDFs. Files from people only come in through `uploads.ts` and are only read through an `isolate.ts`,
+  in a process with little memory and time (`apart.ts`), as they can be made to use up both. Never
+  change the fields or the names of the templates of the exported note type: Anki would stop updating
+  the cards people have.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: simulated learners take lessons and another Claude judges them.
