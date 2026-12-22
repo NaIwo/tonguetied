@@ -1,0 +1,128 @@
+<script lang="ts">
+	import type { HTMLInputAttributes } from 'svelte/elements';
+
+	type Props = HTMLInputAttributes & {
+		name: string;
+		label: string;
+		hint?: string;
+		error?: string;
+	};
+	let { name, label, hint, error, type = 'text', ...rest }: Props = $props();
+
+	const id = $props.id();
+	const isPassword = $derived(type === 'password');
+	const notes = $derived(
+		[error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(' ') || undefined
+	);
+
+	let visible = $state(false);
+	// The button needs JavaScript, so it only appears once JavaScript runs.
+	let canToggle = $state(false);
+
+	function setUp(input: HTMLInputElement) {
+		canToggle = true;
+		const hide = () => (visible = false);
+		input.form?.addEventListener('reset', hide);
+		return () => input.form?.removeEventListener('reset', hide);
+	}
+</script>
+
+<div class="field">
+	<label for={id}>{label}</label>
+	<div class="control">
+		<input
+			{...rest}
+			{id}
+			{name}
+			type={isPassword && visible ? 'text' : type}
+			class={{ 'with-toggle': isPassword }}
+			required
+			aria-invalid={error ? 'true' : undefined}
+			aria-describedby={notes}
+			{@attach setUp}
+		/>
+		{#if isPassword && canToggle}
+			<button
+				type="button"
+				aria-label="{visible ? 'Hide' : 'Show'} {label.toLowerCase()}"
+				onclick={() => (visible = !visible)}
+			>
+				{visible ? 'Hide' : 'Show'}
+			</button>
+		{/if}
+	</div>
+	{#if error}
+		<p class="error" id="{id}-error">{error}</p>
+	{/if}
+	{#if hint}
+		<p id="{id}-hint">{hint}</p>
+	{/if}
+</div>
+
+<style>
+	.field {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.4rem;
+	}
+
+	label {
+		font-weight: 650;
+	}
+
+	.control {
+		position: relative;
+	}
+
+	input {
+		width: 100%;
+		min-height: 3.25rem;
+		padding: 0.75rem 1rem;
+		border: 2px solid var(--line);
+		border-radius: 0.9rem;
+		background: #fff;
+		color: inherit;
+		font: inherit;
+	}
+
+	input:hover {
+		border-color: var(--muted);
+	}
+
+	input[aria-invalid] {
+		border-color: var(--error);
+	}
+
+	.with-toggle {
+		padding-right: 5.5rem;
+	}
+
+	button {
+		position: absolute;
+		inset: 0.25rem 0.25rem 0.25rem auto;
+		min-width: 4.75rem;
+		border: 0;
+		border-radius: 0.7rem;
+		background: none;
+		color: var(--muted);
+		font: 600 0.9rem var(--body);
+		cursor: pointer;
+	}
+
+	button:hover {
+		color: var(--ink);
+	}
+
+	p {
+		margin: 0;
+		color: var(--muted);
+		font-size: 0.925rem;
+		line-height: 1.45;
+		overflow-wrap: anywhere;
+	}
+
+	.error {
+		color: var(--error);
+		font-weight: 550;
+	}
+</style>

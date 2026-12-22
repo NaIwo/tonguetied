@@ -1,0 +1,97 @@
+:root {
+	--lavender: #d3c7ff;
+	--ink: #12173a;
+	--tomato: #ff5f40;
+	--mist: #f5f3fd;
+	--line: #74789f;
+	--muted: #50547c;
+	--error: #b3200f;
+	--success: #0b6b4b;
+
+	--display: 'Unbounded Variable', system-ui, sans-serif;
+	--body: 'Onest Variable', system-ui, sans-serif;
+	--gutter: clamp(1.25rem, 5vw, 4.5rem);
+
+	color-scheme: light;
+	accent-color: var(--ink);
+	scrollbar-color: var(--muted) transparent;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--mist);
+	color: var(--ink);
+	font: 400 1.0625rem / 1.55 var(--body);
+	-webkit-text-size-adjust: 100%;
+}
+
+.root {
+	display: contents;
+}
+
+::selection {
+	background: var(--ink);
+	color: var(--lavender);
+}
+
+:focus-visible {
+	outline: 3px solid var(--ink);
+	outline-offset: 3px;
+}
+
+a {
+	color: inherit;
+	font-weight: 650;
+	text-underline-offset: 0.2em;
+}
+
+h1,
+h2 {
+	text-wrap: balance;
+}
+
+.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 3.25rem;
+	padding: 0.75rem 1.6rem;
+	border: 2px solid var(--ink);
+	border-radius: 1.6rem 1.6rem 1.6rem 0.3rem;
+	background: var(--ink);
+	color: #fff;
+	font: 650 1.0625rem / 1.2 var(--body);
+	text-decoration: none;
+	cursor: pointer;
+	transition: border-radius 0.18s ease-out;
+}
+
+.button:hover {
+	border-radius: 1.6rem;
+}
+
+.button.accent {
+	border-color: var(--tomato);
+	background: var(--tomato);
+	color: var(--ink);
+}
+
+[aria-busy='true'] .button {
+	cursor: progress;
+	opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
