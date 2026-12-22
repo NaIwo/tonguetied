@@ -28,7 +28,7 @@
 	.page {
 		min-height: 100svh;
 		padding: 1rem var(--gutter);
-		background: var(--lavender);
+		background: var(--ground);
 	}
 
 	main {

@@ -80,7 +80,7 @@
 		padding: 0.75rem 1rem;
 		border: 2px solid var(--line);
 		border-radius: 0.9rem;
-		background: #fff;
+		background: var(--ground);
 		color: inherit;
 		font: inherit;
 	}
@@ -110,7 +110,7 @@
 	}
 
 	button:hover {
-		color: var(--ink);
+		color: var(--text);
 	}
 
 	p {

@@ -32,7 +32,8 @@ when it starts.
 
 ## Design
 
-The motif is a speech bubble: rounded shapes with one square corner. Lavender ground, near-black
-navy ink, tomato as the accent. Unbounded for headings, Onest for text. Tokens live in `src/app.css`.
+The motif is a speech bubble: rounded shapes with one square corner. Dark only: near-black
+ground, slate surfaces, tomato as the single accent. Unbounded for headings, Onest for text. Tokens
+live in `src/app.css`.
 Forms must work without JavaScript. No flags for languages; a language introduces itself with a
 greeting.

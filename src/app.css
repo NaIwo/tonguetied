@@ -1,19 +1,20 @@
 :root {
-	--lavender: #d3c7ff;
-	--ink: #12173a;
-	--tomato: #ff5f40;
-	--mist: #f5f3fd;
-	--line: #74789f;
-	--muted: #50547c;
-	--error: #b3200f;
-	--success: #0b6b4b;
+	--ground: #0f1317;
+	--surface: #1b2128;
+	--text: #f1f3f5;
+	--muted: #a7b1bc;
+	--line: #717d8a;
+	--accent: #ff6b4a;
+	--on-accent: #1d0a05;
+	--error: #ff9db0;
+	--success: #74dcb0;
 
 	--display: 'Unbounded Variable', system-ui, sans-serif;
 	--body: 'Onest Variable', system-ui, sans-serif;
 	--gutter: clamp(1.25rem, 5vw, 4.5rem);
 
-	color-scheme: light;
-	accent-color: var(--ink);
+	color-scheme: dark;
+	accent-color: var(--accent);
 	scrollbar-color: var(--muted) transparent;
 }
 
@@ -25,8 +26,8 @@
 
 body {
 	margin: 0;
-	background: var(--mist);
-	color: var(--ink);
+	background: var(--ground);
+	color: var(--text);
 	font: 400 1.0625rem / 1.55 var(--body);
 	-webkit-text-size-adjust: 100%;
 }
@@ -36,12 +37,12 @@ body {
 }
 
 ::selection {
-	background: var(--ink);
-	color: var(--lavender);
+	background: var(--accent);
+	color: var(--on-accent);
 }
 
 :focus-visible {
-	outline: 3px solid var(--ink);
+	outline: 3px solid var(--text);
 	outline-offset: 3px;
 }
 
@@ -62,10 +63,10 @@ h2 {
 	justify-content: center;
 	min-height: 3.25rem;
 	padding: 0.75rem 1.6rem;
-	border: 2px solid var(--ink);
+	border: 0;
 	border-radius: 1.6rem 1.6rem 1.6rem 0.3rem;
-	background: var(--ink);
-	color: #fff;
+	background: var(--accent);
+	color: var(--on-accent);
 	font: 650 1.0625rem / 1.2 var(--body);
 	text-decoration: none;
 	cursor: pointer;
@@ -74,12 +75,6 @@ h2 {
 
 .button:hover {
 	border-radius: 1.6rem;
-}
-
-.button.accent {
-	border-color: var(--tomato);
-	background: var(--tomato);
-	color: var(--ink);
 }
 
 [aria-busy='true'] .button {

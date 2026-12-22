@@ -26,7 +26,7 @@
 		display: grid;
 		grid-template-rows: auto 1fr;
 		grid-template-columns: minmax(0, 1fr);
-		background: var(--lavender);
+		background: var(--ground);
 	}
 
 	header {
@@ -46,7 +46,7 @@
 		gap: 1.75rem;
 		padding: clamp(1.5rem, 6vw, 2.75rem);
 		border-radius: 2.25rem 2.25rem 2.25rem 0.35rem;
-		background: #fff;
+		background: var(--surface);
 	}
 
 	h1 {

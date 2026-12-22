@@ -54,7 +54,7 @@
 				Create an account and pick a language. All you need is a username and a password, no email.
 				Flashcards and exercises are on the way.
 			</p>
-			<a class="button accent" href="/signup">Create account</a>
+			<a class="button" href="/signup">Create account</a>
 		</div>
 
 		<section aria-label="Being tongue-tied in other languages">
@@ -84,7 +84,6 @@
 		min-height: min(100svh, 60rem);
 		display: grid;
 		grid-template-rows: auto 1fr;
-		background: var(--lavender);
 	}
 
 	header {
@@ -140,7 +139,7 @@
 		max-width: 27rem;
 		padding: 1.1rem 1.4rem 1.2rem;
 		border-radius: 1.75rem 1.75rem 1.75rem 0.3rem;
-		background: #fff;
+		background: var(--surface);
 		transform-origin: 0 100%;
 		animation: say 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
 	}
@@ -148,8 +147,8 @@
 	main li:nth-child(even) {
 		justify-self: end;
 		border-radius: 1.75rem 1.75rem 0.3rem 1.75rem;
-		background: var(--ink);
-		color: #fff;
+		background: var(--accent);
+		color: var(--on-accent);
 		transform-origin: 100% 100%;
 	}
 
@@ -183,8 +182,7 @@
 
 	.languages {
 		padding: 4rem var(--gutter) 5rem;
-		background: var(--ink);
-		color: #fff;
+		background: var(--surface);
 	}
 
 	h2 {
@@ -198,7 +196,6 @@
 		flex-wrap: wrap;
 		gap: 0.35rem 1.5rem;
 		max-width: 68rem;
-		color: var(--lavender);
 		font-size: clamp(1.25rem, 3vw, 1.75rem);
 		line-height: 1.4;
 	}

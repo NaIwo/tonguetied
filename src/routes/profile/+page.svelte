@@ -123,7 +123,7 @@
 
 <style>
 	.top {
-		background: var(--lavender);
+		background: var(--surface);
 	}
 
 	header,
@@ -166,7 +166,8 @@
 		width: fit-content;
 		padding: 0.9rem 1.8rem 1.1rem;
 		border-radius: 2.5rem 2.5rem 2.5rem 0.35rem;
-		background: #fff;
+		background: var(--accent);
+		color: var(--on-accent);
 		font: 700 clamp(2rem, 8vw, 4rem) / 1.2 var(--display);
 		letter-spacing: -0.04em;
 		transform-origin: 0 100%;
@@ -221,7 +222,7 @@
 		padding: 0.9rem 1.1rem 1rem;
 		border: 2px solid transparent;
 		border-radius: 1.4rem 1.4rem 1.4rem 0.3rem;
-		background: #fff;
+		background: var(--surface);
 		color: var(--muted);
 		font: 500 1rem / 1.4 var(--body);
 		text-align: left;
@@ -229,11 +230,11 @@
 	}
 
 	.languages button:hover {
-		border-color: var(--ink);
+		border-color: var(--muted);
 	}
 
 	.greeting {
-		color: var(--ink);
+		color: var(--text);
 		font: 650 1.2rem / 1.4 var(--display);
 		letter-spacing: -0.03em;
 		text-align: left;
@@ -241,12 +242,12 @@
 	}
 
 	.languages button[aria-pressed='true'] {
-		background: var(--ink);
-		color: #fff;
+		background: var(--accent);
+		color: var(--on-accent);
 	}
 
 	[aria-pressed='true'] .greeting {
-		color: var(--lavender);
+		color: inherit;
 	}
 
 	@media (forced-colors: active) {
