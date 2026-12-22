@@ -10,7 +10,7 @@ let counter = 0;
 
 beforeAll(async () => {
 	server = spawn('node', ['build'], {
-		env: { ...process.env, PORT: '3999', ORIGIN },
+		env: { ...process.env, PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M' },
 		stdio: ['ignore', 'ignore', 'inherit']
 	});
 	await vi.waitFor(async () => expect((await fetch(`${ORIGIN}/health`)).status).toBe(200), {
@@ -48,6 +48,20 @@ class Browser {
 	}
 
 	get = (path: string) => this.#request(path);
+	upload = (path: string, fields: Record<string, Blob>) => {
+		const body = new FormData();
+		for (const [name, file] of Object.entries(fields)) body.set(name, file, 'deck.apkg');
+		return this.#request(path, { method: 'POST', body });
+	};
+	async download(path: string, fields: Record<string, string>) {
+		const response = await fetch(ORIGIN + path, {
+			method: 'POST',
+			body: new URLSearchParams(fields),
+			headers: { origin: ORIGIN, cookie: this.cookie }
+		});
+		expect(response.headers.get('content-disposition')).toMatch(/^attachment; filename="[\w.-]+"$/);
+		return response.blob();
+	}
 	post = (path: string, fields: Record<string, string>, headers = {}) =>
 		this.#request(path, { method: 'POST', body: new URLSearchParams(fields), headers });
 }
@@ -86,11 +100,11 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const stranger = new Browser();
 	const signIn = { status: 303, location: '/login' };
 	const lesson = '/teacher/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/teacher', '/teacher', '/teacher/lessons', '/teacher/events', lesson, `${lesson}/events`])
+	for (const path of ['/settings', '/settings/teacher', '/teacher', '/teacher/lessons', '/teacher/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
 	for (const action of ['language', 'native', 'level', 'interests', 'name', 'password'])
 		expect(await stranger.post(`/settings?/${action}`, {})).toMatchObject(signIn);
-	for (const action of ['/settings/teacher?/style', '/teacher?/start', `${lesson}?/send`])
+	for (const action of ['/settings/teacher?/style', '/teacher?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -241,6 +255,149 @@ it('takes one message at a time, and only so many in an hour', async () => {
 });
 
 // Keep this test last: it stops the server.
+const REVIEW = '/words/review';
+const valueOf = (html: string, name: string) =>
+	new RegExp(`name="${name}"[^>]*value="([^"]*)"`).exec(html)?.[1] ?? '';
+
+it('teaches words to a browser without JavaScript', async () => {
+	const browser = await setUp();
+	expect((await browser.get('/words')).html).toContain('Pick a topic');
+	expect((await browser.post('/words/new?/propose', { topic: '', count: '2' })).status).toBe(400);
+	expect((await browser.post('/words/new?/propose', { topic: 'food', count: '51' })).status).toBe(400);
+	expect((await browser.post('/words/new?/propose', { topic: 'food', count: '3' })).status).toBe(200);
+	await settles(browser, '/words/new', 'Make flashcards');
+	const proposal = valueOf((await browser.get('/words/new')).html, 'proposal');
+	expect((await browser.post('/words/new?/accept', { word0: 'learn' })).status).toBe(409);
+	const accepted = await browser.post('/words/new?/accept', {
+		proposal,
+		word0: 'learn',
+		word1: 'know',
+		word2: 'skip'
+	});
+	expect(accepted).toMatchObject({ status: 303, location: REVIEW });
+
+	const { html } = await browser.get(REVIEW);
+	expect(html).toContain('la palabra1');
+	// The script has the answer ready, but the page does not show it.
+	expect(html.replace(/<script.*?<\/script>/gs, '')).not.toContain('meaning of la palabra1');
+	const answer = /href="([^"]*answer=[^"]*)"/.exec(html)?.[1] ?? '';
+	const back = await browser.get(REVIEW + answer.replaceAll('&amp;', '&'));
+	expect(back.html).toContain('meaning of la palabra1');
+	const fields = { card: valueOf(back.html, 'card'), reps: valueOf(back.html, 'reps') };
+	expect((await browser.post(`${REVIEW}?/answer`, { ...fields, rating: '5' })).status).toBe(400);
+	expect(await browser.post(`${REVIEW}?/answer`, { ...fields, rating: '4' })).toMatchObject({
+		status: 303,
+		location: REVIEW
+	});
+	expect((await browser.get(REVIEW)).html).toContain('Done for today');
+	const undone = await browser.post(`${REVIEW}?/undo`, {});
+	expect(undone.location).toBe(`${REVIEW}?card=${fields.card}`);
+
+	const own = await browser.post('/words/new?/own', { own: 'manzanas\nxyzzy = something' });
+	expect(own.status).toBe(303);
+	await settles(browser, '/words', 'la manzana');
+	const list = (await browser.get('/words?q=MANZANA')).html;
+	expect(list).toContain('la manzana');
+	expect(list).not.toContain('la palabra1');
+	const id = /href="\/words\/([0-9a-f-]{36})"/.exec(list)?.[1] ?? '';
+	expect((await browser.get(`/words/${id}`)).html).toContain('meaning of la manzana');
+	const text = { term: 'la palabra1', meaning: 'x', kind: 'noun' };
+	expect((await browser.post(`/words/${id}?/save`, { ...text, term: '!!!' })).status).toBe(400);
+	expect((await browser.post('/words/abc?/save', text)).status).toBeLessThan(500);
+	expect((await browser.post(`/words/${id}?/save`, text)).status).toBe(409);
+	expect((await browser.post(`/words/${id}?/save`, { ...text, term: 'la pera' })).status).toBe(200);
+	expect((await browser.get('/words')).html).toContain('la pera');
+
+	const stranger = await setUp();
+	expect((await stranger.get(`/words/${id}`)).status).toBe(404);
+	expect((await browser.post(`/words/${id}?/delete`, {})).location).toBe('/words');
+	expect((await browser.get(`/words/${id}`)).status).toBe(404);
+	expect((await browser.get('/words/new-ish')).status).toBe(404);
+});
+
+it('moves words to Anki and back', async () => {
+	const browser = await setUp();
+	expect(await browser.post('/words/anki/export', {})).toMatchObject({
+		status: 303,
+		location: '/words/anki?nothing'
+	});
+	await browser.post('/words/new?/propose', { topic: 'food', count: '2' });
+	await settles(browser, '/words/new', 'Make flashcards');
+	const proposal = valueOf((await browser.get('/words/new')).html, 'proposal');
+	await browser.post('/words/new?/accept', { proposal, word0: 'learn', word1: 'learn' });
+	const file = await browser.download('/words/anki/export', {
+		which: 'changed',
+		deck: 'My::"deck"',
+		progress: 'on'
+	});
+	expect((await browser.get('/words/anki')).html).toContain('My › deck');
+
+	const other = await setUp();
+	const upload = (file: Blob) => other.upload('/words/anki?/upload', { file });
+	expect((await upload(new Blob(['no']))).html).toContain('not a deck from Anki');
+	expect((await upload(new Blob([]))).status).toBe(400);
+	expect((await upload(file)).status).toBe(200);
+	const { html } = await other.get('/words/anki');
+	expect(html).toContain('Add words');
+	const mapping = { term0: '0', meaning0: '1', example0: '2', exampleMeaning0: '3', note0: '-1' };
+	const refused = await other.post('/words/anki?/import', { ...mapping, term0: '-1', deck: 'My::deck' });
+	expect(refused.status).toBe(400);
+	const done = await other.post('/words/anki?/import', { ...mapping, deck: 'My::deck', progress: 'on' });
+	expect(done.location).toBe('/words/anki?added=2&merged=0&skipped=0');
+	expect((await other.get('/words')).html).toContain('la palabra2');
+});
+
+it('takes big files only for Anki', async () => {
+	const browser = await setUp();
+	const big = new Blob(['x'.repeat(600 * 1024)]);
+	expect((await browser.upload('/words/anki?/upload', { file: big })).status).toBe(400);
+	expect((await browser.upload('/settings?/name', { name: big })).status).toBe(413);
+	expect((await browser.upload('/words/new?/own', { own: big })).status).toBe(413);
+	expect((await browser.upload('/words/anki?/import', { deck: big })).status).toBe(413);
+	// A plain form is slow to take apart, and strangers have nothing long to send.
+	expect((await browser.post('/words/anki?/upload', { a: 'x'.repeat(200 * 1024) })).status).toBe(413);
+	expect((await new Browser().post('/login', { a: 'x'.repeat(40 * 1024) })).status).toBe(413);
+});
+
+it('saves words from a lesson and answers on the side', async () => {
+	const browser = await setUp();
+	const lesson = await startLesson(browser);
+	await settles(browser, lesson, 'Hola');
+	const { html } = await browser.get(lesson);
+	const messages = [...html.matchAll(/data-message="([^"]+)"/g)].map(([, id = '']) => id);
+	const message = messages.at(-1) ?? '';
+	expect((await browser.post(`${lesson}?/save`, { message, term: 'Hola' })).status).toBe(200);
+	expect((await browser.post(`${lesson}?/save`, { message, term: ' ' })).status).toBe(400);
+	await settles(browser, '/words', 'meaning of Hola');
+	expect((await browser.get(lesson)).html).toContain('saved');
+
+	expect((await browser.post(`${lesson}?/ask`, { message, question: '' })).status).toBe(400);
+	expect((await browser.post(`${lesson}?/ask`, { message: 'x', question: 'why?' })).status).toBe(400);
+	expect((await browser.post(`${lesson}?/ask`, { message, question: 'why?' })).status).toBe(200);
+	await settles(browser, lesson, 'is feminine');
+
+	const stranger = await setUp();
+	for (const action of ['save', 'ask', 'saveAll', 'removeAside'])
+		expect((await stranger.post(`${lesson}?/${action}`, { message })).status).toBe(404);
+});
+
+it('saves how to review', async () => {
+	const browser = await setUp();
+	const save = async (fields: Record<string, string>) =>
+		(await browser.post('/settings/words?/review', fields)).status;
+	const good = { newPerDay: '5', reviewsPerDay: '100', retention: '85', direction: 'produce' };
+	expect(await save(good)).toBe(200);
+	expect(await save({ ...good, newPerDay: '-1' })).toBe(400);
+	expect(await save({ ...good, retention: '100' })).toBe(400);
+	expect(await save({ ...good, reviewsPerDay: '' })).toBe(400);
+	expect((await browser.post('/settings/words?/design', { design: 'orbit' })).status).toBe(200);
+	expect((await browser.post('/settings/words?/design', { design: '../x' })).status).toBe(400);
+	const { html } = await browser.get('/settings/words');
+	expect(html).toContain('value="85"');
+	expect(html).toContain('value="orbit" aria-pressed="true"');
+});
+
+// Last, because it takes the server away.
 it('shuts down cleanly, even in the middle of a lesson', async () => {
 	const browser = await setUp();
 	await browser.post('/settings/teacher?/models', { teacher: 'slow', helper: 'sonnet' });

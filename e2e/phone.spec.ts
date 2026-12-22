@@ -7,13 +7,19 @@ async function expectComfortable(page: Page) {
 		const { clientWidth, scrollWidth } = document.documentElement;
 		if (scrollWidth > clientWidth) found.push(`scrolls sideways: ${scrollWidth} > ${clientWidth}`);
 		for (const element of document.querySelectorAll<HTMLElement>('a, button, input, textarea')) {
-			const { width, height, left, right } = element.getBoundingClientRect();
+			if (element.ariaHidden === 'true') continue;
+			// The label of a choice can be tapped too.
+			const choice = element instanceof HTMLInputElement && /radio|checkbox/.test(element.type);
+			const target = (choice && element.labels?.[0]) || element;
+			const { width, height, left, right } = target.getBoundingClientRect();
 			if (!width || !height) continue;
 			const name = `${element.tagName} "${element.textContent?.trim() || element.ariaLabel}"`;
 			if (height < 43.5 || width < 24) found.push(`${name} is too small to tap: ${width}x${height}`);
-			if (left < 0 || right > clientWidth + 0.5) found.push(`${name} is cut off`);
+			// The designs of the cards are meant to be swiped.
+			const isInRow = element.closest('.designs');
+			if (!isInRow && (left < 0 || right > clientWidth + 0.5)) found.push(`${name} is cut off`);
 			// iOS zooms in on fields with smaller text.
-			if (element.matches('input, textarea') && parseFloat(getComputedStyle(element).fontSize) < 16)
+			if (element.matches('input:not([type=radio], [type=checkbox]), textarea') && parseFloat(getComputedStyle(element).fontSize) < 16)
 				found.push(`${name} makes iOS zoom in`);
 		}
 		return found;
@@ -157,5 +163,80 @@ test('the settings', async ({ page }) => {
 	const cheeky = page.getByRole('button', { name: 'Cheeky' });
 	await cheeky.tap();
 	await expect(cheeky).toHaveAttribute('aria-pressed', 'true');
+	await expectComfortable(page);
+});
+
+test('new words and their first review', async ({ page }) => {
+	await setUp(page);
+	await page.getByRole('link', { name: 'Words' }).tap();
+	await expectComfortable(page);
+	await page.getByRole('link', { name: 'New words' }).tap();
+	await expect(page.getByRole('button', { name: 'Climbing' })).toBeVisible();
+	await expectComfortable(page);
+	await page.getByLabel('Topic').fill('food');
+	await page.getByRole('radio', { name: '10' }).tap();
+	await page.getByRole('button', { name: 'Find words' }).tap();
+	const make = page.getByRole('button', { name: 'Make flashcards' });
+	await expect(make).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('group', { name: 'la palabra2', exact: true }).getByRole('radio', { name: 'Know' }).tap();
+	await make.tap();
+
+	await expect(page.getByRole('heading', { name: 'Review' })).toBeVisible();
+	await expect(page.getByText('la palabra1', { exact: true })).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Show answer' }).tap();
+	await expect(page.getByRole('button', { name: /^Good/ })).toBeInViewport({ ratio: 1 });
+	await expect(page.getByText('meaning of la palabra1', { exact: true })).toBeInViewport();
+	const easy = page.getByRole('button', { name: 'Easy' });
+	await expect(easy).toBeInViewport({ ratio: 0.9 });
+	await expectComfortable(page);
+	await easy.tap();
+	await expect(page.getByText('la palabra3', { exact: true })).toBeVisible();
+	// The keys press what has the focus, and rate only when nothing else has it.
+	await page.getByRole('button', { name: 'Undo' }).press('Space');
+	await expect(page.getByText('la palabra1', { exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Show answer' })).toBeFocused();
+
+	await page.getByRole('link', { name: 'Words', exact: true }).first().tap();
+	await page.getByLabel('Search').fill('palabra10');
+	await expect(page.getByRole('link', { name: 'la palabra9' })).toHaveCount(0);
+	await page.getByText('Select la palabra10').locator('..').tap();
+	await expect(page.getByRole('group', { name: 'Selected words' })).toBeInViewport({ ratio: 1 });
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Know', exact: true }).tap();
+	await expect(page.getByRole('link', { name: 'la palabra10' })).toBeVisible();
+	await page.getByRole('link', { name: 'la palabra10' }).tap();
+	await expect(page.getByRole('heading', { name: 'la palabra10' })).toBeVisible();
+	await expectComfortable(page);
+	for (const path of ['/words/anki', '/settings/words']) {
+		await page.goto(path);
+		await expectComfortable(page);
+	}
+});
+
+test('words and questions in a lesson', async ({ page }) => {
+	await setUp(page);
+	await page.getByRole('button', { name: 'Food' }).tap();
+	const teacher = page.getByText('Hola <b>there</b>');
+	await expect(teacher).toBeVisible();
+	await page.evaluate(() => {
+		const word = [...document.querySelectorAll('[data-message] strong')].at(-1);
+		if (word) getSelection()?.selectAllChildren(word);
+	});
+	const bar = page.getByRole('toolbar');
+	await expect(bar).toBeInViewport({ ratio: 0.9 });
+	await expectComfortable(page);
+	await bar.getByRole('button', { name: 'Hola' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await expect(bar).toHaveCount(0);
+
+	await page.getByText('Save or ask').last().tap();
+	const question = page.getByRole('textbox', { name: 'A question on the side' });
+	await expectComfortable(page);
+	await question.fill('why?');
+	await page.getByRole('button', { name: 'Ask', exact: true }).tap();
+	await expect(page.getByText('Because casa is feminine.')).toBeVisible();
+	await expect(question).toBeHidden();
 	await expectComfortable(page);
 });
