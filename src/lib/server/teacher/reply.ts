@@ -1,26 +1,41 @@
-export type Correction = { wrong: string; right: string; why: string };
+import type { Correction } from '../../corrections.ts';
+
 export type Reply = { title: string | null; corrections: Correction[]; text: string };
 
-const HEADER = /^\s*<(title|mistakes)>([\s\S]*?)<\/\1>/;
+const block = (text: string, tag: string) =>
+	new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)?.[1] ?? null;
+
+const OPEN = '<reply>';
+const CLOSE = '</reply>';
 
 /**
- * Reads what the teacher writes: `<title>` and `<mistakes>` blocks, both optional, followed by
- * the text of the reply. Works while it is still being written, without ever showing half a tag.
+ * Reads what the teacher writes: `<title>` and `<mistakes>`, both optional, and `<reply>`. Works
+ * while it is still being written. Anything around the blocks, such as notes the model makes for
+ * itself, is not for the learner.
  */
 export function parseReply(written: string, finished = false): Reply {
-	const reply: Reply = { title: null, corrections: [], text: '' };
-	let rest = written;
-	for (let match; (match = HEADER.exec(rest)); rest = rest.slice(match[0].length)) {
-		const [, tag, content = ''] = match;
-		if (tag === 'title') reply.title = content.trim().slice(0, 80) || null;
-		else reply.corrections = parseCorrections(content, finished);
+	const start = written.indexOf(OPEN);
+	const header = start < 0 ? written : written.slice(0, start);
+	const mistakes = block(header, 'mistakes');
+	return {
+		title: block(header, 'title')?.trim().slice(0, 80) || null,
+		corrections: mistakes === null ? [] : parseCorrections(mistakes, finished),
+		text: replyText(written, start, finished)
+	};
+}
+
+function replyText(written: string, start: number, finished: boolean) {
+	if (start < 0) {
+		// Better than no answer at all, but only once it is certain that no <reply> will follow.
+		return finished ? written.replace(/^[\s\S]*<\/(title|mistakes)>/, '').trim() : '';
 	}
-	rest = rest.trim();
-	const unfinished = ['<title>', '<mistakes>'].some(
-		(tag) => rest && (rest.startsWith(tag) || tag.startsWith(rest))
-	);
-	if (!unfinished) reply.text = rest;
-	return reply;
+	const text = written.slice(start + OPEN.length);
+	const end = text.lastIndexOf(CLOSE);
+	if (end >= 0) return text.slice(0, end).trim();
+	if (finished) return text.trim();
+	// Never half of the closing tag.
+	const half = text.lastIndexOf('<');
+	return (half >= 0 && CLOSE.startsWith(text.slice(half)) ? text.slice(0, half) : text).trim();
 }
 
 const cut = (text: string) => text.slice(0, 500);

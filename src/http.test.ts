@@ -152,7 +152,7 @@ it('teaches a lesson to a browser without JavaScript', async () => {
 
 	const sent = await browser.post(`${lesson}?/send`, { text: 'son la una' });
 	expect(sent.html).toContain('http-equiv="refresh"');
-	await settles(browser, lesson, 'es la una</ins>');
+	await settles(browser, lesson, 'es</ins> la una');
 	expect((await browser.get(lesson)).html).toContain('One hour.<br/>Not two.');
 	expect((await browser.post(`${lesson}?/send`, { text: ' ' })).status).toBe(400);
 
@@ -165,6 +165,11 @@ it('teaches a lesson to a browser without JavaScript', async () => {
 it('shows a lesson whatever the teacher writes', async () => {
 	const browser = await setUp();
 	await settles(browser, await startLesson(browser, '[deep]'), '>> deep');
+	const lesson = await startLesson(browser, '[layout]');
+	await settles(browser, lesson, 'queremos</strong></td>');
+	const { html } = await browser.get(lesson);
+	expect(html).toMatch(/<th[^>]*>Person<\/th>/);
+	expect(html).toContain('Quiero un café.</strong>');
 });
 
 it('hides a lesson from everybody else', async () => {

@@ -19,6 +19,18 @@ const options = values as Record<string, string | undefined>;
 const prompt = await text(process.stdin);
 const session = options.resume ?? randomUUID();
 
+const LAYOUT = `Look:
+
+| Person | Form | |
+| --- | --- | --- |
+| yo | **quiero** | chcę |
+| nosotros | **queremos** | chcemy |
+
+> **Quiero un café.** I want a coffee.
+
+- one
+- two`;
+
 const print = (event: object) => console.log(JSON.stringify({ ...event, session_id: session }));
 const say = (part: string) =>
 	print({
@@ -53,6 +65,8 @@ if (schema.includes('"greeting"')) {
 		interests: ['climbing'],
 		wrongInterests: ['chess'],
 		gender: 'feminine',
+		fixed: prompt.includes('es la una, claro') ? [1, 9] : [],
+		next: 'Quarter hours.',
 		summary: prompt.includes('[debug]') ? prompt : 'You can say what time it is.'
 	};
 	print({ type: 'result', is_error: false, result: '', structured_output: review });
@@ -71,8 +85,10 @@ if (schema.includes('"greeting"')) {
 		? JSON.stringify(seen)
 		: prompt.includes('[deep]')
 			? `${'>'.repeat(5000)} deep`
-			: '**Hola** <b>there</b>';
-	const parts = [title, mistakes, reply];
+			: prompt.includes('[layout]')
+				? LAYOUT
+				: '**Hola** <b>there</b>';
+	const parts = [title, mistakes, `<reply>${reply}</reply>`];
 	print({ type: 'stream_event', event: { type: 'message_start' } });
 	for (const part of parts) say(part);
 	print({ type: 'result', is_error: false, result: parts.join('') });

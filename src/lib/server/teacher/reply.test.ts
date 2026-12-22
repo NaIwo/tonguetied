@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { parseReply } from './reply.ts';
 
 const correction = { wrong: 'son la una', right: 'es la una', why: 'One hour.' };
-const whole = `<title>The time</title>\n<mistakes>${JSON.stringify([correction])}</mistakes>\n**Es** la una <3`;
+const whole = `<title>The time</title>\n<mistakes>${JSON.stringify([correction])}</mistakes>\n<reply>**Es** la una <3</reply>`;
 
 it('reads the title, the corrections and the text', () => {
 	expect(parseReply(whole)).toEqual({
@@ -10,17 +10,30 @@ it('reads the title, the corrections and the text', () => {
 		corrections: [correction],
 		text: '**Es** la una <3'
 	});
-	expect(parseReply('Hola')).toEqual({ title: null, corrections: [], text: 'Hola' });
+	expect(parseReply('<reply>Hola')).toEqual({ title: null, corrections: [], text: 'Hola' });
 });
 
 it('never shows a part of a tag while the reply is being written', () => {
 	for (let end = 0; end <= whole.length; end++)
-		expect(parseReply(whole.slice(0, end)).text).not.toMatch(/<[tm/]|title|wrong/);
+		expect(parseReply(whole.slice(0, end)).text).not.toMatch(/<[tmr/]|title|wrong|reply/);
+});
+
+it('keeps the notes the model makes for itself from the learner', () => {
+	const notes = `Clear topic. Keep short.\n${whole}\nDone.`;
+	for (let end = 0; end <= notes.length; end++)
+		expect(parseReply(notes.slice(0, end)).text).not.toMatch(/topic|Done/);
+	expect(parseReply(notes, true)).toEqual(parseReply(whole, true));
+});
+
+it('shows an answer without the tag once it is finished', () => {
+	expect(parseReply('<title>A</title>\nHola').text).toBe('');
+	expect(parseReply('<title>A</title>\nHola', true)).toMatchObject({ title: 'A', text: 'Hola' });
+	expect(parseReply('Hola', true).text).toBe('Hola');
 });
 
 it('ignores corrections it cannot use', () => {
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-	expect(parseReply('<mistakes>[oops</mistakes>Hola', true)).toMatchObject({ corrections: [], text: 'Hola' });
+	expect(parseReply('<mistakes>[oops</mistakes><reply>Hola</reply>', true)).toMatchObject({ corrections: [], text: 'Hola' });
 	expect(log).toHaveBeenCalledOnce();
 	const odd = [correction, { wrong: 'a' }, null, { ...correction, right: correction.wrong }];
 	expect(parseReply(`<mistakes>${JSON.stringify(odd)}</mistakes>`).corrections).toEqual([correction]);

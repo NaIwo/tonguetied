@@ -131,8 +131,10 @@ export const lessons = pgTable(
 		title: text(),
 		/** Session to resume in Claude Code. If it is gone, `messages` are enough to go on. */
 		claudeSession: uuid(),
-		/** Written by the last review, for the learner. */
+		/** What is worth remembering from it. Written by the last review, for the learner. */
 		summary: text(),
+		/** What was left for next time. Written by the last review, for the next teacher. */
+		next: text(),
 		/** The last message covered by a review. Message ids grow with time. */
 		reviewedUpTo: uuid(),
 		createdAt: createdAt()
@@ -167,7 +169,9 @@ export const mistakes = pgTable(
 		wrong: text().notNull(),
 		right: text().notNull(),
 		/** The rule and the likely cause, in a language the learner understands. */
-		why: text().notNull()
+		why: text().notNull(),
+		/** When the learner got it right on their own. Until then the teacher comes back to it. */
+		fixedAt: timestamp({ withTimezone: true })
 	},
 	(table) => [index().on(table.courseId), index().on(table.messageId)]
 );

@@ -1,5 +1,5 @@
 // What the app knows about a person learning a language. Shared by every way of learning.
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { INTERESTS_MAX } from '../validation.ts';
 import type { Level } from '../levels.ts';
@@ -128,6 +128,39 @@ export async function savePerson(userId: string, { wrongInterests, interests, ge
 	});
 }
 
+/** A mistake to come back to. The same one made several times is listed once. */
+export type OpenMistake = { ids: string[]; wrong: string; right: string; why: string };
+
+/** Mistakes the learner has not put right yet, latest first; optionally only from before a message. */
+export async function listOpenMistakes(courseId: string, beforeMessage?: string): Promise<OpenMistake[]> {
+	const rows = await db
+		.select({ id: mistakes.id, wrong: mistakes.wrong, right: mistakes.right, why: mistakes.why })
+		.from(mistakes)
+		.where(
+			and(
+				eq(mistakes.courseId, courseId),
+				isNull(mistakes.fixedAt),
+				beforeMessage
+					? or(isNull(mistakes.messageId), lt(mistakes.messageId, beforeMessage))
+					: undefined
+			)
+		)
+		.orderBy(desc(mistakes.id))
+		.limit(100);
+	const distinct = new Map<string, OpenMistake>();
+	for (const { id, ...mistake } of rows) {
+		const key = `${mistake.wrong}\n${mistake.right}`.toLowerCase();
+		const same = distinct.get(key);
+		if (same) same.ids.push(id);
+		else distinct.set(key, { ids: [id], ...mistake });
+	}
+	return [...distinct.values()].slice(0, 15);
+}
+
+export const markFixed = async ({ ids }: OpenMistake) => {
+	await db.update(mistakes).set({ fixedAt: new Date() }).where(inArray(mistakes.id, ids));
+};
+
 const DAY = 24 * 60 * 60_000;
 /** Not a date, because the teacher would start to talk about the season. */
 function howLongAgo(date: Date) {
@@ -135,25 +168,20 @@ function howLongAgo(date: Date) {
 	return days < 1 ? 'less than a day ago' : days === 1 ? 'a day ago' : `${days} days ago`;
 }
 
-const SUMMARIES = 3;
+const PLANS = 3;
 
 /** Everything Claude should know about the learner, as plain text for a prompt. */
-export async function describeLearner(learner: Learner) {
+export async function describeLearner(learner: Learner, openMistakes?: OpenMistake[]) {
 	const { courseId, name, level, learning, native, interests } = learner;
-	const [known, recentLessons, recentMistakes] = await Promise.all([
+	const [known, recentLessons, toFix] = await Promise.all([
 		listSkills(courseId),
 		db
-			.select({ title: lessons.title, summary: lessons.summary, date: lessons.createdAt })
+			.select({ title: lessons.title, next: lessons.next, date: lessons.createdAt })
 			.from(lessons)
 			.where(and(eq(lessons.courseId, courseId), isNotNull(lessons.title)))
 			.orderBy(desc(lessons.id))
 			.limit(15),
-		db
-			.select({ wrong: mistakes.wrong, right: mistakes.right })
-			.from(mistakes)
-			.where(eq(mistakes.courseId, courseId))
-			.orderBy(desc(mistakes.id))
-			.limit(20)
+		openMistakes ?? listOpenMistakes(courseId)
 	]);
 	const skillsThatAre = (mastery: Skill['mastery']) =>
 		known.filter((skill) => skill.mastery === mastery).slice(0, 40);
@@ -168,9 +196,11 @@ export async function describeLearner(learner: Learner) {
 		list('Gets wrong', skillsThatAre('weak').map(({ name, note }) => `${name}: ${note}`)),
 		list('Getting better at', skillsThatAre('improving').map(({ name, note }) => `${name}: ${note}`)),
 		list('Knows', skillsThatAre('known').map(({ name }) => name)),
-		list('Latest mistakes', recentMistakes.map(({ wrong, right }) => `"${wrong}", should be "${right}"`)),
-		list('Latest lessons, newest first', recentLessons.map(({ title, summary, date }, index) =>
-			`${title} (${howLongAgo(date)})${summary && index < SUMMARIES ? `. Told afterwards: ${summary}` : ''}`
+		list('Mistakes to come back to', toFix.map(({ ids, wrong, right, why }, index) =>
+			`${index + 1}. "${wrong}", should be "${right}"${ids.length > 1 ? `, ${ids.length} times` : ''}. ${why}`
+		)),
+		list('Latest lessons, newest first', recentLessons.map(({ title, next, date }, index) =>
+			`${title} (${howLongAgo(date)})${next && index < PLANS ? `. Left for next time: ${next}` : ''}`
 		))
 	].join('\n\n');
 }

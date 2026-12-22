@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, exists, gt, inArray, isNull, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db.ts';
 import { courses, lessons, messages, mistakes, type Opening } from '../schema.ts';
-import type { Correction } from './reply.ts';
+import type { Correction } from '../../corrections.ts';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -132,8 +132,10 @@ export async function addTeacherMessage(
 	});
 }
 
-export const saveReview = (lessonId: string, summary: string, reviewedUpTo: string) =>
-	db.update(lessons).set({ summary, reviewedUpTo }).where(eq(lessons.id, lessonId));
+export const saveReview = (
+	lessonId: string,
+	review: Pick<Lesson, 'summary' | 'next' | 'reviewedUpTo'>
+) => db.update(lessons).set(review).where(eq(lessons.id, lessonId));
 
 /** Whether the learner has written anything since the last review. */
 export const needsReview = (lesson: Pick<Lesson, 'reviewedUpTo'>, conversation: Message[]) =>

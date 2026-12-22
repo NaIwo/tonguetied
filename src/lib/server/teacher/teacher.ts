@@ -6,6 +6,8 @@ import { currentJob, jobFinished, lastFailure, startJob } from '../jobs.ts';
 import {
 	describeLearner,
 	learnerOfCourse,
+	listOpenMistakes,
+	markFixed,
 	savePerson,
 	saveSkills,
 	type Learner,
@@ -125,7 +127,9 @@ const REVIEW_SCHEMA = object({
 	interests: listOf(text),
 	wrongInterests: listOf(text),
 	gender: { type: 'string', enum: ['masculine', 'feminine', 'unknown'] },
-	summary: text
+	fixed: listOf({ type: 'integer' }),
+	summary: text,
+	next: text
 });
 const OPENING_SCHEMA = object({ greeting: text, ideas: listOf(text) });
 
@@ -144,12 +148,14 @@ async function review(lessonId: string) {
 	];
 
 	const learner = await learnerOfCourse(lesson.courseId);
+	// Getting it right minutes after the correction proves little, so what is new here stays open.
+	const openMistakes = await listOpenMistakes(learner.courseId, conversation[start]?.id);
 	const { data } = await askClaude({
 		user: learner.userId,
 		model: learner.helperModel,
 		effort: 'medium',
 		system: reviewPrompt(learner),
-		prompt: [`[Records so far]\n\n${await describeLearner(learner)}`, ...parts].filter(Boolean).join('\n\n'),
+		prompt: [`[Records so far]\n\n${await describeLearner(learner, openMistakes)}`, ...parts].filter(Boolean).join('\n\n'),
 		schema: REVIEW_SCHEMA
 	});
 	const result = data as {
@@ -157,12 +163,23 @@ async function review(lessonId: string) {
 		interests: string[];
 		wrongInterests: string[];
 		gender: 'masculine' | 'feminine' | 'unknown';
+		/** Numbers from the list of mistakes to come back to. */
+		fixed: number[];
 		summary: string;
+		next: string;
 	};
 	const gender = result.gender === 'unknown' ? null : result.gender;
 	await saveSkills(learner.courseId, result.skills);
 	await savePerson(learner.userId, { ...result, gender });
-	await saveReview(lessonId, result.summary.slice(0, 1000), last.id);
+	for (const number of new Set(result.fixed)) {
+		const mistake = openMistakes[number - 1];
+		if (mistake) await markFixed(mistake);
+	}
+	await saveReview(lessonId, {
+		summary: result.summary.slice(0, 1000),
+		next: result.next.slice(0, 300),
+		reviewedUpTo: last.id
+	});
 }
 
 async function prepareOpening(courseId: string) {

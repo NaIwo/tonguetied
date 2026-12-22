@@ -7,7 +7,7 @@ const ask = (request: Partial<ClaudeRequest> = {}) =>
 it('returns the text, showing it while it is being written', async () => {
 	const seen: string[] = [];
 	const answer = await ask({ onText: (text) => seen.push(text) });
-	expect(answer.text).toBe('<title>A lesson</title>\n**Hola** <b>there</b>');
+	expect(answer.text).toBe('<title>A lesson</title>\n<reply>**Hola** <b>there</b></reply>');
 	expect(seen.at(0)).toBe('<title>A lesson</title>\n');
 	expect(seen.at(-1)).toBe(answer.text);
 });
@@ -40,7 +40,7 @@ it('returns data that follows a schema', async () => {
 it('keeps tools, the project and secrets out of reach', async () => {
 	process.env.PGPASSWORD ??= 'secret';
 	const { text } = await ask({ prompt: '/help [debug]' });
-	const { prompt, args, env, cwd } = JSON.parse(text.split('\n').slice(1).join('\n'));
+	const { prompt, args, env, cwd } = JSON.parse(text.replace(/<\/?reply>/g, '').split('\n').slice(1).join('\n'));
 	expect(prompt).not.toMatch(/^\//);
 	expect(args).toEqual(expect.arrayContaining(['--restricted', '--safe-mode', '--strict-mcp-config']));
 	expect(args[args.indexOf('--tools') + 1]).toBe('');

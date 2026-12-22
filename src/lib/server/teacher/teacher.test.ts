@@ -6,6 +6,7 @@ import { currentJob, jobFinished, lastFailure } from '../jobs.ts';
 import {
 	currentLearner,
 	describeLearner,
+	listOpenMistakes,
 	listSkills,
 	savePerson,
 	saveSkills,
@@ -182,7 +183,7 @@ it('learns from a finished lesson and prepares the next one', async () => {
 	expect(after).toMatchObject({ interests: 'climbing', gender: 'feminine' });
 	expect((await getOpening(learner.courseId))?.ideas).toEqual(['Telling the time', 'Food']);
 	expect(await describeLearner(after)).toContain('Telling the time: Says "son la una"');
-	expect(await describeLearner(after)).toContain('Told afterwards: You can say what time it is.');
+	expect(await describeLearner(after)).toContain('Left for next time: Quarter hours.');
 });
 
 it('reviews a lesson that was left without finishing, once', async () => {
@@ -299,6 +300,28 @@ it('adds only new interests, and only while there is room', async () => {
 	expect(await learn(['art'], ['Cooking'])).toBe('jazz music\nart');
 	await setInterests(userId, 'martial arts, chess');
 	expect(await learn(['Chess', 'art'])).toBe('martial arts, chess\nart');
+});
+
+it('comes back to a mistake until it is put right', async () => {
+	const learner = await newLearner();
+	const id = await newLesson(learner, 'son la una');
+	await send(id, 'Son la una y son la una');
+	expect(await listOpenMistakes(learner.courseId)).toMatchObject([
+		{ wrong: 'son la una', right: 'es la una', ids: [expect.any(String), expect.any(String)] }
+	]);
+	expect(await describeLearner(learner)).toContain('1. "son la una", should be "es la una", 2 times');
+
+	const goOn = async (text: string) => {
+		await send(id, text);
+		startReview(id, learner.courseId);
+		await jobFinished(lessonJob(id));
+	};
+	await goOn('es la una, claro');
+	// Right after the correction is too early.
+	expect(await listOpenMistakes(learner.courseId)).toHaveLength(1);
+	await goOn('es la una, claro');
+	expect(await listOpenMistakes(learner.courseId)).toEqual([]);
+	expect((await listMessages(id)).flatMap(({ corrections }) => corrections)).toHaveLength(2);
 });
 
 it('reviews only what is new in a lesson that goes on', async () => {
