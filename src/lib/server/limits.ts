@@ -11,3 +11,6 @@ export const loginAddressLimit = new RateLimiter(100, 15 * MINUTE);
 export const signupLimit = new RateLimiter(30, 15 * MINUTE);
 /** Counts successful changes too, because every one costs two slow hashes. */
 export const passwordChangeLimit = new RateLimiter(10, 15 * MINUTE);
+/** Everything one user can make Claude do; far more than a person learning needs. */
+export const claudeLimit = new RateLimiter(120, 60 * MINUTE);
+export const TOO_MANY_REQUESTS = 'That was a lot in a short time. Take a break and try again later.';

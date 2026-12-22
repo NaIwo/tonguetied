@@ -29,6 +29,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.4.0",
 		"@types/node": "^24.19.5",
 		"drizzle-kit": "^0.31.11",
+		"marked": "^18.4.4",
 		"svelte": "^5.63.0",
 		"svelte-check": "^4.8.2",
 		"typescript": "^6.0.3",
