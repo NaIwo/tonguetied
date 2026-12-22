@@ -140,7 +140,6 @@ function options({ model, effort, system, session, schema }: ClaudeRequest) {
 export async function askClaude(request: ClaudeRequest): Promise<ClaudeAnswer> {
 	const done = await takeTurn(request.user);
 	try {
-		if (stopping) throw new ClaudeError('failed', 'The app is stopping');
 		return await run(request);
 	} finally {
 		done();
@@ -150,6 +149,8 @@ export async function askClaude(request: ClaudeRequest): Promise<ClaudeAnswer> {
 async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 	const cwd = join(tmpdir(), 'tonguetied-claude');
 	await mkdir(cwd, { recursive: true });
+	// Right before the start, with nothing to wait for in between, or stopClaude() would miss it.
+	if (stopping) throw new ClaudeError('failed', 'The app is stopping');
 	const child = spawn(process.env.CLAUDE_BIN || 'claude', options(request), {
 		cwd,
 		env: environment(),
