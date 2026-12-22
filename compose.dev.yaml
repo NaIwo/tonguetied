@@ -1,5 +1,6 @@
 # Hot reload:  docker compose -f compose.dev.yaml up --build
 # Tests:       docker compose -f compose.dev.yaml run --rm --build test
+# On phones:   docker compose -f compose.dev.yaml run --rm --build phone
 name: tonguetied-dev
 
 services:
@@ -67,6 +68,21 @@ services:
       <<: *db-env
       PGHOST: test-db
     command: ["npm", "test"]
+
+  # The same app in the browsers of an iPhone and an Android phone.
+  phone:
+    build:
+      context: .
+      target: phone
+    init: true
+    profiles: [test]
+    depends_on:
+      test-db:
+        condition: service_healthy
+    environment:
+      <<: *db-env
+      PGHOST: test-db
+    command: ["npm", "run", "test:phone"]
 
 volumes:
   db:

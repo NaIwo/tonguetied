@@ -24,6 +24,14 @@ FROM deps AS build
 COPY . .
 RUN npm run build
 
+# Tests on phone browsers, see compose.dev.yaml. The version matches @playwright/test.
+FROM mcr.microsoft.com/playwright:v1.66.1-noble AS phone
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY --from=build /app/build ./build
+COPY . .
+
 FROM node:24-alpine AS prod-deps
 WORKDIR /app
 COPY package.json package-lock.json ./

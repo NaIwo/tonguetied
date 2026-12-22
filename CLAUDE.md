@@ -15,6 +15,7 @@ container, run as `claude -p`; there are no API keys and no other providers.
 | Hot reload (:5173)    | `docker compose -f compose.dev.yaml up --build`                             |
 | Sign in to Claude     | `docker compose exec app claude auth login`                                 |
 | Tests                 | `docker compose -f compose.dev.yaml run --rm --build test`                  |
+| Tests on phones       | `docker compose -f compose.dev.yaml run --rm --build phone`                 |
 | Type check            | `docker compose -f compose.dev.yaml run --rm --build --no-deps test npm run check` |
 
 After changing `src/lib/server/schema.ts`, run `npm run db:generate` in the dev container and commit
@@ -28,7 +29,9 @@ when it starts.
 - `learner.ts` holds what the app knows about a person: level, interests, skills, mistakes. Every
   way of learning reads and updates it there.
 - `teacher/` is the first way of learning. Its prompts are in `prompts.ts`. A new one gets a folder
-  next to it, a route in `(app)` and a line in `src/lib/modes.ts`.
+  next to it, a route in `(app)` and a line in `src/lib/modes.ts`, which also gives it a page in the settings.
+- `evals/` tries out the prompts: simulated learners take lessons and another Claude judges them.
+  Run it after changing a prompt.
 - Tests use `src/test/fake-claude.ts` in place of Claude Code.
 
 ## How we work
@@ -47,7 +50,8 @@ when it starts.
 The motif is a speech bubble: rounded shapes with one square corner. Dark only: near-black
 ground, slate surfaces, tomato as the single accent. Unbounded for headings, Onest for text. Tokens
 live in `src/app.css`.
-Forms must work without JavaScript. No flags for languages; a language introduces itself with a
+The phone comes first: every page has to work at 320 px and with a thumb. Forms must work without
+JavaScript. No flags for languages; a language introduces itself with a
 greeting.
 
 Copy is as short as it can be. No marketing lines, no explaining what the page already shows, no
