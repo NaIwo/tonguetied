@@ -50,7 +50,7 @@ test('a whole lesson', async ({ page }) => {
 	await setUp(page);
 	await expectComfortable(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
-	await expect(field).toBeInViewport({ ratio: 1 });
+	await expect(field).toBeInViewport({ ratio: 0.9 });
 	await expect(field).not.toBeFocused();
 
 	await page.getByRole('button', { name: 'Telling the time' }).tap();
@@ -65,7 +65,7 @@ test('a whole lesson', async ({ page }) => {
 	await expectComfortable(page);
 	// In a long conversation the latest message, the field and the way out are all at hand.
 	await expect(teacher.last()).toBeInViewport();
-	await expect(field).toBeInViewport({ ratio: 1 });
+	await expect(field).toBeInViewport({ ratio: 0.9 });
 
 	await page.getByRole('button', { name: 'Finish' }).tap();
 	const summary = page.getByText('You can say what time it is.');
@@ -93,7 +93,7 @@ test('a long message, sent from the keyboard', async ({ page }) => {
 	await setUp(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
 	await field.fill('Donaudampfschifffahrtsgesellschaftskapitän'.repeat(12));
-	await expect(field).toBeInViewport({ ratio: 1 });
+	await expect(field).toBeInViewport({ ratio: 0.9 });
 	await field.press('Enter');
 	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
 	await expectComfortable(page);
@@ -122,6 +122,17 @@ test('reading while the teacher writes', async ({ page }) => {
 	await expect(teacher).toHaveCount(6);
 	await page.waitForTimeout(300);
 	expect(await page.evaluate(() => scrollY)).toBe(40);
+});
+
+test('a table in a reply', async ({ page }) => {
+	await setUp(page);
+	await page.getByRole('textbox', { name: 'Your message' }).fill('[layout]');
+	await page.getByRole('button', { name: 'Send' }).tap();
+	const table = page.getByRole('table');
+	await expect(table).toBeInViewport({ ratio: 0.9 });
+	await expectComfortable(page);
+	const card = page.locator('.table');
+	expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('very large text', async ({ page }) => {

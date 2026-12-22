@@ -24,24 +24,19 @@
 </div>
 
 <style>
-	.bubble {
-		justify-self: start;
-		max-width: min(100%, 36rem);
-		padding: 0.8rem 1.15rem 0.9rem;
-		border-radius: 1.5rem 1.5rem 1.5rem 0.3rem;
-		background: var(--surface);
+	/* The teacher has the whole width, for tables and examples; the learner gets the bubble. */
+	.teacher {
+		font-size: 1.1rem;
 		overflow-wrap: anywhere;
 	}
 
 	.learner {
 		justify-self: end;
-		border-radius: 1.5rem 1.5rem 0.3rem;
-		background: var(--accent);
-		color: var(--on-accent);
-	}
-
-	.learner div {
-		white-space: pre-wrap;
+		max-width: 88%;
+		padding: 0.7rem 1.1rem 0.8rem;
+		border-radius: 1.4rem 1.4rem 0.3rem;
+		background: var(--raised);
+		overflow-wrap: anywhere;
 	}
 
 	@keyframes arrive {
@@ -55,14 +50,14 @@
 		animation: arrive 0.18s ease-out;
 		display: flex;
 		gap: 0.35rem;
-		padding-block: 1.3rem;
+		padding-block: 0.75rem;
 	}
 
 	i {
 		width: 0.5rem;
 		height: 0.5rem;
 		border-radius: 50%;
-		background: var(--muted);
+		background: var(--accent);
 		animation: pulse 1.2s infinite;
 	}
 

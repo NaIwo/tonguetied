@@ -53,7 +53,7 @@
 	h2 {
 		margin: 0;
 		font: 650 1.1rem / 1.3 var(--display);
-		letter-spacing: -0.03em;
+		letter-spacing: -0.015em;
 	}
 
 	@media (min-width: 64rem) {
@@ -61,17 +61,21 @@
 			margin-inline: 0;
 		}
 
-		.teacher {
-			gap: 5rem;
-			grid-template-columns: minmax(0, 1fr) 17rem;
+		/* The list is on the left, under the logo. */
+		.teacher:has(aside) {
+			gap: clamp(3rem, 7vw, 6rem);
+			grid-template-columns: 17rem minmax(0, 1fr);
 		}
 
 		aside {
 			position: sticky;
 			top: 0;
+			order: -1;
 			display: block;
 			align-self: start;
 			max-height: 100svh;
+			/* Room for the background of the open lesson, whose text lines up with the logo. */
+			margin-left: -0.9rem;
 			padding: 0 0.9rem 2rem;
 			overflow-y: auto;
 		}

@@ -37,7 +37,7 @@
 	h1 {
 		margin: 0 0 -1.25rem;
 		font: 700 clamp(1.75rem, 6vw, 2.5rem) / 1.15 var(--display);
-		letter-spacing: -0.04em;
+		letter-spacing: -0.015em;
 	}
 
 	nav {
@@ -69,7 +69,7 @@
 		margin: 0 0 1.25rem;
 		overflow-wrap: anywhere;
 		font: 650 1.25rem / 1.3 var(--display);
-		letter-spacing: -0.03em;
+		letter-spacing: -0.015em;
 	}
 
 	@media (min-width: 60rem) {

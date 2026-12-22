@@ -20,6 +20,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		learning: learner.learning,
 		level: learner.level,
+		character: learner.teacherStyle,
 		job,
 		opening: job ? null : await getOpening(learner.courseId),
 		failure: lastFailure(key)

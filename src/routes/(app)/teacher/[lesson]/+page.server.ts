@@ -35,6 +35,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		messages,
 		learning: learner.learning,
 		lessonLanguage: explainedIn(learner).code,
+		character: learner.teacherStyle,
 		job,
 		failure: lastFailure(lessonJob(lesson.id))
 	};

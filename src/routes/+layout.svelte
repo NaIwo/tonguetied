@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '@fontsource-variable/onest/wght.css';
-	import '@fontsource-variable/unbounded/wght.css';
+	import '@fontsource-variable/gabarito/wght.css';
 	import '../app.css';
 	import type { LayoutProps } from './$types';
 

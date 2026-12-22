@@ -52,7 +52,7 @@
 	h1 {
 		margin: 0;
 		font: 700 clamp(1.5rem, 6vw, 2rem) / 1.15 var(--display);
-		letter-spacing: -0.03em;
+		letter-spacing: -0.015em;
 		overflow-wrap: anywhere;
 	}
 

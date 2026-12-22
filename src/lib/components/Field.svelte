@@ -4,12 +4,24 @@
 	type Props = HTMLInputAttributes & {
 		name: string;
 		label: string;
+		/** For a field right under a heading that says the same. */
+		hideLabel?: boolean;
 		hint?: string;
 		error?: string;
 		/** More than one makes it a text area of that many lines. */
 		rows?: number;
 	};
-	let { name, label, hint, error, rows = 1, value, type = 'text', ...rest }: Props = $props();
+	let {
+		name,
+		label,
+		hideLabel = false,
+		hint,
+		error,
+		rows = 1,
+		value,
+		type = 'text',
+		...rest
+	}: Props = $props();
 
 	const id = $props.id();
 	const isPassword = $derived(type === 'password');
@@ -28,7 +40,7 @@
 </script>
 
 <div class="field">
-	<label for={id}>{label}</label>
+	<label for={id} class={{ 'visually-hidden': hideLabel }}>{label}</label>
 	<div class="control">
 		{#if rows > 1}
 			<textarea

@@ -3,7 +3,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Chat from '#lib/components/Chat.svelte';
-	import Corrections from '#lib/components/Corrections.svelte';
+	import LearnerMessage from '#lib/components/LearnerMessage.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
@@ -33,7 +33,7 @@
 	function followReply() {
 		const { scrollHeight } = document.documentElement;
 		const below = scrollHeight - scrollY - innerHeight;
-		const answered = [...(list?.children ?? [])].findLast((item) => item.matches('.learner'));
+		const answered = [...(list?.querySelectorAll('.said') ?? [])].at(-1);
 		if (!answered) return;
 		const { top, bottom } = answered.getBoundingClientRect();
 		// A long message may leave through the top, so that half of the screen is for the reply.
@@ -81,6 +81,7 @@
 	<Chat
 		title={data.title}
 		titleLang={data.lessonLanguage}
+		character={data.character}
 		action="?/send"
 		busy={Boolean(data.job)}
 		language={data.learning}
@@ -101,12 +102,11 @@
 					{#if author === 'teacher'}
 						<Bubble {author} lang={data.lessonLanguage}><Markdown {text} boldLang={lang} /></Bubble>
 					{:else}
-						<Bubble {author} {lang} dir={data.learning.rtl ? 'rtl' : undefined}>{text}</Bubble>
-					{/if}
-					{#if correctionsOf(index).length}
-						<Corrections
+						<LearnerMessage
+							{text}
 							corrections={correctionsOf(index)}
 							{lang}
+							rtl={data.learning.rtl}
 							explainedIn={data.lessonLanguage}
 						/>
 					{/if}
@@ -118,7 +118,7 @@
 			{#if live?.text}
 				<!-- Screen readers get the whole reply at once, when it is in the list above. -->
 				<Bubble author="teacher" lang={data.lessonLanguage} hidden>
-					<Markdown text={live.text} boldLang={lang} />
+					<Markdown text={live.text} boldLang={lang} live />
 				</Bubble>
 			{:else}
 				<Bubble author="teacher" typing />
@@ -127,7 +127,7 @@
 
 		{#if data.summary}
 			<section aria-labelledby="summary-title">
-				<h2 id="summary-title" tabindex="-1" {@attach showSummary}>Summary</h2>
+				<h2 id="summary-title" tabindex="-1" {@attach showSummary}>To remember</h2>
 				<div lang={data.lessonLanguage}><Markdown text={data.summary} boldLang={lang} /></div>
 				<a class="button" href="/teacher">New lesson</a>
 			</section>
@@ -166,11 +166,6 @@
 		gap: 0.7rem;
 	}
 
-	li > :global(ul) {
-		justify-self: end;
-		width: min(100%, 32rem);
-	}
-
 	h2:focus {
 		outline: none;
 	}
@@ -182,11 +177,15 @@
 
 	section {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		justify-items: start;
 		gap: 0.9rem;
-		padding: 1.25rem 1.5rem 1.5rem;
-		border: 2px solid var(--line);
-		border-radius: 1.5rem;
+		padding-top: 1.4rem;
+		border-top: 1px solid var(--separator);
+	}
+
+	section > div {
+		width: 100%;
 	}
 
 	.status {

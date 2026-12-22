@@ -1,18 +1,22 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+
 	type Option = { value: string; title: string; note: string; lang?: string; rtl?: boolean };
 	type Props = {
 		name: string;
 		options: Option[];
 		/** The value that is chosen now. */
 		chosen: string | null;
+		picture?: Snippet<[value: string]>;
 	};
-	let { name, options, chosen }: Props = $props();
+	let { name, options, chosen, picture }: Props = $props();
 </script>
 
 <ul>
 	{#each options as { value, title, note, lang, rtl } (value)}
 		<li>
 			<button {name} {value} aria-pressed={value === chosen}>
+				{#if picture}<span class="picture">{@render picture(value)}</span>{/if}
 				<span class="title" {lang} dir={rtl ? 'rtl' : undefined}>{title}</span>
 				<span>{note}</span>
 			</button>
@@ -53,18 +57,33 @@
 	.title {
 		color: var(--text);
 		font: 650 1.2rem / 1.4 var(--display);
-		letter-spacing: -0.03em;
+		letter-spacing: -0.015em;
 		text-align: left;
 		white-space: nowrap;
 	}
 
-	[aria-pressed='true'] {
-		background: var(--accent);
-		color: var(--on-accent);
+	.picture {
+		width: 3.5rem;
+		margin-bottom: 0.5rem;
 	}
 
-	[aria-pressed='true'] .title {
-		color: inherit;
+	[aria-pressed='true'] {
+		position: relative;
+		border-color: var(--accent);
+		background: var(--raised);
+		color: var(--text);
+	}
+
+	[aria-pressed='true']::after {
+		position: absolute;
+		top: 0.9rem;
+		right: 1rem;
+		width: 0.4rem;
+		height: 0.8rem;
+		border: solid var(--accent);
+		border-width: 0 3px 3px 0;
+		rotate: 40deg;
+		content: '';
 	}
 
 	@media (forced-colors: active) {

@@ -93,7 +93,7 @@
 		margin: 0 0 2.5rem;
 		overflow-wrap: anywhere;
 		font: 800 clamp(2.35rem, 11.5vw, 4.5rem) / 1.16 var(--display);
-		letter-spacing: -0.05em;
+		letter-spacing: -0.015em;
 	}
 
 	ul {
@@ -139,7 +139,7 @@
 	.idiom {
 		overflow-wrap: anywhere;
 		font: 600 clamp(1.05rem, 4.6vw, 1.3rem) / 1.3 var(--display);
-		letter-spacing: -0.03em;
+		letter-spacing: -0.015em;
 	}
 
 	.gloss {

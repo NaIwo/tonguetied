@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** `compact` leaves only the sign on a small screen. */
+	/** Inside the app: quieter, so that the teacher stands out, and only the sign on a small screen. */
 	let { compact = false }: { compact?: boolean } = $props();
 </script>
 
@@ -28,7 +28,7 @@
 		gap: 0.6rem;
 		min-height: 2.75rem;
 		font: 700 1.25rem / 1 var(--display);
-		letter-spacing: -0.03em;
+		letter-spacing: -0.015em;
 		color: var(--text);
 		text-decoration: none;
 	}
@@ -36,6 +36,10 @@
 	svg {
 		width: 1.9rem;
 		height: 1.9rem;
+	}
+
+	.compact path:first-child {
+		fill: var(--text);
 	}
 
 	@media (max-width: 30rem) {

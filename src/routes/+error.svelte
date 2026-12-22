@@ -36,6 +36,6 @@
 	h1 {
 		margin: 0 0 2rem;
 		font: 800 clamp(2rem, 7vw, 3.75rem) / 1.08 var(--display);
-		letter-spacing: -0.04em;
+		letter-spacing: -0.015em;
 	}
 </style>

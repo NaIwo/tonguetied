@@ -73,7 +73,8 @@
 			{#snippet children(pending)}
 				<Field
 					name="interests"
-					label="What do you like to talk about?"
+					label="Interests"
+					hideLabel
 					hint="One per line. The teacher adds what you mention in lessons."
 					rows={5}
 					value={form?.interests ?? settings.interests}
@@ -90,7 +91,8 @@
 			{#snippet children(pending)}
 				<Field
 					name="name"
-					label="What should we call you?"
+					label="Name"
+					hideLabel
 					hint="You still log in as {settings.username}."
 					value={form?.name ?? settings.name}
 					error={form?.nameError}

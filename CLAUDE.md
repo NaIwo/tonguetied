@@ -47,9 +47,12 @@ when it starts.
 
 ## Design
 
-The motif is a speech bubble: rounded shapes with one square corner. Dark only: near-black
-ground, slate surfaces, tomato as the single accent. Unbounded for headings, Onest for text. Tokens
-live in `src/app.css`.
+The motif is a speech bubble: rounded shapes with one square corner. Dark only, like the
+inside of a mouth: wine ground and surfaces, tongue coral as the single accent. Gabarito for headings,
+Onest for text. Tokens live in `src/app.css`.
+The teacher is a bubble with a face (`Face.svelte`), one for each character. In a lesson only the
+learner's messages are bubbles; the teacher's text has the whole width, and what there is to learn
+(examples, tables) sits on a card. Mistakes are put right inside the learner's own sentence.
 The phone comes first: every page has to work at 320 px and with a thumb. Forms must work without
 JavaScript. No flags for languages; a language introduces itself with a
 greeting.

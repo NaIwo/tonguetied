@@ -1,9 +1,10 @@
 <script lang="ts">
 	import Choices from '#lib/components/Choices.svelte';
+	import Face from '#lib/components/Face.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Save from '#lib/components/Save.svelte';
-	import { TEACHER_STYLE_NAMES, TEACHER_STYLES } from '#lib/teacher-styles.ts';
+	import { isTeacherStyle, TEACHER_STYLE_NAMES, TEACHER_STYLES } from '#lib/teacher-styles.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -21,7 +22,11 @@
 	<Form action="?/style" keepLatest>
 		{#snippet children(_pending, choice)}
 			{#if form?.styleError}<p class="error" role="alert">{form.styleError}</p>{/if}
-			<Choices name="style" options={styles} chosen={choice ?? settings.teacherStyle} />
+			<Choices name="style" options={styles} chosen={choice ?? settings.teacherStyle}>
+				{#snippet picture(value)}
+					{#if isTeacherStyle(value)}<Face character={value} />{/if}
+				{/snippet}
+			</Choices>
 		{/snippet}
 	</Form>
 </section>

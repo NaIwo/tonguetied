@@ -1,12 +1,18 @@
 <script lang="ts">
 	// A conversation: a bar that stays at the top, the messages, and a field that stays at the bottom.
 	import type { Snippet } from 'svelte';
+	import type { TeacherStyle } from '#lib/teacher-styles.ts';
 	import { MESSAGE_MAX } from '#lib/validation.ts';
+	import Face from './Face.svelte';
 	import Form from './Form.svelte';
 
 	type Props = {
 		title: string;
 		titleLang?: string;
+		/** Whose face is next to the title. */
+		character?: TeacherStyle;
+		/** Puts what there is in the middle of the page, as long as it is little. */
+		centered?: boolean;
 		/** Buttons and links in the bar. */
 		actions?: Snippet;
 		/** Where a new message is posted, as `text`. */
@@ -19,7 +25,18 @@
 		failed?: { text: string; error: string } | null;
 		children: Snippet;
 	};
-	let { title, titleLang, actions, action, busy, language, failed, children }: Props = $props();
+	let {
+		title,
+		titleLang,
+		character,
+		centered = false,
+		actions,
+		action,
+		busy,
+		language,
+		failed,
+		children
+	}: Props = $props();
 
 	function setUp(field: HTMLTextAreaElement) {
 		// On a phone this would open the keyboard over the conversation.
@@ -54,11 +71,12 @@
 </script>
 
 <div class="bar">
+	{#if character}<div class="face"><Face {character} talking={busy} /></div>{/if}
 	<h1 lang={titleLang}>{title}</h1>
 	{@render actions?.()}
 </div>
 
-<main>{@render children()}</main>
+<main class={{ centered }}>{@render children()}</main>
 
 <footer {@attach makeRoom}>
 	<Form {action} reset>
@@ -104,7 +122,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0 1.25rem;
+		gap: 0 0.75rem;
 		min-height: 3.5rem;
 		padding-block: 0.35rem;
 		background: var(--ground);
@@ -129,8 +147,12 @@
 		line-clamp: 2;
 		margin: 0;
 		font: 700 clamp(1.1rem, 4.5vw, 1.5rem) / 1.25 var(--display);
-		letter-spacing: -0.03em;
+		letter-spacing: -0.015em;
 		overflow-wrap: anywhere;
+	}
+
+	.face {
+		width: 2.4rem;
 	}
 
 	main {
@@ -138,8 +160,12 @@
 		flex: 1 0 auto;
 		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
-		gap: 1.1rem;
+		gap: 1.4rem;
 		padding-block: 0.75rem 1.25rem;
+	}
+
+	.centered {
+		align-content: center;
 	}
 
 	footer {
@@ -161,7 +187,7 @@
 		padding: 0.85rem 4rem 0.85rem 1.15rem;
 		border: 2px solid var(--line);
 		border-radius: 1.75rem;
-		background: var(--ground);
+		background: var(--surface);
 		color: inherit;
 		font: inherit;
 		field-sizing: content;

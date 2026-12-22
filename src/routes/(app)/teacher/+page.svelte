@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Chat from '#lib/components/Chat.svelte';
+	import Face from '#lib/components/Face.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
@@ -19,6 +20,7 @@
 	title="{data.learning.name} {data.level}"
 	action="?/start"
 	busy={false}
+	centered
 	language={data.learning}
 	failed={form}
 >
@@ -26,13 +28,14 @@
 		{#if data.lessons.length}<a class="link lessons" href="/teacher/lessons">Lessons</a>{/if}
 	{/snippet}
 
-	<div role="log" aria-label="Lesson">
+	<div class="face"><Face character={data.character} talking={Boolean(data.job)} /></div>
+	<div class="greeting" role="log" aria-label="Lesson">
 		{#if data.job}
 			<Bubble author="teacher" typing />
 		{:else if data.opening}
-			<Bubble author="teacher" lang={data.lessonLanguage}>
+			<div lang={data.lessonLanguage}>
 				<Markdown text={data.opening.greeting} boldLang={data.learning.code} />
-			</Bubble>
+			</div>
 		{/if}
 	</div>
 
@@ -57,8 +60,14 @@
 </Chat>
 
 <style>
-	[role='log'] {
-		display: grid;
+	.face {
+		width: 5.5rem;
+	}
+
+	.greeting {
+		min-height: 5rem;
+		font: 500 clamp(1.4rem, 5.6vw, 1.75rem) / 1.35 var(--display);
+		text-wrap: pretty;
 	}
 
 	ul {
@@ -73,9 +82,9 @@
 	li button {
 		min-height: 2.75rem;
 		padding: 0.5rem 1.1rem;
-		border: 2px solid var(--line);
+		border: 0;
 		border-radius: 1.4rem 1.4rem 0.3rem;
-		background: none;
+		background: var(--raised);
 		color: var(--text);
 		font: 550 1rem / 1.35 var(--body);
 		text-align: left;
@@ -84,7 +93,8 @@
 	}
 
 	li button:hover {
-		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--on-accent);
 	}
 
 	.error {

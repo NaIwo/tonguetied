@@ -1,15 +1,19 @@
 :root {
-	--ground: #0f1317;
-	--surface: #1b2128;
-	--text: #f1f3f5;
-	--muted: #a7b1bc;
-	--line: #717d8a;
-	--accent: #ff6b4a;
-	--on-accent: #1d0a05;
-	--error: #ff9db0;
-	--success: #74dcb0;
+	/* The inside of a mouth: dark wine, with a tongue as the accent. */
+	--ground: #1b0c12;
+	--surface: #2b161e;
+	--raised: #42222d;
+	--text: #fdf0ea;
+	--muted: #cdaeac;
+	--line: #92686d;
+	--separator: #4d2c36;
+	--accent: #ff7a66;
+	--tongue: #cf4457;
+	--on-accent: #2b0a0c;
+	--error: #ffb0a3;
+	--success: #8ce8b6;
 
-	--display: 'Unbounded Variable', system-ui, sans-serif;
+	--display: 'Gabarito Variable', system-ui, sans-serif;
 	--body: 'Onest Variable', system-ui, sans-serif;
 	--gutter: clamp(1.25rem, 5vw, 4.5rem);
 
