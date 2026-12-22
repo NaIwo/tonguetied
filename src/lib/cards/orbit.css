@@ -1,0 +1,42 @@
+.tt-orbit {
+	--tt-ground: #050f16;
+	--tt-surface: radial-gradient(circle at 85% 10%, #2c6b8455, transparent 45%),
+		linear-gradient(145deg, #12303f, #0b1d29);
+	--tt-text: #eef6f8;
+	--tt-muted: #a3bcc6;
+	--tt-accent: #7fd4ee;
+	--tt-tint: #7fd4ee14;
+	--tt-weight: 800;
+}
+
+.tt-orbit .tt-card {
+	border: 1px solid #7fd4ee2e;
+}
+
+/* Two orbits and a planet. */
+.tt-orbit .tt-card::before {
+	top: -6.5rem;
+	right: -6.5rem;
+	width: 15rem;
+	height: 15rem;
+	border-radius: 50%;
+	background: radial-gradient(
+		closest-side,
+		transparent 61%,
+		#7fd4ee3d 61.5% 62.5%,
+		transparent 63% 98%,
+		#7fd4ee66 98.5% 99.5%,
+		transparent
+	);
+	content: '';
+}
+
+.tt-orbit .tt-card::after {
+	top: 1.6rem;
+	right: 1.6rem;
+	width: 0.9rem;
+	height: 0.9rem;
+	border-radius: 50%;
+	background: #7fd4ee;
+	content: '';
+}

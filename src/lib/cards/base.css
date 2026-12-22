@@ -1,0 +1,114 @@
+/* The flashcard, the same in the app and in Anki. Each design only sets its colours and motif. */
+.tt {
+	container-type: inline-size;
+	display: grid;
+	min-height: 100%;
+	padding: 0.75rem;
+	background: var(--tt-ground);
+	color: var(--tt-text);
+	font: 400 1.0625rem / 1.5 var(--tt-body, 'Onest Variable', system-ui, sans-serif);
+	text-align: start;
+	overflow-wrap: break-word;
+}
+
+.tt *,
+.tt *::before,
+.tt *::after {
+	box-sizing: border-box;
+}
+
+.tt-card {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: clamp(0.9rem, 4cqi, 1.5rem);
+	width: 100%;
+	min-width: 0;
+	max-width: 44rem;
+	min-height: min(24rem, 70vh);
+	margin: auto;
+	padding: clamp(1.5rem, 7cqi, 3rem) clamp(1.25rem, 7cqi, 3rem);
+	border-radius: var(--tt-radius, 1.75rem);
+	background: var(--tt-surface);
+}
+
+.tt-card > * {
+	margin: 0;
+}
+
+/* Decoration, drawn behind the text. */
+.tt-card::before,
+.tt-card::after {
+	position: absolute;
+	z-index: -1;
+	pointer-events: none;
+}
+
+.tt-big {
+	color: var(--tt-big, var(--tt-text));
+	font: var(--tt-weight, 700) clamp(2rem, 14cqi, 4.75rem) / 1.04
+		var(--tt-display, 'Gabarito Variable', system-ui, sans-serif);
+	letter-spacing: -0.035em;
+	text-wrap: balance;
+	/* Only words that would not fit on a line. */
+	hyphens: auto;
+	hyphenate-limit-chars: 13 4 4;
+}
+
+.tt-long .tt-big {
+	font-size: clamp(1.6rem, 8.5cqi, 3rem);
+	line-height: 1.14;
+	letter-spacing: -0.02em;
+}
+
+.tt-longer .tt-big {
+	font-size: clamp(1.25rem, 6cqi, 2rem);
+	line-height: 1.25;
+	letter-spacing: -0.01em;
+}
+
+/* The answer comes first on the back; the question stays above it, small. */
+.tt-back .tt-big {
+	color: var(--tt-accent);
+}
+
+.tt-asked {
+	color: var(--tt-muted);
+	font-size: clamp(1.1rem, 5cqi, 1.5rem);
+	line-height: 1.35;
+}
+
+.tt-example {
+	font-size: clamp(1.1rem, 4.6cqi, 1.35rem);
+	line-height: 1.4;
+}
+
+.tt-example b {
+	color: var(--tt-accent);
+	font-weight: 700;
+}
+
+.tt-example span {
+	display: block;
+	margin-top: 0.2rem;
+	color: var(--tt-muted);
+	font-size: 0.8em;
+}
+
+.tt-note {
+	padding: 0.7rem 1rem;
+	border-left: 3px solid var(--tt-accent);
+	border-radius: 0 0.9rem 0.9rem 0;
+	background: var(--tt-tint);
+	font-size: 1rem;
+	line-height: 1.45;
+}
+
+[dir='rtl'] > .tt-note {
+	border-right: 3px solid var(--tt-accent);
+	border-left: 0;
+	border-radius: 0.9rem 0 0 0.9rem;
+}

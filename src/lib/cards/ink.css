@@ -1,0 +1,36 @@
+.tt-ink {
+	--tt-ground: #000;
+	--tt-surface: #000;
+	--tt-text: #fff;
+	--tt-muted: #a8a8a8;
+	--tt-accent: #fff;
+	--tt-tint: transparent;
+	--tt-weight: 400;
+	--tt-radius: 0;
+	--tt-display: 'Iowan Old Style', 'Palatino Linotype', Georgia, 'Noto Serif', serif;
+	--tt-body: 'Iowan Old Style', 'Palatino Linotype', Georgia, 'Noto Serif', serif;
+}
+
+.tt-ink .tt-card {
+	border-block: 1px solid #fff;
+}
+
+.tt-ink .tt-back .tt-big {
+	font-style: italic;
+}
+
+.tt-ink .tt-example,
+.tt-ink .tt-note {
+	padding: clamp(0.9rem, 4cqi, 1.5rem) 0 0;
+	border: 0;
+	border-top: 1px solid #ffffff52;
+	border-radius: 0;
+}
+
+.tt-ink .tt-example b {
+	font-style: italic;
+	font-weight: 400;
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}

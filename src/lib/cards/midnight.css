@@ -1,0 +1,31 @@
+.tt-midnight {
+	--tt-ground: #090b10;
+	--tt-surface: radial-gradient(ellipse at 100% 0, #91273f40, transparent 60%),
+		linear-gradient(145deg, #1a1f2a, #0e1118);
+	--tt-text: #f4eee5;
+	--tt-muted: #aab0ba;
+	--tt-accent: #f0838f;
+	--tt-tint: #ffffff0d;
+	--tt-weight: 600;
+	--tt-radius: 1.5rem;
+}
+
+.tt-midnight .tt-card {
+	align-items: center;
+	border: 1px solid #30313b;
+	text-align: center;
+}
+
+.tt-midnight .tt-card::before {
+	top: 0;
+	right: 0;
+	left: 0;
+	height: 4px;
+	background: linear-gradient(90deg, #ede6dd 50%, #d45669 50%);
+	content: '';
+}
+
+.tt-midnight .tt-note {
+	border: 1px solid #ffffff1f;
+	border-radius: 0.9rem;
+}

@@ -1,0 +1,36 @@
+.tt-moss {
+	--tt-ground: #0a120f;
+	--tt-surface: linear-gradient(145deg, #24362c, #16241d);
+	--tt-text: #f1f3ec;
+	--tt-muted: #aebdb3;
+	--tt-accent: #84dcae;
+	--tt-tint: #84dcae17;
+	--tt-weight: 800;
+}
+
+.tt-moss .tt-card {
+	border: 1px solid #ffffff24;
+}
+
+/* A hill and its shadow. */
+.tt-moss .tt-card::before {
+	right: -20%;
+	bottom: -9rem;
+	width: 90%;
+	height: 13rem;
+	border-radius: 50%;
+	background: #84dcae;
+	opacity: 0.07;
+	content: '';
+}
+
+.tt-moss .tt-card::after {
+	bottom: -10rem;
+	left: -25%;
+	width: 85%;
+	height: 13rem;
+	border-radius: 50%;
+	background: #84dcae;
+	opacity: 0.07;
+	content: '';
+}

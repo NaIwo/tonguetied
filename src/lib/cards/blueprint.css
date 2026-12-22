@@ -1,0 +1,43 @@
+.tt-blueprint {
+	--tt-ground: #0e2f6e;
+	--tt-surface: linear-gradient(#ffffff14 1px, transparent 1px) 0 0 / 1.5rem 1.5rem,
+		linear-gradient(90deg, #ffffff14 1px, transparent 1px) 0 0 / 1.5rem 1.5rem, #133a86;
+	--tt-text: #fff;
+	--tt-muted: #bcd0f5;
+	--tt-accent: #a5e3ff;
+	--tt-tint: #0e2f6e;
+	--tt-weight: 600;
+	--tt-radius: 0;
+	--tt-display: ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+	--tt-body: ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+}
+
+.tt-blueprint .tt-card {
+	border: 1.5px solid #ffffffb3;
+	font-size: 1rem;
+}
+
+.tt-blueprint .tt-big {
+	font-size: clamp(1.7rem, 10.5cqi, 3.5rem);
+	letter-spacing: -0.05em;
+}
+
+.tt-blueprint .tt-long .tt-big {
+	font-size: clamp(1.4rem, 7cqi, 2.25rem);
+}
+
+.tt-blueprint .tt-longer .tt-big {
+	font-size: clamp(1.15rem, 5cqi, 1.6rem);
+}
+
+.tt-blueprint .tt-back .tt-big {
+	align-self: flex-start;
+	padding: 0.3em 0.4em;
+	border: 1.5px dashed #a5e3ff;
+	background: #133a86;
+}
+
+.tt-blueprint .tt-note {
+	border: 1.5px solid #ffffff66;
+	border-radius: 0;
+}

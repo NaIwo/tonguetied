@@ -35,6 +35,8 @@ export default defineConfig({
 		include: ['src/**/*.test.ts'],
 		environment: 'node',
 		env: { CLAUDE_BIN: fileURLToPath(new URL('src/test/fake-claude.ts', import.meta.url)) },
+		// The styles of the flashcards are a part of what goes to Anki.
+		css: true,
 		// The database tests share one database.
 		fileParallelism: false
 	}

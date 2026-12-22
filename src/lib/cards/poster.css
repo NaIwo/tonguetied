@@ -1,0 +1,63 @@
+.tt-poster {
+	--tt-ground: #ff5a45;
+	--tt-surface: #ff5a45;
+	--tt-text: #170404;
+	--tt-muted: #3f0d08;
+	--tt-accent: #170404;
+	--tt-tint: #170404;
+	--tt-weight: 900;
+	--tt-radius: 0;
+}
+
+.tt-poster .tt-card {
+	justify-content: flex-end;
+	padding-inline: clamp(0.5rem, 4cqi, 1.5rem);
+}
+
+/* A full stop the size of a sun. */
+.tt-poster .tt-card::before {
+	top: 1rem;
+	right: 0.5rem;
+	width: clamp(6rem, 32cqi, 11rem);
+	aspect-ratio: 1;
+	border-radius: 50%;
+	background: #170404;
+	content: '';
+}
+
+.tt-poster .tt-back::before {
+	background: #ffd9cf;
+}
+
+.tt-poster .tt-big {
+	font-size: clamp(2.4rem, 17cqi, 6rem);
+	line-height: 0.95;
+	letter-spacing: -0.055em;
+}
+
+.tt-poster .tt-long .tt-big {
+	font-size: clamp(1.8rem, 10cqi, 3.5rem);
+	line-height: 1.02;
+}
+
+.tt-poster .tt-longer .tt-big {
+	font-size: clamp(1.4rem, 7cqi, 2.25rem);
+	line-height: 1.12;
+	letter-spacing: -0.03em;
+}
+
+.tt-poster .tt-long,
+.tt-poster .tt-longer,
+.tt-poster .tt-back {
+	padding-top: clamp(8.5rem, 42cqi, 14rem);
+}
+
+.tt-poster .tt-example {
+	font-weight: 550;
+}
+
+.tt-poster .tt-note {
+	border: 0;
+	border-radius: 0;
+	color: #ffe5de;
+}

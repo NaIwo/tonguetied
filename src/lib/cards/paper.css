@@ -1,0 +1,17 @@
+.tt-paper {
+	--tt-ground: #d9dcdf;
+	/* Dotted, with a margin. */
+	--tt-surface: linear-gradient(90deg, transparent 2.1rem, #e2566359 2.1rem 2.2rem, transparent 2.2rem),
+		radial-gradient(#2f56c440 1px, transparent 1.4px) 0.4rem 0.4rem / 1.1rem 1.1rem, #fbfbfa;
+	--tt-text: #1c2438;
+	--tt-muted: #56607a;
+	--tt-accent: #2348bd;
+	--tt-tint: #e8edfb;
+	--tt-weight: 700;
+	--tt-radius: 0.35rem;
+}
+
+.tt-paper .tt-card {
+	padding-left: clamp(3rem, 12cqi, 4rem);
+	box-shadow: 0 0.6rem 1.6rem #1c243830;
+}
