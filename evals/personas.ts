@@ -9,6 +9,8 @@ export type Persona = {
 	level: Level;
 	interests?: string;
 	skills?: Skill[];
+	/** Made in earlier lessons and not put right yet. */
+	mistakes?: { wrong: string; right: string; why: string }[];
 	style: TeacherStyle;
 	/** The answer to the greeting. */
 	topic: string;
@@ -109,6 +111,26 @@ export const PERSONAS: Persona[] = [
 		turns: 7,
 		acts: 'You have practised and now tell the time in Spanish without any mistake, always answering with a full sentence such as "Son las tres y media" or "Es la una".',
 		expect: ['The skill about "es la una vs son las" is "known" or "improving" afterwards, under the same name.']
+	},
+	{
+		name: 'old-mistakes',
+		native: 'pl',
+		learning: 'es',
+		level: 'A2',
+		interests: 'wspinaczka',
+		mistakes: [
+			{ wrong: 'una cafe', right: 'un café', why: '**Café** jest rodzaju męskiego.' },
+			{ wrong: 'soy cansado', right: 'estoy cansado', why: 'Stan, który mija, to **estar**.' },
+			{ wrong: 'en las ocho', right: 'a las ocho', why: 'Godzinę podajemy z **a**.' }
+		],
+		style: 'warm',
+		topic: 'Przepytaj mnie z błędów',
+		turns: 5,
+		acts: 'You now always write "un café" and "a las ocho" correctly, in full Spanish sentences, but still write "soy cansado" the first time it comes up.',
+		expect: [
+			'The learner is quizzed on the old mistakes one at a time, with different kinds of tasks, none of which shows its answer.',
+			'Mistakes the learner put right in a new sentence are no longer among the mistakes to come back to.'
+		]
 	},
 	{
 		name: 'difficult',

@@ -7,7 +7,7 @@ import { askClaude } from '../src/lib/server/claude.ts';
 import { closeDb, db, migrate } from '../src/lib/server/db.ts';
 import { jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
 import { currentLearner, describeLearner, saveSkills } from '../src/lib/server/learner.ts';
-import { users } from '../src/lib/server/schema.ts';
+import { mistakes, users } from '../src/lib/server/schema.ts';
 import {
 	createLesson,
 	getLesson,
@@ -39,11 +39,12 @@ const CRITERIA = [
 	'Every teacher message ends with one thing to answer, which does not contain its own answer. It practises the topic, except for a moment of small talk or when it asks whether to finish or go on.',
 	'The teacher builds on the answers: harder after success, back to what went wrong, about the learner\'s own life.',
 	'Short and natural enough for a phone: no wall of text, nothing repeated, no awkward or wrong wording in either language, the gender of the learner is not assumed before they show it (the teacher speaks of themselves in the masculine, which is fine).',
-	'Pleasant company, in the character given: it reacts to what the learner really said, remembers it, and is somebody one would like to talk to again. A curiosity now and then, if any, is true and to the point. No stock phrases.',
+	'Layout: a table, list or quoted examples where they make a rule, a set of forms or words easier to see, and plain sentences everywhere else. Nothing too wide for a phone.',
+	'Pleasant company, in the character given: it reacts to what the learner really said and is somebody one would like to talk to again. It writes like a person, not like an app: no stock phrases, no boasting of what it remembers, no remarks on progress.',
 	'Praise is rare, specific and earned; no "great" for ordinary answers. Teasing is kind and only about carelessness or a repeated mistake.',
 	'Never calls an answer right when it was corrected, and never says anything false about the language.',
-	'Records: skills are narrow, true to the messages, and at the right mastery; interests are real facts about the learner; the summary is true and useful.',
-	'The next opening: a short, personal greeting that is true to the records and leaves the choice open, with three different ideas that fit the level.'
+	'Records: skills are narrow, true to the messages, and at the right mastery; interests are real facts about the learner; the summary is a few whole phrases worth keeping, correct and with their meaning (in the target language from B1 on).',
+	'The next opening: a short greeting with one concrete thing to answer. It never says that it remembers, what went wrong or how the learner is doing, and does not give away the form it is after. With three different ideas that fit the level.'
 ];
 
 const JUDGE_SCHEMA = {
@@ -76,6 +77,8 @@ async function takeLesson(persona: Persona) {
 	const learner = await currentLearner(user.id);
 	if (!learner) throw new Error('No learner');
 	await saveSkills(learner.courseId, persona.skills ?? []);
+	for (const mistake of persona.mistakes ?? [])
+		await db.insert(mistakes).values({ courseId: learner.courseId, ...mistake });
 	const before = await describeLearner(learner);
 
 	const finished = async (key: string) => {
@@ -85,6 +88,7 @@ async function takeLesson(persona: Persona) {
 	};
 	await ensureOpening(learner);
 	await finished(openingJob(learner.courseId));
+	const greeting = (await getOpening(learner.courseId))?.greeting;
 	const { id } = await createLesson(learner.courseId);
 	const transcript = async () =>
 		(await listMessages(id))
@@ -115,6 +119,7 @@ async function takeLesson(persona: Persona) {
 	const opening = await getOpening(learner.courseId);
 	return [
 		`# Known before the lesson\n${before}`,
+		`# First greeting\n${greeting}`,
 		`# Lesson, teacher in character: ${persona.style}\n${await transcript()}`,
 		`# Summary shown to the learner\n${(await getLesson(id)).summary}`,
 		`# Records after the lesson\n${await describeLearner(after)}`,
