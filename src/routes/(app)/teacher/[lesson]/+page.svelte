@@ -7,13 +7,34 @@
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
+	import type { AsideSoFar } from '#lib/server/teacher/asides.ts';
 	import type { Reply } from '#lib/server/teacher/reply.ts';
 	import type { PageProps } from './$types';
+	import Extras from './Extras.svelte';
+	import Selection from './Selection.svelte';
 
 	let { data, form }: PageProps = $props();
 
 	/** The reply as it is being written. */
 	let live = $state<Reply | null>(null);
+
+	/** The answer to a question on the side, as it is being written. */
+	let liveAside = $state<AsideSoFar | null>(null);
+	/** What the next question on the side is about. */
+	let about = $state({ message: '', quote: '' });
+
+	/** Says for a moment what became of a word that was saved. */
+	let notice = $state('');
+	$effect(() => {
+		if (form?.saveError) notice = form.saveError;
+		else if (form?.saved !== undefined) notice = form.saved ? 'Saved' : 'You have it already';
+		else return;
+		const timer = setTimeout(() => (notice = ''), 3000);
+		return () => {
+			clearTimeout(timer);
+			notice = '';
+		};
+	});
 
 	const lang = $derived(data.learning.code);
 	const replying = $derived(data.job?.kind === 'reply');
@@ -76,6 +97,12 @@
 	onprogress={(progress: Reply | null) => (live = progress)}
 />
 
+<JobWatcher
+	job={data.asking}
+	url="/teacher/{data.lessonId}/events?aside"
+	onprogress={(progress: AsideSoFar | null) => (liveAside = progress)}
+/>
+
 <!-- Another lesson gets a new form, without the draft of this one. -->
 {#key data.lessonId}
 	<Chat
@@ -85,7 +112,7 @@
 		action="?/send"
 		busy={Boolean(data.job)}
 		language={data.learning}
-		failed={form}
+		failed={form?.error === undefined ? null : { text: form.text, error: form.error }}
 	>
 		{#snippet actions()}
 			{#if data.canFinish && !data.job}
@@ -96,9 +123,17 @@
 			<a class="link lessons" href="/teacher/lessons">Lessons</a>
 		{/snippet}
 
+		{#snippet above()}
+			<Selection
+				{lang}
+				{notice}
+				onask={(message, quote) => (about = { message, quote })}
+			/>
+		{/snippet}
+
 		<ol role="log" aria-label="Lesson" bind:this={list}>
 			{#each data.messages as { id, author, text }, index (id)}
-				<li class={author}>
+				<li class={author} data-message={id}>
 					{#if author === 'teacher'}
 						<Bubble {author} lang={data.lessonLanguage}><Markdown {text} boldLang={lang} /></Bubble>
 					{:else}
@@ -110,6 +145,19 @@
 							explainedIn={data.lessonLanguage}
 						/>
 					{/if}
+					<Extras
+						message={id}
+						isTeacher={author === 'teacher'}
+						extras={data.extras[id]}
+						live={liveAside}
+						asking={Boolean(data.asking)}
+						failure={data.askingFailed}
+						quote={about.message === id ? about.quote : ''}
+						onquote={(quote) => (about = { message: quote ? id : '', quote })}
+						failed={form?.askError !== undefined && form.messageId === id ? form : null}
+						{lang}
+						explainedIn={data.lessonLanguage}
+					/>
 				</li>
 			{/each}
 		</ol>
@@ -126,10 +174,17 @@
 		{/if}
 
 		{#if data.summary}
-			<section aria-labelledby="summary-title">
-				<h2 id="summary-title" tabindex="-1" {@attach showSummary}>To remember</h2>
+			<section aria-labelledby="summary-title" data-message="">
+				<h2 id="summary-title" tabindex="-1" data-next {@attach showSummary}>To remember</h2>
 				<div lang={data.lessonLanguage}><Markdown text={data.summary} boldLang={lang} /></div>
-				<a class="button" href="/teacher">New lesson</a>
+				<div class="after">
+					<a class="button" href="/teacher">New lesson</a>
+					{#if data.toSave}
+						<Form action="?/saveAll">
+							{#snippet children()}<button class="link">Save all to words</button>{/snippet}
+						</Form>
+					{/if}
+				</div>
 			</section>
 		{/if}
 
@@ -186,6 +241,13 @@
 
 	section > div {
 		width: 100%;
+	}
+
+	.after {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.75rem;
 	}
 
 	.status {

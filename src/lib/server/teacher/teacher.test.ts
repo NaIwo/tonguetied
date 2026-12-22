@@ -22,6 +22,7 @@ import {
 	setNativeLanguage,
 	setTeacherStyle
 } from '../users.ts';
+import { addAside, asideJob, listAsides, removeAside, startAside } from './asides.ts';
 import {
 	createLesson,
 	findLesson,
@@ -337,4 +338,35 @@ it('reviews only what is new in a lesson that goes on', async () => {
 	await finish();
 	const { summary } = await getLesson(id);
 	expect(summary).toMatch(/\[Reviewed earlier.*\][^[]*Learner: son la una[^]*\[The lesson\]\s+Learner: gracias/);
+});
+
+it('answers questions on the side without the lesson knowing', async () => {
+	const learner = await newLearner('Aside');
+	const lesson = await newLesson(learner);
+	const [, first] = await listMessages(lesson);
+	const ask = async (question: string) => {
+		const aside = await addAside(lesson, { messageId: first!.id, quote: 'Hola', question });
+		startAside(lesson, aside!.id);
+		await jobFinished(asideJob(lesson));
+		expect(lastFailure(asideJob(lesson))).toBeNull();
+		return (await listAsides(lesson)).at(-1)!;
+	};
+	expect(await ask('why?')).toMatchObject({ answer: 'Because **casa** is feminine.', quote: 'Hola' });
+	const { answer } = await ask('[debug] and now?');
+	for (const part of ['the time, please', '[Marked]\nHola', '[Asked before]\nwhy?', 'casa'])
+		expect(answer).toContain(part);
+
+	await send(lesson, '[debug]');
+	const reply = (await listMessages(lesson)).at(-1)!.text;
+	expect(reply).not.toContain('why?');
+	expect(reply).not.toContain('feminine');
+
+	const other = await newLesson(learner);
+	const [message] = await listMessages(other);
+	expect(await addAside(lesson, { messageId: message!.id, quote: '', question: '?' })).toBeNull();
+	const [aside] = await listAsides(lesson);
+	await removeAside(other, aside!.id);
+	expect(await listAsides(lesson)).toHaveLength(2);
+	await removeAside(lesson, aside!.id);
+	expect(await listAsides(lesson)).toHaveLength(1);
 });

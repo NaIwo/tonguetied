@@ -1,8 +1,16 @@
 import { error, fail } from '@sveltejs/kit';
 import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { explainedIn, learnerOfCourse } from '#lib/server/learner.ts';
+import { examplesIn, phrasesIn, sentenceWith } from '#lib/phrases.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
-import { readMessage } from '#lib/server/request.ts';
+import { readForm, readMessage } from '#lib/server/request.ts';
+import {
+	addAside,
+	asideJob,
+	listAsides,
+	removeAside,
+	startAside
+} from '#lib/server/teacher/asides.ts';
 import { findLesson, listMessages, needsReview } from '#lib/server/teacher/lessons.ts';
 import {
 	lessonJob,
@@ -11,6 +19,10 @@ import {
 	startReview
 } from '#lib/server/teacher/teacher.ts';
 import { requireUser } from '#lib/server/user.ts';
+import { addWords, findSaved, isId, type NewWord } from '#lib/server/words/store.ts';
+import { startCompletion } from '#lib/server/words/writer.ts';
+import { field, textError } from '#lib/validation.ts';
+import { TERM_MAX, TEXT_MAX } from '#lib/words.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function requireLesson(locals: App.Locals, id: string) {
@@ -24,12 +36,32 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	// Before the messages: a job that ends in between would otherwise leave a reply unseen.
 	const job = currentJob(lessonJob(lesson.id));
 	const learner = await learnerOfCourse(lesson.courseId);
-	const messages = await listMessages(lesson.id);
+	const asking = currentJob(asideJob(lesson.id));
+	const [messages, asides] = await Promise.all([listMessages(lesson.id), listAsides(lesson.id)]);
+	// Only while it covers the whole conversation.
+	const summary = needsReview(lesson, messages) ? null : lesson.summary;
+	const phrases = new Map(
+		messages.map(({ id, author, text }) => [id, author === 'teacher' ? phrasesIn(text) : []])
+	);
+	const toRemember = summary ? examplesIn(summary).map(({ term }) => term) : [];
+	const saved = await findSaved(learner, [...phrases.values(), toRemember].flat());
 	return {
 		lessonId: lesson.id,
 		title: lesson.title ?? 'New lesson',
-		// Only while it covers the whole conversation.
-		summary: needsReview(lesson, messages) ? null : lesson.summary,
+		summary,
+		/** How much of the summary is not in the vocabulary yet. */
+		toSave: toRemember.filter((term) => !saved.has(term)).length,
+		extras: Object.fromEntries(
+			messages.map(({ id }) => [
+				id,
+				{
+					phrases: (phrases.get(id) ?? []).map((term) => ({ term, isSaved: saved.has(term) })),
+					asides: asides.filter(({ messageId }) => messageId === id)
+				}
+			])
+		),
+		asking,
+		askingFailed: lastFailure(asideJob(lesson.id)),
 		canFinish: needsReview(lesson, messages),
 		waitsForReply: messages.at(-1)?.author !== 'teacher',
 		messages,
@@ -40,6 +72,15 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		failure: lastFailure(lessonJob(lesson.id))
 	};
 };
+
+/** Puts words into the vocabulary as they are; Claude completes them in the background. */
+async function save(courseId: string, words: NewWord[]) {
+	const learner = await learnerOfCourse(courseId);
+	if (!claudeLimit.hit(learner.userId)) return fail(429, { saveError: TOO_MANY_REQUESTS });
+	const added = await addWords(learner, words);
+	if (added.some((word) => word?.isNew)) startCompletion(courseId);
+	return { saved: added.filter((word) => word?.isNew).length };
+}
 
 const WAIT = 'Wait for the teacher first.';
 
@@ -63,5 +104,61 @@ export const actions: Actions = {
 		if (!claudeLimit.hit(requireUser(locals).id))
 			return fail(429, { text: '', error: TOO_MANY_REQUESTS });
 		if (!startReview(lesson.id, lesson.courseId)) return fail(409, { text: '', error: WAIT });
+	},
+
+	/** Saves a word or phrase from a message. */
+	save: async ({ request, locals, params }) => {
+		const lesson = await requireLesson(locals, params.lesson);
+		const data = await readForm(request);
+		const term = field(data, 'term').replace(/\s+/g, ' ').trim();
+		const saveError = textError(term, TERM_MAX, 'a word');
+		if (saveError) return fail(400, { saveError });
+		const message = (await listMessages(lesson.id)).find(({ id }) => id === field(data, 'message'));
+		const context = sentenceWith(message?.text ?? lesson.summary ?? '', term);
+		return save(lesson.courseId, [{ term, context, draft: true, lessonId: lesson.id }]);
+	},
+
+	saveAll: async ({ locals, params }) => {
+		const lesson = await requireLesson(locals, params.lesson);
+		const words = examplesIn(lesson.summary ?? '').map((one) => ({
+			...one,
+			context: `${one.term} – ${one.meaning}`,
+			draft: true,
+			lessonId: lesson.id
+		}));
+		return save(lesson.courseId, words);
+	},
+
+	/** Asks something that stays out of the conversation. */
+	ask: async ({ request, locals, params }) => {
+		const lesson = await requireLesson(locals, params.lesson);
+		const data = await readForm(request);
+		const messageId = field(data, 'message');
+		const question = field(data, 'question').trim();
+		const quote = field(data, 'quote').replace(/\s+/g, ' ').trim().slice(0, TEXT_MAX).toWellFormed();
+		const askError = textError(question, TEXT_MAX, 'a question');
+		const failed = { messageId, question, quote };
+		if (askError) return fail(400, { ...failed, askError });
+		if (currentJob(asideJob(lesson.id)))
+			return fail(409, { ...failed, askError: 'Wait for the last answer first.' });
+		if (!claudeLimit.hit(requireUser(locals).id))
+			return fail(429, { ...failed, askError: TOO_MANY_REQUESTS });
+		const aside = isId(messageId) && (await addAside(lesson.id, failed));
+		if (!aside) return fail(400, { ...failed, askError: 'This message is gone.' });
+		startAside(lesson.id, aside.id);
+	},
+
+	askAgain: async ({ request, locals, params }) => {
+		const lesson = await requireLesson(locals, params.lesson);
+		const id = field(await readForm(request), 'aside');
+		if (!claudeLimit.hit(requireUser(locals).id)) return fail(429, { saveError: TOO_MANY_REQUESTS });
+		if ((await listAsides(lesson.id)).some((aside) => aside.id === id && !aside.answer))
+			startAside(lesson.id, id);
+	},
+
+	removeAside: async ({ request, locals, params }) => {
+		const lesson = await requireLesson(locals, params.lesson);
+		const id = field(await readForm(request), 'aside');
+		if (isId(id)) await removeAside(lesson.id, id);
 	}
 };

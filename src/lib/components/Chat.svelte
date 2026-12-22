@@ -23,6 +23,8 @@
 		language: { code: string; rtl: boolean };
 		/** What came back from a failed attempt to send. */
 		failed?: { text: string; error: string } | null;
+		/** Lies over the end of the messages, right above the field. */
+		above?: Snippet;
 		children: Snippet;
 	};
 	let {
@@ -35,6 +37,7 @@
 		busy,
 		language,
 		failed,
+		above,
 		children
 	}: Props = $props();
 
@@ -72,13 +75,14 @@
 
 <div class="bar">
 	{#if character}<div class="face"><Face {character} talking={busy} /></div>{/if}
-	<h1 lang={titleLang}>{title}</h1>
+	<h1 tabindex="-1" lang={titleLang}>{title}</h1>
 	{@render actions?.()}
 </div>
 
 <main class={{ centered }}>{@render children()}</main>
 
 <footer {@attach makeRoom}>
+	{#if above}<div class="above">{@render above()}</div>{/if}
 	<Form {action} reset>
 		{#snippet children(pending)}
 			{#if failed?.error}<p class="error" role="alert">{failed.error}</p>{/if}
@@ -170,9 +174,16 @@
 
 	footer {
 		position: sticky;
+		z-index: 2;
 		bottom: 0;
 		padding-block: 0.6rem max(0.75rem, env(safe-area-inset-bottom));
 		background: var(--ground);
+	}
+
+	.above {
+		position: absolute;
+		bottom: 100%;
+		width: 100%;
 	}
 
 	.composer {
