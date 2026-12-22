@@ -18,6 +18,8 @@
 
 	let pending = $state(false);
 	let choice = $state<string | null>(null);
+	/** Nothing came back, or an error. The page stays, with all that is on it. */
+	let problem = $state('');
 	let next: HTMLElement | null = null;
 
 	const submit: SubmitFunction = ({ cancel, submitter, formElement }) => {
@@ -31,12 +33,21 @@
 			return;
 		}
 		pending = true;
+		problem = '';
 		choice = value;
 		const focused = document.activeElement;
 		const place = formElement.closest('[data-message], section, main');
 
 		return async ({ result, update }) => {
-			await update({ reset: reset && result.type === 'success' });
+			const isGone = result.type === 'error' && (result.status === 401 || result.status === 404);
+			if (result.type !== 'error' || isGone)
+				await update({ reset: reset && result.type === 'success' });
+			else {
+				// An error of the server has a status. What the browser itself runs into has none.
+				const message = result.error.message;
+				const isOffline = !result.status && message === 'Internal Error';
+				problem = isOffline ? 'There is no connection. Try again.' : message;
+			}
 			pending = false;
 			if (next) {
 				const button = next;
@@ -76,6 +87,7 @@
 	{@attach fromAction((form: HTMLFormElement) => enhance(form, submit))}
 >
 	{@render children(pending, choice)}
+	{#if problem}<p role="alert">{problem}</p>{/if}
 </form>
 
 <style>
@@ -83,5 +95,11 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1.25rem;
+	}
+
+	p {
+		margin: 0;
+		color: var(--error);
+		font-weight: 550;
 	}
 </style>

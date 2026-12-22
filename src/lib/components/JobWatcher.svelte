@@ -7,10 +7,12 @@
 	type Props = {
 		job: { id: string } | null;
 		url: string;
+		/** Not where somebody without JavaScript may be filling in a form. */
+		refresh?: boolean;
 		/** Called with the progress, or null when there is none yet and when the job is over. */
 		onprogress?: (progress: T | null) => void;
 	};
-	let { job, url, onprogress }: Props = $props();
+	let { job, url, refresh = true, onprogress }: Props = $props();
 
 	const RETRY_AFTER = 2000;
 	const id = $derived(job?.id);
@@ -40,7 +42,7 @@
 </script>
 
 <svelte:head>
-	{#if job}
+	{#if job && refresh}
 		<noscript><meta http-equiv="refresh" content="3" /></noscript>
 	{/if}
 </svelte:head>
