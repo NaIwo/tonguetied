@@ -21,7 +21,9 @@
 	"dependencies": {
 		"@node-rs/argon2": "^2.2.2",
 		"drizzle-orm": "^0.45.4",
-		"postgres": "^3.4.11"
+		"fflate": "^0.8.4",
+		"postgres": "^3.4.11",
+		"ts-fsrs": "^6.0.1"
 	},
 	"devDependencies": {
 		"@fontsource-variable/gabarito": "^5.3.1",

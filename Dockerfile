@@ -40,10 +40,14 @@ RUN npm ci --omit=dev
 FROM claude AS app
 WORKDIR /app
 ENV NODE_ENV=production
+# For decks from Anki. src/hooks.server.ts allows much less everywhere else.
+ENV BODY_SIZE_LIMIT=100M
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 COPY package.json ./
 COPY drizzle ./drizzle
+# Runs on its own, see isolate.ts.
+COPY src/lib/server/anki ./src/lib/server/anki
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --start-interval=1s \
