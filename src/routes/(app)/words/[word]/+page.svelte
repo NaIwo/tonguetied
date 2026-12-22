@@ -211,6 +211,7 @@
 			</Form>
 		</details>
 		{#if word.lessonId}<a class="link" href="/teacher/{word.lessonId}">The lesson it is from</a>{/if}
+		{#if word.textId}<a class="link" href="/reading/{word.textId}">The text it is from</a>{/if}
 		{#if word.ankiDeck}<p>In Anki: {word.ankiDeck}</p>{/if}
 	</section>
 </Page>

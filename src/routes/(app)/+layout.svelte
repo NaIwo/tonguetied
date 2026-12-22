@@ -63,6 +63,14 @@
 		gap: 0 clamp(0.9rem, 4.5vw, 1.5rem);
 	}
 
+	/* All of them on one line. */
+	@media (max-width: 22rem) {
+		nav {
+			gap: 0 0.7rem;
+			font-size: 1rem;
+		}
+	}
+
 	a {
 		display: inline-flex;
 		align-items: center;

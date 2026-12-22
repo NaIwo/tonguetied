@@ -7,7 +7,7 @@
 
 	const tabs = [
 		{ href: '/settings', name: 'General' },
-		...MODES.map(({ settings, name }) => ({ href: settings, name }))
+		...MODES.flatMap(({ settings, name }) => (settings ? [{ href: settings, name }] : []))
 	];
 </script>
 
