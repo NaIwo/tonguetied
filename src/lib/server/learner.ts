@@ -4,7 +4,8 @@ import { alias } from 'drizzle-orm/pg-core';
 import { INTERESTS_MAX } from '../validation.ts';
 import type { Level } from '../levels.ts';
 import { db } from './db.ts';
-import { courses, languages, lessons, messages, mistakes, skills, users, type Topic } from './schema.ts';
+import type { TeacherStyle } from '../teacher-styles.ts';
+import { courses, languages, lessons, messages, mistakes, skills, users } from './schema.ts';
 
 export type Skill = Pick<typeof skills.$inferSelect, 'name' | 'mastery' | 'note'>;
 type Language = typeof languages.$inferSelect;
@@ -16,7 +17,7 @@ export type Learner = {
 	learning: Language;
 	native: Language;
 	interests: string;
-	topics: Topic[];
+	teacherStyle: TeacherStyle;
 	teacherModel: string;
 	helperModel: string;
 };
@@ -32,7 +33,7 @@ const learners = () =>
 			learning: languages,
 			native,
 			interests: users.interests,
-			topics: courses.topics,
+			teacherStyle: users.teacherStyle,
 			teacherModel: users.teacherModel,
 			helperModel: users.helperModel
 		})
@@ -94,9 +95,6 @@ export async function addInterests(userId: string, found: string[]) {
 		await tx.update(users).set({ interests }).where(eq(users.id, userId));
 	});
 }
-
-export const saveTopics = (courseId: string, topics: Topic[]) =>
-	db.update(courses).set({ topics }).where(eq(courses.id, courseId));
 
 /** Everything Claude should know about the learner, as plain text for a prompt. */
 export async function describeLearner(learner: Learner) {

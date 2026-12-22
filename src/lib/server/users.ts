@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { usernameKey } from '../validation.ts';
 import { db } from './db.ts';
 import type { Level } from '../levels.ts';
+import type { TeacherStyle } from '../teacher-styles.ts';
 import { hashPassword, verifyPassword } from './password.ts';
 import { courses, languages, sessions, users } from './schema.ts';
 import type { Verified } from './session.ts';
@@ -58,6 +59,9 @@ export const setLevel = (userId: string, language: string, level: Level) =>
 export const setInterests = (id: string, interests: string) =>
 	db.update(users).set({ interests }).where(eq(users.id, id));
 
+export const setTeacherStyle = (id: string, teacherStyle: TeacherStyle) =>
+	db.update(users).set({ teacherStyle }).where(eq(users.id, id));
+
 export const setModels = (id: string, teacherModel: string, helperModel: string) =>
 	db.update(users).set({ teacherModel, helperModel }).where(eq(users.id, id));
 
@@ -70,6 +74,7 @@ export async function getSettings(id: string) {
 			nativeLanguage: users.nativeLanguage,
 			level: courses.level,
 			interests: users.interests,
+			teacherStyle: users.teacherStyle,
 			teacherModel: users.teacherModel,
 			helperModel: users.helperModel
 		})

@@ -1,4 +1,9 @@
-<a class="logo" href="/">
+<script lang="ts">
+	/** `compact` leaves only the sign on a small screen. */
+	let { compact = false }: { compact?: boolean } = $props();
+</script>
+
+<a class={['logo', { compact }]} href="/">
 	<svg viewBox="0 0 32 32" aria-hidden="true">
 		<path
 			fill="var(--accent)"
@@ -13,7 +18,7 @@
 			d="M8 14.5h6.5c5.5 0 6-7.5 1.5-7.5s-4 7.5 1.5 7.5H24"
 		/>
 	</svg>
-	tonguetied
+	<span>tonguetied</span>
 </a>
 
 <style>
@@ -31,5 +36,12 @@
 	svg {
 		width: 1.9rem;
 		height: 1.9rem;
+	}
+
+	@media (max-width: 30rem) {
+		.compact span {
+			position: absolute;
+			clip-path: inset(50%);
+		}
 	}
 </style>

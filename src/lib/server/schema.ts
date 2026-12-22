@@ -12,6 +12,7 @@ import {
 	uuid
 } from 'drizzle-orm/pg-core';
 import { LEVELS } from '../levels.ts';
+import { TEACHER_STYLES } from '../teacher-styles.ts';
 import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
 
 const id = () =>
@@ -21,6 +22,7 @@ const id = () =>
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
 export const level = pgEnum('level', LEVELS);
+export const teacherStyle = pgEnum('teacher_style', TEACHER_STYLES);
 export const author = pgEnum('author', ['teacher', 'learner']);
 /** weak: gets it wrong. improving: right with help or most of the time. known: right on their own. */
 export const mastery = pgEnum('mastery', ['weak', 'improving', 'known']);
@@ -51,7 +53,8 @@ export const users = pgTable('users', {
 	nativeLanguage: text().references(() => languages.code),
 	/** Free text, one interest per line. Typed by the user and extended after lessons. */
 	interests: text().notNull().default(''),
-	/** Claude Code model names: one talks in lessons, the other suggests topics and reviews. */
+	teacherStyle: teacherStyle().notNull().default('warm'),
+	/** Claude Code model names: one talks in lessons, the other greets and reviews. */
 	teacherModel: text().notNull().default(DEFAULT_TEACHER_MODEL),
 	helperModel: text().notNull().default(DEFAULT_HELPER_MODEL),
 	createdAt: createdAt()
@@ -71,7 +74,8 @@ export const sessions = pgTable(
 	(table) => [index().on(table.userId), index().on(table.expiresAt)]
 );
 
-export type Topic = { title: string; reason: string };
+/** How the teacher starts the next lesson, and answers the learner can pick with one tap. */
+export type Opening = { greeting: string; ideas: string[] };
 
 /** One person learning one language. Everything known about their progress hangs off this. */
 export const courses = pgTable(
@@ -85,8 +89,8 @@ export const courses = pgTable(
 			.notNull()
 			.references(() => languages.code),
 		level: level().notNull(),
-		/** The latest suggested topics, kept so that they do not have to be made on every visit. */
-		topics: jsonb().$type<Topic[]>().notNull().default([]),
+		/** Prepared ahead, so that nobody waits for it. Null once used or out of date. */
+		opening: jsonb().$type<Opening>(),
 		createdAt: createdAt()
 	},
 	(table) => [unique().on(table.userId, table.language)]
@@ -118,9 +122,7 @@ export const lessons = pgTable(
 		courseId: uuid()
 			.notNull()
 			.references(() => courses.id, { onDelete: 'cascade' }),
-		/** What the learner asked for; null when the teacher picks. */
-		topic: text(),
-		/** Given by the teacher in the first reply. */
+		/** Given by the teacher once it is clear what the lesson is about. */
 		title: text(),
 		/** Session to resume in Claude Code. If it is gone, `messages` are enough to go on. */
 		claudeSession: uuid(),

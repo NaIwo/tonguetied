@@ -8,6 +8,7 @@ import {
 	deleteSession,
 	setSessionCookie
 } from '#lib/server/session.ts';
+import { forgetInstructions } from '#lib/server/teacher/lessons.ts';
 import { requireUser } from '#lib/server/user.ts';
 import {
 	changePassword,
@@ -17,14 +18,12 @@ import {
 	setInterests,
 	setLearningLanguage,
 	setLevel,
-	setModels,
 	setNativeLanguage
 } from '#lib/server/users.ts';
 import { isLevel } from '#lib/levels.ts';
 import {
 	field,
 	INTERESTS_MAX,
-	modelError,
 	nameError,
 	normalizeName,
 	passwordError,
@@ -43,6 +42,7 @@ const SAME_LANGUAGE = 'You cannot learn the language you speak.';
 async function choose(userId: string, save: () => Promise<unknown>) {
 	const before = await currentLearner(userId);
 	await save();
+	await forgetInstructions(userId);
 	if (!before && (await currentLearner(userId))) redirect(303, '/teacher');
 }
 
@@ -84,23 +84,13 @@ export const actions: Actions = {
 		return { interestsSaved: true };
 	},
 
-	models: async ({ request, locals }) => {
-		const data = await readForm(request);
-		const teacher = field(data, 'teacher').trim();
-		const helper = field(data, 'helper').trim();
-		const teacherError = modelError(teacher);
-		const helperError = modelError(helper);
-		if (teacherError || helperError)
-			return fail(400, { teacher, helper, teacherError, helperError });
-		await setModels(requireUser(locals).id, teacher, helper);
-		return { modelsSaved: true };
-	},
-
 	name: async ({ request, locals }) => {
 		const name = normalizeName(field(await readForm(request), 'name'));
 		const error = nameError(name);
 		if (error) return fail(400, { name, nameError: error });
-		await renameUser(requireUser(locals).id, name);
+		const { id } = requireUser(locals);
+		await renameUser(id, name);
+		await forgetInstructions(id);
 		return { nameSaved: true };
 	},
 

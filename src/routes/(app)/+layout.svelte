@@ -13,7 +13,7 @@
 
 <div class="app">
 	<header>
-		<Logo />
+		<Logo compact />
 		<nav aria-label="Main">
 			{#each tabs as { href, name } (href)}
 				<a
@@ -45,7 +45,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0 2.5rem;
+		gap: 0 clamp(1.25rem, 5vw, 2.5rem);
 		width: min(100%, 80rem);
 		margin-inline: auto;
 		padding: 1rem var(--gutter);

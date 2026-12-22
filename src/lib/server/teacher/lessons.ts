@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, exists, gt, inArray, isNull, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db.ts';
-import { courses, lessons, messages, mistakes } from '../schema.ts';
+import { courses, lessons, messages, mistakes, type Opening } from '../schema.ts';
 import type { Correction } from './reply.ts';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -10,10 +10,43 @@ export type Message = Pick<typeof messages.$inferSelect, 'id' | 'author' | 'text
 	corrections: Correction[];
 };
 
-export async function createLesson(courseId: string, topic: string | null) {
-	const [lesson] = await db.insert(lessons).values({ courseId, topic }).returning();
-	if (!lesson) throw new Error('The lesson was not saved');
-	return lesson;
+/** Starts a lesson with the opening that is ready, if there is one, and uses it up. */
+export const createLesson = (courseId: string): Promise<Lesson> =>
+	db.transaction(async (tx) => {
+		const [course] = await tx
+			.select({ opening: courses.opening })
+			.from(courses)
+			.where(eq(courses.id, courseId))
+			.for('update');
+		const [lesson] = await tx.insert(lessons).values({ courseId }).returning();
+		if (!lesson) throw new Error('The lesson was not saved');
+		if (course?.opening) {
+			const { greeting } = course.opening;
+			await tx.insert(messages).values({ lessonId: lesson.id, author: 'teacher', text: greeting });
+			await tx.update(courses).set({ opening: null }).where(eq(courses.id, courseId));
+		}
+		return lesson;
+	});
+
+export async function getOpening(courseId: string): Promise<Opening | null> {
+	const [course] = await db
+		.select({ opening: courses.opening })
+		.from(courses)
+		.where(eq(courses.id, courseId));
+	return course?.opening ?? null;
+}
+
+export const saveOpening = (courseId: string, opening: Opening) =>
+	db.update(courses).set({ opening }).where(eq(courses.id, courseId));
+
+/**
+ * Makes the teacher take changed settings into account: openings are written again, and lessons go
+ * on in a new session, because a session keeps the instructions it started with.
+ */
+export async function forgetInstructions(userId: string) {
+	const theirs = db.select({ id: courses.id }).from(courses).where(eq(courses.userId, userId));
+	await db.update(lessons).set({ claudeSession: null }).where(inArray(lessons.courseId, theirs));
+	await db.update(courses).set({ opening: null }).where(eq(courses.userId, userId));
 }
 
 export async function getLesson(id: string): Promise<Lesson> {
@@ -38,7 +71,7 @@ export const listLessons = (courseId: string) =>
 	db
 		.select({
 			id: lessons.id,
-			title: sql<string>`coalesce(${lessons.title}, ${lessons.topic}, 'New lesson')`,
+			title: sql<string>`coalesce(${lessons.title}, 'New lesson')`,
 			usedAt: sql<Date>`coalesce(max(${messages.createdAt}), ${lessons.createdAt})`
 				.mapWith(lessons.createdAt)
 				.as('used_at')

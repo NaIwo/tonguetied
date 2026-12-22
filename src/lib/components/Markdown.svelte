@@ -73,7 +73,7 @@
 	{/each}
 {/snippet}
 
-<div class="markdown">{@render blocks(lexer(closed))}</div>
+<div class="markdown">{@render blocks(lexer(closed, { breaks: true }))}</div>
 
 <style>
 	.markdown {

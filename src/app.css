@@ -91,8 +91,10 @@ h2 {
 	}
 }
 
-/* A button for something secondary, looking like a link. */
+/* A button or link for something secondary, big enough for a finger. */
 .link {
+	display: inline-flex;
+	align-items: center;
 	min-height: 2.75rem;
 	padding: 0;
 	border: 0;
@@ -102,4 +104,14 @@ h2 {
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
 	cursor: pointer;
+}
+
+/* Only for screen readers. */
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }

@@ -17,10 +17,26 @@ import {
 	setLearningLanguage,
 	setLevel,
 	setModels,
-	setNativeLanguage
+	setNativeLanguage,
+	setTeacherStyle
 } from '../users.ts';
-import { createLesson, findLesson, getLesson, listLessons, listMessages } from './lessons.ts';
-import { lessonJob, refreshTopics, sendMessage, startReply, startReview, topicsJob } from './teacher.ts';
+import {
+	createLesson,
+	findLesson,
+	forgetInstructions,
+	getLesson,
+	getOpening,
+	listLessons,
+	listMessages
+} from './lessons.ts';
+import {
+	ensureOpening,
+	lessonJob,
+	openingJob,
+	sendMessage,
+	startReply,
+	startReview
+} from './teacher.ts';
 
 const HOUR = 60 * 60_000;
 
@@ -39,10 +55,14 @@ async function learnerOf(userId: string) {
 	return learner;
 }
 
-async function newLesson(learner: Learner, topic: string | null = 'the time') {
-	const { id } = await createLesson(learner.courseId, topic);
-	startReply(id);
-	await jobFinished(lessonJob(id));
+async function greet({ courseId }: Learner) {
+	await ensureOpening(courseId);
+	await jobFinished(openingJob(courseId));
+}
+
+async function newLesson(learner: Learner, text = 'the time, please') {
+	const { id } = await createLesson(learner.courseId);
+	await send(id, text);
 	return id;
 }
 
@@ -72,24 +92,28 @@ it('knows a learner only once the settings are filled in', async () => {
 
 it('saves a lesson with its title, messages and corrections', async () => {
 	const learner = await newLearner();
-	const id = await newLesson(learner);
-	expect(await getLesson(id)).toMatchObject({ topic: 'the time', title: 'A lesson' });
+	await greet(learner);
+	const id = await newLesson(learner, 'son la una');
+	expect(await getLesson(id)).toMatchObject({ title: 'A lesson' });
 
-	await send(id, 'son la una');
 	const conversation = await listMessages(id);
 	expect(conversation.map(({ author }) => author)).toEqual(['teacher', 'learner', 'teacher']);
+	expect(conversation[0]?.text).toBe('**Hola**, what shall we do?');
 	expect(conversation[1]?.corrections).toEqual([
 		{ wrong: 'son la una', right: 'es la una', why: 'One hour.' }
 	]);
 	expect(await describeLearner(learner)).toContain('"son la una", should be "es la una"');
 });
 
-it('gives the teacher the topic first and only new messages later', async () => {
-	const id = await newLesson(await newLearner(), '[debug]');
+it('tells the teacher how the lesson began, and later only what is new', async () => {
+	const learner = await newLearner();
+	await greet(learner);
+	const id = await newLesson(learner, 'the time [debug]');
 	const { claudeSession } = await getLesson(id);
 	await send(id, 'Hola [debug]');
-	const [first, , second] = (await listMessages(id)).map(({ text }) => text);
-	expect(JSON.parse(first ?? '').prompt).toContain('topic: [debug]');
+	const [, , first, , second] = (await listMessages(id)).map(({ text }) => text);
+	expect(JSON.parse(first ?? '').prompt).toContain('Teacher: **Hola**, what shall we do?');
+	expect(JSON.parse(first ?? '').prompt).toContain('writes]\n\nthe time [debug]');
 	const { prompt, args } = JSON.parse(second ?? '');
 	expect(prompt).toBe('<message>\nHola [debug]\n</message>');
 	expect(args).toContain(claudeSession);
@@ -113,7 +137,7 @@ it('accepts one message at a time', async () => {
 	const id = await newLesson(await newLearner());
 	expect(await Promise.all([sendMessage(id, 'uno'), sendMessage(id, 'dos')])).toEqual([true, false]);
 	await jobFinished(lessonJob(id));
-	expect(await listMessages(id)).toHaveLength(3);
+	expect(await listMessages(id)).toHaveLength(4);
 });
 
 it('keeps an unanswered message, so that it can be tried again', async () => {
@@ -133,13 +157,13 @@ it('keeps an unanswered message, so that it can be tried again', async () => {
 	log.mockRestore();
 });
 
-it('learns from a finished lesson and suggests new topics', async () => {
+it('learns from a finished lesson and prepares the next one', async () => {
 	const learner = await newLearner();
 	const id = await newLesson(learner);
 	await send(id, 'son la una');
 	startReview(id, learner.courseId);
 	await jobFinished(lessonJob(id));
-	await jobFinished(topicsJob(learner.courseId));
+	await jobFinished(openingJob(learner.courseId));
 
 	expect((await getLesson(id)).summary).toBe('You can say what time it is.');
 	expect(await listSkills(learner.courseId)).toMatchObject([
@@ -147,35 +171,54 @@ it('learns from a finished lesson and suggests new topics', async () => {
 	]);
 	const after = await learnerOf(learner.userId);
 	expect(after.interests).toBe('climbing');
-	expect(after.topics).toHaveLength(4);
+	expect((await getOpening(learner.courseId))?.ideas).toEqual(['Telling the time', 'Food']);
 	expect(await describeLearner(after)).toContain('Telling the time: Says "son la una"');
 });
 
 it('reviews a lesson that was left without finishing, once', async () => {
 	const learner = await newLearner();
 	const left = await newLesson(learner);
-	await send(left, 'Hola');
 	const fresh = await newLesson(learner);
-	await send(fresh, 'Hola');
-	const untouched = await newLesson(learner);
 	await db
 		.update(messages)
 		.set({ createdAt: new Date(Date.now() - HOUR) })
 		.where(eq(messages.lessonId, left));
 
-	const visit = async () => {
-		await refreshTopics(await learnerOf(learner.userId));
-		await jobFinished(topicsJob(learner.courseId));
-	};
-	await visit();
+	await greet(learner);
 	const { reviewedUpTo } = await getLesson(left);
 	expect(reviewedUpTo).not.toBeNull();
 	expect((await getLesson(fresh)).reviewedUpTo).toBeNull();
-	expect((await getLesson(untouched)).reviewedUpTo).toBeNull();
 
 	await db.update(lessons).set({ summary: 'kept' }).where(eq(lessons.id, left));
-	await visit();
+	await greet(learner);
 	expect((await getLesson(left)).summary).toBe('kept');
+});
+
+it('uses an opening once', async () => {
+	const learner = await newLearner();
+	await greet(learner);
+	const { id } = await createLesson(learner.courseId);
+	expect(await listMessages(id)).toHaveLength(1);
+	expect(await getOpening(learner.courseId)).toBeNull();
+	const { id: next } = await createLesson(learner.courseId);
+	expect(await listMessages(next)).toEqual([]);
+});
+
+it('follows changed settings, also in a lesson that has begun', async () => {
+	const learner = await newLearner();
+	const other = await newLearner('Eva');
+	await greet(other);
+	const id = await newLesson(learner);
+	await greet(learner);
+	await setTeacherStyle(learner.userId, 'cheeky');
+	await forgetInstructions(learner.userId);
+	expect(await getOpening(learner.courseId)).toBeNull();
+	expect(await getOpening(other.courseId)).not.toBeNull();
+
+	await send(id, 'Hola [debug]');
+	const { args, prompt } = JSON.parse((await listMessages(id)).at(-1)?.text ?? '');
+	expect(args.join(' ')).toContain('You are cheeky');
+	expect(prompt).toContain('Learner: the time, please');
 });
 
 it('shows lessons to their owner only, the latest used first', async () => {

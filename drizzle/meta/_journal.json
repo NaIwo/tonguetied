@@ -36,6 +36,20 @@
       "when": 1797962084219,
       "tag": "0004_native_languages",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797963236284,
+      "tag": "0005_opening",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797963237275,
+      "tag": "0006_drop_topics",
+      "breakpoints": true
     }
   ]
 }

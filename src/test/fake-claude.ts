@@ -41,9 +41,9 @@ if (options.resume === '00000000-0000-4000-8000-000000000000') {
 }
 
 const schema = options['json-schema'] ?? '';
-if (schema.includes('"topics"')) {
-	const topics = [1, 2, 3, 4].map((n) => ({ title: `Topic ${n}`, reason: `Reason ${n}` }));
-	print({ type: 'result', is_error: false, result: '', structured_output: { topics } });
+if (schema.includes('"greeting"')) {
+	const opening = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };
+	print({ type: 'result', is_error: false, result: '', structured_output: opening });
 } else if (schema.includes('"summary"')) {
 	const review = {
 		skills: [{ name: 'Telling the time', mastery: 'weak', note: 'Says "son la una"' }],

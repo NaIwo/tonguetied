@@ -7,7 +7,7 @@
 	type Props = {
 		job: { id: string } | null;
 		url: string;
-		/** Called with the progress, or null when there is none yet or the result has been loaded. */
+		/** Called with the progress, or null when there is none yet and when the job is over. */
 		onprogress?: (progress: T | null) => void;
 	};
 	let { job, url, onprogress }: Props = $props();
@@ -15,18 +15,27 @@
 	const RETRY_AFTER = 2000;
 	const id = $derived(job?.id);
 
+	async function watch(signal: AbortSignal) {
+		for (;;) {
+			try {
+				await follow<T>(url, signal, (progress) => onprogress?.(progress));
+				return await invalidateAll();
+			} catch {
+				// The connection broke, as when a phone is locked. The job itself goes on.
+				await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER));
+			}
+			if (signal.aborted) return;
+		}
+	}
+
 	$effect(() => {
 		if (!id) return;
 		const stop = new AbortController();
-		follow<T>(url, stop.signal, (progress) => onprogress?.(progress))
-			// The connection broke; the job itself goes on.
-			.catch(() => new Promise((resolve) => setTimeout(resolve, RETRY_AFTER)))
-			.then(async () => {
-				if (stop.signal.aborted) return;
-				await invalidateAll();
-				onprogress?.(null);
-			});
-		return () => stop.abort();
+		void watch(stop.signal);
+		return () => {
+			stop.abort();
+			onprogress?.(null);
+		};
 	});
 </script>
 

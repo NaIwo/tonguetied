@@ -4,7 +4,6 @@ export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
 export const NAME_MAX = 40;
 export const INTERESTS_MAX = 1000;
-export const TOPIC_MAX = 200;
 export const MESSAGE_MAX = 2000;
 
 export const DEFAULT_TEACHER_MODEL = 'opus';

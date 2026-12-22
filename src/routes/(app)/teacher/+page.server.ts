@@ -3,10 +3,16 @@ import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { currentLearner, type Learner } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { readForm } from '#lib/server/request.ts';
-import { createLesson, listLessons } from '#lib/server/teacher/lessons.ts';
-import { refreshTopics, startReply, startTopics, topicsJob } from '#lib/server/teacher/teacher.ts';
+import { createLesson, getOpening } from '#lib/server/teacher/lessons.ts';
+import {
+	ensureOpening,
+	openingJob,
+	sendMessage,
+	startOpening
+} from '#lib/server/teacher/teacher.ts';
+import { lessonLanguage } from '#lib/server/teacher/prompts.ts';
 import { requireUser } from '#lib/server/user.ts';
-import { field, textError, TOPIC_MAX } from '#lib/validation.ts';
+import { field, MESSAGE_MAX, textError } from '#lib/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function requireLearner(locals: App.Locals): Promise<Learner> {
@@ -17,42 +23,34 @@ async function requireLearner(locals: App.Locals): Promise<Learner> {
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const learner = await requireLearner(locals);
-	await refreshTopics(learner);
+	const key = openingJob(learner.courseId);
+	await ensureOpening(learner.courseId);
+	const job = currentJob(key);
 	return {
 		learning: learner.learning,
-		native: learner.native.code,
 		level: learner.level,
-		topics: learner.topics,
-		job: currentJob(topicsJob(learner.courseId)),
-		failure: lastFailure(topicsJob(learner.courseId)),
-		lessons: await listLessons(learner.courseId)
+		lessonLanguage: lessonLanguage(learner).code,
+		job,
+		opening: job ? null : await getOpening(learner.courseId),
+		failure: lastFailure(key)
 	};
 };
-
-async function start(userId: string, courseId: string, topic: string | null) {
-	if (!claudeLimit.hit(userId)) return fail(429, { topic, error: TOO_MANY_REQUESTS });
-	const { id } = await createLesson(courseId, topic);
-	startReply(id);
-	redirect(303, `/teacher/${id}`);
-}
 
 export const actions: Actions = {
 	start: async ({ request, locals }) => {
 		const { userId, courseId } = await requireLearner(locals);
-		const topic = field(await readForm(request), 'topic').replace(/\s+/g, ' ').trim();
-		const error = textError(topic, TOPIC_MAX, 'a topic');
-		if (error) return fail(400, { topic, error });
-		return start(userId, courseId, topic);
+		const text = field(await readForm(request), 'text').replace(/\r\n/g, '\n').trim();
+		const error = textError(text, MESSAGE_MAX, 'a message');
+		if (error) return fail(400, { text, error });
+		if (!claudeLimit.hit(userId)) return fail(429, { text, error: TOO_MANY_REQUESTS });
+		const { id } = await createLesson(courseId);
+		await sendMessage(id, text);
+		redirect(303, `/teacher/${id}`);
 	},
 
-	surprise: async ({ locals }) => {
+	retry: async ({ locals }) => {
 		const { userId, courseId } = await requireLearner(locals);
-		return start(userId, courseId, null);
-	},
-
-	topics: async ({ locals }) => {
-		const { userId, courseId } = await requireLearner(locals);
-		if (!claudeLimit.hit(userId)) return fail(429, { topic: '', error: TOO_MANY_REQUESTS });
-		startTopics(courseId);
+		if (!claudeLimit.hit(userId)) return fail(429, { text: '', error: TOO_MANY_REQUESTS });
+		startOpening(courseId);
 	}
 };

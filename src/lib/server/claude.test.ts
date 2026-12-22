@@ -20,8 +20,8 @@ it('continues a session', async () => {
 });
 
 it('returns data that follows a schema', async () => {
-	const { data } = await ask({ schema: { properties: { topics: {} } } });
-	expect(data).toHaveProperty('topics');
+	const { data } = await ask({ schema: { properties: { greeting: {} } } });
+	expect(data).toHaveProperty('greeting');
 });
 
 it('keeps tools, the project and secrets out of reach', async () => {

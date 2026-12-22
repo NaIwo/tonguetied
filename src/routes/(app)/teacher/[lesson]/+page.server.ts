@@ -29,7 +29,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const messages = await listMessages(lesson.id);
 	return {
 		lessonId: lesson.id,
-		title: lesson.title ?? lesson.topic ?? 'New lesson',
+		title: lesson.title ?? 'New lesson',
 		// Only while it covers the whole conversation.
 		summary: needsReview(lesson, messages) ? null : lesson.summary,
 		canFinish: needsReview(lesson, messages),

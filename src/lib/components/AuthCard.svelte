@@ -57,6 +57,12 @@
 	}
 
 	p {
-		margin: 1.25rem 0 0;
+		margin: 0.75rem 0 0;
+	}
+
+	/* Room for a finger. */
+	p :global(a) {
+		display: inline-block;
+		padding: 0.6rem 0.4rem;
 	}
 </style>
