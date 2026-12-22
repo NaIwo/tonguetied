@@ -1,0 +1,38 @@
+{
+	"name": "tonguetied",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
+	"scripts": {
+		"dev": "vite dev --host 0.0.0.0",
+		"build": "vite build",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+		"test": "vitest run",
+		"db:generate": "drizzle-kit generate"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"dependencies": {
+		"@node-rs/argon2": "^2.2.2",
+		"drizzle-orm": "^0.45.4",
+		"postgres": "^3.4.11"
+	},
+	"devDependencies": {
+		"@fontsource-variable/onest": "^5.3.2",
+		"@fontsource-variable/unbounded": "^5.3.1",
+		"@sveltejs/adapter-node": "^6.0.8",
+		"@sveltejs/kit": "^3.6.0",
+		"@sveltejs/vite-plugin-svelte": "^7.4.0",
+		"@types/node": "^24.19.5",
+		"drizzle-kit": "^0.31.11",
+		"svelte": "^5.63.0",
+		"svelte-check": "^4.8.2",
+		"typescript": "^6.0.3",
+		"vite": "^8.4.5",
+		"vitest": "^5.1.2"
+	}
+}

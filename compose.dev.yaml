@@ -1,0 +1,71 @@
+# Hot reload:  docker compose -f compose.dev.yaml up --build
+# Tests:       docker compose -f compose.dev.yaml run --rm --build test
+name: tonguetied-dev
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: tonguetied
+      POSTGRES_DB: tonguetied
+      POSTGRES_PASSWORD: tonguetied
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tonguetied -d tonguetied"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build:
+      context: .
+      target: dev
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &db-env
+      PGHOST: db
+      PGUSER: tonguetied
+      PGDATABASE: tonguetied
+      PGPASSWORD: tonguetied
+    ports:
+      - "127.0.0.1:${TONGUETIED_DEV_PORT:-5173}:5173"
+    volumes:
+      - ./src:/app/src:ro
+      - ./static:/app/static:ro
+      - ./drizzle:/app/drizzle
+
+  # A throwaway database, so tests never touch development data.
+  test-db:
+    image: postgres:18-alpine
+    profiles: [test]
+    environment:
+      POSTGRES_USER: tonguetied
+      POSTGRES_DB: tonguetied
+      POSTGRES_PASSWORD: tonguetied
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tonguetied -d tonguetied"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  test:
+    build:
+      context: .
+      # Includes the production build, which the HTTP tests start.
+      target: build
+    profiles: [test]
+    depends_on:
+      test-db:
+        condition: service_healthy
+    environment:
+      <<: *db-env
+      PGHOST: test-db
+    command: ["npm", "test"]
+
+volumes:
+  db:

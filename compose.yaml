@@ -1,0 +1,53 @@
+# Runs the app: docker compose up --build
+name: tonguetied
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tonguetied
+      POSTGRES_DB: tonguetied
+      # No port is published: only containers on this project's network (and, on Linux, users of
+      # this machine) can reach the database. Set your own password on a shared server.
+      POSTGRES_PASSWORD: ${TONGUETIED_DB_PASSWORD:-tonguetied}
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tonguetied -d tonguetied"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    security_opt:
+      - no-new-privileges:true
+
+  app:
+    build:
+      context: .
+      target: app
+    init: true
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: tonguetied
+      PGDATABASE: tonguetied
+      PGPASSWORD: ${TONGUETIED_DB_PASSWORD:-tonguetied}
+      # Must match the address in the browser, otherwise forms are rejected (CSRF).
+      ORIGIN: ${TONGUETIED_ORIGIN:-http://localhost:${TONGUETIED_PORT:-3000}}
+      # Only set behind a reverse proxy you control, e.g. X-Forwarded-For.
+      ADDRESS_HEADER: ${TONGUETIED_ADDRESS_HEADER:-}
+      XFF_DEPTH: ${TONGUETIED_XFF_DEPTH:-1}
+    ports:
+      - "${TONGUETIED_BIND:-127.0.0.1}:${TONGUETIED_PORT:-3000}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  db:
