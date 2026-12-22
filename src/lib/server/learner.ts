@@ -5,7 +5,7 @@ import { INTERESTS_MAX } from '../validation.ts';
 import type { Level } from '../levels.ts';
 import { db } from './db.ts';
 import type { TeacherStyle } from '../teacher-styles.ts';
-import { courses, languages, lessons, messages, mistakes, skills, users } from './schema.ts';
+import { courses, languages, lessons, mistakes, skills, users } from './schema.ts';
 
 export type Skill = Pick<typeof skills.$inferSelect, 'name' | 'mastery' | 'note'>;
 type Language = typeof languages.$inferSelect;
@@ -17,10 +17,19 @@ export type Learner = {
 	learning: Language;
 	native: Language;
 	interests: string;
+	gender: typeof users.$inferSelect.gender;
 	teacherStyle: TeacherStyle;
 	teacherModel: string;
 	helperModel: string;
 };
+
+/**
+ * Explanations only work in a language the learner understands. CEFR describes B1 as the first
+ * level of an independent user, who follows clear, standard speech on familiar matters, so that is
+ * where everything switches over to the language being learned.
+ */
+export const explainedIn = ({ level, native, learning }: Pick<Learner, 'level' | 'native' | 'learning'>) =>
+	level === 'A1' || level === 'A2' ? native : learning;
 
 const native = alias(languages, 'native');
 const learners = () =>
@@ -33,6 +42,7 @@ const learners = () =>
 			learning: languages,
 			native,
 			interests: users.interests,
+			gender: users.gender,
 			teacherStyle: users.teacherStyle,
 			teacherModel: users.teacherModel,
 			helperModel: users.helperModel
@@ -66,8 +76,11 @@ export const listSkills = (courseId: string): Promise<Skill[]> =>
 /** Adds skills, or updates the ones with the same name. */
 export async function saveSkills(courseId: string, changes: Skill[]) {
 	const known = new Map((await listSkills(courseId)).map(({ name }) => [name.toLowerCase(), name]));
-	for (const { name, mastery, note } of changes) {
-		const values = { mastery, note, updatedAt: new Date() };
+	for (const change of changes) {
+		// Everything saved here goes into later prompts, so it must not grow without end.
+		const name = change.name.slice(0, 100);
+		const { mastery } = change;
+		const values = { mastery, note: change.note.slice(0, 300), updatedAt: new Date() };
 		const savedName = known.get(name.toLowerCase()) ?? name;
 		known.set(name.toLowerCase(), savedName);
 		await db
@@ -77,8 +90,18 @@ export async function saveSkills(courseId: string, changes: Skill[]) {
 	}
 }
 
-/** Adds interests to the ones the user has typed, as long as they fit. */
-export async function addInterests(userId: string, found: string[]) {
+/** What a way of learning has found out about the person. */
+export type Discovery = {
+	/** Copies of the lines that turned out not to be true. */
+	wrongInterests: string[];
+	interests: string[];
+	gender: Learner['gender'];
+};
+
+/** Updates what is known about a person. New interests are added as long as they fit. */
+export async function savePerson(userId: string, { wrongInterests, interests, gender }: Discovery) {
+	const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
+	const key = (text: string) => clean(text).toLowerCase();
 	await db.transaction(async (tx) => {
 		const [user] = await tx
 			.select({ interests: users.interests })
@@ -86,15 +109,33 @@ export async function addInterests(userId: string, found: string[]) {
 			.where(eq(users.id, userId))
 			.for('update');
 		if (!user) return;
-		let { interests } = user;
-		for (const interest of found.map((text) => text.replace(/\s+/g, ' ').trim())) {
-			if (!interest || interests.toLowerCase().includes(interest.toLowerCase())) continue;
-			const longer = interests.trim() ? `${interests.trimEnd()}\n${interest}` : interest;
-			if (longer.length <= INTERESTS_MAX) interests = longer;
+		const wrong = new Set(wrongInterests.map(key));
+		let saved = user.interests
+			.split('\n')
+			.filter((line) => !wrong.has(key(line)))
+			.join('\n');
+		const known = new Set(saved.split(/[\n,;]/).map(key));
+		for (const interest of interests.map(clean)) {
+			if (!interest || known.has(key(interest))) continue;
+			known.add(key(interest));
+			const longer = saved.trim() ? `${saved.trimEnd()}\n${interest}` : interest;
+			if (longer.length <= INTERESTS_MAX) saved = longer;
 		}
-		await tx.update(users).set({ interests }).where(eq(users.id, userId));
+		await tx
+			.update(users)
+			.set({ interests: saved, ...(gender && { gender }) })
+			.where(eq(users.id, userId));
 	});
 }
+
+const DAY = 24 * 60 * 60_000;
+/** Not a date, because the teacher would start to talk about the season. */
+function howLongAgo(date: Date) {
+	const days = Math.round((Date.now() - date.getTime()) / DAY);
+	return days < 1 ? 'less than a day ago' : days === 1 ? 'a day ago' : `${days} days ago`;
+}
+
+const SUMMARIES = 3;
 
 /** Everything Claude should know about the learner, as plain text for a prompt. */
 export async function describeLearner(learner: Learner) {
@@ -102,7 +143,7 @@ export async function describeLearner(learner: Learner) {
 	const [known, recentLessons, recentMistakes] = await Promise.all([
 		listSkills(courseId),
 		db
-			.select({ title: lessons.title, date: lessons.createdAt })
+			.select({ title: lessons.title, summary: lessons.summary, date: lessons.createdAt })
 			.from(lessons)
 			.where(and(eq(lessons.courseId, courseId), isNotNull(lessons.title)))
 			.orderBy(desc(lessons.id))
@@ -110,9 +151,7 @@ export async function describeLearner(learner: Learner) {
 		db
 			.select({ wrong: mistakes.wrong, right: mistakes.right })
 			.from(mistakes)
-			.innerJoin(messages, eq(messages.id, mistakes.messageId))
-			.innerJoin(lessons, eq(lessons.id, messages.lessonId))
-			.where(eq(lessons.courseId, courseId))
+			.where(eq(mistakes.courseId, courseId))
 			.orderBy(desc(mistakes.id))
 			.limit(20)
 	]);
@@ -130,6 +169,8 @@ export async function describeLearner(learner: Learner) {
 		list('Getting better at', skillsThatAre('improving').map(({ name, note }) => `${name}: ${note}`)),
 		list('Knows', skillsThatAre('known').map(({ name }) => name)),
 		list('Latest mistakes', recentMistakes.map(({ wrong, right }) => `"${wrong}", should be "${right}"`)),
-		list('Latest lessons, newest first', recentLessons.map(({ title, date }) => `${title} (${date.toISOString().slice(0, 10)})`))
+		list('Latest lessons, newest first', recentLessons.map(({ title, summary, date }, index) =>
+			`${title} (${howLongAgo(date)})${summary && index < SUMMARIES ? `. Told afterwards: ${summary}` : ''}`
+		))
 	].join('\n\n');
 }

@@ -1,15 +1,17 @@
 // The teacher: opens lessons, replies in them and reviews them afterwards.
 // Everything here runs as a job; pages show its progress and read the result from the database.
-import { askClaude, ClaudeError, type ClaudeRequest } from '../claude.ts';
+import { isDeepStrictEqual } from 'node:util';
+import { askClaude, ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
 import { currentJob, jobFinished, lastFailure, startJob } from '../jobs.ts';
 import {
-	addInterests,
 	describeLearner,
 	learnerOfCourse,
+	savePerson,
 	saveSkills,
+	type Learner,
 	type Skill
 } from '../learner.ts';
-import { describeError } from '../log.ts';
+import { claudeLimit } from '../limits.ts';
 import type { Opening } from '../schema.ts';
 import {
 	addLearnerMessage,
@@ -31,24 +33,6 @@ const ABANDONED_AFTER = 30 * 60_000;
 export const lessonJob = (lessonId: string) => `lesson:${lessonId}`;
 export const openingJob = (courseId: string) => `opening:${courseId}`;
 
-export function explainFailure(error: unknown) {
-	if (!(error instanceof ClaudeError)) {
-		console.error(`Teacher: ${describeError(error)}`);
-		return 'Something went wrong. Try again.';
-	}
-	console.error(`Claude: ${error.failure}: ${error.message}`);
-	switch (error.failure) {
-		case 'signed-out':
-			return 'Claude Code is not signed in. Run: docker compose exec app claude auth login';
-		case 'usage-limit':
-			return 'The Claude usage limit has been reached. Try again later.';
-		case 'unknown-model':
-			return 'Claude does not know the chosen model. Change it in Settings.';
-		default:
-			return 'Claude did not answer. Try again.';
-	}
-}
-
 const transcript = (conversation: Message[]) =>
 	conversation
 		.map(({ author, text, corrections }) => {
@@ -56,6 +40,10 @@ const transcript = (conversation: Message[]) =>
 			return `${author === 'teacher' ? 'Teacher' : 'Learner'}: ${text}${noted.join('')}`;
 		})
 		.join('\n\n');
+
+/** False when the settings have changed while Claude was writing with the old ones. */
+const isCurrent = async (learner: Learner) =>
+	isDeepStrictEqual(await learnerOfCourse(learner.courseId), learner);
 
 /**
  * Saves a message and starts answering it. Saving is a part of the job, so nothing can slip in
@@ -87,6 +75,7 @@ export const startReply = (lessonId: string, before?: () => Promise<void>) =>
 
 			const news = unanswered.map(({ text }) => text).join('\n\n');
 			const request: ClaudeRequest = {
+				user: learner.userId,
 				model: learner.teacherModel,
 				effort: 'low',
 				system: teacherPrompt(learner, await describeLearner(learner)),
@@ -108,9 +97,11 @@ export const startReply = (lessonId: string, before?: () => Promise<void>) =>
 				throw error;
 			});
 
-			const reply = parseReply(answer.text);
+			const reply = parseReply(answer.text, true);
 			if (!reply.text) throw new ClaudeError('failed', 'The teacher wrote an empty reply');
-			await addTeacherMessage(lesson, { ...reply, session: answer.session }, unanswered.at(-1));
+			// A session keeps its instructions, so one with outdated settings is not resumed.
+			const session = (await isCurrent(learner)) ? answer.session : null;
+			await addTeacherMessage(lesson, { ...reply, session }, unanswered);
 		},
 		explainFailure
 	);
@@ -132,6 +123,8 @@ const REVIEW_SCHEMA = object({
 		})
 	),
 	interests: listOf(text),
+	wrongInterests: listOf(text),
+	gender: { type: 'string', enum: ['masculine', 'feminine', 'unknown'] },
 	summary: text
 });
 const OPENING_SCHEMA = object({ greeting: text, ideas: listOf(text) });
@@ -142,32 +135,48 @@ async function review(lessonId: string) {
 	const last = conversation.at(-1);
 	if (!last || !needsReview(lesson, conversation)) return;
 
+	// What was reviewed before must not count twice: old mistakes would undo later progress.
+	const { reviewedUpTo } = lesson;
+	const start = conversation.findIndex(({ id }) => !reviewedUpTo || id > reviewedUpTo);
+	const parts = [
+		start && `[Reviewed earlier, only for context]\n\n${transcript(conversation.slice(0, start))}`,
+		`[The lesson]\n\n${transcript(conversation.slice(start))}`
+	];
+
 	const learner = await learnerOfCourse(lesson.courseId);
 	const { data } = await askClaude({
+		user: learner.userId,
 		model: learner.helperModel,
 		effort: 'medium',
 		system: reviewPrompt(learner),
-		prompt: `[Records so far]\n\n${await describeLearner(learner)}\n\n[The lesson]\n\n${transcript(conversation)}`,
+		prompt: [`[Records so far]\n\n${await describeLearner(learner)}`, ...parts].filter(Boolean).join('\n\n'),
 		schema: REVIEW_SCHEMA
 	});
-	const result = data as { skills: Skill[]; interests: string[]; summary: string };
+	const result = data as {
+		skills: Skill[];
+		interests: string[];
+		wrongInterests: string[];
+		gender: 'masculine' | 'feminine' | 'unknown';
+		summary: string;
+	};
+	const gender = result.gender === 'unknown' ? null : result.gender;
 	await saveSkills(learner.courseId, result.skills);
-	await addInterests(learner.userId, result.interests);
-	await saveReview(lessonId, result.summary, last.id);
+	await savePerson(learner.userId, { ...result, gender });
+	await saveReview(lessonId, result.summary.slice(0, 1000), last.id);
 }
 
 async function prepareOpening(courseId: string) {
 	const learner = await learnerOfCourse(courseId);
 	const { data } = await askClaude({
+		user: learner.userId,
 		model: learner.helperModel,
 		effort: 'medium',
 		system: openingPrompt(learner),
 		prompt: await describeLearner(learner),
 		schema: OPENING_SCHEMA
 	});
-	// The settings may have changed in the meantime; the next visit will then ask again.
-	if (openingPrompt(await learnerOfCourse(courseId)) === openingPrompt(learner))
-		await saveOpening(courseId, data as Opening);
+	// If not, the next visit asks again.
+	if (await isCurrent(learner)) await saveOpening(courseId, data as Opening);
 }
 
 /** Reviews a lesson and, with what it showed, prepares the next one. */
@@ -182,31 +191,33 @@ export const startReview = (lessonId: string, courseId: string) =>
 		explainFailure
 	);
 
+/** Lessons left without finishing. One that could not be reviewed waits for the learner. */
+async function lessonsToReview(courseId: string) {
+	const abandoned = await listAbandonedLessons(courseId, new Date(Date.now() - ABANDONED_AFTER));
+	return abandoned.filter((id) => !lastFailure(lessonJob(id)));
+}
+
 /** Prepares the next lesson, first reviewing lessons that were left without finishing. */
 export const startOpening = (courseId: string) =>
 	startJob(
 		openingJob(courseId),
 		'opening',
 		async () => {
-			const abandoned = await listAbandonedLessons(courseId, new Date(Date.now() - ABANDONED_AFTER));
-			await Promise.all(
-				abandoned.map(async (id) => {
-					// As a job of that lesson, so that nobody writes in it in the meantime.
-					startJob(lessonJob(id), 'review', () => review(id), explainFailure);
-					await jobFinished(lessonJob(id));
-				})
-			);
+			// One after another, because each review builds on the records left by the one before.
+			for (const id of await lessonsToReview(courseId)) {
+				// As a job of that lesson, so that nobody writes in it in the meantime.
+				startJob(lessonJob(id), 'review', () => review(id), explainFailure);
+				await jobFinished(lessonJob(id));
+			}
 			await prepareOpening(courseId);
 		},
 		explainFailure
 	);
 
 /** Called when the learner comes to talk: prepares an opening if there is a reason to. */
-export async function ensureOpening(courseId: string) {
+export async function ensureOpening({ courseId, userId }: Learner) {
 	const key = openingJob(courseId);
 	if (currentJob(key) || lastFailure(key)) return;
-	const before = new Date(Date.now() - ABANDONED_AFTER);
-	const upToDate =
-		(await getOpening(courseId)) && !(await listAbandonedLessons(courseId, before)).length;
-	if (!upToDate) startOpening(courseId);
+	const upToDate = (await getOpening(courseId)) && !(await lessonsToReview(courseId)).length;
+	if (!upToDate && claudeLimit.hit(userId)) startOpening(courseId);
 }

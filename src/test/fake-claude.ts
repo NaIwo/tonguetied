@@ -11,7 +11,8 @@ const { values } = parseArgs({
 		resume: { type: 'string' },
 		'json-schema': { type: 'string' },
 		'system-prompt': { type: 'string' },
-		tools: { type: 'string' }
+		tools: { type: 'string' },
+		'no-session-persistence': { type: 'boolean' }
 	}
 });
 const options = values as Record<string, string | undefined>;
@@ -33,6 +34,7 @@ function fail(error: string, details: string) {
 if (options.model === 'no-such-model') fail('model_not_found', 'There is an issue with the model');
 if (options.model === 'signed-out') fail('authentication_failed', 'Not logged in');
 if (options.model === 'crash') process.exit(3);
+if (options.model === 'half-a-second') await new Promise((resolve) => setTimeout(resolve, 500));
 if (options.model === 'slow') await new Promise((resolve) => setTimeout(resolve, 60_000));
 if (options.resume === '00000000-0000-4000-8000-000000000000') {
 	const errors = [`No conversation found with session ID: ${options.resume}`];
@@ -41,6 +43,7 @@ if (options.resume === '00000000-0000-4000-8000-000000000000') {
 }
 
 const schema = options['json-schema'] ?? '';
+if (options.model === 'no-reviews' && schema.includes('"summary"')) process.exit(3);
 if (schema.includes('"greeting"')) {
 	const opening = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };
 	print({ type: 'result', is_error: false, result: '', structured_output: opening });
@@ -48,13 +51,15 @@ if (schema.includes('"greeting"')) {
 	const review = {
 		skills: [{ name: 'Telling the time', mastery: 'weak', note: 'Says "son la una"' }],
 		interests: ['climbing'],
-		summary: 'You can say what time it is.'
+		wrongInterests: ['chess'],
+		gender: 'feminine',
+		summary: prompt.includes('[debug]') ? prompt : 'You can say what time it is.'
 	};
 	print({ type: 'result', is_error: false, result: '', structured_output: review });
 } else {
 	const title = options.resume ? '' : '<title>A lesson</title>\n';
 	const mistakes = prompt.includes('son la una')
-		? '<mistakes>[{"wrong":"son la una","right":"es la una","why":"One hour."}]</mistakes>\n'
+		? '<mistakes>[{"wrong":"son la una","right":"es la una","why":"One hour.\\nNot two."}]</mistakes>\n'
 		: '';
 	const seen = {
 		prompt,
@@ -62,7 +67,11 @@ if (schema.includes('"greeting"')) {
 		env: Object.keys(process.env),
 		cwd: process.cwd()
 	};
-	const reply = prompt.includes('[debug]') ? JSON.stringify(seen) : '**Hola** <b>there</b>';
+	const reply = prompt.includes('[debug]')
+		? JSON.stringify(seen)
+		: prompt.includes('[deep]')
+			? `${'>'.repeat(5000)} deep`
+			: '**Hola** <b>there</b>';
 	const parts = [title, mistakes, reply];
 	print({ type: 'stream_event', event: { type: 'message_start' } });
 	for (const part of parts) say(part);

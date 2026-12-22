@@ -27,6 +27,9 @@ export const author = pgEnum('author', ['teacher', 'learner']);
 /** weak: gets it wrong. improving: right with help or most of the time. known: right on their own. */
 export const mastery = pgEnum('mastery', ['weak', 'improving', 'known']);
 
+/** The grammatical forms somebody uses about themselves, as in Polish "zrobiłem" or "zrobiłam". */
+export const gender = pgEnum('gender', ['masculine', 'feminine']);
+
 export const languages = pgTable('languages', {
 	/** BCP 47 tag, also used as the HTML `lang` of words in this language. */
 	code: text().primaryKey(),
@@ -53,6 +56,8 @@ export const users = pgTable('users', {
 	nativeLanguage: text().references(() => languages.code),
 	/** Free text, one interest per line. Typed by the user and extended after lessons. */
 	interests: text().notNull().default(''),
+	/** Noticed in lessons. Null until then, and texts are worded to fit anyone. */
+	gender: gender(),
 	teacherStyle: teacherStyle().notNull().default('warm'),
 	/** Claude Code model names: one talks in lessons, the other greets and reviews. */
 	teacherModel: text().notNull().default(DEFAULT_TEACHER_MODEL),
@@ -149,18 +154,20 @@ export const messages = pgTable(
 	(table) => [index().on(table.lessonId)]
 );
 
-/** Corrections of a learner's message. */
+/** What a learner got wrong, whichever way of learning noticed it. */
 export const mistakes = pgTable(
 	'mistakes',
 	{
 		id: id(),
-		messageId: uuid()
+		courseId: uuid()
 			.notNull()
-			.references(() => messages.id, { onDelete: 'cascade' }),
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		/** The message it was made in, if it was made in a lesson. */
+		messageId: uuid().references(() => messages.id, { onDelete: 'cascade' }),
 		wrong: text().notNull(),
 		right: text().notNull(),
 		/** The rule and the likely cause, in a language the learner understands. */
 		why: text().notNull()
 	},
-	(table) => [index().on(table.messageId)]
+	(table) => [index().on(table.courseId), index().on(table.messageId)]
 );

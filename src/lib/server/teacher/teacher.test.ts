@@ -2,18 +2,19 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { closeDb, db, migrate } from '../db.ts';
-import { jobFinished, lastFailure } from '../jobs.ts';
+import { currentJob, jobFinished, lastFailure } from '../jobs.ts';
 import {
-	addInterests,
 	currentLearner,
 	describeLearner,
 	listSkills,
+	savePerson,
 	saveSkills,
 	type Learner
 } from '../learner.ts';
 import { lessons, messages, users } from '../schema.ts';
 import {
 	createUser,
+	setInterests,
 	setLearningLanguage,
 	setLevel,
 	setModels,
@@ -55,9 +56,9 @@ async function learnerOf(userId: string) {
 	return learner;
 }
 
-async function greet({ courseId }: Learner) {
-	await ensureOpening(courseId);
-	await jobFinished(openingJob(courseId));
+async function greet(learner: Learner) {
+	await ensureOpening(learner);
+	await jobFinished(openingJob(learner.courseId));
 }
 
 async function newLesson(learner: Learner, text = 'the time, please') {
@@ -65,6 +66,13 @@ async function newLesson(learner: Learner, text = 'the time, please') {
 	await send(id, text);
 	return id;
 }
+
+/** As if nobody had written in the lesson for an hour. */
+const leave = (lessonId: string) =>
+	db
+		.update(messages)
+		.set({ createdAt: new Date(Date.now() - HOUR) })
+		.where(eq(messages.lessonId, lessonId));
 
 async function send(lessonId: string, text: string) {
 	await sendMessage(lessonId, text);
@@ -100,7 +108,7 @@ it('saves a lesson with its title, messages and corrections', async () => {
 	expect(conversation.map(({ author }) => author)).toEqual(['teacher', 'learner', 'teacher']);
 	expect(conversation[0]?.text).toBe('**Hola**, what shall we do?');
 	expect(conversation[1]?.corrections).toEqual([
-		{ wrong: 'son la una', right: 'es la una', why: 'One hour.' }
+		{ wrong: 'son la una', right: 'es la una', why: 'One hour.\nNot two.' }
 	]);
 	expect(await describeLearner(learner)).toContain('"son la una", should be "es la una"');
 });
@@ -159,6 +167,7 @@ it('keeps an unanswered message, so that it can be tried again', async () => {
 
 it('learns from a finished lesson and prepares the next one', async () => {
 	const learner = await newLearner();
+	await setInterests(learner.userId, 'chess');
 	const id = await newLesson(learner);
 	await send(id, 'son la una');
 	startReview(id, learner.courseId);
@@ -170,19 +179,17 @@ it('learns from a finished lesson and prepares the next one', async () => {
 		{ name: 'Telling the time', mastery: 'weak' }
 	]);
 	const after = await learnerOf(learner.userId);
-	expect(after.interests).toBe('climbing');
+	expect(after).toMatchObject({ interests: 'climbing', gender: 'feminine' });
 	expect((await getOpening(learner.courseId))?.ideas).toEqual(['Telling the time', 'Food']);
 	expect(await describeLearner(after)).toContain('Telling the time: Says "son la una"');
+	expect(await describeLearner(after)).toContain('Told afterwards: You can say what time it is.');
 });
 
 it('reviews a lesson that was left without finishing, once', async () => {
 	const learner = await newLearner();
 	const left = await newLesson(learner);
 	const fresh = await newLesson(learner);
-	await db
-		.update(messages)
-		.set({ createdAt: new Date(Date.now() - HOUR) })
-		.where(eq(messages.lessonId, left));
+	await leave(left);
 
 	await greet(learner);
 	const { reviewedUpTo } = await getLesson(left);
@@ -192,6 +199,21 @@ it('reviews a lesson that was left without finishing, once', async () => {
 	await db.update(lessons).set({ summary: 'kept' }).where(eq(lessons.id, left));
 	await greet(learner);
 	expect((await getLesson(left)).summary).toBe('kept');
+});
+
+it('does not try to review a lesson over and over when that fails', async () => {
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const learner = await newLearner();
+	const left = await newLesson(learner);
+	await leave(left);
+	await setModels(learner.userId, 'opus', 'no-reviews');
+	await greet(learner);
+	expect(lastFailure(lessonJob(left))).not.toBeNull();
+	expect(await getOpening(learner.courseId)).not.toBeNull();
+
+	await ensureOpening(learner);
+	expect(currentJob(openingJob(learner.courseId))).toBeNull();
+	log.mockRestore();
 });
 
 it('uses an opening once', async () => {
@@ -221,6 +243,31 @@ it('follows changed settings, also in a lesson that has begun', async () => {
 	expect(prompt).toContain('Learner: the time, please');
 });
 
+it('follows settings changed while the teacher is writing', async () => {
+	const learner = await newLearner();
+	const { id } = await createLesson(learner.courseId);
+	await setModels(learner.userId, 'half-a-second', 'sonnet');
+	await sendMessage(id, 'Hola');
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	await setTeacherStyle(learner.userId, 'cheeky');
+	await forgetInstructions(learner.userId);
+	await jobFinished(lessonJob(id));
+	expect(await listMessages(id)).toHaveLength(2);
+	expect((await getLesson(id)).claudeSession).toBeNull();
+});
+
+it('puts a correction under the message with the mistake', async () => {
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const learner = await newLearner();
+	await setModels(learner.userId, 'crash', 'sonnet');
+	const id = await newLesson(learner, 'son la una');
+	await setModels(learner.userId, 'opus', 'sonnet');
+	await send(id, 'Hola');
+	const corrected = (await listMessages(id)).map(({ corrections }) => corrections.length);
+	expect(corrected).toEqual([1, 0, 0]);
+	log.mockRestore();
+});
+
 it('shows lessons to their owner only, the latest used first', async () => {
 	const sam = await newLearner();
 	const eva = await newLearner('Eva');
@@ -243,6 +290,28 @@ it('updates a skill instead of adding it again', async () => {
 
 it('adds only new interests, and only while there is room', async () => {
 	const { userId } = await newLearner();
-	await addInterests(userId, ['cooking', 'Cooking', ' ', 'jazz\nmusic', 'x'.repeat(1000)]);
-	expect((await learnerOf(userId)).interests).toBe('cooking\njazz music');
+	const learn = async (interests: string[], wrongInterests: string[] = []) => {
+		await savePerson(userId, { interests, wrongInterests, gender: null });
+		return (await learnerOf(userId)).interests;
+	};
+	const long = 'x'.repeat(1000);
+	expect(await learn(['cooking', 'Cooking', ' ', 'jazz\nmusic', long])).toBe('cooking\njazz music');
+	expect(await learn(['art'], ['Cooking'])).toBe('jazz music\nart');
+	await setInterests(userId, 'martial arts, chess');
+	expect(await learn(['Chess', 'art'])).toBe('martial arts, chess\nart');
+});
+
+it('reviews only what is new in a lesson that goes on', async () => {
+	const learner = await newLearner();
+	const id = await newLesson(learner, 'son la una');
+	const finish = async () => {
+		startReview(id, learner.courseId);
+		await jobFinished(lessonJob(id));
+		await jobFinished(openingJob(learner.courseId));
+	};
+	await finish();
+	await send(id, 'gracias [debug]');
+	await finish();
+	const { summary } = await getLesson(id);
+	expect(summary).toMatch(/\[Reviewed earlier.*\][^[]*Learner: son la una[^]*\[The lesson\]\s+Learner: gracias/);
 });

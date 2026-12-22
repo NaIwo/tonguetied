@@ -109,18 +109,22 @@ export async function addLearnerMessage(lessonId: string, text: string) {
 	await db.insert(messages).values({ lessonId, author: 'learner', text });
 }
 
-/** Saves a reply together with the corrections of the message it answers. */
+/** Saves a reply together with the corrections of the messages it answers. */
 export async function addTeacherMessage(
 	lesson: Lesson,
-	reply: { title: string | null; text: string; corrections: Correction[]; session: string },
-	answered: Message | undefined
+	reply: { title: string | null; text: string; corrections: Correction[]; session: string | null },
+	answered: Message[]
 ) {
 	await db.transaction(async (tx) => {
 		await tx.insert(messages).values({ lessonId: lesson.id, author: 'teacher', text: reply.text });
-		if (answered && reply.corrections.length)
-			await tx
-				.insert(mistakes)
-				.values(reply.corrections.map((correction) => ({ messageId: answered.id, ...correction })));
+		if (reply.corrections.length)
+			await tx.insert(mistakes).values(
+				reply.corrections.map((correction) => {
+					const source = answered.findLast(({ text }) => text.includes(correction.wrong));
+					const messageId = (source ?? answered.at(-1))?.id;
+					return { courseId: lesson.courseId, messageId, ...correction };
+				})
+			);
 		await tx
 			.update(lessons)
 			.set({ claudeSession: reply.session, title: lesson.title ?? reply.title })
@@ -138,7 +142,7 @@ export const needsReview = (lesson: Pick<Lesson, 'reviewedUpTo'>, conversation: 
 			author === 'learner' && (!lesson.reviewedUpTo || id > lesson.reviewedUpTo)
 	);
 
-/** Unreviewed lessons in which nobody has written since `before`, latest first. */
+/** Unreviewed lessons in which nobody has written since `before`, oldest first, a few at a time. */
 export async function listAbandonedLessons(courseId: string, before: Date) {
 	const messageThat = (...conditions: (SQL | undefined)[]) =>
 		db
@@ -160,7 +164,7 @@ export async function listAbandonedLessons(courseId: string, before: Date) {
 				)
 			)
 		)
-		.orderBy(desc(lessons.id))
+		.orderBy(asc(lessons.id))
 		.limit(3);
 	return rows.map(({ id }) => id);
 }

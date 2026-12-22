@@ -1,10 +1,9 @@
 import { error, fail } from '@sveltejs/kit';
 import { currentJob, lastFailure } from '#lib/server/jobs.ts';
-import { learnerOfCourse } from '#lib/server/learner.ts';
+import { explainedIn, learnerOfCourse } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
-import { readForm } from '#lib/server/request.ts';
+import { readMessage } from '#lib/server/request.ts';
 import { findLesson, listMessages, needsReview } from '#lib/server/teacher/lessons.ts';
-import { lessonLanguage } from '#lib/server/teacher/prompts.ts';
 import {
 	lessonJob,
 	sendMessage,
@@ -12,7 +11,6 @@ import {
 	startReview
 } from '#lib/server/teacher/teacher.ts';
 import { requireUser } from '#lib/server/user.ts';
-import { field, MESSAGE_MAX, textError } from '#lib/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function requireLesson(locals: App.Locals, id: string) {
@@ -36,7 +34,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		waitsForReply: messages.at(-1)?.author !== 'teacher',
 		messages,
 		learning: learner.learning,
-		lessonLanguage: lessonLanguage(learner).code,
+		lessonLanguage: explainedIn(learner).code,
 		job,
 		failure: lastFailure(lessonJob(lesson.id))
 	};
@@ -47,11 +45,8 @@ const WAIT = 'Wait for the teacher first.';
 export const actions: Actions = {
 	send: async ({ request, locals, params }) => {
 		const lesson = await requireLesson(locals, params.lesson);
-		const text = field(await readForm(request), 'text').replace(/\r\n/g, '\n').trim();
-		const problem = textError(text, MESSAGE_MAX, 'a message');
-		if (problem) return fail(400, { text, error: problem });
-		if (!claudeLimit.hit(requireUser(locals).id))
-			return fail(429, { text, error: TOO_MANY_REQUESTS });
+		const { text, failure } = await readMessage(request, requireUser(locals).id);
+		if (failure) return failure;
 		if (!(await sendMessage(lesson.id, text))) return fail(409, { text, error: WAIT });
 	},
 

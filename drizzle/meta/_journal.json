@@ -50,6 +50,20 @@
       "when": 1797963237275,
       "tag": "0006_drop_topics",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797964446512,
+      "tag": "0007_mistakes_of_course",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797964631737,
+      "tag": "0008_gender",
+      "breakpoints": true
     }
   ]
 }

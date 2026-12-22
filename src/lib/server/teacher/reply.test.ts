@@ -20,7 +20,7 @@ it('never shows a part of a tag while the reply is being written', () => {
 
 it('ignores corrections it cannot use', () => {
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-	expect(parseReply('<mistakes>[oops</mistakes>Hola')).toMatchObject({ corrections: [], text: 'Hola' });
+	expect(parseReply('<mistakes>[oops</mistakes>Hola', true)).toMatchObject({ corrections: [], text: 'Hola' });
 	expect(log).toHaveBeenCalledOnce();
 	const odd = [correction, { wrong: 'a' }, null, { ...correction, right: correction.wrong }];
 	expect(parseReply(`<mistakes>${JSON.stringify(odd)}</mistakes>`).corrections).toEqual([correction]);

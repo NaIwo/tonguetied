@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { askClaude, type ClaudeRequest } from './claude.ts';
 
 const ask = (request: Partial<ClaudeRequest> = {}) =>
-	askClaude({ model: 'opus', effort: 'low', system: 'Teach.', prompt: 'Hola', ...request });
+	askClaude({ user: 'sam', model: 'opus', effort: 'low', system: 'Teach.', prompt: 'Hola', ...request });
 
 it('returns the text, showing it while it is being written', async () => {
 	const seen: string[] = [];
@@ -17,6 +17,19 @@ it('continues a session', async () => {
 	const next = await ask({ session });
 	expect(next.session).toBe(session);
 	expect(next.text).not.toContain('<title>');
+});
+
+it('answers everybody when many ask at once', async () => {
+	const answers = await Promise.all(Array.from({ length: 9 }, () => ask()));
+	expect(new Set(answers.map(({ session }) => session)).size).toBe(9);
+});
+
+it('does not let one person keep the others waiting', async () => {
+	const order: string[] = [];
+	const from = (user: string) =>
+		ask({ user, model: 'half-a-second' }).then(() => order.push(user));
+	await Promise.all([...Array.from({ length: 6 }, () => from('sam')), from('eva')]);
+	expect(order.indexOf('eva')).toBeLessThan(3);
 });
 
 it('returns data that follows a schema', async () => {

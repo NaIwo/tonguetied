@@ -80,7 +80,9 @@ export const actions: Actions = {
 		const interests = field(await readForm(request), 'interests').replace(/\r\n/g, '\n').trim();
 		if ([...interests].length > INTERESTS_MAX)
 			return fail(400, { interests, interestsError: `Use at most ${INTERESTS_MAX} characters.` });
-		await setInterests(requireUser(locals).id, interests);
+		const { id } = requireUser(locals);
+		await setInterests(id, interests);
+		await forgetInstructions(id);
 		return { interestsSaved: true };
 	},
 

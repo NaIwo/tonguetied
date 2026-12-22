@@ -6,8 +6,11 @@ import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { describeError } from './log.ts';
 
 export type ClaudeRequest = {
+	/** Whom it is for, so that one person cannot keep everybody else waiting. */
+	user: string;
 	model: string;
 	effort: 'low' | 'medium' | 'high';
 	/** Instructions. A resumed session keeps the ones it started with. */
@@ -37,10 +40,38 @@ export class ClaudeError extends Error {
 	}
 }
 
+/** Logs an error of a job that uses Claude, and says what to tell the user. */
+export function explainFailure(error: unknown) {
+	if (!(error instanceof ClaudeError)) {
+		console.error(describeError(error));
+		return 'Something went wrong. Try again.';
+	}
+	console.error(`Claude: ${error.failure}: ${error.message}`);
+	switch (error.failure) {
+		case 'signed-out':
+			return 'Claude Code is not signed in. Run: docker compose exec app claude auth login';
+		case 'usage-limit':
+			return 'The Claude usage limit has been reached. Try again later.';
+		case 'unknown-model':
+			return 'Claude does not know the chosen model. Change it in Settings.';
+		default:
+			return 'Claude did not answer. Try again.';
+	}
+}
+
 const TIMEOUT = 3 * 60_000;
 /** Each process takes a few hundred megabytes. */
 const MAX_PROCESSES = 4;
-const PASSED_ON = ['PATH', 'HOME', 'USER', 'LANG', 'TMPDIR', 'CLAUDE_CONFIG_DIR'];
+const MAX_PER_USER = 2;
+const PASSED_ON = [
+	'PATH',
+	'HOME',
+	'USER',
+	'LANG',
+	'TMPDIR',
+	'CLAUDE_CONFIG_DIR',
+	'CLAUDE_CODE_OAUTH_TOKEN'
+];
 
 const FAILURES: Record<string, ClaudeFailure> = {
 	authentication_failed: 'signed-out',
@@ -51,18 +82,33 @@ const FAILURES: Record<string, ClaudeFailure> = {
 };
 
 const running = new Set<ReturnType<typeof spawn>>();
-const waiting: (() => void)[] = [];
-let busy = 0;
 let stopping = false;
 
-async function takeTurn() {
-	if (busy < MAX_PROCESSES) busy++;
-	// The process that finishes hands its place over, so `busy` stays the same.
-	else await new Promise<void>((resolve) => waiting.push(resolve));
+const waiting: { user: string; start: () => void }[] = [];
+/** The user of every running process. */
+const active: string[] = [];
+
+/** Starts whoever has the fewest processes running, and among equals who came first. */
+function startNext() {
+	if (active.length >= MAX_PROCESSES) return;
+	const share = ({ user }: { user: string }) => active.filter((other) => other === user).length;
+	const fewest = Math.min(...waiting.map(share));
+	if (fewest >= MAX_PER_USER) return;
+	const [turn] = waiting.splice(waiting.findIndex((turn) => share(turn) === fewest), 1);
+	if (!turn) return;
+	active.push(turn.user);
+	turn.start();
+	startNext();
+}
+
+async function takeTurn(user: string) {
+	await new Promise<void>((start) => {
+		waiting.push({ user, start });
+		startNext();
+	});
 	return () => {
-		const next = waiting.shift();
-		if (next) next();
-		else busy--;
+		active.splice(active.indexOf(user), 1);
+		startNext();
 	};
 }
 
@@ -85,13 +131,14 @@ function options({ model, effort, system, session, schema }: ClaudeRequest) {
 	args.push('--safe-mode', '--restricted', '--strict-mcp-config', '--disable-slash-commands');
 	args.push('--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--tools', '');
 	args.push('--model', model, '--effort', effort, '--system-prompt', system);
-	if (schema) args.push('--json-schema', JSON.stringify(schema));
+	// These are never continued.
+	if (schema) args.push('--no-session-persistence', '--json-schema', JSON.stringify(schema));
 	if (session) args.push('--resume', session);
 	return args;
 }
 
 export async function askClaude(request: ClaudeRequest): Promise<ClaudeAnswer> {
-	const done = await takeTurn();
+	const done = await takeTurn(request.user);
 	try {
 		if (stopping) throw new ClaudeError('failed', 'The app is stopping');
 		return await run(request);

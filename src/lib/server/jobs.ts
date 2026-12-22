@@ -12,6 +12,8 @@ type Job = {
 };
 
 const FAILURES_KEPT = 1000;
+/** One person can have a lesson open on a few devices, but not more. */
+const MAX_LISTENERS = 10;
 const jobs = new Map<string, Job>();
 const failures = new Map<string, string>();
 
@@ -68,6 +70,7 @@ export const jobFinished = (key: string) => jobs.get(key)?.finished ?? Promise.r
 /** The progress of a job as lines of JSON, ending with `{"done": true}`. */
 export function followJob(key: string) {
 	const job = jobs.get(key);
+	if (job && job.listeners.size >= MAX_LISTENERS) return new Response(null, { status: 429 });
 	const encoder = new TextEncoder();
 	let send = () => {};
 	return new Response(
