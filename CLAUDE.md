@@ -30,6 +30,16 @@ when it starts.
   way of learning reads and updates it there.
 - `teacher/` is the first way of learning. Its prompts are in `prompts.ts`. A new one gets a folder
   next to it, a route in `(app)` and a line in `src/lib/modes.ts`, which also gives it a page in the settings.
+- `words/` is the vocabulary of a course. `store.ts` is the only way in, so that no word is there twice
+  (`keys.ts` says which words are the same); `writer.ts` has Claude propose and complete them;
+  `schedule.ts` is our own FSRS-6 with Anki's steps, limits and rounding, tested against recordings of
+  the real Anki; `import.ts` and `export.ts` move words and progress.
+- `anki/` reads and writes Anki packages and knows nothing about words. Files from people are only
+  read through `isolate.ts`, in a process with little memory and time, as they can be made to use up
+  both. Never change the fields or the names of the templates of the exported note type: Anki would
+  stop updating the cards people have.
+- The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
+- `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: simulated learners take lessons and another Claude judges them.
   Run it after changing a prompt.
 - Tests use `src/test/fake-claude.ts` in place of Claude Code.
