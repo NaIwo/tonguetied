@@ -27,7 +27,8 @@ import {
 	listTerms,
 	listTopics,
 	makeCards,
-	WordIndex
+	WordIndex,
+	type NewWord
 } from './store.ts';
 
 export const proposalJob = (courseId: string) => `words:${courseId}`;
@@ -229,6 +230,15 @@ export const startCompletion = (courseId: string) =>
 		},
 		explainFailure
 	);
+
+/** Saves what was found in a lesson or a text as it is; Claude completes it in the background. */
+export async function saveFound(learner: Learner, found: NewWord[]) {
+	if (!claudeLimit.hit(learner.userId)) return null;
+	const added = await addWords(learner, found.map((word) => ({ ...word, draft: true })));
+	const count = added.filter((word) => word?.isNew).length;
+	if (count) startCompletion(learner.courseId);
+	return count;
+}
 
 const noWords = (text: string) =>
 	new ClaudeError('failed', `No words in the answer: ${text.slice(0, 200)}`);

@@ -19,8 +19,8 @@ import {
 	startReview
 } from '#lib/server/teacher/teacher.ts';
 import { requireUser } from '#lib/server/user.ts';
-import { addWords, findSaved, isId, type NewWord } from '#lib/server/words/store.ts';
-import { startCompletion } from '#lib/server/words/writer.ts';
+import { findSaved, isId, type NewWord } from '#lib/server/words/store.ts';
+import { saveFound } from '#lib/server/words/writer.ts';
 import { field, textError } from '#lib/validation.ts';
 import { TERM_MAX, TEXT_MAX } from '#lib/words.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -73,13 +73,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	};
 };
 
-/** Puts words into the vocabulary as they are; Claude completes them in the background. */
 async function save(courseId: string, words: NewWord[]) {
-	const learner = await learnerOfCourse(courseId);
-	if (!claudeLimit.hit(learner.userId)) return fail(429, { saveError: TOO_MANY_REQUESTS });
-	const added = await addWords(learner, words);
-	if (added.some((word) => word?.isNew)) startCompletion(courseId);
-	return { saved: added.filter((word) => word?.isNew).length };
+	const saved = await saveFound(await learnerOfCourse(courseId), words);
+	return saved === null ? fail(429, { saveError: TOO_MANY_REQUESTS }) : { saved };
 }
 
 const WAIT = 'Wait for the teacher first.';
@@ -115,7 +111,7 @@ export const actions: Actions = {
 		if (saveError) return fail(400, { saveError });
 		const message = (await listMessages(lesson.id)).find(({ id }) => id === field(data, 'message'));
 		const context = sentenceWith(message?.text ?? lesson.summary ?? '', term);
-		return save(lesson.courseId, [{ term, context, draft: true, lessonId: lesson.id }]);
+		return save(lesson.courseId, [{ term, context, lessonId: lesson.id }]);
 	},
 
 	saveAll: async ({ locals, params }) => {
@@ -123,7 +119,6 @@ export const actions: Actions = {
 		const words = examplesIn(lesson.summary ?? '').map((one) => ({
 			...one,
 			context: `${one.term} – ${one.meaning}`,
-			draft: true,
 			lessonId: lesson.id
 		}));
 		return save(lesson.courseId, words);

@@ -3,6 +3,7 @@
 	import { tick, untrack } from 'svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
+	import Phrases from '#lib/components/Phrases.svelte';
 	import type { Aside, AsideSoFar } from '#lib/server/teacher/asides.ts';
 
 	type Props = {
@@ -104,25 +105,7 @@
 		<summary data-next>Save or ask</summary>
 		<div class="panel">
 			{#if phrases.length}
-				<Form action="?/save" keepLatest>
-					{#snippet children(_pending, choice)}
-						<input type="hidden" name="message" value={message} />
-						<ul aria-label="Save to words" {lang}>
-							{#each phrases as { term, isSaved } (term)}
-								{const done = $derived(isSaved || choice === term)}
-								<li>
-									<button name="term" value={term} class={{ done }} disabled={isSaved}>
-										<span dir="auto">{term}</span>
-										<svg viewBox="0 0 24 24" aria-hidden="true">
-											<path d={done ? 'm5 13 4.5 4.5L19 7' : 'M12 5v14M5 12h14'} />
-										</svg>
-										{#if isSaved}<span class="visually-hidden" lang="en">saved</span>{/if}
-									</button>
-								</li>
-							{/each}
-						</ul>
-					{/snippet}
-				</Form>
+				<Phrases {phrases} {lang} from={{ message }} />
 			{/if}
 			<Form action="?/ask" reset>
 				{#snippet children(pending)}
@@ -204,58 +187,13 @@
 		margin-top: 0.6rem;
 	}
 
-	ul {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	li {
-		max-width: 100%;
-	}
-
-	li button {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		max-width: 100%;
-		min-height: 2.75rem;
-		padding: 0.35rem 0.8rem 0.35rem 1rem;
-		border: 0;
-		border-radius: 1.3rem 1.3rem 1.3rem 0.3rem;
-		background: var(--raised);
-		color: var(--text);
-		font: 600 1rem / 1.3 var(--body);
-		text-align: start;
-		overflow-wrap: anywhere;
-		cursor: pointer;
-	}
-
-	li button:not(.done):hover {
-		background: var(--accent);
-		color: var(--on-accent);
-	}
-
-	.done {
-		background: var(--surface);
-		cursor: default;
-	}
-
-	svg {
-		flex: none;
+	.send svg {
 		width: 1.1rem;
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 2.5;
 		stroke-linecap: round;
 		stroke-linejoin: round;
-	}
-
-	.done svg {
-		color: var(--success);
 	}
 
 	.ask {
