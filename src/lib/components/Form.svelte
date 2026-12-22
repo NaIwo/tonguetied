@@ -9,10 +9,12 @@
 		reset?: boolean;
 		/** For forms made of several buttons: a click during a submit is sent next, not ignored. */
 		keepLatest?: boolean;
+		/** For forms with a file in them. */
+		files?: boolean;
 		/** `choice` is the value of the clicked button until its submit is finished. */
 		children: Snippet<[pending: boolean, choice: string | null]>;
 	};
-	let { action, reset = false, keepLatest = false, children }: Props = $props();
+	let { action, reset = false, keepLatest = false, files = false, children }: Props = $props();
 
 	let pending = $state(false);
 	let choice = $state<string | null>(null);
@@ -31,6 +33,7 @@
 		pending = true;
 		choice = value;
 		const focused = document.activeElement;
+		const place = formElement.closest('[data-message], section, main');
 
 		return async ({ result, update }) => {
 			await update({ reset: reset && result.type === 'success' });
@@ -51,8 +54,14 @@
 				// Leaving the field first makes screen readers read the error again.
 				invalid?.blur();
 				invalid?.focus();
-			} else if (focused instanceof HTMLElement && document.activeElement === document.body) {
-				focused.focus({ preventScroll: true });
+			} else if (document.activeElement === document.body) {
+				// What was used may be gone. Then the nearest thing to go on with is next.
+				const around = place?.isConnected ? place : document;
+				const next =
+					focused?.isConnected && focused !== document.body
+						? focused
+						: (around.querySelector('[data-next]') ?? document.querySelector('main h1'));
+				if (next instanceof HTMLElement) next.focus({ preventScroll: true });
 			}
 		};
 	};
@@ -61,6 +70,7 @@
 <form
 	method="POST"
 	{action}
+	enctype={files ? 'multipart/form-data' : undefined}
 	aria-busy={pending}
 	novalidate
 	{@attach fromAction((form: HTMLFormElement) => enhance(form, submit))}

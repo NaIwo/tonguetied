@@ -1,0 +1,412 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import CardFace from '#lib/components/CardFace.svelte';
+	import Form from '#lib/components/Form.svelte';
+	import Page from '#lib/components/Page.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	/** The card whose answer is shown. */
+	let shown = $state('');
+	/** When the card appeared. */
+	let since = 0;
+	const id = $derived(data.card ? `${data.card.id} ${data.card.reps}` : '');
+	const revealed = $derived(data.revealed || (id !== '' && shown === id));
+	const query = $derived(data.extra ? `extra=${data.extra}&` : '');
+	const at = $derived(`${data.extra ? `extra=${data.extra}&` : ''}/`);
+
+	$effect(() => {
+		void id;
+		// A card that comes back is asked again.
+		shown = '';
+		since = performance.now();
+	});
+
+	let answers = $state<HTMLElement>();
+	async function reveal(event?: Event) {
+		event?.preventDefault();
+		shown = id;
+		await tick();
+		answers?.querySelector<HTMLElement>('[value="3"]')?.focus({ preventScroll: true });
+		answers?.scrollIntoView({ block: 'nearest' });
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (!data.card || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+		const { target, key } = event;
+		const isPress = key === ' ' || key === 'Enter';
+		if (target instanceof HTMLElement) {
+			if (target.closest('input, textarea, select')) return;
+			// These keys press whatever has the focus.
+			if (isPress && target.closest('a:not(.show), button, summary')) return;
+		}
+		if (!revealed) {
+			if (isPress) void reveal(event);
+			return;
+		}
+		// As in Anki: the space bar is "Good".
+		const rating = key === ' ' ? '3' : key;
+		const button = answers?.querySelector<HTMLElement>(`[value="${CSS.escape(rating)}"]`);
+		if (!button) return;
+		event.preventDefault();
+		button.click();
+	}
+
+	const minutes = $derived(
+		data.nextAt ? Math.max(1, Math.round((data.nextAt.getTime() - Date.now()) / 60_000)) : 0
+	);
+	const most = $derived(Math.max(1, ...(data.coming ?? [])));
+	const DAY = 24 * 60 * 60_000;
+	const weekday = (index: number) =>
+		index === 0
+			? 'Tomorrow'
+			: new Date(Date.now() + (index + 1) * DAY).toLocaleDateString('en', { weekday: 'short' });
+	const count = (cards: number) => `${cards} ${cards === 1 ? 'card' : 'cards'}`;
+</script>
+
+<svelte:window {onkeydown} />
+
+<svelte:head>
+	<title>Review – Tonguetied</title>
+</svelte:head>
+
+<Page title="Review" back={{ href: '/words', name: 'Words' }}>
+	{#snippet actions()}
+		{#if data.canUndo}
+			<Form action="?{at}undo">
+				{#snippet children()}<button class="link">Undo</button>{/snippet}
+			</Form>
+		{/if}
+	{/snippet}
+
+	{#if data.card}
+		{const { word, direction, state } = $derived(data.card)}
+		<p class="left">
+			<span class={{ now: state === 'new' }}><b>{data.left.new}</b> new</span>
+			<span class={{ now: state === 'learning' || state === 'relearning' }}>
+				<b>{data.left.learning}</b> learning
+			</span>
+			<span class={{ now: state === 'review' }}><b>{data.left.review}</b> to review</span>
+		</p>
+
+		<div class="card" aria-live="polite">
+			{#key `${id} ${revealed}`}
+				<div class={['face', { flip: revealed && !data.revealed }]}>
+					<CardFace
+						{word}
+						{direction}
+						side={revealed ? 'back' : 'front'}
+						design={data.design}
+						lang={data.lang}
+						native={data.native}
+					/>
+				</div>
+			{/key}
+		</div>
+
+		{#if revealed}
+			<div class="room" bind:this={answers}>
+				<Form action="?{at}answer">
+					{#snippet children(pending, choice)}
+						<input type="hidden" name="card" value={data.card?.id} />
+						<input type="hidden" name="reps" value={data.card?.reps} />
+						<div class="answers">
+							{#each data.buttons as { rating, name, next } (rating)}
+								<button
+									name="rating"
+									value={rating}
+									class={['answer', `r${rating}`, { chosen: pending && choice === String(rating) }]}
+									onclick={({ currentTarget }) => {
+										const took = currentTarget.form?.elements.namedItem('took');
+										if (took instanceof HTMLInputElement)
+											took.value = String(Math.round(performance.now() - since));
+									}}
+								>
+									<strong>{name}</strong>
+									<small>{next}</small>
+								</button>
+							{/each}
+						</div>
+						<input type="hidden" name="took" value="0" />
+					{/snippet}
+				</Form>
+			</div>
+			<details>
+				<summary class="link">More</summary>
+				<div class="more">
+					<Form action="?{at}known">
+						{#snippet children()}
+							<button class="link" name="word" value={word.id}>I know this word</button>
+						{/snippet}
+					</Form>
+					<Form action="?{at}pause">
+						{#snippet children()}
+							<button class="link" name="word" value={word.id}>Pause it</button>
+						{/snippet}
+					</Form>
+					<a class="link" href="/words/{word.id}">Edit</a>
+				</div>
+			</details>
+		{:else}
+			<a
+				class="button show"
+				href="?{query}answer={data.card.id}"
+				role="button"
+				data-next
+				data-sveltekit-preload-data="off"
+				onclick={reveal}>Show answer</a
+			>
+		{/if}
+	{:else}
+		<div class="done">
+			<h2 tabindex="-1" data-next>
+				{#if !data.hasCards}
+					No flashcards yet
+				{:else if data.nextAt}
+					Next card in {minutes} {minutes === 1 ? 'minute' : 'minutes'}
+				{:else}
+					Done for today
+				{/if}
+			</h2>
+			{#if data.moreNew}
+				<a class="button" href="/words/review?extra={data.extra + 10}">
+					{Math.min(10, data.moreNew)} more new
+				</a>
+			{:else}
+				<a class="button" href="/words/new">New words</a>
+			{/if}
+		</div>
+		{#if data.coming?.some(Boolean)}
+			<section aria-labelledby="coming">
+				<h2 id="coming">Reviews coming up</h2>
+				<ol>
+					{#each data.coming as cards, index (index)}
+						<li>
+							<span>{weekday(index)}</span>
+							<meter min="0" max={most} value={cards} aria-label={count(cards)}></meter>
+							<b>{cards}</b>
+						</li>
+					{/each}
+				</ol>
+			</section>
+		{/if}
+	{/if}
+</Page>
+
+<style>
+	.left {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
+		margin: -0.75rem 0 -0.75rem;
+		color: var(--muted);
+	}
+
+	.now {
+		color: var(--text);
+		text-decoration: underline;
+		text-decoration-color: var(--accent);
+		text-decoration-thickness: 2px;
+		text-underline-offset: 0.35em;
+	}
+
+	.card {
+		perspective: 70rem;
+	}
+
+	.face {
+		display: grid;
+		min-height: min(25rem, 52svh);
+	}
+
+	/* The card lies on the page itself; its own ground is for Anki. */
+	.card :global(.tt) {
+		padding: 0;
+		background: none;
+	}
+
+	.card :global(.tt-card) {
+		max-width: none;
+		min-height: 100%;
+	}
+
+	@keyframes flip {
+		from {
+			opacity: 0.4;
+			transform: rotateY(-55deg) scale(0.96);
+		}
+	}
+
+	.flip {
+		animation: flip 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
+	}
+
+	.show {
+		width: 100%;
+	}
+
+	/* Always within reach of a thumb. */
+	.room,
+	.show {
+		position: sticky;
+		z-index: 1;
+		bottom: calc(0.75rem + env(safe-area-inset-bottom));
+	}
+
+	.answers {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 0.5rem;
+	}
+
+	.room {
+		container-type: inline-size;
+	}
+
+	/* Two and two when the text is large. */
+	@container (max-width: 16rem) {
+		.answers {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	.answer {
+		display: grid;
+		justify-items: center;
+		min-height: 4rem;
+		padding: 0.6rem 0.25rem;
+		border: 2px solid var(--line);
+		border-radius: 1.3rem 1.3rem 1.3rem 0.3rem;
+		background: var(--surface);
+		color: var(--text);
+		font: 600 1.0625rem / 1.3 var(--body);
+		cursor: pointer;
+	}
+
+	.answer small {
+		color: var(--muted);
+		font-size: 0.925rem;
+		font-weight: 500;
+	}
+
+	.answer:hover,
+	.chosen {
+		background: var(--raised);
+		border-color: var(--text);
+	}
+
+	.r1 {
+		border-color: var(--tongue);
+	}
+
+	.r3 {
+		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--on-accent);
+	}
+
+	.r3 small {
+		color: inherit;
+	}
+
+	.r3:hover,
+	.r3.chosen {
+		background: #ff937f;
+	}
+
+	.r4 {
+		border-color: var(--success);
+	}
+
+	details {
+		margin-top: -1rem;
+	}
+
+	summary {
+		width: fit-content;
+		color: var(--muted);
+		list-style: none;
+	}
+
+	summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.more {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.75rem;
+	}
+
+	.done {
+		display: grid;
+		justify-items: start;
+		gap: 1.25rem;
+		padding-block: 1rem;
+	}
+
+	h2 {
+		margin: 0;
+		font: 650 1.35rem / 1.3 var(--display);
+	}
+
+	section {
+		display: grid;
+		gap: 0.75rem;
+	}
+
+	section h2 {
+		font-size: 1.1rem;
+	}
+
+	ol {
+		display: grid;
+		gap: 0.35rem;
+		max-width: 26rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		display: grid;
+		grid-template-columns: 5.5rem 1fr 2.5rem;
+		align-items: center;
+		gap: 0.75rem;
+		color: var(--muted);
+	}
+
+	li b {
+		color: var(--text);
+		font-weight: 600;
+		text-align: right;
+	}
+
+	meter {
+		width: 100%;
+		height: 0.6rem;
+		border: 0;
+		border-radius: 1rem;
+		background: var(--surface);
+		appearance: none;
+	}
+
+	meter::-webkit-meter-inner-element,
+	meter::-webkit-meter-bar {
+		height: 0.6rem;
+		border: 0;
+		border-radius: 1rem;
+		background: var(--surface);
+	}
+
+	meter::-webkit-meter-optimum-value {
+		border-radius: 1rem;
+		background: var(--accent);
+	}
+
+	meter::-moz-meter-bar {
+		border-radius: 1rem;
+		background: var(--accent);
+	}
+</style>
