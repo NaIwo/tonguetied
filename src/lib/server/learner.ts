@@ -6,6 +6,7 @@ import type { Level } from '../levels.ts';
 import { db } from './db.ts';
 import type { TeacherStyle } from '../teacher-styles.ts';
 import { courses, languages, lessons, mistakes, skills, users } from './schema.ts';
+import { wordsInProgress } from './words/reviews.ts';
 
 export type Skill = Pick<typeof skills.$inferSelect, 'name' | 'mastery' | 'note'>;
 type Language = typeof languages.$inferSelect;
@@ -173,7 +174,7 @@ const PLANS = 3;
 /** Everything Claude should know about the learner, as plain text for a prompt. */
 export async function describeLearner(learner: Learner, openMistakes?: OpenMistake[]) {
 	const { courseId, name, level, learning, native, interests } = learner;
-	const [known, recentLessons, toFix] = await Promise.all([
+	const [known, recentLessons, toFix, words] = await Promise.all([
 		listSkills(courseId),
 		db
 			.select({ title: lessons.title, next: lessons.next, date: lessons.createdAt })
@@ -181,7 +182,8 @@ export async function describeLearner(learner: Learner, openMistakes?: OpenMista
 			.where(and(eq(lessons.courseId, courseId), isNotNull(lessons.title)))
 			.orderBy(desc(lessons.id))
 			.limit(15),
-		openMistakes ?? listOpenMistakes(courseId)
+		openMistakes ?? listOpenMistakes(courseId),
+		wordsInProgress(courseId)
 	]);
 	const skillsThatAre = (mastery: Skill['mastery']) =>
 		known.filter((skill) => skill.mastery === mastery).slice(0, 40);
@@ -198,6 +200,9 @@ export async function describeLearner(learner: Learner, openMistakes?: OpenMista
 		list('Knows', skillsThatAre('known').map(({ name }) => name)),
 		list('Mistakes to come back to', toFix.map(({ ids, wrong, right, why }, index) =>
 			`${index + 1}. "${wrong}", should be "${right}"${ids.length > 1 ? `, ${ids.length} times` : ''}. ${why}`
+		)),
+		list('Words on their flashcards, not learned yet', words.map(({ term, meaning, lapses }) =>
+			`${term}: ${meaning}${lapses > 1 ? ' (keeps forgetting it)' : ''}`
 		)),
 		list('Latest lessons, newest first', recentLessons.map(({ title, next, date }, index) =>
 			`${title} (${howLongAgo(date)})${next && index < PLANS ? `. Left for next time: ${next}` : ''}`

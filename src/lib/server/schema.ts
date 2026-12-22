@@ -1,19 +1,26 @@
 import { sql } from 'drizzle-orm';
 import {
 	boolean,
+	doublePrecision,
 	index,
 	integer,
 	jsonb,
 	pgEnum,
 	pgTable,
+	primaryKey,
+	smallint,
 	text,
 	timestamp,
 	unique,
 	uuid
 } from 'drizzle-orm/pg-core';
+import { CARD_DESIGNS } from '../card-designs.ts';
 import { LEVELS } from '../levels.ts';
 import { TEACHER_STYLES } from '../teacher-styles.ts';
 import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
+import { CARD_STATES, DIRECTIONS, LINKS, WORD_KINDS } from '../words.ts';
+import type { PackageSummary } from './anki/describe.ts';
+import type { AnkiPackage } from './anki/types.ts';
 
 const id = () =>
 	uuid()
@@ -29,6 +36,12 @@ export const mastery = pgEnum('mastery', ['weak', 'improving', 'known']);
 
 /** The grammatical forms somebody uses about themselves, as in Polish "zrobiłem" or "zrobiłam". */
 export const gender = pgEnum('gender', ['masculine', 'feminine']);
+
+export const cardDesign = pgEnum('card_design', CARD_DESIGNS);
+export const direction = pgEnum('direction', DIRECTIONS);
+export const cardState = pgEnum('card_state', CARD_STATES);
+export const wordKind = pgEnum('word_kind', WORD_KINDS);
+export const wordLink = pgEnum('word_link', LINKS);
 
 export const languages = pgTable('languages', {
 	/** BCP 47 tag, also used as the HTML `lang` of words in this language. */
@@ -62,6 +75,14 @@ export const users = pgTable('users', {
 	/** Claude Code model names: one talks in lessons, the other greets and reviews. */
 	teacherModel: text().notNull().default(DEFAULT_TEACHER_MODEL),
 	helperModel: text().notNull().default(DEFAULT_HELPER_MODEL),
+	cardDesign: cardDesign().notNull().default('tongue'),
+	/** Which way round new flashcards ask. Null for both. */
+	cardDirection: direction(),
+	/** The same limits and the same meaning as in Anki. */
+	newPerDay: integer().notNull().default(20),
+	reviewsPerDay: integer().notNull().default(200),
+	/** The share of answers to get right; a higher one means shorter intervals. In percent. */
+	retention: smallint().notNull().default(90),
 	createdAt: createdAt()
 });
 
@@ -82,6 +103,21 @@ export const sessions = pgTable(
 /** How the teacher starts the next lesson, and answers the learner can pick with one tap. */
 export type Opening = { greeting: string; ideas: string[] };
 
+/** A word as Claude writes it, before it is saved. */
+export type WordDraft = {
+	term: string;
+	meaning: string;
+	kind: (typeof WORD_KINDS)[number];
+	topic: string;
+	example: string;
+	exampleMeaning: string;
+	note: string;
+	related: { term: string; how: (typeof LINKS)[number] }[];
+};
+/** Words written for a topic, until the learner has gone through them. */
+/** The id tells a page that is out of date from the current one. */
+export type Proposal = { id: string; topic: string; words: WordDraft[] };
+
 /** One person learning one language. Everything known about their progress hangs off this. */
 export const courses = pgTable(
 	'courses',
@@ -96,6 +132,9 @@ export const courses = pgTable(
 		level: level().notNull(),
 		/** Prepared ahead, so that nobody waits for it. Null once used or out of date. */
 		opening: jsonb().$type<Opening>(),
+		proposal: jsonb().$type<Proposal>(),
+		/** Ideas for topics to learn words from. Null when there are none left. */
+		topics: jsonb().$type<string[]>(),
 		createdAt: createdAt()
 	},
 	(table) => [unique().on(table.userId, table.language)]
@@ -174,4 +213,152 @@ export const mistakes = pgTable(
 		fixedAt: timestamp({ withTimezone: true })
 	},
 	(table) => [index().on(table.courseId), index().on(table.messageId)]
+);
+
+/** The vocabulary of a course: everything the learner has saved, is learning or knows. */
+export const words = pgTable(
+	'words',
+	{
+		id: id(),
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		/** As in a dictionary, with the article where there is one: "la mano". */
+		term: text().notNull(),
+		/** What makes two spellings the same word, see words/keys.ts. */
+		key: text().notNull(),
+		/** The gender its article shows, which tells "el capital" from "la capital". Or empty. */
+		article: text().notNull().default(''),
+		/** Other forms it was saved as, such as "manzanas" for "la manzana"; see keys.ts. */
+		forms: text().array().notNull().default([]),
+		/** In the native language. Empty until Claude has filled it in. */
+		meaning: text().notNull().default(''),
+		kind: wordKind().notNull().default('other'),
+		/** In the language of explanations. Empty when there is none. */
+		topic: text().notNull().default(''),
+		example: text().notNull().default(''),
+		exampleMeaning: text().notNull().default(''),
+		note: text().notNull().default(''),
+		/** The learner says they know it. It is then neither asked nor proposed. */
+		known: boolean().notNull().default(false),
+		/** Saved as it was found, so Claude still has to complete it. */
+		draft: boolean().notNull().default(false),
+		/** The sentence it was found in, for completing it. */
+		context: text().notNull().default(''),
+		/** The lesson it was saved in. */
+		lessonId: uuid().references(() => lessons.id, { onDelete: 'set null' }),
+		/** The note in Anki it was imported from. */
+		ankiGuid: text(),
+		/** Notes in Anki of words that have been joined with this one. */
+		ankiAliases: text().array().notNull().default([]),
+		/** Where it is in Anki, if it is there. */
+		ankiDeck: text(),
+		exportedAt: timestamp({ withTimezone: true }),
+		createdAt: createdAt(),
+		/** When the text last changed. */
+		updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow()
+	},
+	(table) => [unique().on(table.courseId, table.key, table.article), index().on(table.lessonId)]
+);
+
+/** Words worth seeing together. Stored once for a pair, with the smaller id first. */
+export const wordLinks = pgTable(
+	'word_links',
+	{
+		wordId: uuid()
+			.notNull()
+			.references(() => words.id, { onDelete: 'cascade' }),
+		otherId: uuid()
+			.notNull()
+			.references(() => words.id, { onDelete: 'cascade' }),
+		how: wordLink().notNull()
+	},
+	(table) => [primaryKey({ columns: [table.wordId, table.otherId] }), index().on(table.otherId)]
+);
+
+/** A flashcard: a word asked in one direction. Works like a card in Anki, see words/schedule.ts. */
+export const cards = pgTable(
+	'cards',
+	{
+		id: id(),
+		wordId: uuid()
+			.notNull()
+			.references(() => words.id, { onDelete: 'cascade' }),
+		direction: direction().notNull(),
+		state: cardState().notNull().default('new'),
+		due: timestamp({ withTimezone: true }).notNull().defaultNow(),
+		/** Days between the last review and the next one; 0 while it is new or being learned. */
+		interval: integer().notNull().default(0),
+		/** The memory of FSRS. Null for new cards. */
+		stability: doublePrecision(),
+		difficulty: doublePrecision(),
+		/** Which learning step it is on. */
+		step: smallint().notNull().default(0),
+		reps: integer().notNull().default(0),
+		lapses: integer().notNull().default(0),
+		lastReview: timestamp({ withTimezone: true }),
+		suspended: boolean().notNull().default(false)
+	},
+	(table) => [unique().on(table.wordId, table.direction)]
+);
+
+/** What a card was like before a review. */
+export type CardBefore = Pick<
+	typeof cards.$inferSelect,
+	'state' | 'interval' | 'stability' | 'difficulty' | 'step' | 'reps' | 'lapses'
+> & { due: string; lastReview: string | null };
+
+export const reviews = pgTable(
+	'reviews',
+	{
+		id: id(),
+		cardId: uuid()
+			.notNull()
+			.references(() => cards.id, { onDelete: 'cascade' }),
+		at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+		/** 1 again, 2 hard, 3 good, 4 easy. */
+		rating: smallint().notNull(),
+		/** The state before the answer. */
+		state: cardState().notNull(),
+		/** Days until the next review that followed from it; 0 while it is being learned. */
+		interval: integer().notNull(),
+		/** How long the answer took, in milliseconds. */
+		took: integer().notNull().default(0),
+		/** For taking the answer back. Null for reviews from Anki. */
+		before: jsonb().$type<CardBefore>()
+	},
+	(table) => [unique().on(table.cardId, table.at)]
+);
+
+/** An Anki package that was uploaded and waits for the learner to say what to do with it. */
+export const imports = pgTable('imports', {
+	/** One at a time is enough; the next one replaces it. */
+	courseId: uuid()
+		.primaryKey()
+		.references(() => courses.id, { onDelete: 'cascade' }),
+	name: text().notNull(),
+	/** For the page that asks about it; the content can be long. */
+	summary: jsonb().$type<PackageSummary>().notNull(),
+	content: jsonb().$type<AnkiPackage>().notNull(),
+	createdAt: createdAt()
+});
+
+/** A question asked on the side of a lesson. It is not a part of the conversation. */
+export const asides = pgTable(
+	'asides',
+	{
+		id: id(),
+		lessonId: uuid()
+			.notNull()
+			.references(() => lessons.id, { onDelete: 'cascade' }),
+		/** The message it is about. */
+		messageId: uuid()
+			.notNull()
+			.references(() => messages.id, { onDelete: 'cascade' }),
+		quote: text().notNull().default(''),
+		question: text().notNull(),
+		answer: text(),
+		createdAt: createdAt()
+	},
+	(table) => [index().on(table.lessonId), index().on(table.messageId)]
 );

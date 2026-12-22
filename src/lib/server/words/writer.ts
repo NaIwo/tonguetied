@@ -1,0 +1,281 @@
+// Has Claude write words: for a topic, and for what the learner has saved on the way. Everything
+// here runs as a job, like in teacher.ts.
+import { and, eq } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
+import { db } from '../db.ts';
+import { currentJob, lastFailure, startJob } from '../jobs.ts';
+import { describeLearner, learnerOfCourse, type Learner } from '../learner.ts';
+import { claudeLimit } from '../limits.ts';
+import { courses, lessons, messages, words, type Proposal, type WordDraft } from '../schema.ts';
+import { TOPIC_MAX, type Direction } from '../../words.ts';
+import { readWords } from './drafts.ts';
+import { wordKey } from './keys.ts';
+import {
+	completionPrompt,
+	completionRequest,
+	proposalPrompt,
+	proposalRequest,
+	topicsPrompt
+} from './prompts.ts';
+import {
+	addWords,
+	cleanDraft,
+	completeWord,
+	indexWords,
+	listDrafts,
+	listTerms,
+	listTopics,
+	makeCards,
+	WordIndex
+} from './store.ts';
+
+export const proposalJob = (courseId: string) => `words:${courseId}`;
+export const completionJob = (courseId: string) => `drafts:${courseId}`;
+export const topicsJob = (courseId: string) => `topics:${courseId}`;
+
+/** What a job tells the page while words are being written. */
+export type WordsSoFar = { topic: string; count: number; words: { term: string; meaning: string }[] };
+
+/** Claude can take in thousands of words, but not without end. All of them are checked here. */
+const TERMS_SHOWN = 2000;
+const ROUNDS = 3;
+
+/** Words the learner has used at least twice in lessons. */
+async function wordsUsed(courseId: string) {
+	const rows = await db
+		.select({ text: messages.text })
+		.from(messages)
+		.innerJoin(lessons, eq(lessons.id, messages.lessonId))
+		.where(and(eq(lessons.courseId, courseId), eq(messages.author, 'learner')));
+	const counts = new Map<string, number>();
+	for (const { text } of rows)
+		for (const word of new Set(text.toLowerCase().match(/[\p{L}\p{M}]{3,}/gu) ?? []))
+			counts.set(word, (counts.get(word) ?? 0) + 1);
+	return [...counts]
+		.filter(([, times]) => times > 1)
+		.sort(([, a], [, b]) => b - a)
+		.slice(0, 400)
+		.map(([word]) => word);
+}
+
+async function propose(
+	learner: Learner,
+	topic: string,
+	count: number,
+	report: (progress: WordsSoFar) => void
+) {
+	const { courseId, learning } = learner;
+	const [taken, terms, topics, uses, about] = await Promise.all([
+		indexWords(courseId),
+		listTerms(courseId, TERMS_SHOWN),
+		listTopics(courseId),
+		wordsUsed(courseId),
+		describeLearner(learner)
+	]);
+	const chosen: WordDraft[] = [];
+	const rejected: string[] = [];
+
+	/** The words of an answer that are new. Does not remember them, as it may still grow. */
+	const pick = (written: string) => {
+		const keyOf = ({ term, kind }: WordDraft) => ({ ...wordKey(term, learning.code), kind });
+		const own = new WordIndex(chosen.map(keyOf));
+		const fresh: WordDraft[] = [];
+		const known: string[] = [];
+		for (const { number: _, ...word } of readWords(written)) {
+			const key = keyOf(word);
+			if (!key.key) continue;
+			if (taken.find(key) || own.find(key)) {
+				known.push(word.term);
+				continue;
+			}
+			own.add(key);
+			fresh.push(cleanDraft(word));
+		}
+		return { fresh, known };
+	};
+
+	for (let round = 0; round < ROUNDS && chosen.length < count; round++) {
+		// The first question was counted when the learner asked for it.
+		if (round && !claudeLimit.hit(learner.userId)) break;
+		const missing = count - chosen.length;
+		const { text } = await askClaude({
+			user: learner.userId,
+			model: learner.helperModel,
+			effort: 'low',
+			once: true,
+			system: proposalPrompt(learner),
+			prompt: proposalRequest(topic, missing, {
+				has: terms.map(({ term }) => term),
+				uses,
+				rejected: [...rejected, ...chosen.map(({ term }) => term)],
+				topics,
+				about
+			}),
+			onText: (written) => {
+				const finished = written.slice(0, written.lastIndexOf('\n') + 1);
+				const words = [...chosen, ...pick(finished).fresh].slice(0, count);
+				report({ topic, count, words: words.map(({ term, meaning }) => ({ term, meaning })) });
+			}
+		});
+		const { fresh, known } = pick(text);
+		chosen.push(...fresh.slice(0, missing));
+		rejected.push(...known);
+		if (!fresh.length && !known.length) {
+			// The topic has no more words, unless Claude has not written any at all.
+			if (!round && text.trim()) throw noWords(text);
+			break;
+		}
+	}
+	return chosen;
+}
+
+export const startProposal = (courseId: string, topic: string, count: number) =>
+	startJob<WordsSoFar>(
+		proposalJob(courseId),
+		'propose',
+		async (report) => {
+			report({ topic, count, words: [] });
+			const learner = await learnerOfCourse(courseId);
+			const words = await propose(learner, topic, count, report);
+			await saveProposal(courseId, { id: randomUUID(), topic, words });
+		},
+		explainFailure
+	);
+
+export const saveProposal = (courseId: string, proposal: Proposal | null) =>
+	db.update(courses).set({ proposal }).where(eq(courses.id, courseId));
+
+export async function getProposal(courseId: string) {
+	const [course] = await db
+		.select({ proposal: courses.proposal, topics: courses.topics })
+		.from(courses)
+		.where(eq(courses.id, courseId));
+	return { proposal: course?.proposal ?? null, topics: course?.topics ?? null };
+}
+
+/**
+ * Saves the words of a proposal: ones to learn with flashcards, ones the learner knows without.
+ * Returns how many there are to learn, or null if the choices were made for another proposal.
+ */
+export async function acceptProposal(
+	learner: Learner,
+	id: string,
+	choices: ('learn' | 'know' | 'skip')[],
+	directions: readonly Direction[]
+) {
+	const { courseId } = learner;
+	const { proposal, topics } = await getProposal(courseId);
+	if (proposal?.id !== id) return null;
+	const drafts = proposal.words.flatMap((word, index) => {
+		const choice = choices[index];
+		return choice === 'learn' || choice === 'know' ? [{ ...word, known: choice === 'know' }] : [];
+	});
+	const saved = await addWords(learner, drafts);
+	const toLearn = saved.flatMap((word, index) => (word && !drafts[index]?.known ? [word.id] : []));
+	if (toLearn.length) await makeCards(courseId, toLearn, directions);
+	const left = topics?.filter((topic) => topic !== proposal.topic) ?? [];
+	await db
+		.update(courses)
+		.set({ proposal: null, topics: left.length ? left : null })
+		.where(eq(courses.id, courseId));
+	return toLearn.length;
+}
+
+const DRAFTS_AT_ONCE = 20;
+
+/** Completes the words the learner has saved as they found them. */
+export const startCompletion = (courseId: string) =>
+	startJob(
+		completionJob(courseId),
+		'complete',
+		async () => {
+			const learner = await learnerOfCourse(courseId);
+			let asked = '';
+			for (let round = 0; ; round++) {
+				const drafts = await listDrafts(courseId, DRAFTS_AT_ONCE);
+				if (!drafts.length) return;
+				// The first question was counted by the caller. The rest is for later, see below.
+				if (round && !claudeLimit.hit(learner.userId)) return;
+				const [terms, topics] = await Promise.all([
+					listTerms(courseId, TERMS_SHOWN),
+					listTopics(courseId)
+				]);
+				const { text } = await askClaude({
+					user: learner.userId,
+					model: learner.helperModel,
+					effort: 'low',
+					once: true,
+					system: completionPrompt(learner),
+					prompt: completionRequest(drafts, { has: terms.map(({ term }) => term), topics })
+				});
+				const written = new Map(readWords(text).map((word) => [word.number, word]));
+				const answered = drafts.findLastIndex((_, index) => written.has(index + 1)) + 1;
+				if (!answered) {
+					const [only, ...others] = drafts;
+					if (!only || others.length) throw noWords(text);
+					// Claude leaves out what is not a word. To be sure, it is asked twice.
+					if (asked === only.id) await leaveAsIs(only.id);
+					asked = only.id;
+					continue;
+				}
+				// The answer may have ended early. What comes after it is asked for again.
+				for (const [index, draft] of drafts.slice(0, answered).entries()) {
+					const word = written.get(index + 1);
+					// What Claude could make nothing of stays as it is, or it would be asked for ever.
+					if (!word || !(await completeWord(learner, draft.id, word))) await leaveAsIs(draft.id);
+				}
+			}
+		},
+		explainFailure
+	);
+
+const noWords = (text: string) =>
+	new ClaudeError('failed', `No words in the answer: ${text.slice(0, 200)}`);
+
+const leaveAsIs = (id: string) => db.update(words).set({ draft: false }).where(eq(words.id, id));
+
+/** Called when somebody looks at their words: goes on where a failure or a restart stopped it. */
+export async function ensureCompletion({ courseId, userId }: Learner) {
+	const key = completionJob(courseId);
+	if (currentJob(key) || lastFailure(key) || !(await listDrafts(courseId, 1)).length) return;
+	if (claudeLimit.hit(userId)) startCompletion(courseId);
+}
+
+const TOPICS_SCHEMA = {
+	type: 'object',
+	properties: { topics: { type: 'array', items: { type: 'string' } } },
+	required: ['topics'],
+	additionalProperties: false
+};
+
+/** Prepares ideas for topics, unless there are some. */
+export async function ensureTopics(learner: Learner) {
+	const { courseId, userId } = learner;
+	const key = topicsJob(courseId);
+	if (currentJob(key) || lastFailure(key) || (await getProposal(courseId)).topics) return;
+	if (!claudeLimit.hit(userId)) return;
+	startJob(
+		key,
+		'topics',
+		async () => {
+			const taken = await listTopics(courseId);
+			const { data } = await askClaude({
+				user: userId,
+				model: learner.helperModel,
+				effort: 'low',
+				system: topicsPrompt(learner),
+				prompt: `${await describeLearner(learner)}\n\nTopics they have learned from:\n${taken.map((topic) => `- ${topic}`).join('\n') || '- none yet'}`,
+				schema: TOPICS_SCHEMA
+			});
+			const ideas = (data as { topics: string[] }).topics
+				.map((topic) => topic.replace(/\s+/g, ' ').trim())
+				.filter((topic) => topic && topic.length <= TOPIC_MAX);
+			await db
+				.update(courses)
+				.set({ topics: [...new Set(ideas)].slice(0, 6) })
+				.where(eq(courses.id, courseId));
+		},
+		explainFailure
+	);
+}

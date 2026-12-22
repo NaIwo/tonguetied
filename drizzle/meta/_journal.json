@@ -71,6 +71,13 @@
       "when": 1797965684090,
       "tag": "0009_open_mistakes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797970953060,
+      "tag": "0010_words",
+      "breakpoints": true
     }
   ]
 }

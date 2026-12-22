@@ -55,6 +55,54 @@ if (options.resume === '00000000-0000-4000-8000-000000000000') {
 }
 
 const schema = options['json-schema'] ?? '';
+const system = options['system-prompt'] ?? '';
+const write = (parts: string[]) => {
+	print({ type: 'stream_event', event: { type: 'message_start' } });
+	for (const part of parts) say(part);
+	print({ type: 'result', is_error: false, result: parts.join('') });
+};
+
+/** The words this part of the prompt lists. */
+const listed = (title: string) =>
+	(prompt.split(`[${title}]\n`)[1]?.split('\n\n')[0] ?? '').split('\n').map((line) => line.slice(2));
+
+function writeWords() {
+	if (options.model === 'no-words') process.exit(3);
+	const word = (term: string, more = {}) =>
+		`${JSON.stringify({
+			term,
+			meaning: `meaning of ${term}`,
+			kind: 'noun',
+			topic: 'Things',
+			example: `Aquí está ${term}.`,
+			exampleMeaning: 'Here it is.',
+			note: '',
+			related: [],
+			...more
+		})}\n`;
+	if (system.includes('has saved words and phrases')) {
+		const forms: Record<string, string> = { manzanas: 'la manzana', casas: 'la casa', signos: '¿…?' };
+		const saved = [...prompt.matchAll(/^(\d+)\. "(.*?)"/gm)].filter(([, , term]) => term !== 'xyzzy');
+		if (prompt.includes('prosa')) return write(['Here are your words!']);
+		// Stops in the middle of the second word.
+		if (prompt.includes('"mitad"')) return write([word('la mitad', { number: 1 }), '{"number": 2, "te']);
+		return write(
+			saved.map(([, number, term = '']) => word(forms[term] ?? term, { number: Number(number) }))
+		);
+	}
+	const count = Number(/\[How many words\]\n(\d+)/.exec(prompt)?.[1]);
+	if (prompt.includes('[nothing new]')) return write(['']);
+	if (prompt.includes('[prose]')) return write(['There are many words about this.']);
+	const taken = listed('You have just written these; choose others');
+	const terms = Array.from({ length: 200 }, (_, index) => `la palabra${index + 1}`);
+	write([
+		'not a word\n',
+		...terms
+			.filter((term) => !taken.includes(term))
+			.slice(0, count)
+			.map((term) => word(term))
+	]);
+}
 if (options.model === 'no-reviews' && schema.includes('"summary"')) process.exit(3);
 if (schema.includes('"greeting"')) {
 	const opening = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };
@@ -70,6 +118,13 @@ if (schema.includes('"greeting"')) {
 		summary: prompt.includes('[debug]') ? prompt : 'You can say what time it is.'
 	};
 	print({ type: 'result', is_error: false, result: '', structured_output: review });
+} else if (schema.includes('"topics"')) {
+	const topics = ['At the market', 'Climbing'];
+	print({ type: 'result', is_error: false, result: '', structured_output: { topics } });
+} else if (system.includes('One JSON object') || system.includes('one JSON object')) {
+	writeWords();
+} else if (system.includes('on the side of a lesson')) {
+	write(['Because ', prompt.includes('[debug]') ? prompt : '**casa** is feminine.']);
 } else {
 	const title = options.resume ? '' : '<title>A lesson</title>\n';
 	const mistakes = prompt.includes('son la una')
@@ -88,8 +143,5 @@ if (schema.includes('"greeting"')) {
 			: prompt.includes('[layout]')
 				? LAYOUT
 				: '**Hola** <b>there</b>';
-	const parts = [title, mistakes, `<reply>${reply}</reply>`];
-	print({ type: 'stream_event', event: { type: 'message_start' } });
-	for (const part of parts) say(part);
-	print({ type: 'result', is_error: false, result: parts.join('') });
+	write([title, mistakes, `<reply>${reply}</reply>`]);
 }

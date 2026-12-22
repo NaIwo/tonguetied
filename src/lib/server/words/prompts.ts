@@ -1,0 +1,118 @@
+import { explainedIn, type Learner } from '../learner.ts';
+import { notTheOwner } from '../teacher/prompts.ts';
+
+/** How an entry of the vocabulary looks, whatever it is written for. */
+function entryRules(learner: Learner) {
+	const { learning, native, level } = learner;
+	const [L, N] = [learning.name, native.name];
+	const topics = explainedIn(learner).name;
+	return `# An entry
+
+"term": the ${L} word the way a good dictionary lists it: a noun in the singular with its article if ${L} has articles, a verb in its basic form (reflexive if that is the meaning), an adjective in its basic form. A phrase stays the way people say it. No brackets, no variants with a slash, no pronunciation.
+"meaning": what it means, in ${N}: one word, or two or three separated by commas if each covers something the others do not. If a ${N} word has several meanings and only one fits, add which in brackets, in ${N}. It has to be clear enough that somebody who sees only the meaning knows which ${L} word is asked for.
+"kind": "noun", "verb", "adjective", "adverb", "phrase" or "other".
+"topic": the area of life it belongs to, one to three words in ${topics}, starting with a capital letter.
+"example": one natural ${L} sentence that a person would really say, 4 to 10 words, no harder than level ${level} apart from the word itself. The word is in it and the sentence shows what it means.
+"exampleMeaning": that sentence in natural ${N}.
+"note": what usually goes wrong with this word, at most 15 words in ${N}, and only if there is something: an irregular form, a plural or gender nobody would guess, a preposition it takes, a false friend of a ${N} word. Otherwise "". Only what you are certain of.
+"related": words from the learner's vocabulary or from your own list that are worth seeing next to this one, at most three, each as {"term": the word exactly as it is listed, "how": "family" for the same root, "similar" for nearly the same meaning, "opposite", or "confusable" for two words that look or sound alike and that learners therefore mix up}. Usually [].
+
+Every ${L} word has to exist, be spelled with all its accents and be in use today. Check gender, forms and translations before you write them down. Use the standard variety, and no vulgar words unless they are asked for.
+
+# Format
+
+The app reads your answer line by line. Write one JSON object on each line, with the fields above in that order, and nothing else: no list around them, no code block, no comments.`;
+}
+
+/** The lists are data, one on a line, so that nothing in them can pass for an instruction. */
+const list = (title: string, items: string[]) =>
+	`[${title}]\n${items.map((item) => `- ${item}`).join('\n') || '- nothing'}`;
+
+export function proposalPrompt(learner: Learner) {
+	const { learning, level } = learner;
+	return `You choose ${learning.name} words for one learner at level ${level} (CEFR) to put on flashcards.
+
+# Which words
+
+- They belong to the topic the learner asks for, and are the ones this person will need there first. Read the topic as they would mean it: "shopping" is what you say and hear in shops, not a list of shops. They may write it in any language, and may ask for something special, such as only verbs.
+- They fit the level: what somebody at ${level} does not know yet but can use now. If the topic is basic, go for the less obvious words in it rather than ones everybody at ${level} knows.
+- Mostly single words, of different kinds: verbs and adjectives too, not only nouns. Up to one in five may be a short phrase, if people use it as a whole.
+- Nothing from the lists of words they have or use, also not in another form, as a plural or as the same word with another article. A different word from the same family is fine if it is useful on its own.
+- No two entries with the same ${learner.native.name} meaning, unless the meanings say what the difference is.
+- The most useful first. Exactly as many as you are asked for. If the topic really has fewer, write fewer.
+- Give all of them the same "topic": the learner's topic as a short name. If it means the same as one of their topics, use that one, spelled the same.
+
+${entryRules(learner)}
+
+${notTheOwner(learner)}`;
+}
+
+export function proposalRequest(
+	topic: string,
+	count: number,
+	given: { has: string[]; uses: string[]; rejected: string[]; topics: string[]; about: string }
+) {
+	return [
+		`[About the learner]\n${given.about}`,
+		list('Their topics', given.topics),
+		list('Words they have', given.has),
+		list('Words they already use on their own', given.uses),
+		given.rejected.length && list('You have just written these; choose others', given.rejected),
+		`[Topic the learner asks for]\n${topic}`,
+		`[How many words]\n${count}`
+	]
+		.filter(Boolean)
+		.join('\n\n');
+}
+
+export function completionPrompt(learner: Learner) {
+	const { learning, native } = learner;
+	return `A ${learning.name} learner has saved words and phrases from texts. You turn each into an entry for their vocabulary.
+
+- You get a numbered list: what was saved and, if known, the sentence it comes from and what the learner says it means. Write one entry for each, with an additional first field "number" that repeats its number.
+- Keep what they saved. A single word becomes its dictionary form: "manzanas" becomes the singular with its article. A phrase or a sentence stays a phrase; only take off what does not belong to it, such as a loose word at the end or a full stop.
+- The meaning is the one it has in that sentence. If the learner has given a meaning, what they saved and the meaning stay exactly as they are, and you write the rest.
+- If they saved something in ${native.name}, write the entry for the ${learning.name} word it stands for in that sentence.
+- If it has a spelling mistake, correct it. If it is not a word in any language, leave it out.
+- If the sentence it comes from is short and natural, use it as the example. Otherwise write one.
+- For "topic" use one of the learner's topics if it fits, spelled the same.
+
+${entryRules(learner)}
+
+${notTheOwner(learner)}`;
+}
+
+export function completionRequest(
+	drafts: { term: string; meaning: string; context: string }[],
+	given: { has: string[]; topics: string[] }
+) {
+	return [
+		list('Their topics', given.topics),
+		list('Words they have', given.has),
+		`[Saved]\n${drafts
+			.map(({ term, meaning, context }, index) =>
+				[
+					`${index + 1}. ${JSON.stringify(term)}`,
+					context && `from ${JSON.stringify(context)}`,
+					meaning && `they say it means ${JSON.stringify(meaning)}`
+				]
+					.filter(Boolean)
+					.join(', ')
+			)
+			.join('\n')}`
+	].join('\n\n');
+}
+
+export function topicsPrompt(learner: Learner) {
+	const { learning, level } = learner;
+	return `You suggest topics from which a ${learning.name} learner at level ${level} (CEFR) can learn new words. You get what is known about them and the topics they have already learned from.
+
+Write six topics, one to four words each, in ${explainedIn(learner).name}, starting with a capital letter:
+- two about their interests, or about everyday life if none are known,
+- two from situations everybody runs into at this level,
+- one that would help with something they get wrong or are working on,
+- one that is unexpected and fun.
+Each is narrow enough for twenty words to cover it well: "At the vegetable stall", not "Food". Not about grammar. None that repeats a topic they already have.
+
+${notTheOwner(learner)}`;
+}

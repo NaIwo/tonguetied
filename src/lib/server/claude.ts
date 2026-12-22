@@ -18,7 +18,9 @@ export type ClaudeRequest = {
 	prompt: string;
 	/** Continue this session. */
 	session?: string | null;
-	/** JSON Schema of the answer, which is then in `data`. */
+	/** Nobody will continue this one, so it is not kept. */
+	once?: boolean;
+	/** JSON Schema of the answer, which is then in `data`. Never continued either. */
 	schema?: object;
 	/** Called with all the text written so far. */
 	onText?: (text: string) => void;
@@ -126,13 +128,13 @@ function environment() {
 	return env;
 }
 
-function options({ model, effort, system, session, schema }: ClaudeRequest) {
+function options({ model, effort, system, session, once, schema }: ClaudeRequest) {
 	const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
 	args.push('--safe-mode', '--restricted', '--strict-mcp-config', '--disable-slash-commands');
 	args.push('--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--tools', '');
 	args.push('--model', model, '--effort', effort, '--system-prompt', system);
-	// These are never continued.
-	if (schema) args.push('--no-session-persistence', '--json-schema', JSON.stringify(schema));
+	if (once || schema) args.push('--no-session-persistence');
+	if (schema) args.push('--json-schema', JSON.stringify(schema));
 	if (session) args.push('--resume', session);
 	return args;
 }

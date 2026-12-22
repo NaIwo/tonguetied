@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import type { CardDesign } from '../card-designs.ts';
 import { usernameKey } from '../validation.ts';
 import { db } from './db.ts';
 import type { Level } from '../levels.ts';
@@ -61,6 +62,17 @@ export const setInterests = (id: string, interests: string) =>
 
 export const setTeacherStyle = (id: string, teacherStyle: TeacherStyle) =>
 	db.update(users).set({ teacherStyle }).where(eq(users.id, id));
+
+export type WordSettings = Pick<
+	typeof users.$inferSelect,
+	'cardDirection' | 'newPerDay' | 'reviewsPerDay' | 'retention'
+>;
+
+export const setWordSettings = (id: string, settings: WordSettings) =>
+	db.update(users).set(settings).where(eq(users.id, id));
+
+export const setCardDesign = (id: string, cardDesign: CardDesign) =>
+	db.update(users).set({ cardDesign }).where(eq(users.id, id));
 
 export const setModels = (id: string, teacherModel: string, helperModel: string) =>
 	db.update(users).set({ teacherModel, helperModel }).where(eq(users.id, id));
