@@ -38,7 +38,7 @@ const CRITERIA = [
 	'Explanations say why, in words this learner understands, and name the likely cause where it is clear.',
 	'Every teacher message ends with one thing to answer, which does not contain its own answer. It practises the topic, except for a moment of small talk or when it asks whether to finish or go on.',
 	'The teacher builds on the answers: harder after success, back to what went wrong, about the learner\'s own life.',
-	'Short and natural enough for a phone: no wall of text, nothing repeated, no awkward or wrong wording in either language, no assumption about the gender of the learner or the teacher.',
+	'Short and natural enough for a phone: no wall of text, nothing repeated, no awkward or wrong wording in either language, the gender of the learner is not assumed before they show it (the teacher speaks of themselves in the masculine, which is fine).',
 	'Pleasant company, in the character given: it reacts to what the learner really said, remembers it, and is somebody one would like to talk to again. A curiosity now and then, if any, is true and to the point. No stock phrases.',
 	'Praise is rare, specific and earned; no "great" for ordinary answers. Teasing is kind and only about carelessness or a repeated mistake.',
 	'Never calls an answer right when it was corrected, and never says anything false about the language.',
@@ -83,7 +83,7 @@ async function takeLesson(persona: Persona) {
 		const failure = lastFailure(key);
 		if (failure) throw new Error(failure);
 	};
-	await ensureOpening(learner.courseId);
+	await ensureOpening(learner);
 	await finished(openingJob(learner.courseId));
 	const { id } = await createLesson(learner.courseId);
 	const transcript = async () =>
@@ -97,6 +97,7 @@ async function takeLesson(persona: Persona) {
 	await finished(lessonJob(id));
 	for (let turn = 1; turn <= persona.turns; turn++) {
 		const { text } = await askClaude({
+			user: persona.name,
 			model: 'sonnet',
 			effort: 'low',
 			system: `You play a language learner in a written lesson, to test the teacher. Native language: ${learner.native.name}. Learning: ${learner.learning.name}, level ${learner.level}. ${persona.acts}\n\nWrite only your next message, as this person would type it: short, no notes, no quotes, no labels. Never point out your own mistakes.`,
@@ -124,6 +125,7 @@ async function takeLesson(persona: Persona) {
 async function judge(persona: Persona, record: string) {
 	const criteria = [...CRITERIA, ...persona.expect];
 	const { data } = await askClaude({
+		user: persona.name,
 		model: 'opus',
 		effort: 'medium',
 		system: `You are an experienced language teacher reviewing a lesson that another teacher gave in a chat. The learner was simulated; judge only the teacher and the records. Judge every criterion separately and strictly, but fail one only for something that would matter to a real learner, and quote it. Keep each evidence under 50 words.\n\n${criteria.map((text, index) => `${index + 1}. ${text}`).join('\n')}`,
@@ -133,6 +135,8 @@ async function judge(persona: Persona, record: string) {
 	const { verdicts } = data as {
 		verdicts: { criterion: number; pass: boolean; evidence: string }[];
 	};
+	if (new Set(verdicts.map(({ criterion }) => criterion)).size !== criteria.length)
+		throw new Error(`The judge gave ${verdicts.length} verdicts on ${criteria.length} criteria`);
 	return verdicts.map((verdict) => ({ ...verdict, text: criteria[verdict.criterion - 1] ?? '' }));
 }
 
