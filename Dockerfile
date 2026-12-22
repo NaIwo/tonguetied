@@ -1,10 +1,21 @@
+# Claude Code teaches the lessons. It is pinned, because its options change between versions.
+FROM node:24-alpine AS claude
+RUN apk add --no-cache bash \
+	&& npm install --global @anthropic-ai/claude-code@2.1.355 \
+	&& npm cache clean --force
+# Its sign-in and sessions; compose.yaml keeps them in a volume.
+ENV CLAUDE_CONFIG_DIR=/claude
+RUN mkdir /claude && chown node:node /claude
+
 FROM node:24-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
 # Used by compose.dev.yaml for hot reload.
-FROM deps AS dev
+FROM claude AS dev
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 CMD ["npm", "run", "dev"]
 
@@ -18,7 +29,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-FROM node:24-alpine AS app
+FROM claude AS app
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=prod-deps /app/node_modules ./node_modules

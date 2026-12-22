@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
@@ -33,6 +34,7 @@ export default defineConfig({
 	test: {
 		include: ['src/**/*.test.ts'],
 		environment: 'node',
+		env: { CLAUDE_BIN: fileURLToPath(new URL('src/test/fake-claude.ts', import.meta.url)) },
 		// The database tests share one database.
 		fileParallelism: false
 	}

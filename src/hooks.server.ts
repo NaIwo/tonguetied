@@ -1,6 +1,8 @@
-import { DrizzleQueryError } from 'drizzle-orm/errors';
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
+import { redirect } from '@sveltejs/kit';
+import { stopClaude } from '#lib/server/claude.ts';
 import { closeDb, migrate } from '#lib/server/db.ts';
+import { describeError } from '#lib/server/log.ts';
 import {
 	clearSessionCookie,
 	readSessionCookie,
@@ -12,14 +14,14 @@ export const init: ServerInit = async () => {
 	await migrate();
 	// Open database connections would otherwise keep the process alive until it is killed.
 	process.on('sveltekit:shutdown', closeDb);
+	// Replies in progress keep pages connected, and the server waits for those before it stops.
+	process.on('SIGTERM', stopClaude);
+	process.on('SIGINT', stopClaude);
 };
 
 export const handleError: HandleServerError = ({ error, event, kind }) => {
 	if (kind !== 'unknown') return;
-	// Drizzle puts the query parameters, including password hashes, in its error message.
-	const cause = error instanceof DrizzleQueryError ? error.cause : error;
-	const details = cause instanceof Error ? (cause.stack ?? cause.message) : 'Unknown error';
-	console.error(`${event.request.method} ${event.route.id}: ${details}`);
+	console.error(`${event.request.method} ${event.route.id}: ${describeError(error)}`);
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -38,6 +40,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 			clearSessionCookie(event.cookies, event.url);
 		}
 	}
+
+	// Every page, action and endpoint in this group is for signed-in users only.
+	if (event.route.id?.startsWith('/(app)') && !event.locals.user) redirect(303, '/login');
 
 	const response = await resolve(event);
 	response.headers.set('X-Content-Type-Options', 'nosniff');

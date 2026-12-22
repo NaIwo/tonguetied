@@ -42,6 +42,8 @@ services:
       XFF_DEPTH: ${TONGUETIED_XFF_DEPTH:-1}
     ports:
       - "${TONGUETIED_BIND:-127.0.0.1}:${TONGUETIED_PORT:-3000}:3000"
+    volumes:
+      - claude:/claude
     read_only: true
     tmpfs:
       - /tmp
@@ -51,3 +53,5 @@ services:
 
 volumes:
   db:
+  # The Claude Code sign-in and sessions. Treat it like a password.
+  claude:

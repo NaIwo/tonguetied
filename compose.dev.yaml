@@ -36,6 +36,7 @@ services:
       - ./src:/app/src:ro
       - ./static:/app/static:ro
       - ./drizzle:/app/drizzle
+      - claude:/claude
 
   # A throwaway database, so tests never touch development data.
   test-db:
@@ -69,3 +70,4 @@ services:
 
 volumes:
   db:
+  claude:

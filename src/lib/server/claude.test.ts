@@ -1,0 +1,58 @@
+import { expect, it } from 'vitest';
+import { askClaude, type ClaudeRequest } from './claude.ts';
+
+const ask = (request: Partial<ClaudeRequest> = {}) =>
+	askClaude({ model: 'opus', effort: 'low', system: 'Teach.', prompt: 'Hola', ...request });
+
+it('returns the text, showing it while it is being written', async () => {
+	const seen: string[] = [];
+	const answer = await ask({ onText: (text) => seen.push(text) });
+	expect(answer.text).toBe('<title>A lesson</title>\n**Hola** <b>there</b>');
+	expect(seen.at(0)).toBe('<title>A lesson</title>\n');
+	expect(seen.at(-1)).toBe(answer.text);
+});
+
+it('continues a session', async () => {
+	const { session } = await ask();
+	const next = await ask({ session });
+	expect(next.session).toBe(session);
+	expect(next.text).not.toContain('<title>');
+});
+
+it('returns data that follows a schema', async () => {
+	const { data } = await ask({ schema: { properties: { topics: {} } } });
+	expect(data).toHaveProperty('topics');
+});
+
+it('keeps tools, the project and secrets out of reach', async () => {
+	process.env.PGPASSWORD ??= 'secret';
+	const { text } = await ask({ prompt: '/help [debug]' });
+	const { prompt, args, env, cwd } = JSON.parse(text.split('\n').slice(1).join('\n'));
+	expect(prompt).not.toMatch(/^\//);
+	expect(args).toEqual(expect.arrayContaining(['--restricted', '--safe-mode', '--strict-mcp-config']));
+	expect(args[args.indexOf('--tools') + 1]).toBe('');
+	expect(env).toContain('CLAUDE_CODE_DISABLE_ATTACHMENTS');
+	expect(env.filter((name: string) => /^PG|ORIGIN|PASSWORD/.test(name))).toEqual([]);
+	expect(cwd).toMatch(/tonguetied-claude$/);
+});
+
+it.each([
+	['no-such-model', 'unknown-model'],
+	['signed-out', 'signed-out'],
+	['crash', 'failed']
+])('says why it failed: %s', async (model, failure) => {
+	await expect(ask({ model })).rejects.toMatchObject({ failure });
+});
+
+it('notices that a session is gone', async () => {
+	const session = '00000000-0000-4000-8000-000000000000';
+	await expect(ask({ session })).rejects.toMatchObject({ failure: 'unknown-session' });
+});
+
+it('fails when Claude Code is not installed', async () => {
+	const installed = process.env.CLAUDE_BIN;
+	process.env.CLAUDE_BIN = '/nowhere/claude';
+	await expect(ask()).rejects.toMatchObject({ failure: 'failed' });
+	process.env.CLAUDE_BIN = installed;
+	expect((await ask()).text).toContain('Hola');
+});

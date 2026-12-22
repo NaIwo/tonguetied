@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+// Stands in for Claude Code in tests: same options, same output, no account needed.
+import { randomUUID } from 'node:crypto';
+import { text } from 'node:stream/consumers';
+import { parseArgs } from 'node:util';
+
+const { values } = parseArgs({
+	strict: false,
+	options: {
+		model: { type: 'string' },
+		resume: { type: 'string' },
+		'json-schema': { type: 'string' },
+		'system-prompt': { type: 'string' },
+		tools: { type: 'string' }
+	}
+});
+const options = values as Record<string, string | undefined>;
+const prompt = await text(process.stdin);
+const session = options.resume ?? randomUUID();
+
+const print = (event: object) => console.log(JSON.stringify({ ...event, session_id: session }));
+const say = (part: string) =>
+	print({
+		type: 'stream_event',
+		event: { type: 'content_block_delta', delta: { type: 'text_delta', text: part } }
+	});
+function fail(error: string, details: string) {
+	print({ type: 'assistant', error, message: { content: [] } });
+	print({ type: 'result', subtype: 'success', is_error: true, result: details });
+	process.exit(1);
+}
+
+if (options.model === 'no-such-model') fail('model_not_found', 'There is an issue with the model');
+if (options.model === 'signed-out') fail('authentication_failed', 'Not logged in');
+if (options.model === 'crash') process.exit(3);
+if (options.model === 'slow') await new Promise((resolve) => setTimeout(resolve, 60_000));
+if (options.resume === '00000000-0000-4000-8000-000000000000') {
+	const errors = [`No conversation found with session ID: ${options.resume}`];
+	print({ type: 'result', subtype: 'error_during_execution', is_error: true, errors });
+	process.exit(1);
+}
+
+const schema = options['json-schema'] ?? '';
+if (schema.includes('"topics"')) {
+	const topics = [1, 2, 3, 4].map((n) => ({ title: `Topic ${n}`, reason: `Reason ${n}` }));
+	print({ type: 'result', is_error: false, result: '', structured_output: { topics } });
+} else if (schema.includes('"summary"')) {
+	const review = {
+		skills: [{ name: 'Telling the time', mastery: 'weak', note: 'Says "son la una"' }],
+		interests: ['climbing'],
+		summary: 'You can say what time it is.'
+	};
+	print({ type: 'result', is_error: false, result: '', structured_output: review });
+} else {
+	const title = options.resume ? '' : '<title>A lesson</title>\n';
+	const mistakes = prompt.includes('son la una')
+		? '<mistakes>[{"wrong":"son la una","right":"es la una","why":"One hour."}]</mistakes>\n'
+		: '';
+	const seen = {
+		prompt,
+		args: process.argv.slice(2),
+		env: Object.keys(process.env),
+		cwd: process.cwd()
+	};
+	const reply = prompt.includes('[debug]') ? JSON.stringify(seen) : '**Hola** <b>there</b>';
+	const parts = [title, mistakes, reply];
+	print({ type: 'stream_event', event: { type: 'message_start' } });
+	for (const part of parts) say(part);
+	print({ type: 'result', is_error: false, result: parts.join('') });
+}
