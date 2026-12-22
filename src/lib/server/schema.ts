@@ -1,7 +1,29 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+	boolean,
+	index,
+	integer,
+	jsonb,
+	pgEnum,
+	pgTable,
+	text,
+	timestamp,
+	unique,
+	uuid
+} from 'drizzle-orm/pg-core';
+import { LEVELS } from '../levels.ts';
+import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
 
+const id = () =>
+	uuid()
+		.primaryKey()
+		.default(sql`uuidv7()`);
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
+
+export const level = pgEnum('level', LEVELS);
+export const author = pgEnum('author', ['teacher', 'learner']);
+/** weak: gets it wrong. improving: right with help or most of the time. known: right on their own. */
+export const mastery = pgEnum('mastery', ['weak', 'improving', 'known']);
 
 export const languages = pgTable('languages', {
 	/** BCP 47 tag, also used as the HTML `lang` of words in this language. */
@@ -10,20 +32,28 @@ export const languages = pgTable('languages', {
 	name: text().notNull(),
 	greeting: text().notNull(),
 	rtl: boolean().notNull().default(false),
+	/** Whether it can be learned; the others can only be picked as a native language. */
+	taught: boolean().notNull().default(true),
 	position: integer().notNull()
 });
 
 export const users = pgTable('users', {
-	id: uuid()
-		.primaryKey()
-		.default(sql`uuidv7()`),
+	id: id(),
 	/** The username as typed at sign-up. */
 	username: text().notNull(),
 	/** Case-folded username; the one that has to be unique. */
 	usernameKey: text().notNull().unique(),
 	name: text().notNull(),
 	passwordHash: text().notNull(),
+	/** The language being learned now. Its level and history are in `courses`. */
 	learningLanguage: text().references(() => languages.code),
+	/** The language explanations are given in. */
+	nativeLanguage: text().references(() => languages.code),
+	/** Free text, one interest per line. Typed by the user and extended after lessons. */
+	interests: text().notNull().default(''),
+	/** Claude Code model names: one talks in lessons, the other suggests topics and reviews. */
+	teacherModel: text().notNull().default(DEFAULT_TEACHER_MODEL),
+	helperModel: text().notNull().default(DEFAULT_HELPER_MODEL),
 	createdAt: createdAt()
 });
 
@@ -39,4 +69,96 @@ export const sessions = pgTable(
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.userId), index().on(table.expiresAt)]
+);
+
+export type Topic = { title: string; reason: string };
+
+/** One person learning one language. Everything known about their progress hangs off this. */
+export const courses = pgTable(
+	'courses',
+	{
+		id: id(),
+		userId: uuid()
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		language: text()
+			.notNull()
+			.references(() => languages.code),
+		level: level().notNull(),
+		/** The latest suggested topics, kept so that they do not have to be made on every visit. */
+		topics: jsonb().$type<Topic[]>().notNull().default([]),
+		createdAt: createdAt()
+	},
+	(table) => [unique().on(table.userId, table.language)]
+);
+
+/** What a learner can and cannot do yet, e.g. "Telling the time". Kept up to date by reviews. */
+export const skills = pgTable(
+	'skills',
+	{
+		id: id(),
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		/** In English, whatever the languages of the learner, so that it stays comparable. */
+		name: text().notNull(),
+		mastery: mastery().notNull(),
+		/** What exactly goes wrong or right, for the next teacher. */
+		note: text().notNull(),
+		updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow()
+	},
+	(table) => [unique().on(table.courseId, table.name)]
+);
+
+/** A conversation with the teacher. It can be continued at any time. */
+export const lessons = pgTable(
+	'lessons',
+	{
+		id: id(),
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		/** What the learner asked for; null when the teacher picks. */
+		topic: text(),
+		/** Given by the teacher in the first reply. */
+		title: text(),
+		/** Session to resume in Claude Code. If it is gone, `messages` are enough to go on. */
+		claudeSession: uuid(),
+		/** Written by the last review, for the learner. */
+		summary: text(),
+		/** The last message covered by a review. Message ids grow with time. */
+		reviewedUpTo: uuid(),
+		createdAt: createdAt()
+	},
+	(table) => [index().on(table.courseId)]
+);
+
+export const messages = pgTable(
+	'messages',
+	{
+		id: id(),
+		lessonId: uuid()
+			.notNull()
+			.references(() => lessons.id, { onDelete: 'cascade' }),
+		author: author().notNull(),
+		text: text().notNull(),
+		createdAt: createdAt()
+	},
+	(table) => [index().on(table.lessonId)]
+);
+
+/** Corrections of a learner's message. */
+export const mistakes = pgTable(
+	'mistakes',
+	{
+		id: id(),
+		messageId: uuid()
+			.notNull()
+			.references(() => messages.id, { onDelete: 'cascade' }),
+		wrong: text().notNull(),
+		right: text().notNull(),
+		/** The rule and the likely cause, in a language the learner understands. */
+		why: text().notNull()
+	},
+	(table) => [index().on(table.messageId)]
 );

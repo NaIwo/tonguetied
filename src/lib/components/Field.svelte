@@ -6,8 +6,10 @@
 		label: string;
 		hint?: string;
 		error?: string;
+		/** More than one makes it a text area of that many lines. */
+		rows?: number;
 	};
-	let { name, label, hint, error, type = 'text', ...rest }: Props = $props();
+	let { name, label, hint, error, rows = 1, value, type = 'text', ...rest }: Props = $props();
 
 	const id = $props.id();
 	const isPassword = $derived(type === 'password');
@@ -30,17 +32,29 @@
 <div class="field">
 	<label for={id}>{label}</label>
 	<div class="control">
-		<input
-			{...rest}
-			{id}
-			{name}
-			type={isPassword && visible ? 'text' : type}
-			class={{ 'with-toggle': isPassword }}
-			required
-			aria-invalid={error ? 'true' : undefined}
-			aria-describedby={notes}
-			{@attach setUp}
-		/>
+		{#if rows > 1}
+			<textarea
+				{id}
+				{name}
+				{rows}
+				{value}
+				aria-invalid={error ? 'true' : undefined}
+				aria-describedby={notes}
+			></textarea>
+		{:else}
+			<input
+				{...rest}
+				{id}
+				{name}
+				{value}
+				type={isPassword && visible ? 'text' : type}
+				class={{ 'with-toggle': isPassword }}
+				required
+				aria-invalid={error ? 'true' : undefined}
+				aria-describedby={notes}
+				{@attach setUp}
+			/>
+		{/if}
 		{#if isPassword && canToggle}
 			<button
 				type="button"
@@ -74,7 +88,9 @@
 		position: relative;
 	}
 
-	input {
+	input,
+	textarea {
+		display: block;
 		width: 100%;
 		min-height: 3.25rem;
 		padding: 0.75rem 1rem;
@@ -85,11 +101,16 @@
 		font: inherit;
 	}
 
-	input:hover {
+	textarea {
+		resize: vertical;
+	}
+
+	input:hover,
+	textarea:hover {
 		border-color: var(--muted);
 	}
 
-	input[aria-invalid] {
+	[aria-invalid] {
 		border-color: var(--error);
 	}
 

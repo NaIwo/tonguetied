@@ -22,6 +22,20 @@
       "when": 1797958526192,
       "tag": "0002_popular_languages",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797962082791,
+      "tag": "0003_teacher",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797962084219,
+      "tag": "0004_native_languages",
+      "breakpoints": true
     }
   ]
 }

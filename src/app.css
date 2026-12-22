@@ -90,3 +90,16 @@ h2 {
 		transition: none !important;
 	}
 }
+
+/* A button for something secondary, looking like a link. */
+.link {
+	min-height: 2.75rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: 650 1.0625rem var(--body);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	cursor: pointer;
+}

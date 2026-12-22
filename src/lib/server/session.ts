@@ -42,9 +42,7 @@ export async function validateSession(token: string) {
 			expiresAt: sessions.expiresAt,
 			user: {
 				id: users.id,
-				username: users.username,
-				name: users.name,
-				learningLanguage: users.learningLanguage
+				username: users.username
 			}
 		})
 		.from(sessions)

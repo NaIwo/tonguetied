@@ -1,0 +1,74 @@
+<script lang="ts">
+	type Option = { value: string; title: string; note: string; lang?: string; rtl?: boolean };
+	type Props = {
+		name: string;
+		options: Option[];
+		/** The value that is chosen now. */
+		chosen: string | null;
+	};
+	let { name, options, chosen }: Props = $props();
+</script>
+
+<ul>
+	{#each options as { value, title, note, lang, rtl } (value)}
+		<li>
+			<button {name} {value} aria-pressed={value === chosen}>
+				<span class="title" {lang} dir={rtl ? 'rtl' : undefined}>{title}</span>
+				<span>{note}</span>
+			</button>
+		</li>
+	{/each}
+</ul>
+
+<style>
+	ul {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.25rem), 1fr));
+		gap: 0.65rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	button {
+		display: grid;
+		gap: 0.15rem;
+		width: 100%;
+		height: 100%;
+		padding: 0.9rem 1.1rem 1rem;
+		border: 2px solid transparent;
+		border-radius: 1.4rem 1.4rem 1.4rem 0.3rem;
+		background: var(--surface);
+		color: var(--muted);
+		font: 500 1rem / 1.4 var(--body);
+		text-align: left;
+		cursor: pointer;
+	}
+
+	button:hover {
+		border-color: var(--muted);
+	}
+
+	.title {
+		color: var(--text);
+		font: 650 1.2rem / 1.4 var(--display);
+		letter-spacing: -0.03em;
+		text-align: left;
+		white-space: nowrap;
+	}
+
+	[aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--on-accent);
+	}
+
+	[aria-pressed='true'] .title {
+		color: inherit;
+	}
+
+	@media (forced-colors: active) {
+		[aria-pressed='true'] {
+			border-color: Highlight;
+		}
+	}
+</style>

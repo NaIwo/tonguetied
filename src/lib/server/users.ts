@@ -1,8 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import { usernameKey } from '../validation.ts';
 import { db } from './db.ts';
+import type { Level } from '../levels.ts';
 import { hashPassword, verifyPassword } from './password.ts';
-import { languages, sessions, users } from './schema.ts';
+import { courses, languages, sessions, users } from './schema.ts';
 import type { Verified } from './session.ts';
 
 /** Creates an account. Returns null when the username is taken. */
@@ -32,15 +33,54 @@ export async function authenticate(username: string, password: string): Promise<
 export const renameUser = (id: string, name: string) =>
 	db.update(users).set({ name }).where(eq(users.id, id));
 
-/** Returns false when the language does not exist. */
+/** Returns false when the language does not exist or cannot be learned here. */
 export async function setLearningLanguage(id: string, code: string) {
-	const [language] = await db
-		.select({ code: languages.code })
-		.from(languages)
-		.where(eq(languages.code, code));
-	if (!language) return false;
-	await db.update(users).set({ learningLanguage: language.code }).where(eq(users.id, id));
+	const language = await findLanguage(code);
+	if (!language?.taught) return false;
+	await db.update(users).set({ learningLanguage: code }).where(eq(users.id, id));
 	return true;
+}
+
+/** Returns false when the language does not exist. */
+export async function setNativeLanguage(id: string, code: string) {
+	if (!(await findLanguage(code))) return false;
+	await db.update(users).set({ nativeLanguage: code }).where(eq(users.id, id));
+	return true;
+}
+
+/** Every language has a level of its own. */
+export const setLevel = (userId: string, language: string, level: Level) =>
+	db
+		.insert(courses)
+		.values({ userId, language, level })
+		.onConflictDoUpdate({ target: [courses.userId, courses.language], set: { level } });
+
+export const setInterests = (id: string, interests: string) =>
+	db.update(users).set({ interests }).where(eq(users.id, id));
+
+export const setModels = (id: string, teacherModel: string, helperModel: string) =>
+	db.update(users).set({ teacherModel, helperModel }).where(eq(users.id, id));
+
+export async function getSettings(id: string) {
+	const [settings] = await db
+		.select({
+			username: users.username,
+			name: users.name,
+			learningLanguage: users.learningLanguage,
+			nativeLanguage: users.nativeLanguage,
+			level: courses.level,
+			interests: users.interests,
+			teacherModel: users.teacherModel,
+			helperModel: users.helperModel
+		})
+		.from(users)
+		.leftJoin(
+			courses,
+			and(eq(courses.userId, users.id), eq(courses.language, users.learningLanguage))
+		)
+		.where(eq(users.id, id));
+	if (!settings) throw new Error('This user does not exist');
+	return settings;
 }
 
 /**
@@ -69,6 +109,11 @@ export async function changePassword(
 		await tx.delete(sessions).where(eq(sessions.userId, id));
 		return changed;
 	});
+}
+
+async function findLanguage(code: string) {
+	const [language] = await db.select().from(languages).where(eq(languages.code, code));
+	return language;
 }
 
 export const listLanguages = () => db.select().from(languages).orderBy(languages.position);

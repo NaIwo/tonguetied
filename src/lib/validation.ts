@@ -3,6 +3,12 @@ export const USERNAME_MAX = 24;
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
 export const NAME_MAX = 40;
+export const INTERESTS_MAX = 1000;
+export const TOPIC_MAX = 200;
+export const MESSAGE_MAX = 2000;
+
+export const DEFAULT_TEACHER_MODEL = 'opus';
+export const DEFAULT_HELPER_MODEL = 'sonnet';
 
 export const normalizeUsername = (value: string) => value.normalize('NFKC').trim();
 export const usernameKey = (value: string) => normalizeUsername(value).toLowerCase();
@@ -38,6 +44,18 @@ export function nameError(name: string) {
 	if (!/[^\s\p{M}\p{C}]/u.test(name.replace(new RegExp(INVISIBLE, 'gu'), '')))
 		return 'Enter a name.';
 	if (/[\p{Cc}\p{Cf}]/u.test(name.replace(/\u200d/g, ''))) return 'The name contains characters that cannot be used.';
+}
+
+/** Claude Code gets the name as a command-line argument, so it must not look like an option. */
+export function modelError(model: string) {
+	if (!model) return 'Enter a model.';
+	if (!/^[a-z0-9][a-z0-9.:@/_[\]-]{0,99}$/i.test(model)) return 'This is not a model name.';
+}
+
+/** For longer text, such as a message. `what` completes "Enter …". */
+export function textError(text: string, max: number, what: string) {
+	if (!text.trim()) return `Enter ${what}.`;
+	if (length(text) > max) return `Use at most ${max} characters.`;
 }
 
 /**

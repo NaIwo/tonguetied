@@ -14,9 +14,12 @@ import {
 	authenticate,
 	changePassword,
 	createUser,
+	getSettings,
 	listLanguages,
 	renameUser,
-	setLearningLanguage
+	setLearningLanguage,
+	setLevel,
+	setNativeLanguage
 } from './users.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -67,7 +70,7 @@ it('returns the signed-in user and stores only a hash of the token', async () =>
 	const { token } = await signIn(user);
 	expect(await validateSession(token)).toEqual({
 		sessionId: hashToken(token),
-		user: { id: user.id, username: 'Sam', name: 'Sam', learningLanguage: null },
+		user: { id: user.id, username: 'Sam' },
 		renewedUntil: null
 	});
 	const [stored] = await db.select().from(sessions);
@@ -142,7 +145,27 @@ it('saves the profile and refuses unknown languages', async () => {
 	});
 });
 
-it('offers a few popular languages', async () => {
-	const codes = (await listLanguages()).map(({ code }) => code);
+it('teaches a few popular languages and explains in Polish too', async () => {
+	const all = await listLanguages();
+	const codes = all.filter(({ taught }) => taught).map(({ code }) => code);
 	expect(codes).toEqual(['en', 'es', 'de', 'fr', 'it']);
+	expect(all.filter(({ taught }) => !taught).map(({ code }) => code)).toEqual(['pl']);
+
+	const { id } = await newUser();
+	expect(await setLearningLanguage(id, 'pl')).toBe(false);
+	expect(await setNativeLanguage(id, 'pl')).toBe(true);
+	expect(await setNativeLanguage(id, 'xx')).toBe(false);
+});
+
+it('keeps a level for every language', async () => {
+	const { id } = await newUser();
+	expect(await getSettings(id)).toMatchObject({ level: null, teacherModel: 'opus' });
+	await setLearningLanguage(id, 'es');
+	await setLevel(id, 'es', 'A1');
+	await setLevel(id, 'es', 'B1');
+	await setLearningLanguage(id, 'de');
+	expect((await getSettings(id)).level).toBeNull();
+	await setLevel(id, 'de', 'A2');
+	await setLearningLanguage(id, 'es');
+	expect((await getSettings(id)).level).toBe('B1');
 });
