@@ -1,0 +1,307 @@
+// Reading with a real database and a stand-in for Claude Code.
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { makePdf } from '../../../test/pdf.ts';
+import { closeDb, db, migrate } from '../db.ts';
+import { jobFinished, lastFailure } from '../jobs.ts';
+import { currentLearner, describeLearner, type Learner } from '../learner.ts';
+import { courses, texts, type TextRequest } from '../schema.ts';
+import {
+	createUser,
+	setLearningLanguage,
+	setLevel,
+	setModels,
+	setNativeLanguage
+} from '../users.ts';
+import { importBody, importFiles } from './import.ts';
+import {
+	addNote,
+	addText,
+	countPages,
+	deleteText,
+	fillText,
+	findText,
+	getPage,
+	listNotes,
+	listTexts,
+	removeNote
+} from './store.ts';
+import {
+	dropIdea,
+	ensureGlosses,
+	ensureIdeas,
+	getIdeas,
+	glossJob,
+	ideasJob,
+	lookUp,
+	noteJob,
+	startNote,
+	startWriting,
+	textJob
+} from './writer.ts';
+
+let sam: Learner;
+
+async function newLearner(username: string): Promise<Learner> {
+	const user = await createUser(username, 'good-password');
+	if (!user) throw new Error('username taken');
+	await setLearningLanguage(user.id, 'es');
+	await setNativeLanguage(user.id, 'pl');
+	await setLevel(user.id, 'es', 'A2');
+	return (await currentLearner(user.id))!;
+}
+
+const useHelper = async (model: string) => {
+	await setModels(sam.userId, 'opus', model);
+	sam = (await currentLearner(sam.userId))!;
+};
+
+async function write(request: TextRequest) {
+	const id = await addText(sam.courseId, request);
+	startWriting({ id, courseId: sam.courseId, request });
+	await jobFinished(textJob(id));
+	return id;
+}
+
+async function open(body: string) {
+	const id = await addText(sam.courseId);
+	await fillText(id, sam, { title: 'Un texto', body });
+	return { id, page: (await getPage(id, 1))! };
+}
+
+/** Imports files and returns what has become of them. */
+async function bring(...files: [name: string, data: Buffer | string][]) {
+	const sources = files.map(([name, data]) => ({ name, data: new Uint8Array(Buffer.from(data as string)) }));
+	const imported = await importFiles(sam, sources, () => true);
+	if (!('id' in imported)) return imported;
+	await jobFinished(textJob(imported.id));
+	const text = await findText(sam.courseId, imported.id);
+	return { title: text?.title, body: (await getPage(imported.id, 1))?.body };
+}
+
+const PNG = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1');
+const JPEG = Buffer.from('\xff\xd8\xff\xe0', 'latin1');
+
+let count = 0;
+beforeAll(migrate);
+beforeEach(async () => {
+	sam = await newLearner(`reader${++count}`);
+});
+afterAll(closeDb);
+
+it('has a text written, and tells the next one about it', async () => {
+	const id = await write({ about: 'cats', length: 'short' });
+	expect(await findText(sam.courseId, id)).toMatchObject({ title: 'El gato', position: 1 });
+	expect((await getPage(id, 1))?.body).toBe('El gato mira. Ana se dio cuenta.\n\nPide: cats');
+	expect(await describeLearner(sam)).toContain('instructions):\n- "El gato"');
+	expect((await getPage(await write({ about: '', length: 'long' }), 1))?.body).toContain('Nothing in particular');
+});
+
+it('keeps the request when it fails, and can try again', async () => {
+	await setModels(sam.userId, 'crash', 'sonnet');
+	const id = await write({ about: 'cats', length: 'short' });
+	expect(await countPages(id)).toBe(0);
+	expect(lastFailure(textJob(id))).toBe('Claude did not answer. Try again.');
+	await setModels(sam.userId, 'opus', 'sonnet');
+	startWriting((await findText(sam.courseId, id))!);
+	await jobFinished(textJob(id));
+	expect(await countPages(id)).toBe(1);
+});
+
+it('makes a text easier, as another text', async () => {
+	const { id } = await open('El gato mira la luna.');
+	const easier = await write({ easier: id });
+	expect(await findText(sam.courseId, easier)).toMatchObject({ title: 'Más fácil' });
+	expect((await getPage(easier, 1))?.body).toBe('Un gato.');
+	expect((await getPage(id, 1))?.body).toBe('El gato mira la luna.');
+	// The original may be gone by then, or belong to somebody else.
+	const stranger = await newLearner(`stranger${count}`);
+	const theirs = await addText(stranger.courseId);
+	await fillText(theirs, stranger, { title: 'Secret', body: 'El gato mira.' });
+	await db.update(texts).set({ title: 'Mine' }).where(eq(texts.id, id));
+	expect(await countPages(await write({ easier: theirs }))).toBe(0);
+});
+
+it('does not bring a deleted text back', async () => {
+	const id = await addText(sam.courseId, { about: '', length: 'short' });
+	startWriting({ id, courseId: sam.courseId, request: { about: '', length: 'short' } });
+	await deleteText(sam.courseId, id);
+	await jobFinished(textJob(id));
+	expect(await listTexts(sam.courseId)).toEqual([]);
+	expect(lastFailure(textJob(id))).toBeNull();
+});
+
+it('explains the words of a page once', async () => {
+	const { page } = await open('El gato mira. Ana se dio cuenta.');
+	ensureGlosses(sam, 'Un texto', page);
+	await jobFinished(glossJob(page.id));
+	const explained = (await getPage(page.textId, 1))!;
+	expect(explained.isExplained).toBe(true);
+	expect(explained.glosses.map(({ base, start }) => [base, start])).toEqual([
+		['darse cuenta', 18],
+		['el gato', 3],
+		['mirar', 8]
+	]);
+	ensureGlosses(sam, 'Un texto', explained);
+	await jobFinished(glossJob(page.id));
+	expect((await getPage(page.textId, 1))?.glosses).toHaveLength(3);
+});
+
+it('looks up a word while the others are being explained', async () => {
+	const { page } = await open('El gato mira. Ana se dio cuenta.');
+	ensureGlosses(sam, 'Un texto', page);
+	const [gloss] = await Promise.all([
+		lookUp(sam, page, { start: 0, text: 'El' }),
+		jobFinished(glossJob(page.id))
+	]);
+	expect(gloss).toMatchObject({ start: 0, text: 'El', base: 'base El', meaning: 'meaning of El' });
+	expect((await getPage(page.textId, 1))?.glosses).toHaveLength(4);
+	expect(await lookUp(sam, page, { start: 14, text: 'Ana' })).toBeNull();
+});
+
+it('tries again later to explain a page that failed', async () => {
+	await useHelper('crash');
+	const { page } = await open('El gato mira.');
+	vi.useFakeTimers({ toFake: ['Date'] });
+	try {
+		ensureGlosses(sam, 'Un texto', page);
+		await jobFinished(glossJob(page.id));
+		await useHelper('sonnet');
+		ensureGlosses(sam, 'Un texto', page);
+		await jobFinished(glossJob(page.id));
+		expect((await getPage(page.textId, 1))?.isExplained).toBe(false);
+		vi.setSystemTime(Date.now() + 2 * 60_000);
+		ensureGlosses(sam, 'Un texto', page);
+		await jobFinished(glossJob(page.id));
+		expect((await getPage(page.textId, 1))?.isExplained).toBe(true);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it('does not write into a text that has its words already', async () => {
+	const { id } = await open('El gato mira.');
+	await fillText(id, sam, { title: 'Otro', body: 'Otro.' });
+	expect(await findText(sam.courseId, id)).toMatchObject({ title: 'Un texto' });
+	expect(await countPages(id)).toBe(1);
+});
+
+it('answers questions about a passage, knowing what was said before', async () => {
+	const { id, page } = await open('El gato mira. Ana se dio cuenta.');
+	const ask = async (kind: 'explain' | 'question', question = '') => {
+		const note = await addNote(page.id, { start: 3, quote: 'gato', kind, question });
+		startNote(sam, id, page, note);
+		await jobFinished(noteJob(id));
+		return note;
+	};
+	const first = await ask('explain');
+	await ask('question', '[debug] why?');
+	const [explained, asked] = await listNotes(page.id);
+	expect(explained?.answer).toBe('**the passage explained** > **mira bien** look well');
+	expect(asked?.answer).toContain('El >>gato<< mira.');
+	expect(asked?.answer).toContain('do not repeat it]\n**the passage explained**');
+	await removeNote(page.id, first);
+	expect(await listNotes(page.id)).toHaveLength(1);
+});
+
+it('takes in pasted text', async () => {
+	const imported = await importBody(sam, `El gato\n\n${'Llueve mucho hoy. '.repeat(300)}`);
+	if (!('id' in imported)) throw new Error('not imported');
+	expect((await listTexts(sam.courseId))[0]).toMatchObject({ title: 'El gato', pages: 4 });
+	expect(await importBody(sam, ' \n … \n')).toEqual({ problem: 'There is no text in it.' });
+	expect(await importBody(sam, 'a'.repeat(2_000_000))).toHaveProperty('problem');
+});
+
+it('reads text files, whatever they are written in', async () => {
+	const body = 'El niño comía piñas y miraba las olas del mar, sin prisa.';
+	const expected = { title: 'el niño', body };
+	expect(await bring(['el_niño.txt', body])).toEqual(expected);
+	expect(await bring(['el_niño.txt', Buffer.from(body, 'latin1')])).toEqual(expected);
+	expect(await bring(['el_niño.txt', Buffer.from(`\ufeff${body}`, 'utf16le')])).toEqual(expected);
+	expect(await bring(['program.exe', Buffer.from([77, 90, 0, 1])])).toHaveProperty('problem');
+});
+
+it('has photos copied, in their order', async () => {
+	const { body } = (await bring(['1.png', PNG], ['2.txt', JPEG])) as { body: string };
+	expect(body).toContain('image image/png \x89PNG'.replace('\x89', '').slice(0, 15));
+	expect(body.indexOf('image/png')).toBeLessThan(body.indexOf('image/jpeg'));
+	expect(await bring(['1.png', PNG], ['2.txt', 'hola'])).toEqual({
+		problem: 'Choose one file, or several photos.'
+	});
+	const many = Array.from({ length: 11 }, (): [string, Buffer] => ['1.png', PNG]);
+	expect(await bring(...many)).toEqual({ problem: 'At most 10 photos at once.' });
+	expect(await bring(['1.heic', '\0\0\0\x18ftypheic'])).toHaveProperty('problem');
+	expect(await bring(['1.png', Buffer.concat([PNG, Buffer.alloc(6 * 1024 * 1024)])])).toEqual({
+		problem: 'A photo is too big. Make it smaller than 5 MB.'
+	});
+});
+
+it('says when there is nothing to read on a photo', async () => {
+	await useHelper('nothing');
+	const imported = await importFiles(sam, [{ name: 'a.png', data: PNG }], () => true);
+	const { id } = imported as { id: string };
+	await jobFinished(textJob(id));
+	expect(lastFailure(textJob(id))).toBe('There is no text in it.');
+	expect(await importFiles(sam, [{ name: 'a.png', data: PNG }], () => false)).toHaveProperty('later');
+	// Not more than two at once, as the files are in memory until Claude has read them.
+	const copies = await Promise.all([1, 2, 3].map(() => importFiles(sam, [{ name: 'a.png', data: PNG }], () => true)));
+	expect(copies.filter((one) => 'id' in one)).toHaveLength(2);
+	for (const one of copies) if ('id' in one) await jobFinished(textJob(one.id));
+	expect(await bring(['a.png', PNG])).toHaveProperty('title');
+});
+
+it('has a short PDF copied, and reads it itself if Claude cannot', async () => {
+	const line = 'Un gato gris se sienta todos los días delante de la tienda.';
+	const pdf = makePdf([[[50, 500, 'El gato'], [50, 460, line], [50, 444, line]]]);
+	expect((await bring(['a.pdf', pdf])) as object).toMatchObject({
+		title: 'Una foto',
+		body: expect.stringContaining('document application/pdf %PDF')
+	});
+	await useHelper('crash');
+	expect(await bring(['a.pdf', pdf])).toEqual({ title: 'El gato', body: `${line} ${line}` });
+	// The stamp on a scan is not what they wanted to read.
+	const scan = await bring(['a.pdf', makePdf([[[50, 20, 'Scanned with CamScanner']]])]);
+	expect(scan).toEqual({ title: '', body: undefined });
+	expect(await bring(['a.pdf', '%PDF-nothing'])).toHaveProperty('problem');
+});
+
+it('reads a long PDF without Claude, unless it is a scan', async () => {
+	const letters = [...'abcdefghijklmnop'];
+	const pages = letters.map((letter) =>
+		Array.from({ length: 10 }, (_, index): [number, number, string] => [
+			50,
+			500 - index * 16,
+			`Una línea bastante larga de un libro, ${letter}${letters[index]}, que sigue.`
+		])
+	);
+	await useHelper('crash');
+	expect(await bring(['mi_libro.pdf', makePdf(pages)])).toMatchObject({
+		title: 'mi libro',
+		body: expect.stringContaining('Una línea bastante larga de un libro, ab, que sigue.')
+	});
+	expect(await bring(['scan.pdf', makePdf(Array(16).fill([]))])).toEqual({
+		problem: 'This PDF is a scan. Import at most 15 pages at once.'
+	});
+});
+
+it('has ideas ready until they are used up', async () => {
+	await ensureIdeas(sam);
+	await jobFinished(ideasJob(sam.courseId));
+	expect(await getIdeas(sam.courseId)).toEqual(['A cat at the market', 'A lost key']);
+	await dropIdea(sam.courseId, 'A cat at the market');
+	await dropIdea(sam.courseId, 'Something else');
+	expect(await getIdeas(sam.courseId)).toEqual(['A lost key']);
+	await dropIdea(sam.courseId, 'A lost key');
+	const [course] = await db.select().from(courses).where(eq(courses.id, sam.courseId));
+	expect(course?.textIdeas).toBeNull();
+});
+
+it('keeps texts away from others', async () => {
+	const { id, page } = await open('El gato mira.');
+	const eva = await newLearner(`eva${count}`);
+	expect(await findText(eva.courseId, id)).toBeNull();
+	await deleteText(eva.courseId, id);
+	expect(await getPage(id, 1)).toMatchObject({ id: page.id });
+	for (const number of [0, -1, 2, 1e12, NaN]) expect(await getPage(id, number)).toBeNull();
+	expect(await findText(sam.courseId, 'not-an-id')).toBeNull();
+});

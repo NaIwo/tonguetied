@@ -51,6 +51,7 @@ export type NewWord = Partial<WordDraft> & {
 	draft?: boolean;
 	context?: string;
 	lessonId?: string;
+	textId?: string;
 	ankiGuid?: string;
 	ankiDeck?: string;
 };
@@ -125,9 +126,10 @@ export const addWords = ({ courseId, learning }: Course, drafts: NewWord[]) =>
 			if (saved.length + values.length >= WORDS_MAX) return null;
 			const entry: WordKey & { id?: string } = key;
 			index.add(entry);
-			const { known, draft: unfinished, lessonId, ankiGuid, ankiDeck } = draft;
+			const { known, draft: unfinished, lessonId, textId, ankiGuid, ankiDeck } = draft;
 			const context = line(draft.context ?? '', TEXT_MAX);
-			const origin = { known, draft: unfinished, context, lessonId, ankiGuid, ankiDeck };
+			const source = { context, lessonId, textId, ankiGuid, ankiDeck };
+			const origin = { known, draft: unfinished, ...source };
 			values.push({ ...text, ...key, ...origin, courseId });
 			return { entry, isNew: true };
 		});
@@ -645,8 +647,13 @@ export async function exampleCard(courseId: string) {
 	return word ?? null;
 }
 
-/** Which of these phrases from a lesson are in the vocabulary already, in whatever form. */
+/** Which of these phrases are in the vocabulary already, in whatever form, and as which word. */
 export async function findSaved({ courseId, learning }: Course, phrases: string[]) {
-	const index = await indexWords(courseId);
-	return new Set(phrases.filter((phrase) => index.find(wordKey(phrase, learning.code))));
+	const index = new WordIndex<Entry>(await keysOf(db, courseId));
+	return new Map(
+		[...new Set(phrases)].flatMap((phrase) => {
+			const word = index.find(wordKey(phrase, learning.code));
+			return word ? [[phrase, word.id] as const] : [];
+		})
+	);
 }

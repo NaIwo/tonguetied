@@ -16,6 +16,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { CARD_DESIGNS } from '../card-designs.ts';
 import { LEVELS } from '../levels.ts';
+import { NOTE_KINDS, type Gloss, type Length } from '../reading.ts';
 import { TEACHER_STYLES } from '../teacher-styles.ts';
 import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
 import { CARD_STATES, DIRECTIONS, LINKS, WORD_KINDS } from '../words.ts';
@@ -42,6 +43,7 @@ export const direction = pgEnum('direction', DIRECTIONS);
 export const cardState = pgEnum('card_state', CARD_STATES);
 export const wordKind = pgEnum('word_kind', WORD_KINDS);
 export const wordLink = pgEnum('word_link', LINKS);
+export const noteKind = pgEnum('note_kind', NOTE_KINDS);
 
 export const languages = pgTable('languages', {
 	/** BCP 47 tag, also used as the HTML `lang` of words in this language. */
@@ -135,6 +137,8 @@ export const courses = pgTable(
 		proposal: jsonb().$type<Proposal>(),
 		/** Ideas for topics to learn words from. Null when there are none left. */
 		topics: jsonb().$type<string[]>(),
+		/** Ideas for texts to read. Null when there are none left. */
+		textIdeas: jsonb().$type<string[]>(),
 		createdAt: createdAt()
 	},
 	(table) => [unique().on(table.userId, table.language)]
@@ -215,6 +219,67 @@ export const mistakes = pgTable(
 	(table) => [index().on(table.courseId), index().on(table.messageId)]
 );
 
+/** What Claude was asked to write, or which text to make easier. */
+export type TextRequest = { about: string; length: Length } | { easier: string };
+
+/** Something to read: written by Claude, or brought by the learner. */
+export const texts = pgTable(
+	'texts',
+	{
+		id: id(),
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		/** Empty while it is being written or read from a file. It has no pages then either. */
+		title: text().notNull().default(''),
+		/** Null for a text the learner has brought. */
+		request: jsonb().$type<TextRequest>(),
+		/** The page that was open last. */
+		position: integer().notNull().default(1),
+		createdAt: createdAt()
+	},
+	(table) => [index().on(table.courseId)]
+);
+
+export const textPages = pgTable(
+	'text_pages',
+	{
+		id: id(),
+		textId: uuid()
+			.notNull()
+			.references(() => texts.id, { onDelete: 'cascade' }),
+		/** Counted from 1. */
+		number: integer().notNull(),
+		/** Paragraphs with an empty line between them; headings start with "## ". */
+		body: text().notNull(),
+		/** What the words mean, in the order they were explained in. */
+		glosses: jsonb().$type<Gloss[]>().notNull().default([]),
+		/** Whether Claude has gone through the whole page, and not only single words. */
+		isExplained: boolean().notNull().default(false)
+	},
+	(table) => [unique().on(table.textId, table.number)]
+);
+
+/** Something the learner asked about a passage of a text. */
+export const notes = pgTable(
+	'notes',
+	{
+		id: id(),
+		pageId: uuid()
+			.notNull()
+			.references(() => textPages.id, { onDelete: 'cascade' }),
+		/** Where the passage starts on the page. */
+		start: integer().notNull(),
+		quote: text().notNull(),
+		kind: noteKind().notNull(),
+		/** In their own words. Empty for the other kinds. */
+		question: text().notNull().default(''),
+		answer: text(),
+		createdAt: createdAt()
+	},
+	(table) => [index().on(table.pageId)]
+);
+
 /** The vocabulary of a course: everything the learner has saved, is learning or knows. */
 export const words = pgTable(
 	'words',
@@ -247,6 +312,8 @@ export const words = pgTable(
 		context: text().notNull().default(''),
 		/** The lesson it was saved in. */
 		lessonId: uuid().references(() => lessons.id, { onDelete: 'set null' }),
+		/** Or the text. */
+		textId: uuid().references(() => texts.id, { onDelete: 'set null' }),
 		/** The note in Anki it was imported from. */
 		ankiGuid: text(),
 		/** Notes in Anki of words that have been joined with this one. */
@@ -258,7 +325,11 @@ export const words = pgTable(
 		/** When the text last changed. */
 		updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow()
 	},
-	(table) => [unique().on(table.courseId, table.key, table.article), index().on(table.lessonId)]
+	(table) => [
+		unique().on(table.courseId, table.key, table.article),
+		index().on(table.lessonId),
+		index().on(table.textId)
+	]
 );
 
 /** Words worth seeing together. Stored once for a pair, with the smaller id first. */

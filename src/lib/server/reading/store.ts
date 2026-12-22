@@ -1,0 +1,109 @@
+// The texts of a course, their pages, and what has been explained and asked on each of them.
+import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
+import type { Gloss, NoteKind } from '../../reading.ts';
+import { db } from '../db.ts';
+import { notes, textPages, texts, type TextRequest } from '../schema.ts';
+import { chunks, isId, type Course } from '../words/store.ts';
+import { pagesOf } from './layout.ts';
+
+export type Text = typeof texts.$inferSelect;
+export type TextPage = typeof textPages.$inferSelect;
+export type Note = typeof notes.$inferSelect;
+
+/** With how many pages there are; none while a text is still being written. */
+export const listTexts = (courseId: string) =>
+	db
+		.select({
+			...{ id: texts.id, title: texts.title, position: texts.position },
+			...{ createdAt: texts.createdAt, pages: count(textPages.id) },
+			opening: sql<string>`coalesce(max(left(${textPages.body}, 160)) filter (where ${textPages.number} = 1), '')`
+		})
+		.from(texts)
+		.leftJoin(textPages, eq(textPages.textId, texts.id))
+		.where(eq(texts.courseId, courseId))
+		.groupBy(texts.id)
+		.orderBy(desc(texts.id));
+
+export const countTexts = (courseId: string) => db.$count(texts, eq(texts.courseId, courseId));
+
+export async function findText(courseId: string, id: string): Promise<Text | null> {
+	if (!isId(id)) return null;
+	const [text] = await db
+		.select()
+		.from(texts)
+		.where(and(eq(texts.id, id), eq(texts.courseId, courseId)));
+	return text ?? null;
+}
+
+export const countPages = (textId: string) => db.$count(textPages, eq(textPages.textId, textId));
+
+const PAGES_MAX = 100_000;
+
+export async function getPage(textId: string, number: number) {
+	if (!(Number.isInteger(number) && number >= 1 && number <= PAGES_MAX)) return null;
+	const [page] = await db
+		.select()
+		.from(textPages)
+		.where(and(eq(textPages.textId, textId), eq(textPages.number, number)));
+	return page ?? null;
+}
+
+/** The whole text again. */
+export async function getBody(textId: string) {
+	const pages = await db
+		.select({ body: textPages.body })
+		.from(textPages)
+		.where(eq(textPages.textId, textId))
+		.orderBy(asc(textPages.number));
+	return pages.map(({ body }) => body).join('\n\n');
+}
+
+/** A text that does not have any words yet. */
+export async function addText(courseId: string, request: TextRequest | null = null) {
+	const [text] = await db.insert(texts).values({ courseId, request }).returning({ id: texts.id });
+	if (!text) throw new Error('The text was not saved');
+	return text.id;
+}
+
+/** Gives a text its words. Does nothing if it has some, or was deleted in the meantime. */
+export const fillText = (id: string, { learning }: Course, { title, body }: { title: string; body: string }) =>
+	db.transaction(async (tx) => {
+		const [text] = await tx.select({ id: texts.id }).from(texts).where(eq(texts.id, id)).for('update');
+		if (!text || (await tx.$count(textPages, eq(textPages.textId, id)))) return;
+		await tx.update(texts).set({ title: title || 'Text' }).where(eq(texts.id, id));
+		const pages = pagesOf(body, learning.code).map((body, index) => ({
+			...{ textId: id, number: index + 1, body }
+		}));
+		for (const part of chunks(pages)) await tx.insert(textPages).values(part);
+	});
+
+export const setPosition = (id: string, position: number) =>
+	db.update(texts).set({ position }).where(eq(texts.id, id));
+
+export async function deleteText(courseId: string, id: string) {
+	if (isId(id)) await db.delete(texts).where(and(eq(texts.id, id), eq(texts.courseId, courseId)));
+}
+
+/** Adds to what is there already, as single words may be asked for while Claude goes through all. */
+export const addGlosses = (pageId: string, glosses: Gloss[], isExplained = false) =>
+	db
+		.update(textPages)
+		.set({
+			glosses: sql`${textPages.glosses} || ${JSON.stringify(glosses)}::jsonb`,
+			...(isExplained && { isExplained })
+		})
+		.where(eq(textPages.id, pageId));
+
+export const listNotes = (pageId: string): Promise<Note[]> =>
+	db.select().from(notes).where(eq(notes.pageId, pageId)).orderBy(asc(notes.id));
+
+export type NewNote = { start: number; quote: string; kind: NoteKind; question: string };
+
+export async function addNote(pageId: string, note: NewNote) {
+	const [added] = await db.insert(notes).values({ pageId, ...note }).returning({ id: notes.id });
+	if (!added) throw new Error('The question was not saved');
+	return added.id;
+}
+
+export const removeNote = (pageId: string, id: string) =>
+	db.delete(notes).where(and(eq(notes.id, id), eq(notes.pageId, pageId)));

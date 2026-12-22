@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { Glossary, paragraphsOf, sentenceAt } from '../../reading.ts';
+import { readGloss, readGlosses } from './glosses.ts';
+
+const BODY = 'La casa es vieja. Ana se dio cuenta.\n\n## Más\n\nUna casa y dos casas.';
+const placesOf = (written: string, body = BODY) =>
+	readGlosses(written, body).map(({ start, text }) => [start, text]);
+
+describe('explanations', () => {
+	it('are found in the text and cleaned', () => {
+		expect(readGlosses('casa | la casa |  dom,  budynek |\nse dio cuenta | darse cuenta | zauważyć | ona, przeszły', BODY)).toEqual([
+			{ start: 3, text: 'casa', base: 'la casa', meaning: 'dom, budynek', note: '' },
+			{ start: 22, text: 'se dio cuenta', base: 'darse cuenta', meaning: 'zauważyć', note: 'ona, przeszły' }
+		]);
+	});
+
+	it('may come in a slightly wrong order', () => {
+		// "es" again after "vieja" does not send all that follows to the end of the text.
+		expect(placesOf('vieja | viejo | stary\nes | ser | być\ncuenta | cuenta | rachunek')).toEqual([
+			[11, 'vieja'],
+			[8, 'es'],
+			[29, 'cuenta']
+		]);
+	});
+
+	it('go to the next place when a word comes again with another meaning', () => {
+		const body = 'Ana va al banco. Compra pan. Luego se sienta en un banco del parque.';
+		const glosses = readGlosses('banco | el banco | bank\nCompra | comprar | buy\nbanco | el banco | bench', body);
+		expect(glosses.map(({ start, meaning }) => [start, meaning])).toEqual([
+			[10, 'bank'],
+			[17, 'buy'],
+			[51, 'bench']
+		]);
+		expect(new Glossary(glosses).find(51, 'banco')?.meaning).toBe('bench');
+	});
+
+	it('are of whole words, whatever the size of the letters', () => {
+		expect(placesOf('una | un | jeden\nas | as | as\nmás | más | więcej')).toEqual([
+			[46, 'Una'],
+			[41, 'Más']
+		]);
+		expect(placesOf('猫 | 猫 | kot', '黒猫がいる。')).toEqual([[1, '猫']]);
+	});
+
+	it('leave out lines that make no sense', () => {
+		expect(placesOf('\n---\n| | |\ncasa\ncasa | la casa\ncasa | la casa | \nburro | el burro | osioł')).toEqual([]);
+	});
+
+	it('are found for a single word, also as a part of an expression', () => {
+		const dio = { start: 25, text: 'dio' };
+		expect(readGloss('se dio cuenta | darse cuenta | zauważyć', BODY, dio)).toMatchObject({
+			start: 22,
+			text: 'se dio cuenta'
+		});
+		expect(readGloss('Here it is:\ndio | dar | dać', BODY, dio)).toMatchObject(dio);
+		// Not the same words as in the text, so it is about what was tapped.
+		expect(readGloss('darse | darse cuenta | zauważyć', BODY, dio)).toMatchObject(dio);
+		expect(readGloss('I do not know.', BODY, dio)).toBeNull();
+	});
+});
+
+describe('a glossary', () => {
+	const glossary = new Glossary(
+		readGlosses('dio | dar | dać\nse dio cuenta | darse cuenta | zauważyć\ncasa | la casa | dom', BODY)
+	);
+	it('prefers the expression to the word', () => {
+		expect(glossary.find(25, 'dio')?.base).toBe('darse cuenta');
+	});
+	it('looks behind an apostrophe', () => {
+		const body = "Il boit l'eau. Un verre d'eau.";
+		const french = new Glossary(readGlosses("eau | l'eau | woda", body));
+		expect(french.find(8, "l'eau")?.meaning).toBe('woda');
+		expect(french.find(24, "d'eau")?.meaning).toBe('woda');
+		expect(french.find(24, 'l’ami')).toBeNull();
+	});
+	it('knows the same word in another place', () => {
+		expect(glossary.find(50, 'casa')?.base).toBe('la casa');
+		expect(glossary.find(61, 'casas')).toBeNull();
+	});
+});
+
+describe('a page', () => {
+	it('is taken apart without losing anything', () => {
+		const paragraphs = paragraphsOf(BODY, 'es');
+		expect(paragraphs.map(({ start, text, isHeading }) => [start, text, isHeading])).toEqual([
+			[0, 'La casa es vieja. Ana se dio cuenta.', false],
+			[41, 'Más', true],
+			[46, 'Una casa y dos casas.', false]
+		]);
+		for (const { start, text, tokens } of paragraphs) {
+			expect(tokens.map((token) => token.text).join('')).toBe(text);
+			expect(BODY.startsWith(text, start)).toBe(true);
+			for (const token of tokens) expect(BODY.startsWith(token.text, token.start)).toBe(true);
+		}
+		expect(paragraphs[0]?.tokens.filter(({ isWord }) => isWord)).toHaveLength(8);
+	});
+
+	it('has sentences', () => {
+		const [first] = paragraphsOf(BODY, 'es');
+		if (!first) throw new Error('no paragraph');
+		expect(sentenceAt(first, 8, 'es')).toEqual({ start: 0, text: 'La casa es vieja.' });
+		expect(sentenceAt(first, 25, 'es')).toEqual({ start: 18, text: 'Ana se dio cuenta.' });
+		expect(sentenceAt(first, 9999, 'es')).toEqual({ start: 18, text: 'Ana se dio cuenta.' });
+	});
+});

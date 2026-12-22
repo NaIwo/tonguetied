@@ -12,11 +12,22 @@ const { values } = parseArgs({
 		'json-schema': { type: 'string' },
 		'system-prompt': { type: 'string' },
 		tools: { type: 'string' },
+		'input-format': { type: 'string' },
 		'no-session-persistence': { type: 'boolean' }
 	}
 });
 const options = values as Record<string, string | undefined>;
-const prompt = await text(process.stdin);
+const input = await text(process.stdin);
+type Part = { type: string; text?: string; source?: { media_type: string; data: string } };
+const parts: Part[] =
+	options['input-format'] === 'stream-json'
+		? JSON.parse(input).message.content
+		: [{ type: 'text', text: input }];
+const prompt = parts.map(({ text = '' }) => text).join('');
+/** What the files are and how they begin, as the real one would see them. */
+const files = parts.flatMap(({ type, source }) =>
+	source ? [`${type} ${source.media_type} ${Buffer.from(source.data, 'base64').toString('latin1', 0, 4)}`] : []
+);
 const session = options.resume ?? randomUUID();
 
 const LAYOUT = `Look:
@@ -103,6 +114,21 @@ function writeWords() {
 			.map((term) => word(term))
 	]);
 }
+/** Explains the words it knows, in an order that is a little wrong, and one that is not there. */
+function writeGlosses() {
+	const known: Record<string, string> = {
+		cuenta: 'darse cuenta | noticed',
+		gato: 'el gato | cat',
+		mira: 'mirar | to look | he looks',
+		casas: 'la casa | house | plural'
+	};
+	const body = prompt.split('[The text]\n')[1] ?? '';
+	const lines = Object.entries(known).flatMap(([word, rest]) => {
+		const whole = word === 'cuenta' ? 'se dio cuenta' : word;
+		return body.includes(whole) ? [`${whole} | ${rest}\n`] : [];
+	});
+	write([...lines, 'unicornio | el unicornio | unicorn\n', 'half a li']);
+}
 if (options.model === 'no-reviews' && schema.includes('"summary"')) process.exit(3);
 if (schema.includes('"greeting"')) {
 	const opening = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };
@@ -123,6 +149,26 @@ if (schema.includes('"greeting"')) {
 	print({ type: 'result', is_error: false, result: '', structured_output: { topics } });
 } else if (system.includes('One JSON object') || system.includes('one JSON object')) {
 	writeWords();
+} else if (schema.includes('"ideas"')) {
+	const ideas = ['A cat at the market', 'A lost key'];
+	print({ type: 'result', is_error: false, result: '', structured_output: { ideas } });
+} else if (system.includes('You write something to read')) {
+	const asked = prompt.split('[What they want to read]\n')[1]?.split('\n')[0];
+	const long = prompt.includes('[long]') ? Array(12).fill(`\n\n${'Llueve mucho. '.repeat(30)}`) : [];
+	write(['# El gato', `\n\nEl gato mira. Ana se dio cuenta.\n\nPide: ${asked}`, ...long]);
+} else if (system.includes('You rewrite a text')) {
+	write(['# Más fácil\n\n', prompt.includes('El gato mira') ? 'Un gato.' : 'Nada.']);
+} else if (system.includes('You copy the text out')) {
+	if (options.model === 'nothing') write(['NOTHING']);
+	else write([`# Una foto\n\nEl gato mira.\n\n`, files.join(', ')]);
+} else if (system.includes('taps words they do not know')) {
+	writeGlosses();
+} else if (system.includes('has tapped a word')) {
+	const word = prompt.split('[The word]\n')[1]?.split('\n')[0] ?? '';
+	write([word === 'Ana' ? 'It is a name.' : `${word} | base ${word} | meaning of ${word} | `]);
+} else if (system.includes('read a text in')) {
+	const kind = /They want ([a-z ]+)|They ask/.exec(system)?.[1] ?? 'question';
+	write([`**${kind}** `, prompt.includes('[debug]') ? prompt : '> **mira bien** look well']);
 } else if (system.includes('on the side of a lesson')) {
 	write(['Because ', prompt.includes('[debug]') ? prompt : '**casa** is feminine.']);
 } else {

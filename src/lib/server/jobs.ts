@@ -15,7 +15,7 @@ const FAILURES_KEPT = 1000;
 /** One person can have a lesson open on a few devices, but not more. */
 const MAX_LISTENERS = 10;
 const jobs = new Map<string, Job>();
-const failures = new Map<string, string>();
+const failures = new Map<string, { reason: string; at: number }>();
 
 /**
  * Starts a job unless one with the same key is running; returns whether it did. `explain` turns
@@ -44,7 +44,7 @@ export function startJob<T>(
 		finished: Promise.resolve()
 			.then(() => work(report))
 			.catch((error: unknown) => {
-				failures.set(key, explain(error));
+				failures.set(key, { reason: explain(error), at: Date.now() });
 				const oldest = failures.keys().next().value;
 				if (failures.size > FAILURES_KEPT && oldest) failures.delete(oldest);
 			})
@@ -63,7 +63,11 @@ export function currentJob(key: string) {
 }
 
 /** Why the latest job with this key failed, until the next one starts. */
-export const lastFailure = (key: string) => failures.get(key) ?? null;
+export const lastFailure = (key: string) => failures.get(key)?.reason ?? null;
+
+const PAUSE = 60_000;
+/** For what starts by itself when a page is opened: not again at once, but not never either. */
+export const hasJustFailed = (key: string) => Date.now() - (failures.get(key)?.at ?? 0) < PAUSE;
 
 export const jobFinished = (key: string) => jobs.get(key)?.finished ?? Promise.resolve();
 

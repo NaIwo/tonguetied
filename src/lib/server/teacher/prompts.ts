@@ -15,7 +15,7 @@ function languageRules({ level, native, learning }: Learner) {
 	}
 }
 
-const genderRules = ({ native, learning, gender }: Learner) =>
+export const genderRules = ({ native, learning, gender }: Learner) =>
 	`Where ${native.name} or ${learning.name} shows a person's gender, as a Polish past tense does, use the masculine for yourself and for a "we" that includes you. For the learner, ${
 		gender
 			? `use the ${gender}.`

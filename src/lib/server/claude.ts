@@ -8,6 +8,9 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { describeError } from './log.ts';
 
+/** A picture or a PDF. */
+export type ClaudeFile = { type: string; data: Uint8Array };
+
 export type ClaudeRequest = {
 	/** Whom it is for, so that one person cannot keep everybody else waiting. */
 	user: string;
@@ -16,6 +19,10 @@ export type ClaudeRequest = {
 	/** Instructions. A resumed session keeps the ones it started with. */
 	system: string;
 	prompt: string;
+	/** What the prompt is about. */
+	files?: ClaudeFile[];
+	/** In milliseconds, for an answer that takes longer than a few minutes. */
+	timeout?: number;
 	/** Continue this session. */
 	session?: string | null;
 	/** Nobody will continue this one, so it is not kept. */
@@ -128,8 +135,9 @@ function environment() {
 	return env;
 }
 
-function options({ model, effort, system, session, once, schema }: ClaudeRequest) {
+function options({ model, effort, system, files, session, once, schema }: ClaudeRequest) {
 	const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
+	if (files) args.push('--input-format', 'stream-json');
 	args.push('--safe-mode', '--restricted', '--strict-mcp-config', '--disable-slash-commands');
 	args.push('--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--tools', '');
 	args.push('--model', model, '--effort', effort, '--system-prompt', system);
@@ -137,6 +145,18 @@ function options({ model, effort, system, session, once, schema }: ClaudeRequest
 	if (schema) args.push('--json-schema', JSON.stringify(schema));
 	if (session) args.push('--resume', session);
 	return args;
+}
+
+function input({ prompt, files }: ClaudeRequest) {
+	// A leading tag keeps a message that starts with "/" from being taken for a command.
+	const text = `<message>\n${prompt}\n</message>`;
+	if (!files) return text;
+	const content = files.map(({ type, data }) => ({
+		type: type === 'application/pdf' ? 'document' : 'image',
+		source: { type: 'base64', media_type: type, data: Buffer.from(data).toString('base64') }
+	}));
+	const message = { role: 'user', content: [...content, { type: 'text', text }] };
+	return `${JSON.stringify({ type: 'user', message })}\n`;
 }
 
 export async function askClaude(request: ClaudeRequest): Promise<ClaudeAnswer> {
@@ -159,7 +179,7 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 		stdio: ['pipe', 'pipe', 'pipe']
 	});
 	running.add(child);
-	const timer = setTimeout(() => child.kill('SIGKILL'), TIMEOUT);
+	const timer = setTimeout(() => child.kill('SIGKILL'), request.timeout ?? TIMEOUT);
 
 	let errors = '';
 	child.stderr.on('data', (chunk) => (errors = (errors + chunk).slice(-2000)));
@@ -169,8 +189,7 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 	});
 	// It may exit before reading everything; the exit itself is reported below.
 	child.stdin.on('error', () => {});
-	// A leading tag keeps a message that starts with "/" from being taken for a command.
-	child.stdin.end(`<message>\n${request.prompt}\n</message>`);
+	child.stdin.end(input(request));
 
 	try {
 		let text = '';
