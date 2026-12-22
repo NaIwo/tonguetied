@@ -1,0 +1,38 @@
+# Tonguetied
+
+A web app for learning languages. It is meant to be easy to self-host: `docker compose up --build`
+has to be enough. Everything is in English: interface, addresses, code, comments and commits.
+
+## Stack
+
+SvelteKit 3 (Svelte 5 runes, adapter-node), TypeScript, Postgres 18, Drizzle ORM, Docker Compose.
+Nothing has to be installed on the host except Docker.
+
+| Task                  | Command                                                                     |
+| --------------------- | --------------------------------------------------------------------------- |
+| Run the app (:3000)   | `docker compose up --build`                                                 |
+| Hot reload (:5173)    | `docker compose -f compose.dev.yaml up --build`                             |
+| Tests                 | `docker compose -f compose.dev.yaml run --rm --build test`                  |
+| Type check            | `docker compose -f compose.dev.yaml run --rm --build --no-deps test npm run check` |
+
+After changing `src/lib/server/schema.ts`, run `npm run db:generate` in the dev container and commit
+the new file in `drizzle/`. Never edit a migration that has been pushed. The app applies migrations
+when it starts.
+
+## How we work
+
+- Small commits straight to `master`, pushed right away. No pull requests.
+- Every feature goes through two roles:
+  1. The executor implements it, runs the tests and the type check, and tries it in a browser.
+  2. Independent auditors, who did not write the code, review the running app: UX, UI and design
+     (desktop and mobile, keyboard, screen reader), correctness and tests, security.
+  The executor fixes confirmed findings before the feature counts as done.
+- New logic comes with tests. Tests that touch the database run against the throwaway `test-db`.
+- Accounts are a username and a password. No email.
+
+## Design
+
+The motif is a speech bubble: rounded shapes with one square corner. Lavender ground, near-black
+navy ink, tomato as the accent. Unbounded for headings, Onest for text. Tokens live in `src/app.css`.
+Forms must work without JavaScript. No flags for languages; a language introduces itself with a
+greeting.
