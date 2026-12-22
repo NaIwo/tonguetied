@@ -240,3 +240,117 @@ test('words and questions in a lesson', async ({ page }) => {
 	await expect(question).toBeHidden();
 	await expectComfortable(page);
 });
+
+test('reading a text', async ({ page }) => {
+	await setUp(page);
+	await page.getByRole('link', { name: 'Reading' }).tap();
+	await expect(page.getByRole('button', { name: 'A lost key' })).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('radio', { name: 'Long' }).tap();
+	await page.getByLabel('What about?').fill('[long] cats');
+	await page.getByRole('button', { name: 'Write it' }).tap();
+	await expect(page.getByRole('heading', { name: 'El gato' })).toBeVisible();
+	await expect(page.getByText('Words on this page')).toBeVisible();
+	await expectComfortable(page);
+
+	const hint = page.getByText('Tap a word or mark a phrase.');
+	await expect(hint).toBeInViewport({ ratio: 1 });
+	const word = (text: string) => page.locator('.word').getByText(text, { exact: true }).first();
+	const sheet = page.getByRole('region', { name: 'Marked text' });
+	await word('gato').tap();
+	await expect(sheet.getByText('el gato')).toBeInViewport();
+	await expect(hint).toHaveCount(0);
+	await expect(sheet.getByText('cat', { exact: true })).toBeInViewport();
+	await expect(word('gato')).toBeInViewport({ ratio: 1 });
+	await expectComfortable(page);
+	await sheet.getByRole('button', { name: 'Save' }).tap();
+	await expect(sheet.getByRole('link', { name: 'Saved' })).toBeVisible();
+
+	// The whole expression, not the word that was tapped.
+	await word('dio').tap();
+	await expect(sheet.getByText('darse cuenta')).toBeInViewport();
+	// Nobody has explained this one yet.
+	await word('Pide').tap();
+	await expect(sheet.getByText('meaning of Pide')).toBeInViewport();
+
+	await word('mira').tap();
+	await sheet.getByRole('button', { name: 'Whole sentence' }).tap();
+	await expect(sheet.getByText('El gato mira.')).toBeVisible();
+	await sheet.getByRole('button', { name: 'Other ways' }).tap();
+	await expect(sheet.getByRole('button', { name: 'mira bien' })).toBeInViewport();
+	await expect(word('mira')).toBeInViewport({ ratio: 1 });
+	await expectComfortable(page);
+	await sheet.getByRole('textbox', { name: 'Your question about it' }).fill('why?');
+	await sheet.getByRole('button', { name: 'Ask', exact: true }).tap();
+	await expect(sheet.getByText('why?')).toBeInViewport();
+	await sheet.getByRole('button', { name: 'Close' }).tap();
+	await expect(sheet).toHaveCount(0);
+
+	await page.evaluate(() => {
+		const words = [...document.querySelectorAll('.word')];
+		const [from, to] = [words[3]?.firstChild, words[6]?.firstChild];
+		if (from && to) getSelection()?.setBaseAndExtent(from, 1, to, 2);
+	});
+	await expect(sheet.getByText('Ana se dio cuenta', { exact: true })).toBeVisible();
+	await sheet.getByRole('button', { name: 'Save' }).tap();
+	await expect(sheet.getByRole('link', { name: 'Saved' })).toBeVisible();
+	await sheet.getByRole('button', { name: 'Close' }).tap();
+	await expect(sheet).toHaveCount(0);
+
+	const pages = page.getByRole('navigation', { name: 'Pages' });
+	await pages.getByRole('link', { name: 'Next page' }).tap();
+	await expect(pages.getByText('2 of')).toBeVisible();
+	await expectComfortable(page);
+	await page.goBack();
+	await expect(pages.getByText('1 of')).toBeVisible();
+	await page.goForward();
+	await expect(pages.getByText('2 of')).toBeVisible();
+
+	// Without a connection the text and the panel stay.
+	await word('mucho').tap();
+	await expect(sheet.getByText('meaning of mucho')).toBeVisible();
+	await page.route('**/reading/**', (route) => route.abort());
+	await sheet.getByRole('button', { name: 'Explain' }).tap();
+	await expect(sheet.getByText('There is no connection.')).toBeVisible();
+	await expect(word('mucho')).toBeVisible();
+	await page.unroute('**/reading/**');
+	await sheet.getByRole('button', { name: 'Close' }).tap();
+	await page.getByRole('link', { name: 'Reading' }).last().tap();
+	await expect(page.getByRole('link', { name: 'New text' })).toBeVisible();
+	await expectComfortable(page);
+});
+
+test('a text after a file that was refused', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/reading/new');
+	const file = page.getByLabel('A PDF, photos or a text file');
+	await file.setInputFiles({ name: 'a.docx', mimeType: '', buffer: Buffer.from('PK\0\0') });
+	await expect(page.getByRole('alert')).toContainText('not a text');
+	await expectComfortable(page);
+	await page.getByLabel('Or paste it').fill('El gato mira.');
+	await page.getByRole('button', { name: 'Open' }).tap();
+	await expect(page.locator('.word').getByText('gato')).toBeVisible();
+});
+
+test('reading with the keyboard', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/reading/new');
+	await page.getByLabel('Or paste it').fill('El gato mira. Ana se dio cuenta.');
+	await page.getByRole('button', { name: 'Open' }).tap();
+	const reachable = page.locator('.text [tabindex="0"]');
+	await expect(reachable).toHaveText('El');
+	await reachable.focus();
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('Shift+ArrowRight');
+	await expect(page.locator('.word.marked')).toHaveText(['gato', 'mira']);
+	await page.keyboard.press('Enter');
+	const sheet = page.getByRole('region', { name: 'Marked text' });
+	await expect(sheet.getByText('gato mira')).toBeFocused();
+	await sheet.getByRole('button', { name: 'Save' }).press('Enter');
+	await expect(sheet.getByRole('link', { name: 'Saved' })).toBeFocused();
+	await sheet.getByRole('button', { name: 'Whole sentence' }).press('Enter');
+	await expect(sheet.getByText('El gato mira.')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(sheet).toHaveCount(0);
+	await expect(reachable).toBeFocused();
+});

@@ -48,9 +48,9 @@ class Browser {
 	}
 
 	get = (path: string) => this.#request(path);
-	upload = (path: string, fields: Record<string, Blob>) => {
+	upload = (path: string, fields: Record<string, Blob>, fileName = 'deck.apkg') => {
 		const body = new FormData();
-		for (const [name, file] of Object.entries(fields)) body.set(name, file, 'deck.apkg');
+		for (const [name, file] of Object.entries(fields)) body.set(name, file, fileName);
 		return this.#request(path, { method: 'POST', body });
 	};
 	async download(path: string, fields: Record<string, string>) {
@@ -347,12 +347,17 @@ it('moves words to Anki and back', async () => {
 	expect((await other.get('/words')).html).toContain('la palabra2');
 });
 
-it('takes big files only for Anki', async () => {
+it('takes big files only where they belong', async () => {
 	const browser = await setUp();
 	const big = new Blob(['x'.repeat(600 * 1024)]);
 	expect((await browser.upload('/words/anki?/upload', { file: big })).status).toBe(400);
 	expect((await browser.upload('/settings?/name', { name: big })).status).toBe(413);
 	expect((await browser.upload('/words/new?/own', { own: big })).status).toBe(413);
+	expect((await browser.upload('/reading/new?/import', { file: big })).status).toBe(303);
+	expect((await browser.upload('/reading/new?/write', { about: big })).status).toBe(413);
+	const huge = new Blob([new Uint8Array(51 * 1024 * 1024)]);
+	expect((await browser.upload('/reading/new?/import', { file: huge })).status).toBe(413);
+	expect((await new Browser().upload('/reading/new?/import', { file: big })).location).toBe('/login');
 	expect((await browser.upload('/words/anki?/import', { deck: big })).status).toBe(413);
 	// A plain form is slow to take apart, and strangers have nothing long to send.
 	expect((await browser.post('/words/anki?/upload', { a: 'x'.repeat(200 * 1024) })).status).toBe(413);
@@ -379,6 +384,77 @@ it('saves words from a lesson and answers on the side', async () => {
 	const stranger = await setUp();
 	for (const action of ['save', 'ask', 'saveAll', 'removeAside'])
 		expect((await stranger.post(`${lesson}?/${action}`, { message })).status).toBe(404);
+});
+
+it('reads a text without JavaScript', async () => {
+	const browser = await setUp();
+	expect(await browser.get('/reading')).toMatchObject({ status: 303, location: '/reading/new' });
+	expect((await browser.post('/reading/new?/write', { about: 'x'.repeat(301) })).status).toBe(400);
+	const written = await browser.post('/reading/new?/write', { about: 'cats', length: 'short' });
+	expect(written.status).toBe(303);
+	const text = written.location ?? '';
+	await settles(browser, text, 'Words on this page');
+	expect((await browser.get('/reading')).html).toContain('El gato');
+	const save = { page: '1', start: '3', term: 'el gato', meaning: 'cat' };
+	expect((await browser.post(`${text}?/save`, save)).status).toBe(200);
+	expect((await browser.get(text)).html).toContain('>Saved<');
+	expect((await browser.get('/words')).html).toContain('el gato');
+
+	// The word knows the sentence it is from, and the way back.
+	const word = /href="(\/words\/[0-9a-f-]{36})"/.exec((await browser.get(text)).html)?.[1] ?? '';
+	await settles(browser, word, 'The text it is from');
+	expect((await browser.get(word)).html).toContain(`href="${text}"`);
+
+	const ask = (fields: object) => browser.post(`${text}?/note`, { page: '1', ...fields });
+	expect((await ask({ quote: 'perro', kind: 'explain' })).html).toContain('It is not on this page.');
+	expect((await ask({ quote: '', kind: 'explain' })).status).toBe(400);
+	expect((await ask({ quote: 'gato', kind: 'question' })).status).toBe(400);
+	expect((await ask({ quote: 'el GATO', kind: 'rephrase' })).status).toBe(200);
+	await settles(browser, text, 'mira bien');
+	expect((await browser.post(`${text}?/save`, { ...save, term: ' ' })).html).toContain('Enter a word');
+	// Of two at once, one is told to wait.
+	const both = await Promise.all([1, 2].map(() => ask({ quote: 'gato', kind: 'examples' })));
+	expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
+	const look = await browser.post(`${text}?/look`, { page: '1', start: '0', quote: 'El' });
+	expect(look.status).toBe(200);
+	expect((await browser.post(`${text}?/look`, { page: '1', start: '0', quote: 'no' })).status).toBe(400);
+	for (const page of ['1.5', '0', '-3', 'x', '1e99', '1'])
+		expect((await browser.get(`${text}?page=${page}`)).status).toBe(200);
+
+	const stranger = await setUp();
+	expect((await stranger.get(text)).status).toBe(404);
+	expect((await stranger.get(`${text}/events?of=1`)).status).toBe(404);
+	for (const action of ['save', 'note', 'look', 'easier', 'again', 'removeNote', 'noteAgain'])
+		expect((await stranger.post(`${text}?/${action}`, save)).status).toBe(404);
+	await stranger.post(`${text}?/delete`, {});
+	expect((await browser.get(text)).status).toBe(200);
+	expect((await browser.post(`${text}?/delete`, {})).location).toBe('/reading');
+	expect((await browser.get(text)).status).toBe(404);
+	expect((await browser.get('/words')).html).toContain('el gato');
+});
+
+it('imports texts', async () => {
+	const browser = await setUp();
+	expect((await browser.post('/reading/new?/import', { text: ' ' })).status).toBe(400);
+	const pasted = await browser.post('/reading/new?/import', { text: 'El gato\n\nMira la luna.' });
+	expect((await browser.get(pasted.location ?? '')).html).toContain('luna');
+	const file = new Blob(['Una carta\n\nQuerida Ana: <script>alert(1)</script>']);
+	const opened = await browser.upload('/reading/new?/import', { file }, 'carta.txt');
+	const { html } = await browser.get(opened.location ?? '');
+	expect(html).toContain('Una carta');
+	expect(html).not.toContain('<script>alert');
+	const long = `${'Nuestro gato es gris. '.repeat(120)}\n\nEl constructor llegó tarde.`;
+	const paged = (await browser.post('/reading/new?/import', { text: long })).location ?? '';
+	expect(await browser.get(paged)).toMatchObject({ status: 303, location: `${paged}?page=1` });
+	expect((await browser.get(`${paged}?page=2`)).html).toContain('2 of 2');
+	expect(await browser.get(paged)).toMatchObject({ location: `${paged}?page=2` });
+	await browser.post(`${paged}?/note`, { page: '1', quote: 'es', kind: 'question', question: '[debug]' });
+	await settles(browser, `${paged}?page=1`, 'Nuestro gato >>es&lt;&lt; gris');
+	expect((await browser.get(`${paged}?page=2`)).html).not.toContain('native code');
+
+	const photo = new Blob([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')]);
+	const copied = await browser.upload('/reading/new?/import', { file: photo }, 'photo.png');
+	await settles(browser, copied.location ?? '', 'Una foto');
 });
 
 it('saves how to review', async () => {
