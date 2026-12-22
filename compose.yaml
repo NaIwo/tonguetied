@@ -40,13 +40,17 @@ services:
       # Only set behind a reverse proxy you control, e.g. X-Forwarded-For.
       ADDRESS_HEADER: ${TONGUETIED_ADDRESS_HEADER:-}
       XFF_DEPTH: ${TONGUETIED_XFF_DEPTH:-1}
+      CLAUDE_CODE_OAUTH_TOKEN: ${TONGUETIED_CLAUDE_TOKEN:-}
     ports:
       - "${TONGUETIED_BIND:-127.0.0.1}:${TONGUETIED_PORT:-3000}:3000"
     volumes:
       - claude:/claude
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=64m
+    # Four Claude Code processes and the app itself.
+    mem_limit: 3g
+    pids_limit: 512
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
