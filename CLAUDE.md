@@ -6,18 +6,30 @@ has to be enough. Everything is in English: interface, addresses, code, comments
 ## Stack
 
 SvelteKit 3 (Svelte 5 runes, adapter-node), TypeScript, Postgres 18, Drizzle ORM, Docker Compose.
-Nothing has to be installed on the host except Docker.
+Nothing has to be installed on the host except Docker. Lessons come from Claude Code in the app
+container, run as `claude -p`; there are no API keys and no other providers.
 
 | Task                  | Command                                                                     |
 | --------------------- | --------------------------------------------------------------------------- |
 | Run the app (:3000)   | `docker compose up --build`                                                 |
 | Hot reload (:5173)    | `docker compose -f compose.dev.yaml up --build`                             |
+| Sign in to Claude     | `docker compose exec app claude auth login`                                 |
 | Tests                 | `docker compose -f compose.dev.yaml run --rm --build test`                  |
 | Type check            | `docker compose -f compose.dev.yaml run --rm --build --no-deps test npm run check` |
 
 After changing `src/lib/server/schema.ts`, run `npm run db:generate` in the dev container and commit
 the new file in `drizzle/`. Never edit a migration that has been pushed. The app applies migrations
 when it starts.
+
+## Structure
+
+- `src/lib/server/claude.ts` runs Claude Code and `jobs.ts` runs anything slow in the background.
+  Neither knows about lessons.
+- `learner.ts` holds what the app knows about a person: level, interests, skills, mistakes. Every
+  way of learning reads and updates it there.
+- `teacher/` is the first way of learning. Its prompts are in `prompts.ts`. A new one gets a folder
+  next to it, a route in `(app)` and a line in `src/lib/modes.ts`.
+- Tests use `src/test/fake-claude.ts` in place of Claude Code.
 
 ## How we work
 
