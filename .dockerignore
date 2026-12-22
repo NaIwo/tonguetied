@@ -6,5 +6,7 @@
 !drizzle.config.ts
 !drizzle
 !src
+!evals
+!e2e
 !static
 **/.DS_Store
