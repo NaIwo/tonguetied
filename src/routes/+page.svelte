@@ -1,8 +1,5 @@
 <script lang="ts">
 	import Logo from '#lib/components/Logo.svelte';
-	import type { PageProps } from './$types';
-
-	let { data }: PageProps = $props();
 
 	// Being tongue-tied, as other languages put it.
 	const idioms = [
@@ -34,11 +31,7 @@
 </script>
 
 <svelte:head>
-	<title>Tonguetied – learn languages</title>
-	<meta
-		name="description"
-		content="Learn a language."
-	/>
+	<title>Tonguetied</title>
 </svelte:head>
 
 <div class="hero">
@@ -50,7 +43,6 @@
 	<main>
 		<div class="pitch">
 			<h1>Get your tongue untied.</h1>
-			<p>Learn a language.</p>
 			<a class="button" href="/signup">Create account</a>
 		</div>
 
@@ -67,18 +59,9 @@
 	</main>
 </div>
 
-<section class="languages" aria-labelledby="languages-title">
-	<h2 id="languages-title">Languages to choose from</h2>
-	<ul>
-		{#each data.languages as language (language.code)}
-			<li>{language.name}</li>
-		{/each}
-	</ul>
-</section>
-
 <style>
 	.hero {
-		min-height: min(100svh, 60rem);
+		min-height: 100svh;
 		display: grid;
 		grid-template-rows: auto 1fr;
 	}
@@ -107,16 +90,10 @@
 	}
 
 	h1 {
-		margin: 0;
+		margin: 0 0 2.5rem;
 		overflow-wrap: anywhere;
 		font: 800 clamp(2.35rem, 11.5vw, 4.5rem) / 1.16 var(--display);
 		letter-spacing: -0.05em;
-	}
-
-	.pitch p {
-		max-width: 30rem;
-		margin: 1.75rem 0 2rem;
-		font-size: 1.1875rem;
 	}
 
 	ul {
@@ -175,26 +152,6 @@
 			opacity: 0;
 			transform: scale(0.8);
 		}
-	}
-
-	.languages {
-		padding: 4rem var(--gutter) 5rem;
-		background: var(--surface);
-	}
-
-	h2 {
-		margin: 0 0 1.5rem;
-		font: 600 1.25rem / 1.3 var(--display);
-		letter-spacing: -0.03em;
-	}
-
-	.languages ul {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.35rem 1.5rem;
-		max-width: 68rem;
-		font-size: clamp(1.25rem, 3vw, 1.75rem);
-		line-height: 1.4;
 	}
 
 	@media (min-width: 60rem) {
