@@ -142,8 +142,7 @@ it('saves the profile and refuses unknown languages', async () => {
 	});
 });
 
-it('comes with a list of languages', async () => {
-	const list = await listLanguages();
-	expect(list.length).toBeGreaterThan(20);
-	expect(new Set(list.map(({ position }) => position)).size).toBe(list.length);
+it('offers a few popular languages', async () => {
+	const codes = (await listLanguages()).map(({ code }) => code);
+	expect(codes).toEqual(['en', 'es', 'de', 'fr', 'it']);
 });
