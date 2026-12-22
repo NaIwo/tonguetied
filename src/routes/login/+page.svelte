@@ -30,7 +30,6 @@
 		{/snippet}
 	</Form>
 	{#snippet footer()}
-		No account yet? <a href="/signup">Create one</a><br />
-		Forgot your password? Without an email we cannot recover it.
+		No account yet? <a href="/signup">Create one</a>
 	{/snippet}
 </AuthCard>

@@ -3,24 +3,21 @@
 	import Logo from '#lib/components/Logo.svelte';
 
 	const message = $derived.by(() => {
-		if (page.status === 404)
-			return ['This page does not exist', 'The address is wrong or the page has moved.'];
-		if (page.status < 500)
-			return ['This did not work', 'We could not understand the request. Go back and try again.'];
-		return ['Something went wrong', 'The problem is on our side. Reload the page in a moment.'];
+		if (page.status === 404) return 'Page not found';
+		if (page.status < 500) return 'Bad request';
+		return 'Something broke';
 	});
 </script>
 
 <svelte:head>
-	<title>{message[0]} – Tonguetied</title>
+	<title>{message} – Tonguetied</title>
 </svelte:head>
 
 <div class="page">
 	<Logo />
 	<main>
-		<h1>{message[0]}</h1>
-		<p>{message[1]}</p>
-		<a class="button" href="/">Back to the start page</a>
+		<h1>{message}</h1>
+		<a class="button" href="/">Home</a>
 	</main>
 </div>
 
@@ -37,13 +34,8 @@
 	}
 
 	h1 {
-		margin: 0;
+		margin: 0 0 2rem;
 		font: 800 clamp(2rem, 7vw, 3.75rem) / 1.08 var(--display);
 		letter-spacing: -0.04em;
-	}
-
-	p {
-		margin: 1.25rem 0 2rem;
-		font-size: 1.1875rem;
 	}
 </style>

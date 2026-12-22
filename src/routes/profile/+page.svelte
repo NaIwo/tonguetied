@@ -31,9 +31,6 @@
 		<p aria-live="polite">
 			{chosen ? `You are learning ${chosen.name}.` : 'Pick a language to learn.'}
 		</p>
-		{#if chosen}
-			<p>Flashcards and exercises are on the way.</p>
-		{/if}
 	</div>
 </div>
 
@@ -108,7 +105,7 @@
 					name="next"
 					type="password"
 					label="New password"
-					hint="At least 8 characters. Changing it logs you out on your other devices."
+					hint="At least 8 characters. Logs out your other devices."
 					error={form?.nextError}
 					autocomplete="new-password"
 				/>

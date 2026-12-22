@@ -37,3 +37,6 @@ ground, slate surfaces, tomato as the single accent. Unbounded for headings, One
 live in `src/app.css`.
 Forms must work without JavaScript. No flags for languages; a language introduces itself with a
 greeting.
+
+Copy is as short as it can be. No marketing lines, no explaining what the page already shows, no
+announcing features that do not exist. A sentence stays only if someone would get stuck without it.

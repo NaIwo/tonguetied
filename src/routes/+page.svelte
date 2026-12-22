@@ -37,7 +37,7 @@
 	<title>Tonguetied – learn languages</title>
 	<meta
 		name="description"
-		content="Tonguetied is an app for learning languages. Create an account without an email and pick a language."
+		content="Learn a language."
 	/>
 </svelte:head>
 
@@ -50,10 +50,7 @@
 	<main>
 		<div class="pitch">
 			<h1>Get your tongue untied.</h1>
-			<p>
-				Create an account and pick a language. All you need is a username and a password, no email.
-				Flashcards and exercises are on the way.
-			</p>
+			<p>Learn a language.</p>
 			<a class="button" href="/signup">Create account</a>
 		</div>
 

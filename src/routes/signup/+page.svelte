@@ -15,7 +15,7 @@
 				name="username"
 				label="Username"
 				value={form?.username ?? ''}
-				hint="3–24 characters: letters, digits, dots, hyphens or underscores."
+				hint="3–24 letters, digits, dots, hyphens or underscores."
 				error={errors.username}
 				autocomplete="username"
 				autocapitalize="none"
@@ -25,7 +25,7 @@
 				name="password"
 				type="password"
 				label="Password"
-				hint="At least 8 characters. Write it down: without an email it cannot be recovered."
+				hint="At least 8 characters. Cannot be reset."
 				error={errors.password}
 				autocomplete="new-password"
 			/>
