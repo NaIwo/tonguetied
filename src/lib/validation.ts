@@ -9,10 +9,14 @@ export const MESSAGE_MAX = 2000;
 export const DEFAULT_TEACHER_MODEL = 'opus';
 export const DEFAULT_HELPER_MODEL = 'sonnet';
 
-export const normalizeUsername = (value: string) => value.normalize('NFKC').trim();
+/** No letter has that many. Putting a long row of marks in order takes minutes. */
+export const MARKS = /(\p{M}{10})\p{M}+/gu;
+
+export const normalizeUsername = (value: string) =>
+	value.replace(MARKS, '$1').normalize('NFKC').trim();
 export const usernameKey = (value: string) => normalizeUsername(value).toLowerCase();
 export const normalizeName = (value: string) =>
-	value.normalize('NFC').replace(/\s+/g, ' ').trim();
+	value.replace(MARKS, '$1').normalize('NFC').replace(/\s+/g, ' ').trim();
 
 // Characters that render as nothing, so two names could look the same.
 const INVISIBLE = /\p{Default_Ignorable_Code_Point}/u;

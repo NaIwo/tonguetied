@@ -1,6 +1,5 @@
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
-import type { RequestEvent } from '@sveltejs/kit';
-import { error, redirect } from '@sveltejs/kit';
+import { error, redirect, type RequestEvent } from '@sveltejs/kit';
 import { stopClaude } from '#lib/server/claude.ts';
 import { closeDb, migrate } from '#lib/server/db.ts';
 import { describeError } from '#lib/server/log.ts';
@@ -10,6 +9,7 @@ import {
 	setSessionCookie,
 	validateSession
 } from '#lib/server/session.ts';
+import { uploadMax } from '#lib/server/uploads.ts';
 
 export const init: ServerInit = async () => {
 	await migrate();
@@ -25,10 +25,6 @@ export const handleError: HandleServerError = ({ error, event, kind }) => {
 	console.error(`${event.request.method} ${event.route.id}: ${describeError(error)}`);
 };
 
-/** The server takes up to BODY_SIZE_LIMIT, see the Dockerfile. Only one action needs that much. */
-const isUpload = ({ route, url }: RequestEvent) =>
-	route.id === '/(app)/words/anki' && url.searchParams.has('/upload');
-
 const KB = 1024;
 /** Taking a plain form apart gets slower and slower with its length, a form with files does not. */
 const BODY_MAX = { files: 512 * KB, plain: 128 * KB, stranger: 32 * KB };
@@ -37,11 +33,14 @@ function limitBody(event: RequestEvent) {
 	const { request, locals } = event;
 	if (!request.body) return;
 	const hasFiles = /^multipart\/form-data\b/i.test(request.headers.get('content-type') ?? '');
-	if (locals.user && hasFiles && isUpload(event)) return;
 	const length = request.headers.get('content-length');
 	if (length === null) error(411, 'Length Required');
-	const max = !locals.user ? 'stranger' : hasFiles ? 'files' : 'plain';
-	if (Number(length) > BODY_MAX[max]) error(413, 'That is too much at once.');
+	const max = !locals.user
+		? BODY_MAX.stranger
+		: hasFiles
+			? (uploadMax(event) ?? BODY_MAX.files)
+			: BODY_MAX.plain;
+	if (Number(length) > max) error(413, 'That is too much at once.');
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
