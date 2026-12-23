@@ -132,6 +132,7 @@
 	enctype={files ? 'multipart/form-data' : undefined}
 	class={{ saves }}
 	aria-busy={pending}
+	autocomplete={saves ? 'off' : undefined}
 	novalidate
 	onchange={({ currentTarget }) => saves && currentTarget.requestSubmit()}
 	{@attach fromAction((form: HTMLFormElement) => enhance(form, submit))}

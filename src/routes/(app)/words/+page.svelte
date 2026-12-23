@@ -113,6 +113,7 @@
 		<form
 			class="search"
 			role="search"
+			autocomplete="off"
 			bind:this={form}
 			onsubmit={(event) => {
 				event.preventDefault();

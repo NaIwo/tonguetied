@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { browser } from '$app/env';
 	import type { HTMLInputAttributes } from 'svelte/elements';
 
 	type Props = HTMLInputAttributes & {
@@ -27,12 +25,6 @@
 	}: Props = $props();
 
 	const id = $props.id();
-	// Somebody on a slow connection may have started writing before this script had loaded.
-	const early = browser
-		? document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${CSS.escape(id)}`)?.value
-		: undefined;
-	const first = untrack(() => value);
-	const written = $derived(early && value === first ? early : value);
 
 	const isPassword = $derived(type === 'password');
 	const note = $derived(error || hint);
@@ -57,7 +49,7 @@
 				{id}
 				{name}
 				{rows}
-				value={written}
+				{value}
 				aria-invalid={error ? 'true' : undefined}
 				aria-describedby={note && `${id}-note`}
 			></textarea>
@@ -66,7 +58,7 @@
 				{...rest}
 				{id}
 				{name}
-				value={written}
+				{value}
 				type={isPassword && visible ? 'text' : type}
 				class={{ 'with-toggle': isPassword }}
 				{required}
