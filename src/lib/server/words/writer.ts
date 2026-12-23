@@ -20,6 +20,7 @@ import {
 	proposalRequest,
 	topicsPrompt
 } from './prompts.ts';
+import { directionsOf } from './reviews.ts';
 import {
 	addWords,
 	cleanDraft,
@@ -199,34 +200,12 @@ export async function acceptProposal(
 const DRAFTS_AT_ONCE = 20;
 const RELATIVES_SHOWN = 20;
 
-/** Who saves a word often saves the next one soon, and one question will do for all of them. */
-const COLLECTED_FOR = 10_000;
-const COLLECTED_MAX = 60_000;
-/** By course, while it waits: `more` waits a little longer, `enough` does not wait any more. */
-const collecting = new Map<string, { more: () => void; enough: () => void }>();
-
-async function collect(courseId: string) {
-	const end = Date.now() + COLLECTED_MAX;
-	await new Promise<void>((enough) => {
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const more = () => {
-			clearTimeout(timer);
-			timer = setTimeout(enough, Math.min(COLLECTED_FOR, end - Date.now()));
-		};
-		collecting.set(courseId, { more, enough });
-		more();
-	});
-	collecting.delete(courseId);
-}
-
-/** Completes the words the learner has saved as they found them, at once or when they are all there. */
-export function startCompletion(courseId: string, waits = false) {
-	if (!waits) collecting.get(courseId)?.enough();
-	return startJob(
+/** Completes the words the learner has saved as they found them. */
+export const startCompletion = (courseId: string) =>
+	startJob(
 		completionJob(courseId),
 		'complete',
 		async () => {
-			if (waits) await collect(courseId);
 			const learner = await learnerOfCourse(courseId);
 			let asked = '';
 			for (let round = 0; ; round++) {
@@ -267,17 +246,12 @@ export function startCompletion(courseId: string, waits = false) {
 		},
 		explainFailure
 	);
-}
 
-/** Saves what was found in a lesson or a text as it is; Claude completes it in the background. */
+/** Saves what was found in a lesson or a text as it is. It comes back by itself with the new words. */
 export async function saveFound(learner: Learner, found: NewWord[]) {
-	const { courseId, userId } = learner;
-	// What is collected is asked for together.
-	if (!collecting.has(courseId) && !claudeLimit.hit(userId)) return null;
-	const added = await addWords(learner, found.map((word) => ({ ...word, draft: true })));
-	const count = added.filter((word) => word?.isNew).length;
-	if (count && !startCompletion(courseId, true)) collecting.get(courseId)?.more();
-	return count;
+	const drafts = found.map((word) => ({ ...word, draft: true }));
+	const added = await addWords(learner, drafts, await directionsOf(learner.userId));
+	return added.filter((word) => word?.isNew).length;
 }
 
 const noWords = (text: string) =>
@@ -285,10 +259,12 @@ const noWords = (text: string) =>
 
 const leaveAsIs = (id: string) => db.update(words).set({ draft: false }).where(eq(words.id, id));
 
-/** Called when somebody looks at their words: goes on where a failure or a restart stopped it. */
+/**
+ * Called when somebody begins to review or looks at their words, so that one question does for all
+ * they have saved on the way. After a failure it is only asked again when they want to.
+ */
 export async function ensureCompletion({ courseId, userId }: Learner) {
 	const key = completionJob(courseId);
-	collecting.get(courseId)?.enough();
 	if (currentJob(key) || hasJustFailed(key) || !(await listDrafts(courseId, 1)).length) return;
 	if (claudeLimit.hit(userId)) startCompletion(courseId);
 }

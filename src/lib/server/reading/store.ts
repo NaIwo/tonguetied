@@ -1,5 +1,5 @@
 // The texts of a course, their pages, and what has been explained and asked on each of them.
-import { and, asc, count, desc, eq, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import type { Gloss, NoteKind } from '../../reading.ts';
 import { db } from '../db.ts';
 import { notes, textPages, texts, type TextRequest } from '../schema.ts';
@@ -14,8 +14,9 @@ export type Note = typeof notes.$inferSelect;
 const textsWhere = (which: SQL | undefined) =>
 	db
 		.select({
-			...{ id: texts.id, title: texts.title, position: texts.position },
+			...{ id: texts.id, title: texts.title, unit: texts.unit, position: texts.position },
 			...{ createdAt: texts.createdAt, pages: count(textPages.id) },
+			...{ readAt: texts.readAt, finishedAt: texts.finishedAt },
 			opening: sql<string>`coalesce(max(left(${textPages.body}, 160)) filter (where ${textPages.number} = 1), '')`
 		})
 		.from(texts)
@@ -26,18 +27,25 @@ const textsWhere = (which: SQL | undefined) =>
 
 export const listTexts = (courseId: string) => textsWhere(eq(texts.courseId, courseId));
 
-/** The latest one that is written. */
-export async function latestText(courseId: string) {
+const usedAt = sql`coalesce(${texts.readAt}, ${texts.createdAt})`;
+
+/** The one they were reading last or have just got, unless that was before `since`. */
+export async function unfinishedText(courseId: string, since: Date) {
 	const latest = db
 		.select({ id: texts.id })
 		.from(texts)
-		.where(and(eq(texts.courseId, courseId), ne(texts.title, '')))
-		.orderBy(desc(texts.id))
+		.where(
+			and(
+				eq(texts.courseId, courseId),
+				ne(texts.title, ''),
+				isNull(texts.finishedAt),
+				gt(usedAt, since.toISOString())
+			)
+		)
+		.orderBy(desc(usedAt))
 		.limit(1);
 	return (await textsWhere(eq(texts.id, latest)))[0] ?? null;
 }
-
-export const countTexts = (courseId: string) => db.$count(texts, eq(texts.courseId, courseId));
 
 export async function findText(courseId: string, id: string): Promise<Text | null> {
 	if (!isId(id)) return null;
@@ -99,7 +107,10 @@ export const fillText = (
 	});
 
 export const setPosition = (id: string, position: number) =>
-	db.update(texts).set({ position }).where(eq(texts.id, id));
+	db.update(texts).set({ position, readAt: new Date() }).where(eq(texts.id, id));
+
+export const finishText = (id: string) =>
+	db.update(texts).set({ finishedAt: new Date() }).where(eq(texts.id, id));
 
 export async function deleteText(courseId: string, id: string) {
 	if (isId(id)) await db.delete(texts).where(and(eq(texts.id, id), eq(texts.courseId, courseId)));

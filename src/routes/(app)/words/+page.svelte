@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
+	import Due from '#lib/components/Due.svelte';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -74,10 +75,11 @@
 
 <Page title="Words">
 	{#snippet actions()}
-		{#if data.all}<a class="button" href="/words/new">New words</a>{/if}
+		{#if data.all}<a class={['button', { quiet: toReview }]} href="/words/new">New words</a>{/if}
 		<Menu>
+			<a class="item" href="/words/own">Your own words</a>
 			<a class="item" href="/words/anki">Anki</a>
-			<a class="item" href="/settings/words?from=words">Flashcards</a>
+			<a class="item" href="/settings/words">Settings</a>
 		</Menu>
 	{/snippet}
 
@@ -91,11 +93,7 @@
 		</section>
 	{:else}
 		{#if toReview}
-			<a class="review" href="/words/review">
-				<strong>{toReview}</strong>
-				<span>{toReview === 1 ? 'card' : 'cards'} to review</span>
-				<Icon name="next" />
-			</a>
+			<Due count={toReview} />
 		{/if}
 
 		<nav aria-label="How well you know them">
@@ -185,15 +183,6 @@
 					<input class="visually-hidden" type="checkbox" id="select" />
 					<Icon name="check" /> Select
 				</label>
-				{#if level === 'saved'}
-					<Form action="{here}&/allCards">
-						{#snippet children()}
-							<button class="chip">
-								<Icon name="plus" /> Make flashcards of {data.levels.saved} saved
-							</button>
-						{/snippet}
-					</Form>
-				{/if}
 			</div>
 		{/if}
 
@@ -210,7 +199,7 @@
 		<p class="visually-hidden" role="status">{data.total} {data.total === 1 ? 'word' : 'words'}</p>
 
 		{#if data.total}
-			<Form action="{here}&/cards">
+			<Form action="{here}&/learn">
 				{#snippet children()}
 					<p class="visually-hidden" role="status">{ticked ? `${ticked} selected` : ''}</p>
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -233,7 +222,7 @@
 								</p>
 							{/if}
 							<div class="actions">
-								<button class="chip" formaction="{here}&/cards">Learn</button>
+								<button class="chip" formaction="{here}&/learn">Learn</button>
 								<button class="chip" formaction="{here}&/known">I know them</button>
 								<Menu label="More for the selected">
 									{#if !ticked || paused < ticked}
@@ -303,31 +292,6 @@
 </Page>
 
 <style>
-	.review {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem 1rem;
-		padding: 1rem 1.4rem;
-		border-radius: var(--bubble-large);
-		background: var(--text);
-		color: var(--ground);
-		font: 650 1.3rem / 1.2 var(--display);
-		text-decoration: none;
-	}
-
-	.review strong {
-		font-size: 3rem;
-		font-weight: 800;
-		line-height: 1;
-		letter-spacing: -0.03em;
-	}
-
-	.review :global(svg) {
-		width: 1.7rem;
-		height: 1.7rem;
-		margin-left: auto;
-	}
-
 	/* How many words there are of each kind, which also shows only those. */
 	nav {
 		display: flex;

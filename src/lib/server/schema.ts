@@ -322,6 +322,10 @@ export const texts = pgTable(
 		sources: sources(),
 		/** The page that was open last. */
 		position: integer().notNull().default(1),
+		/** When a page was last open. */
+		readAt: timestamp({ withTimezone: true }),
+		/** When they said they were done with it. */
+		finishedAt: timestamp({ withTimezone: true }),
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.courseId)]

@@ -2,12 +2,13 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { clockFor } from '#lib/server/day.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
-import { getLimits } from '#lib/server/words/reviews.ts';
+import { directionsOf, getLimits } from '#lib/server/words/reviews.ts';
 import { recall } from '#lib/server/words/schedule.ts';
 import {
 	deleteWords,
 	editWord,
 	findWord,
+	learn,
 	listTopics,
 	makeCards,
 	mergeWords,
@@ -91,14 +92,12 @@ export const actions: Actions = {
 		return { saved: true };
 	},
 
-	cards: async ({ locals, params }) => {
+	learn: async ({ locals, params }) => {
 		const { courseId, userId } = await requireLearner(locals);
-		const { cardDirection } = await getLimits(userId);
-		await makeCards(courseId, [params.word], cardDirection ? [cardDirection] : DIRECTIONS);
+		await learn(courseId, [params.word], await directionsOf(userId));
 	},
 	otherCard: act((courseId, ids) => makeCards(courseId, ids, DIRECTIONS)),
 	known: act((courseId, ids) => setKnown(courseId, ids, true)),
-	unknown: act((courseId, ids) => setKnown(courseId, ids, false)),
 	pause: act((courseId, ids) => setSuspended(courseId, ids, true)),
 	resume: act((courseId, ids) => setSuspended(courseId, ids, false)),
 	reset: act(resetCards),

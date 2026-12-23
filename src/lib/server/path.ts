@@ -178,6 +178,8 @@ export type Path = {
 	unit: Unit | null;
 	/** What of it is shown already, by place. */
 	shown: number[];
+	/** What of it has gone well, but not often enough yet. */
+	begun: number[];
 	/** Open units after it, for something else. */
 	next: Unit[];
 	/** Something from before that is worth coming back to. */
@@ -185,7 +187,16 @@ export type Path = {
 	states: Map<string, UnitState>;
 	/** By unit, the places of what is shown. */
 	progress: Map<string, number[]>;
+	/** By unit, the places of what has gone well before. */
+	begunIn: Map<string, number[]>;
 };
+
+export const stateOf = (
+	can: number,
+	shown: number[] = [],
+	begun: number[] = []
+): 'shown' | 'begun' | 'open' =>
+	shown.includes(can) ? 'shown' : begun.includes(can) ? 'begun' : 'open';
 
 export async function getPath({ courseId, level }: Pick<Learner, 'courseId' | 'level'>, now = Date.now()) {
 	const [[course], rows, over] = await Promise.all([
@@ -194,9 +205,13 @@ export async function getPath({ courseId, level }: Pick<Learner, 'courseId' | 'l
 		db.select().from(unitStates).where(eq(unitStates.courseId, courseId))
 	]);
 	const states = new Map(over.map(({ unit, state }) => [unit, state]));
-	const progress = new Map<string, number[]>();
-	for (const row of rows.filter(isShown))
-		progress.set(row.unit, [...(progress.get(row.unit) ?? []), row.can]);
+	const placesOf = (some: CanDo[]) => {
+		const places = new Map<string, number[]>();
+		for (const { unit, can } of some) places.set(unit, [...(places.get(unit) ?? []), can]);
+		return places;
+	};
+	const progress = placesOf(rows.filter(isShown));
+	const begunIn = placesOf(rows.filter((row) => row.occasions && row.score && !isShown(row)));
 	const [unit = null, ...next] = openUnits(level, course?.unit ?? null, (id) => states.has(id));
 	const [due] = rows
 		.filter((row) => row.due && row.due.getTime() <= now && row.unit !== unit?.id)
@@ -206,11 +221,19 @@ export async function getPath({ courseId, level }: Pick<Learner, 'courseId' | 'l
 	return {
 		unit,
 		shown: unit ? (progress.get(unit.id) ?? []) : [],
+		begun: unit ? (begunIn.get(unit.id) ?? []) : [],
 		next: next.slice(0, 3),
 		due: due && dueUnit ? { unit: dueUnit, can: due.can } : null,
 		states,
-		progress
+		progress,
+		begunIn
 	} satisfies Path;
+}
+
+/** The unit something new is for: the one that was asked for, or where they are. */
+export async function unitFor(learner: Learner, asked = '') {
+	const unit = findUnit(asked);
+	return unit || !learner.followPath ? unit : (await getPath(learner)).unit;
 }
 
 /** Numbered from 1. */

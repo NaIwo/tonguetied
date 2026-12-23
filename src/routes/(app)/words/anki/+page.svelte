@@ -176,11 +176,11 @@
 				{#if data.nothing}<p class="error" role="alert">There was nothing to export.</p>{/if}
 				<div class="buttons">
 					<button class="button">Download</button>
-					<a class="button quiet" href="/settings/words?from=anki">Flashcards</a>
+					<a class="button quiet" href="/settings/words">Settings</a>
 				</div>
 			</form>
 		{:else}
-			<p class="muted">Only words with flashcards can go to Anki. <a href="/words">Words</a></p>
+			<p class="muted">No words to learn yet. <a href="/words/new">New words</a></p>
 		{/if}
 	</section>
 

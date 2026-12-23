@@ -4,8 +4,6 @@
 	let { ideas, name, lang }: Props = $props();
 </script>
 
-<!-- What Enter presses in the field before: the first button there is, which has to be no idea. -->
-<button class="visually-hidden" tabindex="-1" aria-hidden="true"></button>
 <ul class="chips" aria-label="Ideas" {lang}>
 	{#each ideas as idea (idea)}
 		<li><button class="chip" {name} value={idea}>{idea}</button></li>

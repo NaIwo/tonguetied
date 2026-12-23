@@ -1,6 +1,6 @@
 // The vocabulary of a course. Every way a word gets in goes through addWords(), which is what
 // keeps duplicates out.
-import { and, count, desc, eq, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, max, or, sql } from 'drizzle-orm';
 import { db } from '../db.ts';
 import { cards, courses, reviews, wordLinks, words, type WordDraft } from '../schema.ts';
 import {
@@ -109,10 +109,15 @@ export const indexWords = async (courseId: string) =>
 type Added = { id: string; isNew: boolean } | null;
 
 /**
- * Saves the words that are not there yet. Returns, for each of `drafts`, the word it is now, or
- * null if there is no word in it or no room for it.
+ * Saves the words that are not there yet, with flashcards in the given directions unless they are
+ * known. Returns, for each of `drafts`, the word it is now, or null if there is no word in it or no
+ * room for it.
  */
-export const addWords = ({ courseId, learning }: Course, drafts: NewWord[]) =>
+export const addWords = (
+	{ courseId, learning }: Course,
+	drafts: NewWord[],
+	directions: readonly Direction[] = []
+) =>
 	changing(courseId, async (tx) => {
 		const saved: Entry[] = await keysOf(tx, courseId);
 		const index = new WordIndex<WordKey & { id?: string }>(saved);
@@ -144,6 +149,14 @@ export const addWords = ({ courseId, learning }: Course, drafts: NewWord[]) =>
 						...{ article: words.article, kind: words.kind }
 					}))
 			);
+		const toLearn = await tx
+			.select({ id: words.id })
+			.from(words)
+			.where(and(inArray(words.id, added.map(({ id }) => id)), eq(words.known, false)));
+		const made = toLearn.flatMap(({ id }) =>
+			directions.map((direction) => ({ wordId: id, direction }))
+		);
+		for (const part of chunks(made)) await tx.insert(cards).values(part);
 		for (const { id, ...key } of added) {
 			const entry = index.find(key);
 			if (entry) entry.id = id;
@@ -433,6 +446,24 @@ export const setKnown = (courseId: string, ids: string[], known: boolean) =>
 		tx.update(words).set({ known }).where(inArray(words.id, own))
 	);
 
+/** They do not know them, after all. A word that has no flashcards yet gets some. */
+export const learn = (courseId: string, ids: string[], directions: readonly Direction[]) =>
+	change(courseId, ids, async (tx, own) => {
+		await tx.update(words).set({ known: false }).where(inArray(words.id, own));
+		const asked = await tx
+			.select({ id: cards.wordId })
+			.from(cards)
+			.where(inArray(cards.wordId, own));
+		const missing = own.filter((word) => !asked.some(({ id }) => id === word)).toSorted();
+		const values = missing.flatMap((wordId) =>
+			directions.map((direction) => ({ wordId, direction }))
+		);
+		if (!values.length) return;
+		await tx.insert(cards).values(values).onConflictDoNothing();
+		// Something new for Anki.
+		await tx.update(words).set({ updatedAt: new Date() }).where(inArray(words.id, missing));
+	});
+
 export const setSuspended = (courseId: string, ids: string[], suspended: boolean) =>
 	change(courseId, ids, (tx, own) =>
 		tx.update(cards).set({ suspended }).where(inArray(cards.wordId, own))
@@ -613,7 +644,7 @@ export const listDrafts = (courseId: string, limit: number) =>
 	db
 		.select({ id: words.id, term: words.term, meaning: words.meaning, context: words.context })
 		.from(words)
-		.where(and(eq(words.courseId, courseId), words.draft))
+		.where(and(eq(words.courseId, courseId), words.draft, eq(words.known, false)))
 		.orderBy(words.id)
 		.limit(limit);
 
@@ -698,24 +729,6 @@ export const listDecks = (courseId: string) =>
 		.where(and(eq(words.courseId, courseId), sql`${words.ankiDeck} is not null`))
 		.groupBy(words.ankiDeck)
 		.orderBy(words.ankiDeck);
-
-/** Without flashcards, and not because they are known. */
-export async function listSaved(courseId: string) {
-	const rows = await db
-		.select({ id: words.id })
-		.from(words)
-		.leftJoin(cards, eq(cards.wordId, words.id))
-		.where(
-			and(
-				eq(words.courseId, courseId),
-				eq(words.known, false),
-				// There is nothing to ask before Claude or the learner has written it.
-				ne(words.meaning, ''),
-				isNull(cards.id)
-			)
-		);
-	return rows.map(({ id }) => id);
-}
 
 /** The latest complete word, to show what a card design looks like. */
 export async function exampleCard(courseId: string) {

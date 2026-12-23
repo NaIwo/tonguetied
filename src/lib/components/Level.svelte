@@ -1,5 +1,5 @@
 <script lang="ts">
-	// How well a word is known: up to four dots, with the name for screen readers and on hover.
+	// How well a word is known: up to three dots, with the name for screen readers and on hover.
 	import { LEVEL_NAMES, LEVELS_OF_WORDS, type WordLevel } from '#lib/words.ts';
 
 	/** `decorative` is for places that have the name next to it. */
@@ -8,7 +8,7 @@
 </script>
 
 <span class="level" title={decorative ? undefined : LEVEL_NAMES[level]}>
-	{#each [1, 2, 3, 4] as dot (dot)}<i class={{ on: dot <= filled, all: level === 'known' }}></i>{/each}
+	{#each [1, 2, 3] as dot (dot)}<i class={{ on: dot <= filled, all: level === 'known' }}></i>{/each}
 	{#if !decorative}<span class="visually-hidden">{LEVEL_NAMES[level]}</span>{/if}
 </span>
 

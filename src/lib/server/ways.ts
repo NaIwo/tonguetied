@@ -1,6 +1,8 @@
 // The ways into a unit of the path: what somebody has done in it, and what to do next.
-import { and, eq, exists, isNotNull, isNull, max, ne } from 'drizzle-orm';
+import { and, eq, exists, isNotNull, isNull, max } from 'drizzle-orm';
 import { db } from './db.ts';
+import type { Learner } from './learner.ts';
+import { getPath } from './path.ts';
 import { clips, lessons, messages, rounds, texts } from './schema.ts';
 import { listOpenLessons } from './teacher/teacher.ts';
 
@@ -38,9 +40,9 @@ export async function getDone(courseId: string, unit: string): Promise<Done> {
 			.innerJoin(clips, eq(clips.id, rounds.clipId))
 			.where(and(eq(clips.courseId, courseId), eq(clips.unit, unit))),
 		db
-			.select({ at: max(texts.createdAt) })
+			.select({ at: max(texts.finishedAt) })
 			.from(texts)
-			.where(and(eq(texts.courseId, courseId), eq(texts.unit, unit), ne(texts.title, '')))
+			.where(and(eq(texts.courseId, courseId), eq(texts.unit, unit)))
 	]);
 	return {
 		lesson: lesson?.at ?? null,
@@ -64,13 +66,29 @@ async function hasListened(courseId: string) {
 
 export type Next = { main: Way; openLesson: string | null };
 
-/** What to press first in a unit. A lesson they are in the middle of goes before anything new. */
-export async function nextIn(courseId: string, unit: string): Promise<Next> {
+/**
+ * What to press first in a unit. A lesson they are in the middle of goes before anything new. The
+ * ways in `last`, which they come from or are offered already, go after all the others.
+ */
+export async function nextIn(courseId: string, unit: string, last: Way[] = []): Promise<Next> {
 	const [open, done, listens] = await Promise.all([
 		listOpenLessons(courseId),
 		getDone(courseId, unit),
 		hasListened(courseId)
 	]);
 	const openLesson = open.find((lesson) => lesson.unit === unit)?.id ?? null;
-	return { main: openLesson ? 'lesson' : mainWay(done, listens), openLesson };
+	if (openLesson && !last.includes('lesson')) return { main: 'lesson', openLesson };
+	const now = new Date();
+	for (const way of last) done[way] = now;
+	return { main: mainWay(done, listens), openLesson };
+}
+
+export type Step = { unit: string; way: Way; openLesson: string | null };
+
+/** What to go on with in their unit when something is over. Null for those without one. */
+export async function nextStep(learner: Learner, just?: Way): Promise<Step | null> {
+	const unit = learner.followPath ? (await getPath(learner)).unit : null;
+	if (!unit) return null;
+	const { main, openLesson } = await nextIn(learner.courseId, unit.id, just && [just]);
+	return { unit: unit.id, way: main, openLesson };
 }

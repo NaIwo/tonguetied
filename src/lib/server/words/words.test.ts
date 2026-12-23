@@ -27,6 +27,7 @@ import {
 	listDrafts,
 	listRelatives,
 	listWords,
+	learn,
 	makeCards,
 	mergeWords,
 	resetCards,
@@ -311,6 +312,8 @@ it('does not link a word with ever more others', async () => {
 });
 
 describe('words from Claude', () => {
+	const queue = async (limits = {}) =>
+		getQueue(sam.courseId, { ...(await getLimits(sam.userId)), ...limits }, at(0));
 	const propose = async (topic: string, count: number) => {
 		startProposal(sam.courseId, topic, count);
 		await jobFinished(proposalJob(sam.courseId));
@@ -343,7 +346,7 @@ describe('words from Claude', () => {
 		await propose('zakupy', 3);
 		expect(await accept('learn', 'know', 'skip')).toBe(1);
 		const list = await listWords(sam.courseId);
-		expect(list.map(({ level }) => level).sort()).toEqual(['known', 'new']);
+		expect(list.map(({ level }) => level).sort()).toEqual(['known', 'saved']);
 		expect((await getProposal(sam.courseId)).proposal).toBeNull();
 		expect(await accept('learn')).toBeNull();
 		// Known words are not proposed again.
@@ -359,11 +362,11 @@ describe('words from Claude', () => {
 		expect(await terms()).toEqual([]);
 	});
 
-	it('makes flashcards of a word that was saved without', async () => {
+	it('makes flashcards of a word that had none', async () => {
 		await propose('zakupy', 1);
 		await add('la palabra1');
 		expect(await accept('learn')).toBe(1);
-		expect(await listWords(sam.courseId)).toMatchObject([{ term: 'la palabra1', level: 'new' }]);
+		expect(await listWords(sam.courseId)).toMatchObject([{ term: 'la palabra1', level: 'saved' }]);
 	});
 
 	it('does not propose other forms of words that are there', async () => {
@@ -445,31 +448,48 @@ describe('words from Claude', () => {
 		expect(await listDrafts(sam.courseId, 9)).toEqual([]);
 	});
 
-	it('asks once for words that are saved one after another', async () => {
-		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	it('brings back what was saved, and asks about it once, when they begin to review', async () => {
+		const asked = vi.fn();
+		trackUsage(asked);
 		try {
-			const asked = vi.fn();
-			trackUsage(asked);
-			for (const term of ['manzanas', 'casas']) {
-				expect(await saveFound(sam, [{ term }])).toBe(1);
-				vi.advanceTimersByTime(6000);
-			}
-			expect(await listDrafts(sam.courseId, 9)).toHaveLength(2);
-			vi.advanceTimersByTime(6000);
-			vi.useRealTimers();
-			await jobFinished(completionJob(sam.courseId));
-			expect(await terms()).toEqual(['la casa', 'la manzana']);
-			expect(asked).toHaveBeenCalledOnce();
+			expect(await saveFound(sam, [{ term: 'manzanas' }])).toBe(1);
+			expect(await saveFound(sam, [{ term: 'manzanas' }, { term: 'casas' }])).toBe(1);
+			expect(asked).not.toHaveBeenCalled();
+			// They count, but there is nothing to show yet.
+			expect(await queue()).toMatchObject({ card: null, left: { new: 2 }, unwritten: 2 });
 
-			// Whoever looks at their words does not have to wait.
-			await saveFound(sam, [{ term: 'signos' }]);
 			await ensureCompletion(sam);
 			await jobFinished(completionJob(sam.courseId));
-			expect(await listDrafts(sam.courseId, 9)).toEqual([]);
+			expect(asked).toHaveBeenCalledOnce();
+			expect(await terms()).toEqual(['la casa', 'la manzana']);
+			const { word, left, unwritten } = await queue();
+			expect(word?.meaning).toBeTruthy();
+			expect([left.new, unwritten]).toEqual([2, 0]);
 		} finally {
-			vi.useRealTimers();
 			trackUsage(() => {});
 		}
+	});
+
+	it('asks what is ready while the rest has no meaning yet', async () => {
+		await saveFound(sam, [{ term: 'manzanas' }, { term: 'la casa', meaning: 'dom' }]);
+		expect(await queue()).toMatchObject({ word: { term: 'la casa' }, left: { new: 2 }, unwritten: 1 });
+	});
+
+	it('keeps to the limit of the day, and leaves out what they know', async () => {
+		await saveFound(sam, ['uno', 'dos', 'tres'].map((term) => ({ term, meaning: term })));
+		const [one] = await listWords(sam.courseId);
+		await setKnown(sam.courseId, [one!.id], true);
+		expect(await queue({ newPerDay: 1 })).toMatchObject({ left: { new: 1 }, moreNew: 1 });
+		await learn(sam.courseId, [one!.id], DIRECTIONS);
+		expect(await queue()).toMatchObject({ left: { new: 3 } });
+	});
+
+	it('gives words cards when they are to be learned after all', async () => {
+		const [id = ''] = await add({ term: 'el sol', known: true });
+		expect((await read(id)).cards).toEqual([]);
+		await learn(sam.courseId, [id], ['produce']);
+		await learn(sam.courseId, [id], DIRECTIONS);
+		expect((await read(id)).cards.map(({ direction }) => direction)).toEqual(['produce']);
 	});
 
 	it('shows Claude only the words that may be related', async () => {

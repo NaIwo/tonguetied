@@ -26,7 +26,7 @@ const word = (term: string, changes: Partial<ListedWord> = {}): ListedWord => ({
 	meaning: '',
 	kind: 'noun',
 	topic: '',
-	level: 'new',
+	level: 'saved',
 	hard: false,
 	suspended: false,
 	draft: false,
@@ -39,7 +39,7 @@ const word = (term: string, changes: Partial<ListedWord> = {}): ListedWord => ({
 it('goes by the card that is remembered worst', () => {
 	expect(levelOf(false, [])).toBe('saved');
 	expect(levelOf(true, [])).toBe('known');
-	expect(levelOf(false, [card({ state: 'new' })])).toBe('new');
+	expect(levelOf(false, [card({ state: 'new' })])).toBe('saved');
 	expect(levelOf(false, [card(), card({ state: 'new' })])).toBe('learning');
 	expect(levelOf(false, [card(), card({ state: 'new', suspended: true })])).toBe('known');
 	expect(levelOf(false, [card(), card({ interval: 8 })])).toBe('familiar');
@@ -71,7 +71,7 @@ describe('browsing', () => {
 			['Przyroda', 'el árbol'],
 			['No topic', 'la zeta', 'zurdo']
 		]);
-		expect(show('group=level').map(([name]) => name)).toEqual(['New', 'Known']);
+		expect(show('group=level').map(([name]) => name)).toEqual(['Saved', 'Known']);
 		expect(show('group=kind').map(([name]) => name)).toEqual(['Nouns', 'Adjectives']);
 		expect(show('group=added').map(([name]) => name)).toEqual(['May 2026', 'April 2026']);
 		expect(show('group=letter').map(([name]) => name)).toEqual(['Á', 'M', 'Z']);
@@ -89,7 +89,7 @@ describe('browsing', () => {
 		expect(show('show=due')).toEqual([['No topic', 'la zeta']]);
 		expect(show('show=known')).toEqual([['Czas', 'la mañana']]);
 		expect(show('show=anki')).toEqual([['No topic', 'zurdo']]);
-		expect(show('topic=Czas&show=new')).toEqual([]);
+		expect(show('topic=Czas&show=saved')).toEqual([]);
 	});
 
 	it('shows a part of a long list', () => {
@@ -102,7 +102,7 @@ describe('browsing', () => {
 	});
 
 	it('counts levels', () => {
-		expect(countLevels(words)).toMatchObject({ new: 3, known: 1, saved: 0 });
+		expect(countLevels(words)).toMatchObject({ saved: 3, learning: 0, known: 1 });
 	});
 });
 
