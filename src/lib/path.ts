@@ -1141,3 +1141,19 @@ export const UNITS: Unit[] = [
 const byId = new Map(UNITS.map((unit) => [unit.id, unit]));
 export const findUnit = (id: string | null) => (id ? (byId.get(id) ?? null) : null);
 export const unitsOf = (level: Level) => UNITS.filter((unit) => unit.level === level);
+
+/** Whose view "they" is when it is not the learner's. */
+const OTHERS = /\bask (?:somebody|others) .*|\bfor them\b/;
+const YOU: Record<string, string> = { they: 'you', them: 'you', their: 'your', themselves: 'yourself' };
+
+/** A can-do the way the learner reads it: "Say your name, where you are from and what you do". */
+export function toLearner(can: string) {
+	const text = can.replace(/^Can /, '');
+	const others = OTHERS.exec(text);
+	const said = text.replace(/\b(they|them|their|themselves)\b/g, (word, _, place: number) =>
+		others && place >= others.index && place < others.index + others[0].length
+			? word
+			: (YOU[word] ?? word)
+	);
+	return said.charAt(0).toUpperCase() + said.slice(1);
+}

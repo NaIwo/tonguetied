@@ -148,13 +148,13 @@
 
 	.tiles {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
 		gap: 0.6rem;
 	}
 
 	.tile {
 		min-height: 3.75rem;
-		padding: 0.8rem 1.2rem;
+		padding: 0.8rem 1.1rem;
 		border: 0;
 		border-radius: var(--bubble);
 		background: var(--surface);

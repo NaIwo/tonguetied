@@ -23,15 +23,16 @@
 		void invalidateAll();
 	}
 
-	/** The answer they have seen and gone on from. */
-	let left = $state(0);
+	/** Which one is on the page. It stays there once it is answered, until they go on. */
+	let on = $state<{ round: string; number: number }>();
 	const open = $derived(data.exercises.find(({ result }) => !result));
-	const answered = $derived(
-		form?.answered && form.answered !== left
-			? data.exercises.find(({ number, result }) => number === form?.answered && result)
-			: undefined
-	);
-	const current = $derived(answered ?? open);
+	const current = $derived.by(() => {
+		const number = on?.round === data.id ? on.number : form?.answered;
+		return data.exercises.find((one) => one.number === number) ?? open;
+	});
+	$effect(() => {
+		if (current) on = { round: data.id, number: current.number };
+	});
 	const place = $derived(current ? data.exercises.indexOf(current) + 1 : 0);
 	const total = $derived(Math.max(data.exercises.length, expected));
 	const wrong = $derived(
@@ -46,7 +47,7 @@
 	async function goOn(event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey) return;
 		event.preventDefault();
-		left = form?.answered ?? 0;
+		on = { round: data.id, number: open?.number ?? 0 };
 		await tick();
 		scrollTo(0, 0);
 		if (!main?.contains(document.activeElement))
@@ -73,7 +74,7 @@
 				exercise={current}
 				mode={data.mode}
 				languages={data.languages}
-				error={form?.answerError ?? form?.disputeError}
+				error={form?.answered === current.number ? form.error : undefined}
 				next={{ href: '?', name: isLast ? 'Finish' : 'Next', onclick: goOn }}
 			/>
 		{:else if data.job}

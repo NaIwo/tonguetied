@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { isLevel } from '#lib/levels.ts';
-import { currentLearner } from '#lib/server/learner.ts';
+import { currentLearner, forgetIdeas } from '#lib/server/learner.ts';
 import { readForm } from '#lib/server/request.ts';
 import { forgetInstructions } from '#lib/server/teacher/lessons.ts';
 import { missingChoice, requireUser } from '#lib/server/user.ts';
@@ -46,6 +46,7 @@ export const actions: Actions = {
 		const problem = await save(id, params.choice, field(await readForm(request), 'choice'));
 		if (problem) return fail(400, { problem });
 		await forgetInstructions(id);
+		await forgetIdeas(id);
 		const missing = await missingChoice(id);
 		redirect(303, missing ? `/settings/${missing}` : before ? '/settings' : '/today');
 	}

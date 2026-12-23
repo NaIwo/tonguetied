@@ -68,12 +68,12 @@ export const actions: Actions = {
 	answer: async ({ request, locals, params }) => {
 		const { round } = await requireRound(locals, params.round);
 		const data = await readForm(request);
+		const answered = numberIn(data);
 		const answer = field(data, 'skip') ? '' : readAnswer(data);
 		if (!field(data, 'skip') && !answer.trim())
-			return fail(400, { answerError: 'There is no answer yet.' });
-		const number = numberIn(data);
-		await answerExercise(round, number, answer, Boolean(field(data, 'helped')));
-		return { answered: number };
+			return fail(400, { answered, error: 'There is no answer yet.' });
+		await answerExercise(round, answered, answer, Boolean(field(data, 'helped')));
+		return { answered };
 	},
 
 	hint: async ({ request, locals, params }) => {
@@ -86,13 +86,13 @@ export const actions: Actions = {
 		const { learner, round } = await requireRound(locals, params.round);
 		const answered = numberIn(await readForm(request));
 		if (!claudeLimit.hit(learner.userId))
-			return fail(429, { answered, disputeError: TOO_MANY_REQUESTS });
+			return fail(429, { answered, error: TOO_MANY_REQUESTS });
 		try {
 			await judgeAnswer(learner, round, answered);
 			return { answered };
 		} catch (error) {
 			if (!(error instanceof ClaudeError)) throw error;
-			return fail(502, { answered, disputeError: explainFailure(error) });
+			return fail(502, { answered, error: explainFailure(error) });
 		}
 	},
 

@@ -11,5 +11,7 @@ export const LEVEL_NAMES: Record<Level, string> = {
 	C2: 'Proficient'
 };
 
+export const nextLevel = (level: Level): Level | null => LEVELS[LEVELS.indexOf(level) + 1] ?? null;
+
 export const isLevel = (value: string): value is Level =>
 	(LEVELS as readonly string[]).includes(value);
