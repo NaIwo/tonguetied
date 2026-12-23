@@ -12,6 +12,7 @@ A web app that runs on your own computer or server.
 [![SvelteKit](https://img.shields.io/badge/SvelteKit-171515?style=flat-square&logo=svelte&logoColor=f4634e)](https://svelte.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-171515?style=flat-square&logo=typescript&logoColor=f4634e)](https://www.typescriptlang.org)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-171515?style=flat-square&logo=postgresql&logoColor=f4634e)](https://www.postgresql.org)
+[![MIT licence](https://img.shields.io/badge/Licence-MIT-f4634e?style=flat-square&labelColor=171515)](LICENSE)
 [![Anki](https://img.shields.io/badge/Anki_import_and_export-171515?style=flat-square&logo=anki&logoColor=f4634e)](#anki)
 
 <img src="docs/learn.png" width="860" alt="Three phones: a lesson in which two mistakes are put right inside the sentence, a text with the word “enfrente” tapped and explained, and a flashcard.">
@@ -94,3 +95,7 @@ docker compose -f compose.dev.yaml run --rm --build phone           # tests on p
 ```
 
 How the code is put together is in [CLAUDE.md](CLAUDE.md).
+
+## Licence
+
+[MIT](LICENSE). The model of the built-in voices has [its own](voice/LICENSE-MODEL).
