@@ -19,6 +19,14 @@ that can do it, so make it yours.
 Have a text written about anything, or bring your own: paste it, or open a PDF, photos of a page or a
 text file. Longer PDFs need text that can be selected; up to 15 pages can be scans.
 
+## Listening
+
+Words, examples and passages can be read aloud, by voices that run on your computer. The first build
+downloads them (130 MB). They need about 400 MB of memory; on a small server `docker compose up --build -d app`
+leaves them out, and browsers read aloud if they can. The voices are
+[Supertonic 3](https://huggingface.co/Supertone/supertonic-3), under the
+[OpenRAIL-M licence](voice/LICENSE-MODEL), which has rules for their use.
+
 ## Anki
 
 Words go to Anki and back under _Words → ⋯ → Anki_, with their progress. When you import the file, tick

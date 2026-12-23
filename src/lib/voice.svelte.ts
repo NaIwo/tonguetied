@@ -1,0 +1,229 @@
+// Plays lines one after another. There is one player for the whole app, so that whatever starts
+// stops what played before. The first line has to be played from a tap: phones allow nothing else.
+import { addressOf, SPOKEN_LANGUAGES, type Spoken } from './speech.ts';
+
+/** `failed` if neither the voices of the app nor those of the browser could read the line. */
+export type PlayerState = 'idle' | 'waiting' | 'playing' | 'paused' | 'failed';
+
+/** Between two lines, as people take a breath. In milliseconds. */
+const BREATH = 350;
+/** How long the voices of the app are left alone after they have not answered. */
+const REST = 60_000;
+
+class Player {
+	/** What was given to `play`, the very same array: whose lines they are can be told by it. */
+	lines = $state.raw<readonly Spoken[]>([]);
+	/** The line that is playing, paused or waited for; -1 if there is none. */
+	index = $state(-1);
+	state = $state<PlayerState>('idle');
+	#speed = $state(100);
+	/** The one in the settings. */
+	#saved = 100;
+
+	/** Whether the voices of the app answer, as far as known. */
+	#isUp = $state(false);
+	/** Languages the browser has voices for. Empty on the server and without JavaScript. */
+	#own = $state.raw<string[]>([]);
+
+	/** One for everything, as a phone lets an element go on by itself once a tap has started it. */
+	#audio: HTMLAudioElement | null = null;
+	/** Changes with every line started, so that nothing old has a say. */
+	#turn = 0;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	#next: AbortController | null = null;
+	#restUntil = 0;
+	/** Whether the browser is reading the line itself. */
+	#isStandIn = false;
+
+	/** In percent. Also changes what is playing now. */
+	get speed() {
+		return this.#speed;
+	}
+	set speed(speed: number) {
+		this.#speed = speed;
+		this.#setRate();
+	}
+
+	/** Tells the player what the server knows. Only in a browser. */
+	setUp({ speed, isUp }: { speed: number; isUp: boolean }) {
+		this.#isUp = isUp;
+		// Every form sent brings this again, also while somebody tries out another speed.
+		if (speed === this.#saved) return;
+		this.#saved = speed;
+		this.speed = speed;
+	}
+
+	/** Finds out which languages the browser can read. They may be known only after a while. */
+	watchBrowser() {
+		if (!('speechSynthesis' in window)) return;
+		const read = () => {
+			this.#own = [...new Set(speechSynthesis.getVoices().map(({ lang }) => codeOf(lang)))];
+		};
+		read();
+		speechSynthesis.addEventListener?.('voiceschanged', read);
+		return () => speechSynthesis.removeEventListener?.('voiceschanged', read);
+	}
+
+	/**
+	 * Whether there is a voice for a language. False until the page has come alive. A browser reads
+	 * everything with the same voice, which is no use when several people talk.
+	 */
+	can(language: string, people = 1) {
+		return (
+			(this.#isUp && SPOKEN_LANGUAGES.includes(language)) ||
+			(people === 1 && this.#own.includes(language))
+		);
+	}
+
+	/** Plays from a line to the end, instead of whatever plays now. Call it right in the tap. */
+	play(lines: readonly Spoken[], from = 0) {
+		this.stop();
+		if (!lines[from]) return;
+		this.lines = lines;
+		this.#start(from);
+	}
+
+	pause() {
+		if (this.state !== 'playing' && this.state !== 'waiting') return;
+		if (this.#isStandIn) this.#halt();
+		clearTimeout(this.#timer);
+		this.#audio?.pause();
+		this.state = 'paused';
+	}
+
+	/** Goes on after a pause. */
+	resume() {
+		if (this.state !== 'paused') return;
+		const audio = this.#audio;
+		// The browser's own voices cannot go on in the middle everywhere.
+		if (this.#isStandIn || !audio?.currentTime) this.#start(this.index);
+		else if (audio.ended) this.#start(this.index + 1);
+		else {
+			this.state = 'waiting';
+			this.#run(audio, this.#turn);
+		}
+	}
+
+	stop() {
+		this.#halt();
+		this.lines = [];
+		this.index = -1;
+		this.state = 'idle';
+	}
+
+	/** Stops the sound and whatever was going to happen next. */
+	#halt() {
+		this.#turn++;
+		clearTimeout(this.#timer);
+		this.#next?.abort();
+		this.#next = null;
+		this.#audio?.pause();
+		if (this.#isStandIn) speechSynthesis.cancel();
+	}
+
+	#start(index: number) {
+		const line = this.lines[index];
+		if (!line) return this.stop();
+		const turn = ++this.#turn;
+		this.index = index;
+		this.state = 'waiting';
+		this.#isStandIn = false;
+		const people = new Set(this.lines.map(({ voice }) => voice ?? 'woman')).size;
+		const hasStandIn = people === 1 && this.#own.includes(line.language);
+		// What the server knew when the page was loaded may be old.
+		const isWorthIt = !hasStandIn || (this.#isUp && Date.now() > this.#restUntil);
+		if (!SPOKEN_LANGUAGES.includes(line.language) || !isWorthIt)
+			return hasStandIn ? this.#standIn(line, turn) : this.#fail();
+
+		const audio = (this.#audio ??= new Audio());
+		audio.onplaying = () => {
+			if (turn !== this.#turn) return;
+			this.state = 'playing';
+			this.#prepare(index + 1);
+		};
+		audio.onwaiting = () => {
+			if (turn === this.#turn && this.state === 'playing') this.state = 'waiting';
+		};
+		audio.onended = () => this.#goOn(turn);
+		audio.onerror = () => {
+			if (turn !== this.#turn) return;
+			this.#restUntil = Date.now() + REST;
+			if (hasStandIn) this.#standIn(line, turn);
+			else this.#fail();
+		};
+		audio.src = addressOf(line);
+		this.#setRate();
+		this.#run(audio, turn);
+	}
+
+	#run(audio: HTMLAudioElement, turn: number) {
+		audio.play().catch((error: unknown) => {
+			// Everything else is also an event of the element.
+			const isForbidden = error instanceof DOMException && error.name === 'NotAllowedError';
+			if (isForbidden && turn === this.#turn) this.state = 'paused';
+		});
+	}
+
+	#goOn(turn: number) {
+		if (turn !== this.#turn) return;
+		if (this.index + 1 >= this.lines.length) return this.stop();
+		this.#timer = setTimeout(() => this.#start(this.index + 1), (BREATH * 100) / this.#speed);
+	}
+
+	/** Has the next line made while this one plays. */
+	#prepare(index: number) {
+		const line = this.lines[index];
+		if (!line || this.#next) return;
+		this.#next = new AbortController();
+		fetch(addressOf(line), { signal: this.#next.signal })
+			.then((response) => response.arrayBuffer())
+			.catch(() => {})
+			.finally(() => (this.#next = null));
+	}
+
+	#fail() {
+		this.#halt();
+		this.state = 'failed';
+	}
+
+	/** The browser reads the line itself. */
+	#standIn(line: Spoken, turn: number) {
+		this.#isStandIn = true;
+		speechSynthesis.cancel();
+		// Long ones break off in some browsers.
+		const sentences = [...new Intl.Segmenter(line.language, { granularity: 'sentence' }).segment(line.text)];
+		sentences.forEach(({ segment }, index) => {
+			const utterance = new SpeechSynthesisUtterance(segment);
+			utterance.lang = accentOf(line.language);
+			utterance.rate = this.#speed / 100;
+			utterance.onstart = () => {
+				if (turn === this.#turn) this.state = 'playing';
+			};
+			if (index === sentences.length - 1) utterance.onend = () => this.#goOn(turn);
+			utterance.onerror = () => {
+				if (turn === this.#turn) this.#fail();
+			};
+			speechSynthesis.speak(utterance);
+		});
+	}
+
+	#setRate() {
+		if (!this.#audio) return;
+		// The rate falls back to the default one with every new sound.
+		this.#audio.defaultPlaybackRate = this.#audio.playbackRate = this.#speed / 100;
+	}
+}
+
+const codeOf = (tag: string) => tag.split(/[-_]/)[0]?.toLowerCase() ?? '';
+
+/** The way a language is spoken where most would expect it, such as "es-ES", if there is a voice. */
+function accentOf(language: string) {
+	const tags = speechSynthesis
+		.getVoices()
+		.map(({ lang }) => lang.replace('_', '-'))
+		.filter((tag) => codeOf(tag) === language);
+	const usual = `${language}-${new Intl.Locale(language).maximize().region}`;
+	return tags.includes(usual) ? usual : (tags[0] ?? language);
+}
+
+export const player = new Player();

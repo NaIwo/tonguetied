@@ -1,16 +1,26 @@
 // Talks to the production build over HTTP, the way a browser without JavaScript does.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { startFakeVoice } from './test/fake-voice.ts';
 
 const ORIGIN = 'http://localhost:3999';
 const PASSWORD = 'good-password';
 let server: ChildProcess;
+let voice: Awaited<ReturnType<typeof startFakeVoice>>;
+let sounds: string;
 let counter = 0;
+let addresses = 0;
 
 beforeAll(async () => {
+	voice = await startFakeVoice();
+	sounds = await mkdtemp(join(tmpdir(), 'sounds-'));
+	const more = { PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M', VOICE_URL: voice.url, VOICE_CACHE: sounds, ADDRESS_HEADER: 'x-address' };
 	server = spawn('node', ['build'], {
-		env: { ...process.env, PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M' },
+		env: { ...process.env, ...more },
 		stdio: ['ignore', 'ignore', 'inherit']
 	});
 	await vi.waitFor(async () => expect((await fetch(`${ORIGIN}/health`)).status).toBe(200), {
@@ -19,11 +29,15 @@ beforeAll(async () => {
 	});
 }, 20_000);
 
-afterAll(() => {
+afterAll(async () => {
 	server.kill('SIGKILL');
+	await voice.close();
+	await rm(sounds, { recursive: true, force: true });
 });
 
 class Browser {
+	/** One address can only sign up so many times. */
+	address = `10.0.0.${++addresses}`;
 	cookie = '';
 	setCookie = '';
 
@@ -31,7 +45,11 @@ class Browser {
 		const response = await fetch(ORIGIN + path, {
 			...init,
 			redirect: 'manual',
-			headers: { accept: 'text/html', origin: ORIGIN, cookie: this.cookie, ...init.headers }
+			headers: {
+				...{ accept: 'text/html', origin: ORIGIN, cookie: this.cookie },
+				'x-address': this.address,
+				...init.headers
+			}
 		});
 		const set = response.headers.get('set-cookie');
 		if (set) {
@@ -47,7 +65,7 @@ class Browser {
 		};
 	}
 
-	get = (path: string) => this.#request(path);
+	get = (path: string, headers = {}) => this.#request(path, { headers });
 	upload = (path: string, fields: Record<string, Blob>, fileName = 'deck.apkg') => {
 		const body = new FormData();
 		for (const [name, file] of Object.entries(fields)) body.set(name, file, fileName);
@@ -100,9 +118,11 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const stranger = new Browser();
 	const signIn = { status: 303, location: '/login' };
 	const lesson = '/lessons/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words', '/path', '/settings/path'])
+	const clip = '/listening/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
+	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
+	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design', '/settings/path', '/path?/start', '/path?/next'])
+	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design', '/listening', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, '/settings/practice', '/settings/path', '/path?/start', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -550,7 +570,135 @@ it('saves how to review', async () => {
 	expect(html).toContain('value="orbit" aria-pressed="true"');
 });
 
+it('reads aloud, for those who are signed in', async () => {
+	const browser = await setUp();
+	const hello = '/voice/es/woman?text=%C2%A1Hola!';
+	const { status, headers, html } = await browser.get(hello);
+	expect(status).toBe(200);
+	expect(html).toContain('woman: ¡Hola!');
+	expect(headers.get('content-type')).toBe('audio/mpeg');
+	expect(headers.get('x-content-type-options')).toBe('nosniff');
+	expect(headers.get('cache-control')).toMatch(/^private, max-age=\d{7}, immutable$/);
+	const part = await browser.get(hello, { range: 'bytes=0-1' });
+	expect(part).toMatchObject({ status: 206, html: 'ID' });
+	expect(part.headers.get('content-range')).toMatch(/^bytes 0-1\/\d+$/);
+	expect(voice.heard).toHaveLength(1);
+
+	const long = encodeURIComponent('Hola. '.repeat(200));
+	for (const query of ['', '?text=', '?text=%F0%9F%91%8D', `?text=${long}`])
+		expect((await browser.get(`/voice/es/woman${query}`)).status).toBe(400);
+	for (const path of ['/voice/es/robot?text=a', '/voice/xx/woman?text=a', '/voice/es?text=a'])
+		expect((await browser.get(path)).status).toBe(404);
+	voice.status = 500;
+	const failed = await browser.get('/voice/es/woman?text=Adi%C3%B3s');
+	expect(failed.status).toBe(503);
+	expect(failed.headers.get('cache-control')).toBe('no-store');
+	voice.status = 200;
+	expect((await browser.get('/settings')).headers.get('content-security-policy')).toContain("media-src 'self'");
+});
+
+it('saves how fast to read aloud', async () => {
+	const browser = await setUp();
+	expect((await browser.post('/settings/listening', { speed: '80' })).status).toBe(200);
+	expect((await browser.post('/settings/listening', { speed: '79' })).status).toBe(400);
+	expect((await browser.get('/settings')).html).toContain('0.8×');
+});
+
+it('practises', async () => {
+	const browser = await setUp();
+	const settings = { mode: 'type', length: '5', kind: 'gap' };
+	expect((await browser.post('/settings/practice', settings)).status).toBe(200);
+	expect((await browser.post('/settings/practice', { ...settings, length: '500' })).status).toBe(400);
+	expect((await browser.post('/settings/practice', { ...settings, kind: '' })).status).toBe(400);
+
+	const start = await browser.get('/practice');
+	expect(start.html).toContain('Fill the gap');
+	expect(start.html).not.toContain('Build a sentence');
+	expect((await browser.post('/practice?/start', { about: 'x'.repeat(300) })).status).toBe(400);
+	const round = (await browser.post('/practice?/start', { mode: 'type' })).location ?? '';
+	expect(round).toMatch(/^\/practice\//);
+	await settles(browser, round, '1 / 5');
+	const number = /name="number" value="(\d+)"/.exec((await browser.get(round)).html)?.[1] ?? '';
+	const answer = (fields: Record<string, string>) => browser.post(`${round}?/answer`, { number, ...fields });
+	// The answer is not on the page before it is given.
+	expect((await browser.get(round)).html).not.toContain('soy');
+	expect((await answer({ answer: ' ' })).status).toBe(400);
+	expect((await browser.post(`${round}?/hint`, { number })).status).toBe(200);
+
+	const stranger = await setUp();
+	expect((await stranger.get(round)).status).toBe(404);
+	expect((await stranger.get(`${round}/events`)).status).toBe(404);
+	for (const action of ['answer', 'hint', 'dispute', 'again', 'more', 'repeat', 'save'])
+		expect((await stranger.post(`${round}?/${action}`, { number, answer: 'soy' })).status).toBe(404);
+
+	const { html } = await answer({ answer: 'vale' });
+	expect(html).toContain('Not quite');
+	expect(html).toContain('soy');
+	expect((await browser.post(`${round}?/dispute`, { number })).html).toContain('People say both.');
+	expect((await browser.get('/practice')).html).toContain('Go on');
+
+	for (;;) {
+		const { html } = await browser.get(round);
+		const number = /name="number" value="(\d+)"/.exec(html)?.[1];
+		if (!number) break;
+		await browser.post(`${round}?/answer`, { number, skip: '1' });
+	}
+	expect((await browser.get(round)).html).toContain('To look at again');
+	expect((await browser.post(`${round}?/save`, { term: 'la palabra' })).status).toBe(200);
+	await settles(browser, round, 'saved');
+	expect((await browser.post(`${round}?/repeat`, {})).location).toMatch(/^\/practice\//);
+	expect((await browser.post(`${round}?/more`, {})).location).toMatch(/^\/practice\//);
+});
+
 // Last, because it takes the server away.
+it('has something to listen to, with exercises', async () => {
+	const browser = await setUp();
+	expect((await browser.get('/listening')).html).toContain('First words');
+	const tooLong = await browser.post('/listening', { about: 'x'.repeat(201), form: 'story' });
+	expect(tooLong.status).toBe(400);
+	expect(tooLong.html).toContain('at most 200 characters');
+
+	const clip = (await browser.post('/listening', { about: 'a <b>table</b>' })).location ?? '';
+	expect(clip).toMatch(/^\/listening\//);
+	await settles(browser, clip, 'What does Ana want?');
+	const asked = await browser.get(clip);
+	expect(asked.html).toContain('About a &lt;b>table&lt;/b>');
+	expect(asked.html).toContain('1 of 5');
+	// Every line can be heard without a script, but not read, even when somebody knows the address.
+	expect(asked.html).toContain('<audio controls');
+	const visible = async (path: string) => (await browser.get(path)).html.split('<script')[0];
+	expect(await visible(clip)).not.toContain('meaning of line');
+	expect(await visible(`${clip}?transcript`)).not.toContain('meaning of line');
+
+	const answer = (fields: Record<string, string>) => browser.post(`${clip}?/answer`, fields);
+	expect((await answer({ number: '1' })).status).toBe(400);
+	expect((await answer({ number: '1', answer: 'A table' })).html).toContain('Right');
+	expect((await answer({ number: '2', answer0: 'nueve', answer1: '5' })).html).toContain('Not quite');
+	const skipped = (await answer({ number: '3', skip: '1' })).html;
+	expect(skipped).toContain('data-next');
+	expect(skipped).not.toContain('Not quite');
+	expect((await browser.get(clip)).html).toContain('Dictation');
+	expect((await answer({ number: '4', answer: 'vale vale' })).html).toContain('Mine is right too');
+	expect((await browser.post(`${clip}?/dispute`, { number: '4' })).html).toContain('People say both.');
+	expect((await browser.get('/listening')).html).toContain('4 of 5');
+
+	const read = await browser.post(`${clip}?/transcript`, {});
+	expect(read).toMatchObject({ status: 303, location: `${clip}?transcript` });
+	const transcript = await visible(read.location ?? '');
+	expect(transcript).toContain('Restaurante Sol, buenas tardes.');
+	expect(transcript).toContain('meaning of line 7');
+	expect((await browser.post(`${clip}?/save`, { term: '', line: '1' })).status).toBe(400);
+	expect((await browser.post(`${clip}?/save`, { term: 'mesa', line: '1' })).status).toBe(200);
+	expect((await browser.get('/words')).html).toContain('mesa');
+
+	const another = (await browser.post(`${clip}?/another`, {})).location ?? '';
+	expect(another).toMatch(/^\/listening\//);
+	await settles(browser, another, 'Otra mesa');
+
+	expect((await browser.post(`${clip}?/delete`, {})).location).toBe('/listening');
+	expect((await browser.get(clip)).status).toBe(404);
+});
+
 it('shuts down cleanly, even in the middle of a lesson', async () => {
 	const browser = await setUp();
 	await browser.post('/settings/claude?/models', { teacher: 'slow', helper: 'sonnet' });

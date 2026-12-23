@@ -19,4 +19,6 @@ export const lookUpLimit = new RateLimiter(300, 60 * MINUTE);
 export const ankiLimit = new RateLimiter(20, 15 * MINUTE);
 /** So does taking the text out of a PDF. */
 export const importLimit = new RateLimiter(30, 15 * MINUTE);
+/** Lines that nobody has had read aloud before. Each keeps the computer busy for a few seconds. */
+export const voiceLimit = new RateLimiter(600, 60 * MINUTE);
 export const TOO_MANY_REQUESTS = 'That was a lot in a short time. Take a break and try again later.';

@@ -1,0 +1,152 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import { readAnswer } from '#lib/exercises/check.ts';
+import type { ClipKind } from '#lib/listening.ts';
+import { ClaudeError, explainFailure } from '#lib/server/claude.ts';
+import { currentJob, lastFailure } from '#lib/server/jobs.ts';
+import { explainedIn, type Learner } from '#lib/server/learner.ts';
+import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
+import {
+	deleteClip,
+	findClip,
+	openTranscript,
+	roundOf,
+	type Clip
+} from '#lib/server/listening/store.ts';
+import { askForClip, clipJob, startClip } from '#lib/server/listening/writer.ts';
+import { answerExercise, readRound } from '#lib/server/practice/rounds.ts';
+import { judgeAnswer } from '#lib/server/practice/writer.ts';
+import { readForm } from '#lib/server/request.ts';
+import { requireLearner } from '#lib/server/user.ts';
+import { findSaved } from '#lib/server/words/store.ts';
+import { saveFound } from '#lib/server/words/writer.ts';
+import { field, textError } from '#lib/validation.ts';
+import { TERM_MAX } from '#lib/words.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+async function requireClip(locals: App.Locals, id: string) {
+	const learner = await requireLearner(locals);
+	const clip = await findClip(learner.courseId, id);
+	if (!clip) error(404);
+	return { learner, clip };
+}
+
+/** The words of every line that can be saved, each once. */
+async function wordsIn(learner: Learner, { lines }: Clip) {
+	const segmenter = new Intl.Segmenter(learner.learning.code, { granularity: 'word' });
+	const words = lines.map(({ text }) => {
+		const found = [...segmenter.segment(text)].flatMap(({ segment, isWordLike }) =>
+			isWordLike && /\p{L}/u.test(segment) ? [segment] : []
+		);
+		return [...new Map(found.map((word) => [word.toLowerCase(), word])).values()];
+	});
+	const saved = await findSaved(learner, words.flat());
+	return words.map((line) => line.map((term) => ({ term, isSaved: saved.has(term) })));
+}
+
+export const load: PageServerLoad = async ({ locals, params, url }) => {
+	const { learner, clip } = await requireClip(locals, params.clip);
+	// Before the exercises: a job that ends in between would otherwise leave them unseen.
+	const writing = currentJob(clipJob(clip.id));
+	const round = await roundOf(clip.id);
+	const exercises = round && clip.lines.length ? await readRound(round) : [];
+	const open = exercises.filter(({ result }) => !result);
+	const { id, title, situation, about, lines } = clip;
+	return {
+		...{ id, title, situation, about, lines, exercises },
+		mode: round?.mode ?? 'choose',
+		wantsExercises: Boolean(round),
+		/** The one that was asked for, or the first one that is left. */
+		number: Number(url.searchParams.get('n')) || (open[0]?.number ?? null),
+		/** Whether what is said can be read: when nothing has to be answered by ear any more. */
+		isOpen: open.every(({ helped }) => helped),
+		wantsTranscript: url.searchParams.has('transcript'),
+		words: await wordsIn(learner, clip),
+		writing: lines.length ? null : writing,
+		failure: lines.length ? null : lastFailure(clipJob(id)),
+		learning: learner.learning,
+		languages: {
+			learning: learner.learning.code,
+			native: learner.native.code,
+			explained: explainedIn(learner).code
+		}
+	};
+};
+
+export const actions: Actions = {
+	/** Tries again to write one that has been asked for. */
+	again: async ({ locals, params }) => {
+		const { learner, clip } = await requireClip(locals, params.clip);
+		if (clip.lines.length) return;
+		if (!claudeLimit.hit(learner.userId)) return fail(429, { clipError: TOO_MANY_REQUESTS });
+		startClip(clip);
+	},
+
+	answer: async ({ request, locals, params }) => {
+		const { clip } = await requireClip(locals, params.clip);
+		const round = await roundOf(clip.id);
+		if (!round) error(404);
+		const data = await readForm(request);
+		const number = Number(field(data, 'number'));
+		const answer = data.has('skip') ? '' : readAnswer(data);
+		if (!answer.trim() && !data.has('skip')) return fail(400, { number, answerError: 'Nothing yet.' });
+		await answerExercise(round, number, answer, data.has('helped'));
+		return { number };
+	},
+
+	/** "Mine is right too." */
+	dispute: async ({ request, locals, params }) => {
+		const { learner, clip } = await requireClip(locals, params.clip);
+		const round = await roundOf(clip.id);
+		if (!round) error(404);
+		const number = Number(field(await readForm(request), 'number'));
+		if (!claudeLimit.hit(learner.userId)) return fail(429, { number, answerError: TOO_MANY_REQUESTS });
+		try {
+			const heard = clip.lines.map(({ speaker, text }) => `${speaker}: ${text}`).join('\n');
+			await judgeAnswer(learner, round, number, heard);
+			return { number };
+		} catch (error) {
+			if (!(error instanceof ClaudeError)) throw error;
+			return fail(502, { number, answerError: explainFailure(error) });
+		}
+	},
+
+	/** What is not answered yet counts as helped from now on. */
+	transcript: async ({ locals, params }) => {
+		const { clip } = await requireClip(locals, params.clip);
+		const round = await roundOf(clip.id);
+		if (round) await openTranscript(round.id);
+		redirect(303, `/listening/${clip.id}?transcript`);
+	},
+
+	/** Several recordings about the same thing are easier with every one. */
+	another: async ({ locals, params }) => {
+		const { learner, clip } = await requireClip(locals, params.clip);
+		if (!clip.lines.length) return;
+		if (!claudeLimit.hit(learner.userId)) return fail(429, { clipError: TOO_MANY_REQUESTS });
+		const round = await roundOf(clip.id);
+		const id = await askForClip(learner, {
+			about: clip.about || clip.title,
+			form: null,
+			unit: clip.unit,
+			kind: round ? (round.kind as ClipKind | null) : 'none'
+		});
+		redirect(303, `/listening/${id}`);
+	},
+
+	/** Saves a word of a line. */
+	save: async ({ request, locals, params }) => {
+		const { learner, clip } = await requireClip(locals, params.clip);
+		const data = await readForm(request);
+		const term = field(data, 'term').replace(/\s+/g, ' ').trim();
+		const saveError = textError(term, TERM_MAX, 'a word');
+		if (saveError) return fail(400, { saveError });
+		const context = clip.lines[Number(field(data, 'line'))]?.text ?? '';
+		if ((await saveFound(learner, [{ term, context }])) === null)
+			return fail(429, { saveError: TOO_MANY_REQUESTS });
+	},
+
+	delete: async ({ locals, params }) => {
+		await deleteClip((await requireLearner(locals)).courseId, params.clip);
+		redirect(303, '/listening');
+	}
+};

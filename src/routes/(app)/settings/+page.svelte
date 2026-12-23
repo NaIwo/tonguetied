@@ -3,6 +3,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import { LEVEL_NAMES } from '#lib/levels.ts';
+	import { speedName } from '#lib/speech.ts';
 	import { TEACHER_STYLE_NAMES } from '#lib/teacher-styles.ts';
 	import type { PageProps } from './$types';
 
@@ -19,7 +20,9 @@
 		[
 			['path', 'Follow the path', settings.followPath ? 'On' : 'Off'],
 			['teacher', 'Teacher', TEACHER_STYLE_NAMES[settings.teacherStyle].title],
+			['practice', 'Practice', ''],
 			['words', 'Flashcards', ''],
+			['listening', 'Listening', speedName(data.voice.speed)],
 			['claude', 'Claude', data.isConnected ? 'Connected' : 'Not connected']
 		],
 		[

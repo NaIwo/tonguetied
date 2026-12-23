@@ -19,6 +19,7 @@ export default defineConfig({
 					// Svelte renders a few style attributes itself (e.g. the route announcer).
 					'style-src-attr': ['unsafe-inline'],
 					'img-src': ['self', 'data:'],
+					'media-src': ['self'],
 					'font-src': ['self'],
 					'connect-src': ['self'],
 					'object-src': ['none'],
@@ -32,7 +33,7 @@ export default defineConfig({
 	// Inlined fonts would be data: URLs, which the CSP blocks.
 	build: { assetsInlineLimit: 0 },
 	test: {
-		include: ['src/**/*.test.ts'],
+		include: ['{src,voice}/**/*.test.ts'],
 		environment: 'node',
 		env: { CLAUDE_BIN: fileURLToPath(new URL('src/test/fake-claude.ts', import.meta.url)) },
 		// The styles of the flashcards are a part of what goes to Anki.

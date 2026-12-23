@@ -105,9 +105,13 @@ if (options.resume === '00000000-0000-4000-8000-000000000000') {
 
 const schema = options['json-schema'] ?? '';
 const system = options['system-prompt'] ?? '';
-const write = (parts: string[]) => {
+/** Can stop for some seconds after a number of parts. */
+const write = (parts: string[], breakAfter = Infinity) => {
 	print({ type: 'stream_event', event: { type: 'message_start' } });
-	for (const part of parts) say(part);
+	for (const [index, part] of parts.entries()) {
+		if (index === breakAfter) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);
+		say(part);
+	}
 	print({ type: 'result', is_error: false, result: parts.join('') });
 };
 
@@ -167,6 +171,92 @@ function writeGlosses() {
 	});
 	write([...lines, 'unicornio | el unicornio | unicorn\n', 'half a li']);
 }
+/** A short script, and one exercise of every kind that is asked for. */
+function writeClip() {
+	if (options.model === 'nothing') return write(['There is nothing to say.']);
+	const line = (n: number, who: string, text: string, spoken?: string) =>
+		`${JSON.stringify({ n, who, text, ...(spoken && { spoken }), meaning: `meaning of line ${n}` })}\n`;
+	const about = prompt.split('[What it should be about, in their words]\n')[1]?.split('\n')[0];
+	const isAnother = prompt.includes('[What they have just heard]');
+	const exercises: Record<string, object> = {
+		question: {
+			question: 'What does Ana want?',
+			right: 'A table',
+			wrong: [['A menu', 'She has one'], ['The bill', 'She has only arrived']],
+			line: 2,
+			can: 1
+		},
+		details: { details: [['Time', 3, ['9', 'nueve']], ['People', 2, ['4', 'cuatro']]] },
+		missing: { missing: 4, words: ['mesa', 'ventana'], decoys: ['misa', 'mesas'] },
+		spot: { spot: 5, shown: 'Perfecto, y mi hermano viene más pronto.' },
+		dictation: { dictation: 6, also: [] },
+		reply: {
+			reply: 7,
+			situation: 'You are Ana.',
+			right: 'Sí, gracias.',
+			wrong: [['A las ocho.', 'It is at nine'], ['Soy Luis.', 'Luis is the waiter']],
+			why: 'He asks whether that is all.',
+			can: 1
+		}
+	};
+	const asked = (prompt.split('[Exercises]\n')[1] ?? '').split('\n')[0] ?? '';
+	const parts = [
+		`${JSON.stringify({
+			plot: 'x',
+			title: isAnother ? 'Otra mesa' : 'Una mesa',
+			situation: about ? `About ${about}` : 'Somebody calls a restaurant.',
+			form: 'conversation',
+			speakers: [{ name: 'Luis', voice: 'man' }, { name: 'Ana', voice: 'woman' }]
+		})}\n`,
+		line(1, 'Luis', 'Restaurante Sol, buenas tardes.'),
+		line(2, 'Ana', 'Hola, quería una mesa para 4.', 'Hola, quería una mesa para cuatro.'),
+		line(3, 'Luis', 'Muy bien. ¿A las 9?', 'Muy bien. ¿A las nueve?'),
+		line(4, 'Ana', 'Sí, y una mesa cerca de la ventana.'),
+		line(5, 'Ana', 'Perfecto, y mi hermano viene más tarde.'),
+		line(6, 'Luis', 'Claro, no hay ningún problema.'),
+		line(7, 'Luis', '¿Algo más, señora?'),
+		'not a line\n',
+		...Object.entries(exercises).flatMap(([kind, exercise]) =>
+			asked.includes(`× ${kind}`) ? [`${JSON.stringify(exercise)}\n`] : []
+		)
+	];
+	write(parts, about === 'slowly' ? 4 : undefined);
+}
+
+/** One of each kind that is asked for, and one in between that cannot be used. */
+function writeExercises() {
+	const base = { target: 'ser', can: 1, mistake: 1, why: '**Yo** goes with **soy**.' };
+	const others: Record<string, object> = {
+		build: { meaning: 'I want a coffee', right: ['quiero un café'], extra: ['una'] },
+		reply: {
+			situation: 'In a bar',
+			lines: [['Camarero', '¿Qué le pongo?']],
+			right: 'Un café, por favor.',
+			wrong: [['Me llamo Ana.', 'He did not ask for your name.'], ['Son las tres.', 'He did not ask for the time.']]
+		},
+		fix: { sentence: 'Ana son mi hermana.', wrong: 'son', right: ['es'], others: ['está', 'soy'], meaning: 'Ana is my sister.' },
+		change: { source: 'Hablo con Ana.', instruction: 'Yesterday, he', right: ['Habló con Ana.'] },
+		say: { situation: 'In a bar', meaning: 'I want a coffee.', use: '', right: ['Quiero un café.'] },
+		guess: { clues: ['Es de papel.', 'La trae el camarero.', 'Dice cuánto hay que pagar.'], right: ['la cuenta'], wrong: ['la carta', 'el menú'] },
+		pair: { words: ['ser', 'estar'], sentences: [['Quiero ___ médico.', 0], ['Quiero ___ en casa.', 1]] }
+	};
+	const names = ['Ana', 'Luis', 'Eva', 'Juan', 'Sara', 'Pablo', 'Lola', 'Raúl', 'Inés', 'Hugo', 'Alba', 'Leo'];
+	const wanted = [...(prompt.split(/\[Write \d+ exercises\]\n/)[1] ?? '').matchAll(/^\d+\. (\w+)/gm)];
+	const written = wanted.map(([, kind = ''], index) => {
+		const gap = {
+			sentence: `Yo ___ ${names[index]}.`,
+			meaning: `I am ${names[index]}.`,
+			cue: 'ser',
+			right: ['soy'],
+			wrong: ['es', 'eres'],
+			word: 'la palabra'
+		};
+		// Only the first of the others, as they would all be the same.
+		const isNew = wanted.findIndex(([, one]) => one === kind) === index;
+		return `${JSON.stringify(isNew && others[kind] ? { kind, ...base, ...others[kind] } : { kind: wanted.some(([, one]) => one === 'gap') ? 'gap' : kind, ...base, ...gap })}\n`;
+	});
+	write(['Here they are:\n', '{"kind": "gap", "sentence": "no gap"}\n', ...written]);
+}
 if (options.model === 'no-reviews' && schema.includes('"summary"')) process.exit(3);
 if (schema.includes('"greeting"')) {
 	const opening = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };
@@ -186,6 +276,15 @@ if (schema.includes('"greeting"')) {
 } else if (schema.includes('"topics"')) {
 	const topics = ['At the market', 'Climbing'];
 	print({ type: 'result', is_error: false, result: '', structured_output: { topics } });
+} else if (system.includes('You write something to listen to')) {
+	writeClip();
+} else if (schema.includes('"isRight"')) {
+	const isRight = prompt.includes('vale');
+	const structured_output = { why: isRight ? 'People say both.' : 'That is another person.', isRight };
+	print({ type: 'result', is_error: false, result: '', structured_output });
+} else if (system.includes('You write exercises for')) {
+	if (options.model === 'no-exercises') write(['I would rather not.']);
+	else writeExercises();
 } else if (system.includes('One JSON object') || system.includes('one JSON object')) {
 	writeWords();
 } else if (schema.includes('"ideas"')) {
