@@ -1,4 +1,5 @@
 // Texts to read as the pages see them: words that can be pointed at, and what each of them means.
+import { turnsOf, type Turn } from './speakers.ts';
 
 /** What somebody can ask about a passage. */
 export const NOTE_KINDS = ['explain', 'examples', 'rephrase', 'question'] as const;
@@ -48,41 +49,73 @@ export type Gloss = {
 
 /** A piece of a paragraph; everything that is not a word is there too. */
 export type Token = { start: number; text: string; isWord: boolean };
-export type Paragraph = { start: number; text: string; isHeading: boolean; tokens: Token[] };
+export type Paragraph = {
+	start: number;
+	text: string;
+	isHeading: boolean;
+	/** In a conversation: whose turn it is. */
+	turn: Turn | null;
+	tokens: Token[];
+};
 
 const HEADING = /^#{1,6}[ \t]+/;
 
 /** A passage as it is shown, as it can go across a heading. */
 export const withoutMarks = (text: string) => text.replace(/^#{1,6}[ \t]+/gm, '');
 
+/** The lines of a page. Those that belong to one paragraph are put together again below. */
+function* linesOf(body: string) {
+	for (const { 0: paragraph, index } of body.matchAll(/[^\n]+(?:\n[^\n]+)*/g)) {
+		const mark = HEADING.exec(paragraph)?.[0].length ?? 0;
+		const lines = mark ? [paragraph.slice(mark)] : paragraph.split('\n');
+		let start = index + mark;
+		for (const [place, text] of lines.entries()) {
+			yield { start, text, isHeading: mark > 0, isFirst: place === 0 };
+			start += text.length + 1;
+		}
+	}
+}
+
 /** Takes a page apart. Places count from the beginning of the page. */
 export function paragraphsOf(body: string, language: string): Paragraph[] {
 	const segmenter = new Intl.Segmenter(language, { granularity: 'word' });
-	const paragraphs: Paragraph[] = [];
-	for (const match of body.matchAll(/[^\n]+(?:\n[^\n]+)*/g)) {
-		const mark = HEADING.exec(match[0])?.[0].length ?? 0;
-		const start = match.index + mark;
-		const text = match[0].slice(mark);
+	const tokensOf = (start: number, end: number) => {
 		const tokens: Token[] = [];
-		for (const { segment, index, isWordLike } of segmenter.segment(text)) {
+		for (const { segment, index, isWordLike } of segmenter.segment(body.slice(start, end))) {
 			const last = tokens.at(-1);
 			if (isWordLike) tokens.push({ start: start + index, text: segment, isWord: true });
 			else if (last && !last.isWord) last.text += segment;
 			else tokens.push({ start: start + index, text: segment, isWord: false });
 		}
-		paragraphs.push({ start, text, isHeading: mark > 0, tokens });
+		return tokens;
+	};
+	const lines = [...linesOf(body)];
+	const turns = turnsOf(lines.map(({ text, isHeading }) => (isHeading ? '' : text)));
+	const paragraphs: Omit<Paragraph, 'tokens'>[] = [];
+	for (const [index, { start, text, isHeading, isFirst }] of lines.entries()) {
+		const turn = turns[index] ?? null;
+		const last = paragraphs.at(-1);
+		if (last && !isFirst && !turn) last.text += `\n${text}`;
+		else paragraphs.push({ start, text, isHeading, turn });
 	}
-	return paragraphs;
+	return paragraphs.map((paragraph) => {
+		const { start, text, turn } = paragraph;
+		const ends = [...(turn ? [turn.name, turn.speech] : []), text.length];
+		const tokens = ends.flatMap((end, index) => tokensOf(start + (ends[index - 1] ?? 0), start + end));
+		return { ...paragraph, tokens };
+	});
 }
 
-/** The sentence around a place. */
-export function sentenceAt({ start, text }: Paragraph, place: number, language: string) {
-	const sentences = new Intl.Segmenter(language, { granularity: 'sentence' }).segment(text);
-	const found = sentences.containing(Math.max(0, Math.min(place - start, text.length - 1)));
+/** The sentence around a place. Who says it is not a part of it. */
+export function sentenceAt({ start, text, turn }: Paragraph, place: number, language: string) {
+	const from = turn && place >= start + turn.speech ? turn.speech : 0;
+	const said = turn && !from ? text.slice(0, turn.speech) : text.slice(from);
+	const sentences = new Intl.Segmenter(language, { granularity: 'sentence' }).segment(said);
+	const found = sentences.containing(Math.max(0, Math.min(place - start - from, said.length - 1)));
 	if (!found) return { start, text };
 	const { segment, index } = found;
 	const trimmed = segment.trim();
-	return { start: start + index + segment.indexOf(trimmed), text: trimmed };
+	return { start: start + from + index + segment.indexOf(trimmed), text: trimmed };
 }
 
 export type Passage = { start: number; text: string };

@@ -52,6 +52,9 @@ when it starts.
 - `reading/` is the second: texts that Claude writes or people import, kept in pages. `layout.ts` makes
   paragraphs and pages, `glosses.ts` finds the explained words in them, `writer.ts` has all the jobs.
   What the browser needs too is in `src/lib/reading.ts`; places in a text are offsets in the page's body.
+  `known.ts` finds the learner's words on a page: the better one is known, the less it stands out.
+- `src/lib/speakers.ts` finds who says what ("Ana: Hola.") and gives each of two people a side; `.turn` in
+  `app.css` shows it, in texts and in transcripts.
 - `words/` is the vocabulary of a course. `store.ts` is the only way in, so that no word is there twice
   (`keys.ts` says which words are the same); `writer.ts` has Claude propose and complete them;
   `schedule.ts` is our own FSRS-6 with Anki's steps, limits and rounding, tested against recordings of

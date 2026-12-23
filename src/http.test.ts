@@ -541,6 +541,12 @@ it('reads a text without JavaScript', async () => {
 	const save = { page: '1', start: '3', term: 'el gato', meaning: 'cat' };
 	expect((await browser.post(`${text}?/save`, save)).status).toBe(200);
 	expect((await browser.get(text)).html).toContain('>Saved<');
+	const isMarked = async () => /class="word[^"]* learning[^>]*>gato</.test((await browser.get(text)).html);
+	expect(await isMarked()).toBe(true);
+	await browser.post(`${text}?/marks`, { marks: 'off' });
+	expect(await isMarked()).toBe(false);
+	await browser.post(`${text}?/marks`, { marks: 'on' });
+	expect(await isMarked()).toBe(true);
 	expect((await browser.get('/words')).html).toContain('el gato');
 
 	// The word knows the sentence it is from, and the way back.
@@ -567,7 +573,7 @@ it('reads a text without JavaScript', async () => {
 	const stranger = await setUp();
 	expect((await stranger.get(text)).status).toBe(404);
 	expect((await stranger.get(`${text}/events?of=1`)).status).toBe(404);
-	for (const action of ['save', 'note', 'look', 'words', 'easier', 'again', 'removeNote', 'noteAgain'])
+	for (const action of ['save', 'note', 'look', 'words', 'marks', 'easier', 'again', 'removeNote', 'noteAgain'])
 		expect((await stranger.post(`${text}?/${action}`, save)).status).toBe(404);
 	await stranger.post(`${text}?/delete`, {});
 	expect((await browser.get(text)).status).toBe(200);

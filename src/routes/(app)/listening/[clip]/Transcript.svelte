@@ -4,6 +4,7 @@
 	import Phrases from '#lib/components/Phrases.svelte';
 	import SayIt from '#lib/components/SayIt.svelte';
 	import type { Line } from '#lib/listening.ts';
+	import { sidesOf } from '#lib/speakers.ts';
 	import type { Tape } from '#lib/tape.svelte.ts';
 
 	type Props = {
@@ -17,55 +18,74 @@
 	};
 	let { lines, words, tape, canPlay, lang, native }: Props = $props();
 
-	const isAlone = $derived(new Set(lines.map(({ speaker }) => speaker)).size < 2);
+	const speakers = $derived(lines.map(({ speaker }) => speaker));
+	const isAlone = $derived(new Set(speakers).size < 2);
+	const sides = $derived(sidesOf(speakers));
 </script>
 
-<ol>
+<ol class={{ alone: isAlone }}>
 	{#each lines as { speaker, text, meaning }, index (index)}
 		{const isNow = $derived(tape.current === index)}
 		{const isFirst = $derived(speaker !== lines[index - 1]?.speaker)}
-		<li class={{ now: isNow }} aria-current={isNow || undefined}>
-			{#snippet said()}
-				{#if !isAlone && isFirst}<b>{speaker}</b>{/if}
-				<span {lang} dir="auto">{text}</span>
-			{/snippet}
-			{#if canPlay}
-				<button type="button" class="line" onclick={() => tape.hear(index)}>{@render said()}</button>
-			{:else}
-				<div class="line">{@render said()}</div>
-			{/if}
-			<details>
-				<summary class="round" aria-label="Meaning and words"><Icon name="more" /></summary>
-				<div class="more">
-					<div class="meaning">
-						{#if meaning}<p class="muted" lang={native} dir="auto">{meaning}</p>{/if}
-						<SayIt
-							{text}
-							language={lang}
-							meaning={{ text: meaning, language: native }}
-							model={canPlay ? tape.lineAt(index) : undefined}
-						/>
+		<li
+			class={{ turn: !isAlone, other: sides[index], first: isFirst }}
+			aria-current={isNow || undefined}
+		>
+			{#snippet said()}<span {lang} dir="auto">{text}</span>{/snippet}
+			{#if !isAlone && isFirst}<b class="who">{speaker}</b>{/if}
+			<div class={{ said: true, now: isNow }}>
+				{#if canPlay}
+					<button type="button" class="line" onclick={() => tape.hear(index)}>{@render said()}</button>
+				{:else}
+					<div class="line">{@render said()}</div>
+				{/if}
+				<details>
+					<summary class="round" aria-label="Meaning and words"><Icon name="more" /></summary>
+					<div class="more">
+						<div class="meaning">
+							{#if meaning}<p class="muted" lang={native} dir="auto">{meaning}</p>{/if}
+							<SayIt
+								{text}
+								language={lang}
+								meaning={{ text: meaning, language: native }}
+								model={canPlay ? tape.lineAt(index) : undefined}
+							/>
+						</div>
+						<Phrases phrases={words[index] ?? []} {lang} from={{ line: String(index) }} />
 					</div>
-					<Phrases phrases={words[index] ?? []} {lang} from={{ line: String(index) }} />
-				</div>
-			</details>
+				</details>
+			</div>
 		</li>
 	{/each}
 </ol>
 
 <style>
 	ol {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.4rem;
+	}
+
+	.first:not(:first-child) {
+		margin-top: 0.8rem;
+	}
+
+	li .said {
+		position: relative;
+		min-width: 8rem;
+		padding: 0;
+		overflow: hidden;
+	}
+
+	.alone {
+		gap: 0;
 		border-radius: var(--bubble-large);
 		background: var(--surface);
 		overflow: hidden;
 	}
 
-	li + li {
+	.alone li + li {
 		border-top: 1px solid var(--separator);
-	}
-
-	li {
-		position: relative;
 	}
 
 	.line {
@@ -89,14 +109,7 @@
 		outline-offset: -3px;
 	}
 
-	b {
-		display: block;
-		color: var(--muted);
-		font-size: 0.95rem;
-		font-weight: 600;
-	}
-
-	.now {
+	li .now {
 		background: var(--raised);
 		box-shadow: inset 0.25rem 0 var(--accent);
 	}

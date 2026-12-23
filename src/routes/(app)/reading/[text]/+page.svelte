@@ -13,7 +13,15 @@
 	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Sources from '#lib/components/Sources.svelte';
-	import { Glossary, NOTE_NAMES, sentenceAt, withoutMarks, type Gloss, type Passage } from '#lib/reading.ts';
+	import {
+		Glossary,
+		NOTE_NAMES,
+		paragraphsOf,
+		sentenceAt,
+		withoutMarks,
+		type Gloss,
+		type Passage
+	} from '#lib/reading.ts';
 	import type { NoteSoFar, TextSoFar } from '#lib/server/reading/writer.ts';
 	import type { PageProps } from './$types';
 	import Answer from './Answer.svelte';
@@ -266,6 +274,15 @@
 	{#snippet actions()}
 		{#if page}
 			<Menu label="This text">
+				{#if data.isPlain || page.known.size}
+					<Form action={to('marks')}>
+						{#snippet children()}
+							<button class="item" name="marks" value={data.isPlain ? 'on' : 'off'}>
+								{data.isPlain ? 'Mark my words' : 'Don’t mark my words'}
+							</button>
+						{/snippet}
+					</Form>
+				{/if}
 				{#if data.canBeEasier}
 					<Form action={to('easier')}>
 						{#snippet children(pending)}
@@ -287,8 +304,15 @@
 		{#if data.writing}
 			{#if data.about && !liveText}<p class="about" dir="auto">{data.about}</p>{/if}
 			<div class="draft" {lang} dir={data.learning.rtl ? 'rtl' : 'ltr'} aria-busy="true">
-				{#each liveText?.body.split('\n\n') ?? [] as paragraph, index (index)}
-					<p>{paragraph.replace(/^#+\s*/, '')}</p>
+				{#each paragraphsOf(liveText?.body ?? '', lang) as { start, text, turn } (start)}
+					{#if turn}
+						<p class={{ turn, other: turn.side }}>
+							<span class="who">{text.slice(0, turn.name)}</span>
+							<span class="said">{text.slice(turn.speech)}</span>
+						</p>
+					{:else}
+						<p>{text}</p>
+					{/if}
 				{/each}
 				<Bubble author="teacher" typing />
 			</div>
@@ -314,8 +338,10 @@
 			paragraphs={page.paragraphs}
 			{lang}
 			rtl={data.learning.rtl}
-			known={page.known}
+			known={data.isPlain ? new Map() : page.known}
+			levels={page.levels}
 			marked={passage}
+			{sentence}
 			onmark={mark}
 		/>
 
@@ -469,6 +495,7 @@
 		{looking}
 		{lookError}
 		saved={saved || undefined}
+		level={page.levels.get(saved ?? '') ?? 'saved'}
 		saveError={form?.saveError}
 		{notes}
 		live={liveNote}
@@ -502,6 +529,7 @@
 
 		.reader :global(main) {
 			margin-inline: 0;
+			padding-right: 2rem;
 		}
 	}
 
@@ -527,13 +555,24 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* As in Passages.svelte. */
 	.draft {
 		display: grid;
-		gap: 1.1em;
-		font-size: 1.2rem;
-		line-height: 1.75;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1em;
+		max-width: 38rem;
+		font-size: clamp(1.2rem, 0.8rem + 0.5vw, 1.3rem);
+		line-height: 1.7;
 		overflow-wrap: anywhere;
+	}
+
+	.draft > p:not(.turn),
+	.draft .said {
 		white-space: pre-line;
+	}
+
+	.draft .said {
+		line-height: 1.55;
 	}
 
 	nav {

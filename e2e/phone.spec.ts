@@ -508,8 +508,11 @@ test('reading a text', async ({ page }) => {
 	await expect(sheet.getByText('cat', { exact: true })).toBeInViewport();
 	await expect(word('gato')).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
+	const learning = page.locator('.word.learning');
+	await expect(learning).toHaveCount(0);
 	await sheet.getByRole('button', { name: 'Save' }).tap();
 	await expect(sheet.getByRole('link', { name: 'Saved' })).toBeVisible();
+	await expect(learning).toHaveText(['gato']);
 
 	// The whole expression, not the word that was tapped.
 	await word('dio').tap();
@@ -580,6 +583,56 @@ test('a text after a file that was refused', async ({ page }) => {
 	await page.getByLabel('Or paste it').fill('El gato mira.');
 	await page.getByRole('button', { name: 'Open' }).tap();
 	await expect(page.locator('.word').getByText('gato')).toBeVisible();
+});
+
+test('a conversation to read', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/reading/own');
+	const lines = ['El gato mira.', 'Ana: Hola, Luis. ¿Y el gato?', 'Luis: El gato mira.', 'Ana: Ya.'];
+	await page.getByLabel('Or paste it').fill(lines.join('\n'));
+	await page.getByRole('button', { name: 'Open' }).tap();
+	const turns = page.locator('.text .turn');
+	await expect(turns).toHaveCount(3);
+	const [ana, luis] = [await turns.nth(0).boundingBox(), await turns.nth(1).boundingBox()];
+	expect(ana?.x).toBeLessThan(luis?.x ?? 0);
+	expect((luis?.x ?? 0) + (luis?.width ?? 0)).toBeGreaterThan((ana?.x ?? 0) + (ana?.width ?? 0));
+	await expectComfortable(page);
+
+	const sheet = page.getByRole('region', { name: 'Marked text' });
+	await turns.nth(1).getByText('gato').tap();
+	await expect(page.locator('.word.marked')).toHaveText(['gato']);
+	// Without who says it.
+	await sheet.getByRole('button', { name: 'Whole sentence' }).tap();
+	await expect(sheet.getByText('El gato mira.')).toBeVisible();
+	await sheet.getByRole('button', { name: 'Close' }).tap();
+	// Marking goes across the names, and ends where the finger does.
+	await page.evaluate(() => {
+		const word = (turn: number, text: string) =>
+			[...(document.querySelectorAll('.turn')[turn]?.querySelectorAll('.word') ?? [])].find(
+				({ textContent }) => textContent === text
+			)?.firstChild;
+		const [from, to] = [word(0, 'gato'), word(1, 'El')];
+		if (from && to) getSelection()?.setBaseAndExtent(from, 1, to, 1);
+	});
+	await expect(page.locator('.word.marked')).toHaveText(['gato', 'Luis', 'El']);
+	await sheet.getByRole('button', { name: 'Close' }).tap();
+
+	// Every one of them stands out once the word is saved, unless somebody would rather just read.
+	await turns.nth(1).getByText('gato').tap();
+	await sheet.getByRole('button', { name: 'Save' }).tap();
+	const learning = page.locator('.word.learning');
+	await expect(learning).toHaveText(['gato', 'gato', 'gato']);
+	await sheet.getByRole('button', { name: 'Close' }).tap();
+	const more = page.getByRole('main').locator('summary', { has: page.locator('svg') }).first();
+	await more.tap();
+	await page.getByRole('button', { name: 'Don’t mark my words' }).tap();
+	await expect(learning).toHaveCount(0);
+	await page.reload();
+	await expect(turns).toHaveCount(3);
+	await expect(learning).toHaveCount(0);
+	await more.tap();
+	await page.getByRole('button', { name: 'Mark my words', exact: true }).tap();
+	await expect(learning).toHaveCount(3);
 });
 
 test('reading with the keyboard', async ({ page }) => {

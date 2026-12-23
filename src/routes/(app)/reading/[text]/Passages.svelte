@@ -2,7 +2,8 @@
 	// The text of a page. A tap on a word points at it, and so does marking a passage. With the
 	// keyboard: arrows go from word to word, Shift with them marks several, Enter opens.
 	import { onMount, tick } from 'svelte';
-	import { QUOTE_MAX, type Paragraph, type Passage } from '#lib/reading.ts';
+	import { QUOTE_MAX, type Paragraph, type Passage, type Token } from '#lib/reading.ts';
+	import type { WordLevel } from '#lib/words.ts';
 
 	type Props = {
 		body: string;
@@ -11,11 +12,14 @@
 		rtl: boolean;
 		/** Words that are in the vocabulary, by where they start. */
 		known: Map<number, string>;
+		levels: Map<string, WordLevel>;
 		marked: Passage | null;
+		/** The sentence that is in. */
+		sentence: Passage | null;
 		/** `byKey` tells that the focus should go along. */
 		onmark: (passage: Passage | null, byKey: boolean) => void;
 	};
-	let { body, paragraphs, lang, rtl, known, marked, onmark }: Props = $props();
+	let { body, paragraphs, lang, rtl, known, levels, marked, sentence, onmark }: Props = $props();
 
 	let element = $state<HTMLElement>();
 	const words = $derived(paragraphs.flatMap(({ tokens }) => tokens.filter(({ isWord }) => isWord)));
@@ -37,8 +41,14 @@
 	};
 	const selecting = $derived(anchor >= 0 && anchor !== current ? between(anchor, current) : null);
 	const shown = $derived(selecting ?? marked);
-	const isShown = (start: number) =>
-		shown !== null && start >= shown.start && start < shown.start + shown.text.length;
+	const isIn = (passage: Passage | null, start: number) =>
+		passage !== null && start >= passage.start && start < passage.start + passage.text.length;
+
+	/** The better a word is known, the less it stands out: at the end not at all. */
+	const levelAt = (start: number) => {
+		const level = levels.get(known.get(start) ?? '');
+		return level === 'saved' ? 'learning' : level;
+	};
 
 	const wordAt = (target: EventTarget | null) => {
 		const place = target instanceof Element && target.closest<HTMLElement>('[data-word]')?.dataset.word;
@@ -118,18 +128,37 @@
 	onpointercancel={() => (isPressed = false)}
 />
 
+{#snippet piece({ start, text, isWord }: Token)}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><span
+		class={[
+			{ word: isWord, marked: isIn(shown, start), near: isIn(sentence, start) },
+			levelAt(start)
+		]}
+		data-word={isWord ? start : undefined}
+		role={isWord && start === reachable ? 'button' : undefined}
+		tabindex={isWord && start === reachable ? 0 : undefined}>{text}</span
+	>{/snippet}
+
 <!-- The words in it take the focus; the text itself is only where their events are handled. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="text" {lang} dir={rtl ? 'rtl' : 'ltr'} bind:this={element} {onclick} {onkeydown}>
-	{#each paragraphs as { start, isHeading, tokens } (start)}
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<svelte:element this={isHeading ? 'h2' : 'p'} data-start={start}
-			>{#each tokens as { start, text, isWord } (start)}<span
-					class={{ marked: isShown(start), word: isWord, known: isWord && known.has(start) }}
-					data-word={isWord ? start : undefined}
-					role={isWord && start === reachable ? 'button' : undefined}
-					tabindex={isWord && start === reachable ? 0 : undefined}>{text}</span
-				>{/each}</svelte:element
+<div
+	class={['text', { focused: sentence }]}
+	{lang}
+	dir={rtl ? 'rtl' : 'ltr'}
+	bind:this={element}
+	{onclick}
+	{onkeydown}
+>
+	{#each paragraphs as { start, isHeading, turn, tokens } (start)}
+		{const speech = $derived(start + (turn?.speech ?? 0))}
+		<svelte:element
+			this={isHeading ? 'h2' : 'p'}
+			class={{ turn, other: turn?.side }}
+			data-start={start}
+			>{#if turn}<span class="who"
+					>{#each tokens as token (token.start)}{#if token.start < speech}{@render piece(token)}{/if}{/each}</span
+				>{/if}<span class="said"
+				>{#each tokens as token (token.start)}{#if token.start >= speech}{@render piece(token)}{/if}{/each}</span
+			></svelte:element
 		>
 	{/each}
 </div>
@@ -137,9 +166,12 @@
 <style>
 	.text {
 		display: grid;
-		gap: 1.1em;
-		font-size: 1.2rem;
-		line-height: 1.75;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1em;
+		/* About 65 letters. */
+		max-width: 38rem;
+		font-size: clamp(1.2rem, 0.8rem + 0.5vw, 1.3rem);
+		line-height: 1.7;
 		overflow-wrap: anywhere;
 		-webkit-tap-highlight-color: transparent;
 	}
@@ -150,8 +182,22 @@
 	}
 
 	h2 {
-		margin-top: 0.4em;
-		font-size: 1.4rem;
+		margin-top: 0.6em;
+		font-size: 1.3em;
+		line-height: 1.25;
+	}
+
+	.turn .said {
+		line-height: 1.55;
+	}
+
+	/* The colon stays in the text, as places are counted in it. */
+	.who > :last-child {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 
 	.word {
@@ -159,25 +205,44 @@
 		cursor: pointer;
 	}
 
-	.known {
-		text-decoration: underline dotted var(--accent) 2px;
-		text-underline-offset: 0.3em;
+	/* Lines of their own, as the browser would not underline the spaces of an expression. */
+	.learning {
+		border-bottom: 2px solid var(--accent-lighter);
+		border-radius: 0;
+		color: var(--accent-lighter);
+	}
+
+	.familiar {
+		border-bottom: 1.5px dotted var(--muted);
+		border-radius: 0;
 	}
 
 	@media (hover: hover) {
 		.word:hover {
 			background: var(--raised);
 		}
+
+		.other .word:hover {
+			background: var(--ground);
+		}
 	}
 
-	.marked,
-	.marked:hover {
+	/* What comes up from the bottom leaves little to see, so the sentence stands out in it. */
+	@media (max-width: 71.99rem) {
+		.focused span:not(.near, .marked) {
+			color: var(--muted);
+		}
+
+		.focused .near:not(.learning, .marked) {
+			color: var(--text);
+		}
+	}
+
+	.text .marked,
+	.text .marked:hover {
+		border-color: var(--accent);
+		border-radius: 0;
 		background: var(--accent);
 		color: var(--on-accent);
-	}
-
-	.marked {
-		border-radius: 0;
-		text-decoration: none;
 	}
 </style>
