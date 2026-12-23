@@ -58,6 +58,8 @@ export async function startFakeAzure(port = 0) {
 		answer: null as null | object | string,
 		/** Nothing is answered before this is over. */
 		until: Promise.resolve() as Promise<unknown>,
+		/** Keys that were taken back. */
+		revoked: new Set<string>(),
 		most: 0,
 		url: '',
 		close: () => {
@@ -72,7 +74,7 @@ export async function startFakeAzure(port = 0) {
 		const key = String(request.headers['ocp-apim-subscription-key'] ?? '');
 		const trouble = Object.entries(ERRORS).find(([name]) => key.startsWith(`test${name}`));
 		const { pathname, searchParams } = new URL(request.url ?? '/', 'http://x');
-		if (!key.startsWith('test')) return ERRORS.unknown as [number, string];
+		if (!key.startsWith('test') || fake.revoked.has(key)) return ERRORS.unknown as [number, string];
 		if (pathname === '/sts/v1.0/issueToken')
 			// Whether there is anything left is only known once something is asked for.
 			return trouble?.[1][0] === 401 ? trouble[1] : [200, 'token'];

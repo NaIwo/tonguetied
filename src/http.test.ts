@@ -2,6 +2,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { azureKey, startFakeAzure } from './test/fake-azure.ts';
 import { GOOD_KEY, startFakeElevenLabs } from './test/fake-elevenlabs.ts';
 import { startFakeVoice } from './test/fake-voice.ts';
 
@@ -10,14 +11,16 @@ const PASSWORD = 'good-password';
 let server: ChildProcess;
 let voice: Awaited<ReturnType<typeof startFakeVoice>>;
 let natural: Awaited<ReturnType<typeof startFakeElevenLabs>>;
+let azure: Awaited<ReturnType<typeof startFakeAzure>>;
 let counter = 0;
 let addresses = 0;
 
 beforeAll(async () => {
-	[voice, natural] = await Promise.all([startFakeVoice(), startFakeElevenLabs()]);
+	[voice, natural, azure] = await Promise.all([startFakeVoice(), startFakeElevenLabs(), startFakeAzure()]);
 	const more = {
 		...{ PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M', ADDRESS_HEADER: 'x-address' },
-		...{ VOICE_URL: voice.url, ELEVENLABS_URL: natural.url, TONGUETIED_SECRET: 'only for tests' }
+		...{ VOICE_URL: voice.url, ELEVENLABS_URL: natural.url, AZURE_SPEECH_URL: azure.url },
+		TONGUETIED_SECRET: 'only for tests'
 	};
 	server = spawn('node', ['build'], {
 		env: { ...process.env, ...more },
@@ -31,7 +34,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	server.kill('SIGKILL');
-	await Promise.all([voice.close(), natural.close()]);
+	await Promise.all([voice.close(), natural.close(), azure.close()]);
 });
 
 class Browser {
@@ -121,7 +124,7 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design', '/listening', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, '/settings/practice', '/settings/listening?/connect', '/settings/listening?/save', '/settings/listening?/remove', '/settings/path', '/path?/start', '/path?/next'])
+	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design', '/listening', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, '/settings/practice', '/settings/listening?/connect', '/settings/listening?/save', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/path', '/path?/start', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -673,6 +676,51 @@ it('says once that this computer reads instead', async () => {
 	expect((await browser.post('/settings/listening?/told', {})).status).toBe(200);
 	expect((await browser.get('/today')).html).not.toContain('used up');
 	expect((await browser.get('/settings/listening')).html).toContain('credits for your key are used up');
+});
+
+it('has Azure listen with a key of somebody’s own, which nobody ever sees again', async () => {
+	const [ola, jan] = [await setUp(), await setUp()];
+	const settings = '/settings/listening';
+	const seen: string[] = [];
+	const keep = <Answer extends { html: string; headers: Headers }>(answer: Answer) => {
+		seen.push(answer.html, JSON.stringify([...answer.headers]));
+		return answer;
+	};
+	const connect = async (azureKey: string, region = 'westeurope') =>
+		keep(await ola.post(`${settings}?/connectAzure`, { azureKey, region }));
+	const judge = (fields: Record<string, string>) => ola.post(`${settings}?/judge`, fields);
+
+	const { headers } = keep(await ola.get(settings));
+	expect(headers.get('permissions-policy')).toContain('microphone=(self)');
+	// Nobody can turn on what is not there.
+	for (const judged of ['azure', 'local', 'constructor', '']) expect((await judge({ judge: judged })).status).toBe(400);
+	for (const [key, region, message] of [
+		['', 'westeurope', 'Paste a key.'],
+		['not a key', 'westeurope', 'does not know this key'],
+		[azureKey('unknown'), 'westeurope', 'does not know this key'],
+		[azureKey(), 'evil.example/', 'Pick a region.']
+	] as const) {
+		const { status, html } = await connect(key, region);
+		expect([status, html.includes(message)]).toEqual([400, true]);
+		if (key) expect(html).not.toContain(key);
+	}
+	const key = azureKey('mine');
+	expect((await connect(` ${key} `, 'northeurope')).status).toBe(200);
+	expect(keep(await ola.get(settings)).html).toMatch(/value="azure" checked/);
+	for (const page of [`${settings}/__data.json`, '/settings', '/today/__data.json']) keep(await ola.get(page));
+	expect((await jan.get(settings)).html).not.toContain('value="azure"');
+
+	expect((await judge({ judge: 'azure', minutes: '90' })).status).toBe(200);
+	expect((await ola.get(settings)).html).toContain('value="90"');
+	for (const minutes of ['', '0', '1.5', '1e9']) expect((await judge({ judge: 'azure', minutes })).status).toBe(400);
+	expect((await judge({ judge: 'off' })).status).toBe(200);
+	expect((await jan.post(`${settings}?/removeAzure`, {})).status).toBe(200);
+	expect((await ola.get(settings)).html).toContain('value="azure"');
+	expect((await ola.post(`${settings}?/removeAzure`, {})).status).toBe(200);
+	expect((await ola.get(settings)).html).not.toContain('value="azure"');
+	expect(seen.join('\n')).not.toContain(key);
+	// Trying a key out is free.
+	expect(azure.asked).toEqual([]);
 });
 
 it('saves how fast to read aloud', async () => {

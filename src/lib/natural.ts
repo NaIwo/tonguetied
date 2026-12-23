@@ -21,7 +21,7 @@ export const ROLE_NAMES: Record<Voice, string> = {
 export type Cast = Partial<Record<Voice, { id: string; name: string }>>;
 
 /** What the characters or seconds were bought for. */
-export const PURPOSES = ['reading', 'recording', 'trial', 'hearing'] as const;
+export const PURPOSES = ['reading', 'recording', 'trial', 'hearing', 'pronunciation'] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
 /** Why this computer reads although there is a key. Each is said once. */

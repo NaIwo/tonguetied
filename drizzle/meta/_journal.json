@@ -127,6 +127,13 @@
       "when": 1798014424760,
       "tag": "0017_natural_voices",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798014899156,
+      "tag": "0018_pronunciation",
+      "breakpoints": true
     }
   ]
 }

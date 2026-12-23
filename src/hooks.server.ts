@@ -73,7 +73,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	response.headers.set('X-Content-Type-Options', 'nosniff');
 	response.headers.set('X-Frame-Options', 'DENY');
 	response.headers.set('Referrer-Policy', 'same-origin');
-	response.headers.set('Permissions-Policy', 'camera=(), geolocation=(), microphone=()');
+	response.headers.set('Permissions-Policy', 'camera=(), geolocation=(), microphone=(self)');
 	// Pages depend on who is signed in, so nothing may keep a copy. Only sounds are always the same.
 	if (response.headers.get('Content-Type') !== 'audio/mpeg')
 		response.headers.set('Cache-Control', 'no-store');

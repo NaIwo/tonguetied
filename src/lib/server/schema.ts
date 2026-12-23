@@ -23,6 +23,7 @@ import { ANSWER_MODES, RESULTS, type Exercise, type ExerciseKind } from '../exer
 import { CLIP_FORMS, type Line } from '../listening.ts';
 import { LEVELS } from '../levels.ts';
 import { PURPOSES, QUALITIES, type Cast, type Problem } from '../natural.ts';
+import { JUDGES, PRONUNCIATION_LIMIT, type AzureRegion, type PronunciationProblem } from '../pronunciation.ts';
 import { NOTE_KINDS, type Gloss, type Length } from '../reading.ts';
 import { TEACHER_STYLES } from '../teacher-styles.ts';
 import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
@@ -60,6 +61,7 @@ export const clipForm = pgEnum('clip_form', CLIP_FORMS);
 export const unitState = pgEnum('unit_state', ['done', 'claimed', 'skipped']);
 export const quality = pgEnum('quality', QUALITIES);
 export const purpose = pgEnum('purpose', PURPOSES);
+export const judge = pgEnum('judge', JUDGES);
 
 export const languages = pgTable('languages', {
 	/** BCP 47 tag, also used as the HTML `lang` of words in this language. */
@@ -622,7 +624,7 @@ export const apiKeys = pgTable(
 		userId: uuid()
 			.notNull()
 			.references(() => users.id, { onDelete: 'cascade' }),
-		/** Only "elevenlabs" so far. */
+		/** "elevenlabs" or "azure". */
 		provider: text().notNull(),
 		sealed: bytes().notNull(),
 		createdAt: createdAt()
@@ -644,6 +646,20 @@ export const naturalVoices = pgTable('natural_voices', {
 	problem: text().$type<Problem>(),
 	/** Whether they know about the problem. */
 	isTold: boolean().notNull().default(true)
+});
+
+/** Who listens to how somebody says something. Stays when the key goes. */
+export const pronunciation = pgTable('pronunciation', {
+	userId: uuid()
+		.primaryKey()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	judge: judge().notNull().default('off'),
+	/** Where the key for Azure belongs. */
+	region: text().$type<AzureRegion>(),
+	/** For Azure, in minutes a month. */
+	monthLimit: integer().notNull().default(PRONUNCIATION_LIMIT),
+	/** Why it did not work the last time. */
+	problem: text().$type<PronunciationProblem>()
 });
 
 /** What somebody has bought with their key, by day. */

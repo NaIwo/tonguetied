@@ -46,6 +46,23 @@ export type Unheard =
 
 export type Judgement = { kind: 'heard'; words: HeardWord[] } | { kind: 'unheard'; why: Unheard };
 
+/** Who listens. */
+export const JUDGES = ['off', 'local', 'azure'] as const;
+export type JudgeName = (typeof JUDGES)[number];
+
+/** Why Azure does not listen any more although there is a key. */
+export const PRONUNCIATION_PROBLEMS = {
+	key: 'Azure does not accept your key any more.',
+	quota: 'Azure says that the free hours for this month are used up.'
+};
+export type PronunciationProblem = keyof typeof PRONUNCIATION_PROBLEMS;
+
+/** What Azure may listen to, in minutes a month. Of the free tier it gives 300. */
+export const PRONUNCIATION_LIMIT = 60;
+export const PRONUNCIATION_LIMIT_MAX = 6000;
+export const isPronunciationLimit = (value: number) =>
+	Number.isInteger(value) && value >= 1 && value <= PRONUNCIATION_LIMIT_MAX;
+
 /** Regions of Azure with speech. https://learn.microsoft.com/azure/ai-services/speech-service/regions */
 export const AZURE_REGIONS = {
 	northeurope: 'North Europe',

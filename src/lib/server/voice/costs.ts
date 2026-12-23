@@ -1,6 +1,6 @@
 // What people buy with their own keys, and the limit they have set. Counted at list prices, as only
 // ElevenLabs knows what a plan makes of it.
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { and, eq, gte, ne, sql } from 'drizzle-orm';
 import type { Purpose } from '../../natural.ts';
 import { db } from '../db.ts';
 import { naturalVoices, purchases } from '../schema.ts';
@@ -24,21 +24,22 @@ export function costOf({ model, characters = 0, seconds = 0 }: Amount) {
 
 type Database = Pick<typeof db, 'select' | 'insert'>;
 
-const DAY = sql`(now() at time zone 'utc')::date`;
+export const DAY = sql`(now() at time zone 'utc')::date`;
 
-/** Since the first of the month, in millionths of a dollar. */
+/** With ElevenLabs since the first of the month, in millionths of a dollar. */
 export async function spentThisMonth(userId: string, database: Database = db) {
 	const sum = (column: typeof purchases.characters | typeof purchases.seconds) =>
 		sql`sum(${column})`.mapWith(Number);
 	const all = await database
 		.select({ model: purchases.model, characters: sum(purchases.characters), seconds: sum(purchases.seconds) })
 		.from(purchases)
-		.where(and(eq(purchases.userId, userId), gte(purchases.day, sql`date_trunc('month', ${DAY})`)))
+		.where(and(eq(purchases.userId, userId), ne(purchases.purpose, 'pronunciation'), gte(purchases.day, sql`date_trunc('month', ${DAY})`)))
 		.groupBy(purchases.model);
 	return all.reduce((total, one) => total + costOf(one), 0);
 }
 
-async function add(database: Database, userId: string, purchase: Purchase, sign: 1 | -1) {
+/** Counts something bought, or takes it back. */
+export async function add(database: Database, userId: string, purchase: Purchase, sign: 1 | -1) {
 	const { purpose, model, characters = 0, seconds = 0 } = purchase;
 	const [row] = await database
 		.insert(purchases)
