@@ -178,6 +178,7 @@ function openingRules(learner: Learner): Record<Guidance, { greeting: string; id
 	const interest = pick(learner.interests.split(/[\n,;]/).filter((one) => one.trim()))?.trim();
 	const scene = (goal: string) =>
 		`a small scene in a place where ${L} is spoken, such as ${pick(PLACES)}${goal}: what happens or what somebody says to them there, and the question what they answer`;
+	const talk = `A conversation is about one particular thing that people have an opinion on or a story about: "Is a marathon worth the pain?", not "Talk about sport".`;
 	return {
 		none: {
 			greeting: `- If there are mistakes to come back to, something that needs the right form of the ${pick(['first', 'second', 'third'])} one, or of the first if there are fewer. ${
@@ -188,25 +189,31 @@ function openingRules(learner: Learner): Record<Guidance, { greeting: string; id
 - If there are none, ${
 				interest
 					? `a question about one particular thing from this interest: ${JSON.stringify(interest)}. One that you would only ask somebody who likes it, and that they have not answered yet. Do not take more for granted than it says`
-					: scene('')
+					: pick([scene(''), 'a question about something everybody has an opinion on or has been through'])
 			}.`,
 			ideas: `- If there are three or more mistakes to come back to, the first one asks you to quiz them on their mistakes.
-- Otherwise about three different things: what the last lesson left for next time or what they get wrong, if anything; what comes next at level ${level}; a conversation about one of their interests that makes them use something they are learning. With nothing known yet, three useful and different things for ${level}.`
+- Otherwise about three different things: what the last lesson left for next time or what they get wrong, if anything; what comes next at level ${level}; a conversation about one of their interests that makes them use something they are learning. With nothing known yet, three useful and different things for ${level}.
+- ${talk}`
 		},
 		some: {
 			greeting: `- It leads into the unit they are on. The answer needs one of the things the unit is for, above all one they cannot do yet: ${pick([
 				scene(', where one needs it'),
 				'a question about something they have lived through, have at home or plan to do',
-				`something a friend has done or said, ${interest ? `about ${JSON.stringify(interest)} if it fits, ` : ''}and the question what they say to that`
+				`a question about what they think, like or would never do${interest ? `, about ${JSON.stringify(interest)} if it fits` : ''}`
 			])}.`,
 			ideas: `- The first is the unit they are on: a situation or a task that needs what it is for, above all what they cannot do yet.
 - The second asks you to quiz them on their mistakes, if there are three or more to come back to. Otherwise it is something worth coming back to, or what comes after the unit.
-- The third is a conversation about one of their interests that makes them use something they are learning. If you know of none, another situation from the unit.`
+- The third is a conversation about one of their interests that makes them use something they are learning. If you know of none, another situation from the unit.
+- ${talk}`
 		},
 		all: {
-			greeting: `- It is ${scene(', in which one needs what the unit they are on is for first')}. They may not know a word of ${L} yet, so it has to be easy to answer in ${N} too. Leave their interests out of it.`,
+			greeting: `- It is ${pick([
+				scene(', in which one needs what the unit they are on is for first'),
+				`the question which words of ${L} they have picked up already, from a trip, a song, a film or a menu`
+			])}. They may not know a word of ${L} yet, so it has to be easy to answer in ${N} too.`,
 			ideas: `- The first is what the unit they are on begins with.
-- The other two are other things this unit is for. Nothing about their interests: they need the basics first.`
+- The second is something else this unit is for.
+- The third is the first few things one says in ${L} about one of their interests: "My team and yours". If you know of none, another thing this unit is for.`
 		}
 	};
 }
