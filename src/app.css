@@ -298,6 +298,11 @@ summary::-webkit-details-marker {
 	font: 700 3.1em / 0.82 var(--display);
 }
 
+/* What is behind a word does not reach a letter that floats. */
+.opening > p:not(.turn):first-of-type:has(> .said > .marked:first-child)::first-letter {
+	background: var(--accent);
+}
+
 .turn.other .said {
 	border-end-start-radius: 1.3rem;
 	border-end-end-radius: 0.3rem;

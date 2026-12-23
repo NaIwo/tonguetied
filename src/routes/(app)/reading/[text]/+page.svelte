@@ -20,6 +20,7 @@
 	import {
 		Glossary,
 		NOTE_NAMES,
+		opensLikeABook,
 		paragraphsOf,
 		sentenceAt,
 		toldAt,
@@ -76,7 +77,11 @@
 	const gloss = $derived.by(() => {
 		if (!marked) return null;
 		const found = glossary.find(marked.start, marked.text);
-		return found && (isWord || found.text === marked.text) ? found : null;
+		if (!found) return null;
+		const isAround =
+			found.start <= marked.start &&
+			found.start + found.text.length >= marked.start + marked.text.length;
+		return isWord || isAround || found.text === marked.text ? found : null;
 	});
 	/** The word, or the expression it is a part of. */
 	const passage = $derived(
@@ -184,12 +189,20 @@
 	let asked = 0;
 	/** How long the marking has to rest before it is what they want. */
 	const REST = 700;
+	async function untilStill() {
+		let movedAt = performance.now();
+		const onmove = () => (movedAt = performance.now());
+		document.addEventListener('selectionchange', onmove);
+		for (let left = REST; left > 0; left = movedAt + REST - performance.now())
+			await new Promise((resolve) => setTimeout(resolve, left));
+		document.removeEventListener('selectionchange', onmove);
+	}
 	async function look(word: Passage) {
 		const turn = ++asked;
 		looking = true;
 		lookError = '';
 		if (!getSelection()?.isCollapsed) {
-			await new Promise((resolve) => setTimeout(resolve, REST));
+			await untilStill();
 			if (turn !== asked) return;
 		}
 		const body = new FormData();
@@ -309,6 +322,7 @@
 		});
 	});
 
+	const draft = $derived(paragraphsOf(liveText?.body ?? '', lang));
 	const isWriting = $derived(!page && data.writing);
 	const title = $derived(
 		data.title || liveText?.title || (data.writing?.kind === 'copy' ? 'Copying the text…' : 'Writing…')
@@ -413,8 +427,8 @@
 	{#if !page}
 		{#if data.writing}
 			{#if data.about && !liveText}<p class="about" dir="auto">{data.about}</p>{/if}
-			<div class="draft opening" {lang} dir={data.learning.rtl ? 'rtl' : 'ltr'} aria-busy="true">
-				{#each paragraphsOf(liveText?.body ?? '', lang) as { start, text, turn, tokens } (start)}
+			<div class={['draft', { opening: opensLikeABook(draft) }]} {lang} dir={data.learning.rtl ? 'rtl' : 'ltr'} aria-busy="true">
+				{#each draft as { start, text, turn, tokens } (start)}
 					{#if turn}
 						<p class={{ turn, other: turn.side }}>
 							<span class="who">{text.slice(0, turn.name)}</span>
@@ -448,7 +462,7 @@
 			body={page.body}
 			paragraphs={page.paragraphs}
 			{lang}
-			opens={page.number === 1}
+			opens={page.number === 1 && opensLikeABook(page.paragraphs)}
 			rtl={data.learning.rtl}
 			known={data.isPlain ? new Map() : page.known}
 			levels={page.levels}
@@ -470,7 +484,7 @@
 					{#if more}
 						<Form action="/reading?/start">
 							{#snippet children(pending, choice)}
-								{#each more.wish as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
+								{#each more.fields as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
 								<div class="buttons">
 									{#if more.isStory}
 										<button class="button quiet" name="after" value={data.id}>

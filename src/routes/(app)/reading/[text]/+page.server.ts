@@ -40,10 +40,10 @@ import {
 	startGlosses,
 	startNote,
 	startWriting,
-	textJob
+	textJob,
+	wishBehind
 } from '#lib/server/reading/writer.ts';
 import { readForm } from '#lib/server/request.ts';
-import type { TextRequest } from '#lib/server/schema.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { nextStep } from '#lib/server/ways.ts';
 import { findSaved, isId, levelsOf } from '#lib/server/words/store.ts';
@@ -91,6 +91,7 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 	if (pages > 1 && !isAction && url.searchParams.get('page') !== String(number))
 		redirect(303, `/reading/${text.id}?page=${number}`);
 	await setPosition(text.id, number);
+	const wish = await wishBehind(text);
 	return {
 		...about,
 		writing: null,
@@ -99,11 +100,7 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 		isFinished: Boolean(text.finishedAt),
 		next: text.finishedAt && number === pages ? await nextStep(learner, 'reading', text.unit) : null,
 		/** Another one like it, unless they have brought it themselves. */
-		more: text.request && {
-			wish: wishOf(text.request, text.unit),
-			/** A story can go on. */
-			isStory: 'kind' in text.request && text.request.kind === 'story'
-		},
+		more: wish && { fields: fieldsOf(wish, text.unit), isStory: wish.kind === 'story' },
 		/** Everybody who speaks, so that they sound the same on every page. In a book only on this one. */
 		speakers: speakersIn(pages > 1 && pages <= EASIER_MAX ? await getBody(text.id) : page.body),
 		page: { ...(await describePage(learner, page)), pages }
@@ -111,8 +108,10 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 };
 
 /** What was asked for, as the form for a new text has it. */
-function wishOf(request: TextRequest, unit: string | null): [name: string, value: string][] {
-	const { about, length, kind, ease } = 'about' in request ? request : { about: '' };
+function fieldsOf(
+	{ about, length, kind, ease }: NonNullable<Awaited<ReturnType<typeof wishBehind>>>,
+	unit: string | null
+): [name: string, value: string][] {
 	return Object.entries({ unit: unit ?? '', about, length, kind, ease }).filter(
 		(one): one is [string, string] => one[1] !== undefined
 	);

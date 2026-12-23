@@ -20,7 +20,7 @@ import { currentJob, hasJustFailed, startJob } from '../jobs.ts';
 import { describeLearner, isCurrent, learnerOfCourse, type Learner } from '../learner.ts';
 import { claudeLimit } from '../limits.ts';
 import { describeUnit } from '../path.ts';
-import { courses, notes } from '../schema.ts';
+import { courses, notes, type TextRequest } from '../schema.ts';
 import { readGloss, readGlosses } from './glosses.ts';
 import { cleanText, readWritten, splitTitle } from './layout.ts';
 import {
@@ -125,15 +125,26 @@ export const startWriting = ({
 		explain
 	);
 
+type Wish = Extract<TextRequest, { about: string }>;
+/** What was asked for, also where the text was made easier since. Null for what they have brought. */
+export async function wishBehind({ courseId, request }: Pick<Text, 'courseId' | 'request'>): Promise<Wish | null> {
+	if (!request) return null;
+	if ('about' in request) return request;
+	const original = await findText(courseId, request.easier);
+	const wish = original && (await wishBehind(original));
+	return wish ? { ...wish, ease: 'easier' } : null;
+}
+
 const PARTS = 4;
 /** The last parts of a story. Empty if they have been deleted. */
 async function storySoFar(courseId: string, last: string) {
 	const parts: string[] = [];
 	for (let id: string | undefined = last; id && parts.length < PARTS; ) {
 		const text = await findText(courseId, id);
-		if (!text) break;
-		parts.unshift(`# ${text.title}\n\n${await getBody(text.id)}`);
-		id = text.request && 'after' in text.request ? text.request.after : undefined;
+		const wish = text && (await wishBehind(text));
+		if (wish?.kind !== 'story') break;
+		parts.unshift(`# ${text?.title}\n\n${await getBody(id)}`);
+		id = wish.after;
 	}
 	return parts.join('\n\n');
 }
@@ -353,21 +364,26 @@ export async function dropIdea(courseId: string, idea: string) {
 	if (ideas?.includes(idea)) await setIdeas(courseId, ideas.filter((one) => one !== idea));
 }
 
-/** Has other ideas thought of. */
+/** Has other ideas thought of. Until then the old ones stay. False if they have asked for too much. */
 export async function renewIdeas(learner: Learner) {
-	if (currentJob(ideasJob(learner.courseId))) return;
-	await setIdeas(learner.courseId, []);
-	await ensureIdeas(learner, true);
+	if (currentJob(ideasJob(learner.courseId))) return true;
+	if (!claudeLimit.hit(learner.userId)) return false;
+	startIdeas(learner, (await getIdeas(learner.courseId)) ?? []);
+	return true;
 }
 
 /** Prepares ideas for texts, unless there are some. */
-export async function ensureIdeas(learner: Learner, isWanted = false) {
+export async function ensureIdeas(learner: Learner) {
 	const { courseId, userId } = learner;
 	const key = ideasJob(courseId);
-	if (currentJob(key) || (!isWanted && hasJustFailed(key)) || (await getIdeas(courseId))) return;
-	if (!claudeLimit.hit(userId)) return;
+	if (currentJob(key) || hasJustFailed(key) || (await getIdeas(courseId))) return;
+	if (claudeLimit.hit(userId)) startIdeas(learner);
+}
+
+function startIdeas(learner: Learner, old: string[] = []) {
+	const { courseId } = learner;
 	startJob(
-		key,
+		ideasJob(courseId),
 		'ideas',
 		async () => {
 			const { data } = await askClaude({
@@ -377,7 +393,12 @@ export async function ensureIdeas(learner: Learner, isWanted = false) {
 				thinks: false,
 				task: 'text-ideas',
 				system: ideasPrompt(learner),
-				prompt: await describeLearner(learner),
+				prompt: [
+					await describeLearner(learner),
+					old.length && `[Titles they did not want; nothing like them]\n${old.join('\n')}`
+				]
+					.filter(Boolean)
+					.join('\n\n'),
 				schema: IDEAS_SCHEMA
 			});
 			const ideas = (data as { ideas: string[] }).ideas

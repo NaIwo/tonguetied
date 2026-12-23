@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { ABOUT_MAX, isEase, isKind, isLength, withoutMarks } from '#lib/reading.ts';
-import { currentJob, onlyOnce } from '#lib/server/jobs.ts';
+import { currentJob, hasJustFailed, onlyOnce } from '#lib/server/jobs.ts';
 import { explainedIn } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { unitFor } from '#lib/server/path.ts';
@@ -11,7 +11,8 @@ import {
 	getIdeas,
 	ideasJob,
 	renewIdeas,
-	startWriting
+	startWriting,
+	wishBehind
 } from '#lib/server/reading/writer.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
@@ -41,6 +42,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		level: learner.level,
 		language: learner.learning.code,
 		ideasJob: currentJob(ideasJob(courseId)),
+		ideasFailed: hasJustFailed(ideasJob(courseId)),
 		ideas,
 		earlier: texts
 			.filter(({ id }) => id !== open?.id)
@@ -55,8 +57,7 @@ export const actions: Actions = {
 	/** Has other ideas thought of. */
 	ideas: async ({ locals }) => {
 		const learner = await requireLearner(locals);
-		await renewIdeas(learner);
-		redirect(303, '/reading');
+		return (await renewIdeas(learner)) ? {} : fail(429, { error: TOO_MANY_REQUESTS });
 	},
 
 	start: async ({ request, locals }) => {
@@ -72,14 +73,15 @@ export const actions: Actions = {
 		const kind = isKind(form) ? form : 'story';
 		const ease = isEase(effort) ? effort : 'usual';
 		const last = field(data, 'after');
-		const after = last ? (await findText(courseId, last))?.id : undefined;
+		const before = last ? await findText(courseId, last) : null;
+		const after = before && (await wishBehind(before))?.kind === 'story' ? before.id : undefined;
 		if ([...about].length > ABOUT_MAX)
 			return fail(400, { about, length, kind, ease, aboutError: `Use at most ${ABOUT_MAX} characters.` });
 		if (!claudeLimit.hit(userId))
 			return fail(429, { about, length, kind, ease, error: TOO_MANY_REQUESTS });
 		if (idea) await dropIdea(courseId, idea);
 		// What they ask for themselves says nothing about the unit they are on.
-		const unit = about && !idea ? null : ((await unitFor(learner, asked))?.id ?? null);
+		const unit = after || (about && !idea) ? null : ((await unitFor(learner, asked))?.id ?? null);
 		const wish = { about, length, kind, ease, ...(after && { after }) };
 		const id = await onlyOnce(`text ${courseId} ${unit} ${JSON.stringify(wish)}`, async () => {
 			const id = await addText(courseId, wish, unit);

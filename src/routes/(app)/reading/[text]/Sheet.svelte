@@ -198,7 +198,7 @@
 				{/each}
 			</div>
 			<div class="own">
-				{#if !gloss}<Speak text={quote} language={lang} {spoken} named />{/if}
+				{#if !gloss || /\s/.test(quote)}<Speak text={quote} language={lang} {spoken} named />{/if}
 				{#if onwiden}
 					<button type="button" class="chip" onclick={onwiden}>Whole sentence</button>
 				{/if}

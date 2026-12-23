@@ -79,8 +79,10 @@
 		{#if isComing && !words.length}
 			<p class="muted" role="status">Looking them up…</p>
 			<noscript><a class="link" href="?page={page}">Show the words</a></noscript>
-		{:else if !words.length}
-			<p class="muted">{isMissing ? 'What you tap in the text is kept here.' : 'There is nothing to explain.'}</p>
+		{:else if !words.length && !isMissing}
+			<p class="muted">There is nothing to explain.</p>
+		{:else if !words.length && hasScript}
+			<p class="muted">What you tap in the text is kept here.</p>
 		{/if}
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<ul onpointerenter={() => (isHere = true)} onpointerleave={() => ((isHere = false), onpoint(null))}>

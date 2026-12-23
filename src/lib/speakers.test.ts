@@ -85,8 +85,16 @@ describe('saidIn', () => {
 		expect(said('Va da Paolo. – Firmo io – dice. – Ma voglio tutto scritto.')).toEqual(['– Firmo io ', '– Ma voglio tutto scritto.']);
 		expect(said('Arrivò – in ritardo – e si sedette.')).toEqual([]);
 	});
+	it('finds both next to each other, and nothing twice', () => {
+		expect(said('«Mañana te llamo». Luis colgó. «No voy a ir», dijo Ana.')).toEqual(['«Mañana te llamo»', '«No voy a ir»']);
+		expect(said('—Hola —dijo. Y ella: «Vete.»')).toEqual(['—Hola ', '«Vete.»']);
+		expect(said('“Stop. — Wait,” she said. “Go.”')).toEqual(['“Stop. — Wait,”', '“Go.”']);
+		expect(said('— Ha detto «vieni qui». — Poi tace.')).toEqual(['— Ha detto «vieni qui». ']);
+		expect(said('‘I don’t know,’ he said, and it wasn’t true.')).toEqual(['‘I don’t know,’']);
+	});
 	it('leaves titles, words that are mentioned and numbers alone', () => {
 		expect(said('Lavora per «La Repubblica» da anni.')).toEqual([]);
+		expect(said('„Heimat“ ist ein altes Wort.')).toEqual([]);
 		expect(said('Le pagine 10–20 mancano, dice — forse per sempre.')).toEqual([]);
 	});
 });

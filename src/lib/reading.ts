@@ -33,7 +33,7 @@ export type Kind = keyof typeof KIND_NAMES;
 export const isKind = (value: string): value is Kind => Object.hasOwn(KIND_NAMES, value);
 
 /** How hard it is, next to the level they have. */
-export const EASE_NAMES = { easier: 'Easier', usual: 'My level', harder: 'Harder' } as const;
+export const EASE_NAMES = { easier: 'Easier', usual: 'Usual', harder: 'Harder' } as const;
 export type Ease = keyof typeof EASE_NAMES;
 export const isEase = (value: string): value is Ease => Object.hasOwn(EASE_NAMES, value);
 
@@ -82,6 +82,14 @@ export type Paragraph = {
 	turn: Turn | null;
 	tokens: Token[];
 };
+
+/** A big first letter only fits a letter, in front of enough lines to stand in. */
+const OPENING = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u;
+const OPENING_MIN = 80;
+export function opensLikeABook(paragraphs: Paragraph[]) {
+	const first = paragraphs.find(({ isHeading, turn }) => !isHeading && !turn);
+	return first !== undefined && first.text.length >= OPENING_MIN && OPENING.test(first.text);
+}
 
 const HEADING = /^#{1,6}[ \t]+/;
 

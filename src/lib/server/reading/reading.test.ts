@@ -6,6 +6,7 @@ import { trackUsage } from '../claude.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import { currentJob, jobFinished, lastFailure } from '../jobs.ts';
 import { currentLearner, describeLearner, type Learner } from '../learner.ts';
+import { claudeLimit } from '../limits.ts';
 import { answers, cards, courses, texts, type TextRequest } from '../schema.ts';
 import {
 	createUser,
@@ -34,6 +35,7 @@ import {
 	dropIdea,
 	ensureIdeas,
 	renewIdeas,
+	wishBehind,
 	getIdeas,
 	glossJob,
 	ideasJob,
@@ -370,6 +372,29 @@ it('thinks of other ideas when asked to', async () => {
 	await renewIdeas(sam);
 	await jobFinished(ideasJob(sam.courseId));
 	expect(await getIdeas(sam.courseId)).toHaveLength(2);
+});
+
+it('keeps the ideas there are when there are no others', async () => {
+	await useHelper('sonnet', 'crash');
+	const before = ['A strike at the harbour'];
+	await db.update(courses).set({ textIdeas: before }).where(eq(courses.id, sam.courseId));
+	expect(await renewIdeas(sam)).toBe(true);
+	await jobFinished(ideasJob(sam.courseId));
+	expect(await getIdeas(sam.courseId)).toEqual(before);
+	while (claudeLimit.hit(sam.userId));
+	expect(await renewIdeas(sam)).toBe(false);
+	expect(await getIdeas(sam.courseId)).toEqual(before);
+});
+
+it('goes on only with what is a story, also one that was made easier', async () => {
+	const kindOf = async (id: string) => (await wishBehind((await findText(sam.courseId, id))!))?.kind;
+	const story = await write({ about: '', length: 'short', kind: 'story' });
+	const easier = await write({ easier: story });
+	expect([await kindOf(story), await kindOf(easier)]).toEqual(['story', 'story']);
+	const { id: brought } = await open('El gato mira.');
+	expect(await kindOf(brought)).toBeUndefined();
+	const next = await write({ about: '', length: 'short', kind: 'story', after: brought });
+	expect((await getPage(next, 1))?.body).not.toContain('the story so far');
 });
 
 it('goes on with a story, as long as it is there', async () => {

@@ -48,36 +48,52 @@ export function turnsOf(lines: string[]): (Turn | null)[] {
 	);
 }
 
-const QUOTED = /«[^«»]+»|»[^«»]+«|„[^„“”"]+[“”"]|“[^“”]+”|"[^"]+"|「[^「」]+」/gu;
+const QUOTED =
+	/«[^«»]+»|»[^«»]+«|„[^„“”"]+[“”"]|“[^“”]+”|"[^"]+"|(?<=^|\s)‘[^‘’]+(?:’\p{L}[^‘’]*)*’(?!\p{L})/gu;
 /** A dash that opens or closes what is said, and not one inside of a word or a number. */
 const DASH = /(?<=^|\s)[—–]|[—–](?=[\s.,;:!?…]|$)/gu;
+/** How far one has to look to know what is next to it. */
+const NEAR = 20;
 
 /** Speech, and not a title or a word that is only mentioned. */
-const isSpeech = (inside: string, before: string, after: string) =>
-	/[.!?…,]$/.test(inside) || /:\s*$/.test(before) || (/(?:^|[.!?…]\s+)$/.test(before) && /^,?\s+\p{Ll}/u.test(after));
+function isSpeech(inside: string, before: string, after: string) {
+	if (/[.!?…,]$/.test(inside) || /:\s*$/.test(before)) return true;
+	if (!/(?:^|[.!?…»”"’]\s+)$/.test(before)) return false;
+	return /^,/.test(after) || (/\s/.test(inside) && /^(?:[.;]|\s+\p{Ll}|$)/u.test(after));
+}
 
 /** Where somebody speaks inside of a paragraph that is told: in quotation marks, or behind a dash. */
 export function saidIn(paragraph: string): [from: number, to: number][] {
-	const said: [number, number][] = [];
+	const quotes = [...paragraph.matchAll(QUOTED)].map(({ 0: quote, index }) => ({
+		...{ quote, index, end: index + quote.length }
+	}));
+	const near = (index: number) => paragraph.slice(Math.max(0, index - NEAR), index);
+	const behindDashes: [number, number][] = [];
 	let start = 0;
+	let next = 0;
 	for (const line of paragraph.split('\n')) {
 		const begins = /^[—–]/.test(line);
 		let from = -1;
 		for (const { index } of line.matchAll(DASH)) {
+			const place = start + index;
+			while ((quotes[next]?.end ?? Infinity) <= place) next++;
+			if ((quotes[next]?.index ?? Infinity) < place) continue;
 			if (from >= 0) {
-				said.push([start + from, start + index]);
+				behindDashes.push([from, place]);
 				from = -1;
-			} else if (begins || /[.!?…:]\s+$/.test(line.slice(0, index))) from = index;
+			} else if (begins || /[.!?…:]\s+$/.test(near(place))) from = place;
 		}
-		if (from >= 0) said.push([start + from, start + line.length]);
+		if (from >= 0) behindDashes.push([from, start + line.length]);
 		start += line.length + 1;
 	}
-	if (said.length) return said;
-	return [...paragraph.matchAll(QUOTED)].flatMap(({ 0: quote, index }): [number, number][] => {
-		const end = index + quote.length;
-		const isSaid = isSpeech(quote.slice(1, -1).trim(), paragraph.slice(0, index), paragraph.slice(end));
+	let dash = 0;
+	const inQuotes = quotes.flatMap(({ quote, index, end }): [number, number][] => {
+		while ((behindDashes[dash]?.[1] ?? Infinity) <= index) dash++;
+		if ((behindDashes[dash]?.[0] ?? Infinity) <= index) return [];
+		const isSaid = isSpeech(quote.slice(1, -1).trim(), near(index), paragraph.slice(end, end + NEAR));
 		return isSaid ? [[index, end]] : [];
 	});
+	return [...behindDashes, ...inQuotes].sort(([one], [other]) => one - other);
 }
 
 /** Names and words that do not end the way most of them do. */

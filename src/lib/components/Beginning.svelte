@@ -22,7 +22,7 @@
 		lang?: string;
 		isThinking?: boolean;
 		/** They can ask for other ideas, with `?/ideas`. */
-		renews?: boolean;
+		renews?: boolean | 'failed';
 		/** What else can be chosen. */
 		children?: Snippet;
 		/** More buttons of the same form. */
@@ -99,9 +99,12 @@
 				</button>
 				{#if ideas?.length}
 					<Ideas {ideas} name="idea" {lang} />
-					{#if renews}<button class="link" formaction="?/ideas">Other ideas</button>{/if}
-				{:else if isThinking}
-					<p class="muted">Thinking of ideas…</p>
+				{/if}
+				{#if isThinking}
+					<p class="muted" role="status">Thinking of ideas…</p>
+				{:else if renews && ideas?.length}
+					<button class="link" formaction="?/ideas">Other ideas</button>
+					{#if renews === 'failed'}<p class="error" role="alert">There are no others now.</p>{/if}
 				{/if}
 			</section>
 

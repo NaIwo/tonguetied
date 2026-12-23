@@ -41,7 +41,7 @@
 		ideas={data.ideas}
 		lang={data.explainedIn}
 		isThinking={Boolean(data.ideasJob)}
-		renews
+		renews={data.ideasFailed ? 'failed' : true}
 	>
 		<Pills name="kind" label="What it is" hideLabel options={KINDS} value={form?.kind ?? 'story'} />
 		<Segments
