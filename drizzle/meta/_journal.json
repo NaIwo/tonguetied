@@ -173,8 +173,15 @@
     {
       "idx": 24,
       "version": "7",
-      "when": 1798030598235,
-      "tag": "0024_reading_done",
+      "when": 1798029640066,
+      "tag": "0024_talking",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798031519362,
+      "tag": "0025_reading_done",
       "breakpoints": true
     }
   ]

@@ -79,6 +79,7 @@
 		stopOther = cancel;
 		// Or it would be recorded, too.
 		if (player.state !== 'idle') player.pause();
+		player.unlock();
 		show('');
 		level = 0;
 		change('asking');

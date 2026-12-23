@@ -249,9 +249,10 @@ const fine = (word: HeardWord): HeardWord => ({ ...word, verdict: 'fine', sounds
 
 /**
  * Remembers which words of a text sounded off, and which are fine again. Returns what there is to
- * say about it: without the words of which they have said that they were right.
+ * say about it: without the words of which they have said that they were right. No text for what they
+ * have put together themselves: with a mistake in it, it is nothing to say again later.
  */
-export async function rememberSaid(courseId: string, text: string, judgement: Judgement): Promise<Judgement> {
+export async function rememberSaid(courseId: string, text: string | null, judgement: Judgement): Promise<Judgement> {
 	if (judgement.kind !== 'heard') return judgement;
 	const wordsIn = [...new Set(judgement.words.map(({ word }) => keyOfWord(word)))];
 	if (!wordsIn.length) return judgement;
@@ -271,7 +272,7 @@ export async function rememberSaid(courseId: string, text: string, judgement: Ju
 		const place = and(eq(hardWords.courseId, courseId), eq(hardWords.word, word));
 		if (off) {
 			const sounds = off.sounds.filter(({ sure }) => sure);
-			const latest = { said: text, sounds, step: 0, dueAt: back(0), updatedAt: new Date(now) };
+			const latest = { said: text ?? off.word, sounds, step: 0, dueAt: back(0), updatedAt: new Date(now) };
 			await db
 				.insert(hardWords)
 				.values({ courseId, word, ...latest })

@@ -34,6 +34,7 @@ import {
 	findLesson,
 	getLesson,
 	dropIdea,
+	getGreeting,
 	getOpening,
 	listLessons,
 	listMessages,
@@ -41,6 +42,7 @@ import {
 	titleOf
 } from './lessons.ts';
 import {
+	answerGreeting,
 	beginLesson,
 	ensureOpening,
 	lessonJob,
@@ -122,7 +124,7 @@ it('saves a lesson with its title, messages and corrections', async () => {
 	expect(conversation.map(({ author }) => author)).toEqual(['teacher', 'learner', 'teacher']);
 	expect(conversation[0]?.text).toBe('**Hola**, what shall we do?');
 	expect(conversation[1]?.corrections).toEqual([
-		{ wrong: 'son la una', right: 'es la una', why: 'One hour.\nNot two.' }
+		{ wrong: 'son la una', right: 'es la una', why: 'One hour.\nNot two.', isHeld: false }
 	]);
 	expect(await describeLearner(learner)).toContain('"son la una", should be "es la una"');
 });
@@ -272,6 +274,28 @@ it('leaves the greeting for the unit when a lesson is about something else', asy
 	expect(await getOpening(learner.courseId)).not.toBeNull();
 	await dropIdea(learner.courseId, 'Food');
 	expect((await getOpening(learner.courseId))?.ideas).not.toContain('Food');
+});
+
+it('begins the lesson of the unit with an answer to the greeting', async () => {
+	const learner = await newLearner();
+	const { courseId } = learner;
+	await setFollowPath(learner.userId, true);
+	await greet(learner);
+	const greeting = await getGreeting(courseId, 'first-words');
+	expect(greeting).toBeTruthy();
+	const id = await answerGreeting({ ...learner, followPath: true }, 'Hola');
+	await jobFinished(lessonJob(id));
+	expect(await getLesson(id)).toMatchObject({ unit: 'first-words' });
+	expect((await listMessages(id)).slice(0, 2).map(({ text }) => text)).toEqual([greeting, 'Hola']);
+	expect(await getGreeting(courseId, 'first-words')).toBeNull();
+
+	// One that waits already is the one they answer.
+	await setUnitState(courseId, 'first-words', 'claimed');
+	const waiting = await beginLesson({ ...learner, followPath: true }, findUnit('about-me'));
+	await jobFinished(lessonJob(waiting));
+	expect(await getGreeting(courseId, 'about-me')).toBe((await listMessages(waiting))[0]?.text);
+	expect(await answerGreeting({ ...learner, followPath: true }, 'Soy Sam')).toBe(waiting);
+	await jobFinished(lessonJob(waiting));
 });
 
 it('uses an opening once', async () => {

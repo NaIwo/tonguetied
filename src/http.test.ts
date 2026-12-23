@@ -130,7 +130,7 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path', '/settings/account', '/settings/language/delete'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/tip', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/save', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/next'])
+	for (const action of ['/say', `${lesson}?/putRight`, '/today?/start', '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/tip', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/save', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -167,7 +167,7 @@ it('saves settings and refuses wrong ones', async () => {
 	const you = { name: ' <b>Sam</b> ', interests: 'climbing\r\njazz' };
 	expect(await save('you', you)).toBe(200);
 	expect(await save('claude?/models', { teacher: 'fable', helper: 'haiku' })).toBe(200);
-	expect(await save('teacher', { style: 'cheeky' })).toBe(200);
+	expect(await save('teacher?/style', { style: 'cheeky' })).toBe(200);
 	expect(await browser.post('/settings/level', { choice: 'A2' })).toMatchObject({ location: '/settings' });
 
 	expect(await save('language', { choice: 'xx' })).toBe(400);
@@ -177,7 +177,7 @@ it('saves settings and refuses wrong ones', async () => {
 	expect(await save('you', { ...you, interests: 'x'.repeat(1001) })).toBe(400);
 	expect(await save('you', { ...you, name: ' ' })).toBe(400);
 	expect(await save('claude?/models', { teacher: '--resume', helper: 'haiku' })).toBe(400);
-	expect(await save('teacher', { style: 'rude' })).toBe(400);
+	expect(await save('teacher?/style', { style: 'rude' })).toBe(400);
 
 	const shows = async (path: string, ...values: string[]) => {
 		const { html } = await browser.get(`/settings${path}`);
@@ -224,22 +224,25 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	const act = (action: string, unit: string) => browser.post(`/path?/${action}`, { unit });
 	await settles(browser, '/lessons', 'Food</button>');
 	expect(await today()).toContain('Say hello and goodbye');
-	expect(await today()).toContain('Start the lesson');
+	expect(await today()).toMatch(/what shall we do\?[^]*name="text"/);
 	for (const place of ['lessons', 'practice', 'listening', 'reading', 'words/new'])
 		expect((await browser.get(`/${place}`)).html).toMatch(/First words<\/h2>.*name="unit" value="first-words"/s);
 
 	// What they do in a unit decides what is next. A lesson about something else does not count.
 	await settles(browser, await startLesson(browser, 'Food'), 'there&lt;');
-	expect(await today()).toContain('Start the lesson');
+	// The greeting has not been used up by that.
+	expect(await today()).toContain('what shall we do?');
 	const begin = () => browser.post('/lessons?/start', { unit: 'first-words' });
 	const lesson = (await begin()).location ?? '';
 	// The greeting of Today is how it begins.
 	expect((await browser.get(lesson)).html).toContain('what shall we do?');
 	expect((await browser.get(lesson)).html).not.toContain('You:');
-	expect(await today()).toContain('Go on with the lesson');
+	// It is still there on Today, and an answer from there goes to that lesson.
+	expect(await today()).toContain('what shall we do?');
 	expect((await browser.get('/path')).html).toContain('Go on with the lesson');
 	expect((await begin()).location).toBe(lesson);
-	await browser.post(`${lesson}?/send`, { text: 'Hola' });
+	expect((await browser.post('/today?/start', { text: ' ' })).status).toBe(400);
+	expect((await browser.post('/today?/start', { text: 'Hola' })).location).toBe(lesson);
 	await vi.waitFor(async () => {
 		await browser.post(`${lesson}?/finish`, {});
 		const { html } = await browser.get(lesson);
@@ -708,6 +711,83 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 	expect(bought.headers.get('cache-control')).toBe('private, no-cache');
 	expect(natural.said).toHaveLength(1);
 });
+
+it('has a lesson in which one talks', async () => {
+	const browser = await setUp();
+	const quiet = new Blob([recordingOf(1, 0)]);
+	const recording = new Blob([recordingOf(30)]);
+	const say = async (take: string, lesson = '', { wav = recording, cookie = browser.cookie, origin = ORIGIN } = {}) => {
+		const body = new FormData();
+		body.set('take', take);
+		body.set('lesson', lesson);
+		body.set('recording', wav, 'take.wav');
+		const response = await fetch(`${ORIGIN}/say`, { method: 'POST', body, headers: { origin, cookie } });
+		return { status: response.status, ...(await response.json().catch(() => ({}))) };
+	};
+	const take = (last: number) => `01a29ee7-6456-7a1f-ae02-a97d0eeb582${last}`;
+	// Without a key, nothing speaks of it.
+	expect((await browser.get('/settings/teacher')).html).not.toContain('name="aloud"');
+	expect(await say(take(0))).toMatchObject({ status: 422, problem: expect.stringContaining('key') });
+
+	await browser.post('/settings/listening?/connect', { key: GOOD_KEY });
+	natural.transcript = 'son la una';
+	natural.heard.length = 0;
+	expect(await say(take(1), '', { wav: quiet })).toEqual({ status: 422, problem: 'Nothing was heard.', isEmpty: true });
+	expect((await say('nonsense')).status).toBe(400);
+	expect((await say(take(1), '', { wav: new Blob(['no recording']) })).status).toBe(400);
+	expect((await say(take(1), take(1))).status).toBe(404);
+	// Another page cannot make them pay, whatever it sends.
+	expect((await say(take(1), '', { origin: 'https://elsewhere.example' })).status).toBe(403);
+	for (const type of ['audio/wav', 'application/json']) {
+		const headers = { origin: 'https://elsewhere.example', cookie: browser.cookie, 'content-type': type };
+		expect((await fetch(`${ORIGIN}/say`, { method: 'POST', body: '{}', headers })).status).toBe(400);
+	}
+	expect(natural.heard).toEqual([]);
+
+	const { status, lesson } = await say(take(1));
+	expect(status).toBe(200);
+	const path = `/lessons/${lesson}`;
+	await settles(browser, path, 'Hola</strong>');
+	// It has arrived, although their phone may not know that.
+	expect(await say(take(1))).toMatchObject({ status: 200, lesson });
+	expect(natural.heard).toHaveLength(1);
+	expect((await browser.get(path)).html).toMatch(/son.*es.*la una/s);
+
+	// What was heard is not what was said, which also goes without JavaScript.
+	expect((await browser.get(path)).html).toContain('I said something else');
+	expect((await browser.post(`${path}?/putRight`, { text: ' ' })).html).toContain('id="heard-error"');
+	expect((await browser.post(`${path}?/putRight`, { text: 'es la una' })).status).toBe(200);
+	await vi.waitFor(
+		async () => {
+			const { html } = await browser.get(path);
+			expect(html).toContain('es la una');
+			expect(html).toContain('>Finish<');
+			expect(html).not.toContain('One hour.');
+		},
+		{ timeout: 20_000 }
+	);
+
+	// Nobody else can say anything in it.
+	const other = await setUp();
+	expect((await say(take(2), lesson, { cookie: other.cookie })).status).toBe(404);
+	expect((await other.post(`${path}?/putRight`, { text: 'x' })).status).toBe(404);
+}, 60_000);
+
+it('holds corrections back until the end, for those who want it', async () => {
+	const browser = await setUp();
+	expect((await browser.post('/settings/teacher?/corrections', { writing: 'sometimes' })).status).toBe(400);
+	const saved = await browser.post('/settings/teacher?/corrections', { writing: 'end' });
+	expect(saved.html).toContain('Saved');
+	expect(saved.html).toMatch(/value="end"[^>]*checked/);
+	const path = await startLesson(browser, 'son la una');
+	await settles(browser, path, '>Finish<');
+	expect((await browser.get(path)).html).not.toContain('One hour.');
+	// Nor is it told to a page that knows where to look.
+	expect((await browser.get(`${path}/__data.json`)).html).not.toContain('One hour.');
+	await browser.post(`${path}?/finish`, {});
+	await settles(browser, path, 'To remember');
+	expect((await browser.get(path)).html).toMatch(/Mistakes<.*One hour\./s);
+}, 60_000);
 
 it('says once that this computer reads instead', async () => {
 	const browser = await setUp();

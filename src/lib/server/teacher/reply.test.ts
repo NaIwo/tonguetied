@@ -40,3 +40,11 @@ it('ignores corrections it cannot use', () => {
 	expect(parseReply('<mistakes>{}</mistakes>').corrections).toEqual([]);
 	log.mockRestore();
 });
+
+it('knows which mistakes matter less', () => {
+	const written = [{ ...correction, small: true }, { ...correction, small: 'no' }];
+	expect(parseReply(`<mistakes>${JSON.stringify(written)}</mistakes>`).corrections).toEqual([
+		{ ...correction, small: true },
+		correction
+	]);
+});

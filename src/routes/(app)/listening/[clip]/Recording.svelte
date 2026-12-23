@@ -20,7 +20,7 @@
 	import type { ActionData, PageData } from './$types';
 	import Dock from './Dock.svelte';
 	import Hear from './Hear.svelte';
-	import { Tape } from './tape.svelte.ts';
+	import { Tape } from '#lib/tape.svelte.ts';
 	import Transcript from './Transcript.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();

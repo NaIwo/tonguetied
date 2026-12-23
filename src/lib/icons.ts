@@ -26,6 +26,7 @@ export const ICONS = {
 	mute: 'M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4Zm12 .2 4.6 4.6m0-4.6L16 14.3',
 	microphone:
 		'M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3ZM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3',
+	keyboard: 'M4 6.5h16v11H4Zm3.5 3.5h.01m3 0h.01m3 0h.01m3 0h.01M8.5 14h7',
 	stop: 'M6.5 6.5h11v11h-11Z',
 	undo: 'M9 5 4.5 9.5 9 14M5 9.5h9a5 5 0 0 1 0 10h-3'
 } as const;

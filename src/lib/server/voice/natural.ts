@@ -14,6 +14,7 @@ import {
 	type Balance
 } from '../elevenlabs.ts';
 import { describeError } from '../log.ts';
+import { Memory } from '../memory.ts';
 import { apiKeys, naturalVoices } from '../schema.ts';
 import { isStamp, seal, stampOf, unseal } from '../secrets.ts';
 import { castFor } from './cast.ts';
@@ -54,6 +55,9 @@ const isLasting = (problem: Problem | null) => problem === 'key' || problem === 
 export const modelOf = ({ key, quality, problem }: Natural) =>
 	key && quality !== 'off' && !isLasting(problem) ? MODELS[quality] : null;
 
+/** Whether what they say can be written down, whoever reads aloud. */
+export const canHear = (natural: Natural | null) => Boolean(natural?.key && natural.problem !== 'key');
+
 /** Other voices must not have the address of these, as browsers keep sounds for long. */
 export function tagOf(natural: Natural, userId: string) {
 	const voices = createHash('sha256').update(JSON.stringify([modelOf(natural), natural.casts])).digest('hex');
@@ -62,25 +66,6 @@ export function tagOf(natural: Natural, userId: string) {
 
 /** Whether a tag comes from a page of theirs, even if they have chosen other voices since. */
 export const isOwnTag = (tag: string, userId: string) => isStamp(tag.split('.')[1] ?? '', placeOf(userId));
-
-/** What somebody does not have to be asked again. Only ever for a while. */
-class Memory<Value> {
-	#entries = new Map<string, { value: Value; until: number }>();
-	get(name: string) {
-		const entry = this.#entries.get(name);
-		if (entry && entry.until > Date.now()) return entry.value;
-		this.#entries.delete(name);
-	}
-	set(name: string, value: Value, time: number) {
-		// The oldest comes first.
-		for (const [other, { until }] of this.#entries)
-			if (until <= Date.now() || this.#entries.size > 1000) this.#entries.delete(other);
-		this.#entries.set(name, { value, until: Date.now() + time });
-	}
-	forget(start: string) {
-		for (const name of this.#entries.keys()) if (name.startsWith(start)) this.#entries.delete(name);
-	}
-}
 
 /** What ElevenLabs says is no mistake of the app, so where it came up does not matter. */
 export const log = (error: unknown) =>
@@ -104,10 +89,10 @@ function forget(userId: string) {
 }
 
 /** Tells them the next time a page is loaded, but not twice about the same. */
-const note = (userId: string, problem: Problem) =>
+export const note = (userId: string, problem: Problem, isTold = false) =>
 	db
 		.update(naturalVoices)
-		.set({ problem, isTold: false })
+		.set({ problem, isTold })
 		.where(and(eq(naturalVoices.userId, userId), sql`${naturalVoices.problem} is distinct from ${problem}`));
 
 const PROBLEM_OF: Partial<Record<ElevenLabsError['failure'], Problem>> = {
@@ -230,12 +215,12 @@ export type Offer = {
  */
 export async function offerFor(
 	userId: string,
-	{ text, language, voice = 'woman', as, purpose = 'reading' }: Spoken
+	{ text, language, voice = 'woman', as, by = language, purpose = 'reading' }: Spoken
 ): Promise<Offer | 'unknown' | null> {
 	const natural = await getNatural(userId);
 	const model = natural && modelOf(natural);
 	if (!natural?.key || !model) return null;
-	const cast = natural.casts[language] ?? (await findCast(userId, natural, language));
+	const cast = natural.casts[by] ?? (await findCast(userId, natural, by));
 	if (!cast && !as) return 'unknown';
 	const id = as ?? cast?.[voice]?.id;
 	if (!id) return null;

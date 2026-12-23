@@ -1,5 +1,5 @@
 {
-  "id": "2bbd5a0d-4acf-4509-8339-39018e7c82a4",
+  "id": "90f13c07-62fe-4e04-b631-d58b56e57809",
   "prevId": "61985401-d384-4c44-a3cd-2d792217b7ad",
   "version": "7",
   "dialect": "postgresql",
@@ -1150,6 +1150,19 @@
           "notNull": true,
           "default": "'{}'"
         },
+        "take_id": {
+          "name": "take_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mispronounced": {
+          "name": "mispronounced",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1191,7 +1204,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "messages_takeId_unique": {
+          "name": "messages_takeId_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "take_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1236,6 +1257,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "is_held": {
+          "name": "is_held",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "fixed_at": {
           "name": "fixed_at",
@@ -2228,18 +2256,6 @@
           "notNull": true,
           "default": 1
         },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2512,6 +2528,29 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'warm'"
+        },
+        "corrects_in_writing": {
+          "name": "corrects_in_writing",
+          "type": "in_writing",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'all'"
+        },
+        "corrects_aloud": {
+          "name": "corrects_aloud",
+          "type": "aloud",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'matters'"
+        },
+        "corrects_pronunciation": {
+          "name": "corrects_pronunciation",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "teacher_model": {
           "name": "teacher_model",
@@ -2997,6 +3036,15 @@
     }
   },
   "enums": {
+    "public.aloud": {
+      "name": "aloud",
+      "schema": "public",
+      "values": [
+        "matters",
+        "all",
+        "never"
+      ]
+    },
     "public.answer_mode": {
       "name": "answer_mode",
       "schema": "public",
@@ -3062,6 +3110,15 @@
       "values": [
         "masculine",
         "feminine"
+      ]
+    },
+    "public.in_writing": {
+      "name": "in_writing",
+      "schema": "public",
+      "values": [
+        "all",
+        "matters",
+        "end"
       ]
     },
     "public.judge": {

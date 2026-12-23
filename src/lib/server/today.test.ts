@@ -97,9 +97,10 @@ it('lets go of what nobody comes back to', async () => {
 	expect(await shown(Date.now() + 15 * DAY)).toHaveLength(1);
 });
 
-it('has one thing to press first: reviews, what is open, the unit', () => {
-	const nothing = { toReview: 0, unfinished: [], nextLevel: null };
-	expect(firstOf({ toReview: 3, unfinished: [1], nextLevel: 'A2' })).toBe('review');
+it('has one thing to press first: reviews, what to say again, what is open, the unit', () => {
+	const nothing = { toReview: 0, aloud: null, unfinished: [], nextLevel: null };
+	expect(firstOf({ toReview: 3, aloud: 1, unfinished: [1], nextLevel: 'A2' })).toBe('review');
+	expect(firstOf({ ...nothing, aloud: 1, unfinished: [1] })).toBe('aloud');
 	expect(firstOf({ ...nothing, unfinished: [1], nextLevel: 'A2' })).toBe('unfinished');
 	expect(firstOf({ ...nothing, nextLevel: 'A2' })).toBe('level');
 	expect(firstOf(nothing)).toBe('unit');

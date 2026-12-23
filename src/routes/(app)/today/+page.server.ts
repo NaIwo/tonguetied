@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { nextLevel } from '#lib/levels.ts';
 import { toLearner, unitsOf, type Unit } from '#lib/path.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
@@ -8,9 +8,10 @@ import { explainedIn, type Learner } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { getPath, stateOf } from '#lib/server/path.ts';
 import { aloudDue } from '#lib/server/practice/aloud.ts';
-import { getOpening } from '#lib/server/teacher/lessons.ts';
-import { ensureOpening, openingJob, startOpening } from '#lib/server/teacher/teacher.ts';
+import { getGreeting, getOpening } from '#lib/server/teacher/lessons.ts';
+import { answerGreeting, ensureOpening, openingJob, startOpening } from '#lib/server/teacher/teacher.ts';
 import { listUnfinished, type Unfinished } from '#lib/server/today.ts';
+import { readMessage } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getOwner } from '#lib/server/users.ts';
 import { nextIn } from '#lib/server/ways.ts';
@@ -53,6 +54,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	]);
 	const { left } = queue;
 	const { unit, ...where } = path ?? { unit: null, shown: [], begun: [] };
+	const greeting = await getGreeting(courseId, unit?.id ?? null);
 	return {
 		learning: learner.learning,
 		level: learner.level,
@@ -62,7 +64,9 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		/** Who has to connect Claude, unless it is this very person. */
 		owner: owner && owner.id !== userId ? owner.name : null,
 		job,
-		greeting: job ? null : (opening?.greeting ?? null),
+		greeting,
+		/** The first idea is the unit. */
+		ideas: opening?.ideas.slice(unit ? 1 : 0) ?? [],
 		failure: lastFailure(key),
 		toReview: left.new + left.learning + left.review,
 		unfinished,
@@ -74,9 +78,17 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 };
 
 export const actions: Actions = {
+	/** An answer to the teacher. */
+	start: async ({ request, locals }) => {
+		const learner = await requireLearner(locals);
+		const { text, failure } = await readMessage(request, learner.userId);
+		if (failure) return failure;
+		redirect(303, `/lessons/${await answerGreeting(learner, text)}`);
+	},
+
 	retry: async ({ locals }) => {
 		const { userId, courseId } = await requireLearner(locals);
-		if (!claudeLimit.hit(userId)) return fail(429, { error: TOO_MANY_REQUESTS });
+		if (!claudeLimit.hit(userId)) return fail(429, { text: '', error: TOO_MANY_REQUESTS });
 		startOpening(courseId);
 	}
 };

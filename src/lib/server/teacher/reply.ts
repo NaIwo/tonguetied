@@ -1,6 +1,8 @@
 import type { Correction } from '../../corrections.ts';
 
-export type Reply = { title: string | null; corrections: Correction[]; text: string };
+/** `small` if they are understood in spite of it and have not made it before. */
+type Found = Correction & { small?: true };
+export type Reply = { title: string | null; corrections: Found[]; text: string };
 /** What the page is told while the teacher is writing. */
 export type ReplySoFar = Reply & { isSearching?: boolean };
 
@@ -42,7 +44,7 @@ function replyText(written: string, start: number, finished: boolean) {
 
 const cut = (text: string) => text.slice(0, 500);
 
-function parseCorrections(json: string, finished: boolean): Correction[] {
+function parseCorrections(json: string, finished: boolean): Found[] {
 	let items: unknown;
 	try {
 		items = JSON.parse(json);
@@ -53,9 +55,12 @@ function parseCorrections(json: string, finished: boolean): Correction[] {
 	if (!Array.isArray(items)) return [];
 	return items
 		.filter(
-			(item): item is Correction =>
+			(item): item is Correction & { small?: unknown } =>
 				['wrong', 'right', 'why'].every((key) => typeof item?.[key] === 'string' && item[key]) &&
 				item.wrong !== item.right
 		)
-		.map(({ wrong, right, why }) => ({ wrong: cut(wrong), right: cut(right), why: cut(why) }));
+		.map(({ wrong, right, why, small }) => ({
+			...{ wrong: cut(wrong), right: cut(right), why: cut(why) },
+			...(small === true && { small })
+		}));
 }

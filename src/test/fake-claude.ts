@@ -369,9 +369,11 @@ if (schema.includes('"greeting"')) {
 	write(['Because ', prompt.includes('[debug]') ? prompt : '**casa** is feminine.']);
 } else {
 	const title = options.resume ? '' : '<title>A lesson</title>\n';
-	const mistakes = prompt.includes('son la una')
-		? '<mistakes>[{"wrong":"son la una","right":"es la una","why":"One hour.\\nNot two."}]</mistakes>\n'
-		: '';
+	const found = [
+		...(prompt.includes('son la una') ? ['{"wrong":"son la una","right":"es la una","why":"One hour.\\nNot two."}'] : []),
+		...(prompt.includes('pequeño') ? ['{"wrong":"pequeño","right":"pequeña","why":"La.","small":true}'] : [])
+	];
+	const mistakes = found.length ? `<mistakes>[${found}]</mistakes>\n` : '';
 	const seen = {
 		prompt,
 		args: process.argv.slice(2),

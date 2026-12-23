@@ -2,11 +2,13 @@
 	import { untrack } from 'svelte';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import CanDos from '#lib/components/CanDos.svelte';
+	import Composer from '#lib/components/Composer.svelte';
 	import Due from '#lib/components/Due.svelte';
 	import Face from '#lib/components/Face.svelte';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Ideas from '#lib/components/Ideas.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Page from '#lib/components/Page.svelte';
@@ -17,20 +19,18 @@
 	let { data, form }: PageProps = $props();
 
 	/** Always in this order, so that a thumb finds them. */
-	const WAYS = ['lesson', 'practice', 'listening', 'reading'] as const;
+	const WAYS = ['practice', 'listening', 'reading'] as const;
 
 	const { unit, unfinished, toReview } = $derived(data);
 	const first = $derived(firstOf(data));
-	const main = $derived(unit?.main ?? 'lesson');
-	const openLesson = $derived(unit?.openLesson ?? null);
-	/** It is how the lesson begins, so it is only there when that comes next. */
-	const isGreeting = $derived(main === 'lesson' && !openLesson);
+	/** What comes next in the unit. Answering the teacher is the lesson. */
+	const next = $derived(unit?.main ?? 'lesson');
+	const isWriting = $derived(Boolean(data.job) && !data.greeting);
 	/** Then the room for it stays, or all below it would jump. */
-	let hasWaited = $state(Boolean(untrack(() => data.job)));
+	let hasWaited = $state(Boolean(untrack(() => isWriting)));
 	$effect(() => {
-		if (data.job) hasWaited = true;
+		if (isWriting) hasWaited = true;
 	});
-	const others = $derived(WAYS.filter((way) => way !== main));
 </script>
 
 <svelte:head>
@@ -48,8 +48,12 @@
 		<Due count={toReview} />
 	{/if}
 
-	{#if unfinished.length || data.aloud}
-		{const aloud = $derived(data.aloud)}
+	{#if data.aloud}
+		{const { words, ...form } = $derived(data.aloud)}
+		<Due count={words} what="to say again" name="Say it" {form} quiet={first !== 'aloud'} />
+	{/if}
+
+	{#if unfinished.length}
 		<section aria-labelledby="open-title">
 			<h2 id="open-title">Go on</h2>
 			<ul class="rows">
@@ -69,24 +73,6 @@
 						</a>
 					</li>
 				{/each}
-				{#if aloud}
-					<li>
-						<Form action={aloud.action}>
-							{#snippet children()}
-								{#each Object.entries(aloud.fields) as [name, value] (name)}
-									<input type="hidden" {name} {value} />
-								{/each}
-								<button>
-									<Icon name="microphone" />
-									<span class="what">
-										Say it <small>{aloud.words} {aloud.words === 1 ? 'word' : 'words'}</small>
-									</span>
-									<span class="arrow"><Icon name="next" /></span>
-								</button>
-							{/snippet}
-						</Form>
-					</li>
-				{/if}
 			</ul>
 		</section>
 	{/if}
@@ -138,44 +124,48 @@
 				</a>
 			{/if}
 		{:else}
-			{#if isGreeting}
-				<div class="teacher">
-					<Face character={data.character} talking={Boolean(data.job)} />
-					<div class={['greeting', { waiting: hasWaited }]}>
-						{#if data.job}
-							<Bubble author="teacher" typing />
-						{:else if data.greeting}
-							<div lang={data.explainedIn}>
-								<Markdown text={data.greeting} boldLang={data.learning.code} />
-							</div>
-						{:else}
-							<strong lang={data.learning.code}>{data.learning.greeting}</strong>
-						{/if}
-					</div>
+			<div class="teacher">
+				<Face character={data.character} talking={isWriting} />
+				<div class={['greeting', { waiting: hasWaited }]}>
+					{#if isWriting}
+						<Bubble author="teacher" typing />
+					{:else if data.greeting}
+						<div lang={data.explainedIn}>
+							<Markdown text={data.greeting} boldLang={data.learning.code} />
+						</div>
+					{:else}
+						<strong lang={data.learning.code}>{data.learning.greeting}</strong>
+					{/if}
 				</div>
-				<p class="visually-hidden" role="status">{data.job ? 'The teacher is writing' : ''}</p>
-				{#if !data.greeting && data.failure && !data.job}
-					<Failure reason={form?.error ?? data.failure}>
-						<Form action="?/retry">
-							{#snippet children()}<button class="chip">Try again</button>{/snippet}
-						</Form>
-					</Failure>
-				{/if}
-			{/if}
-			<div class="ways">
-				<UnitWay
-					way={main}
-					unit={unit?.id ?? null}
-					{openLesson}
-					main
-					quiet={first !== 'unit'}
-				/>
-				<ul>
-					{#each others as way (way)}
-						<li><UnitWay {way} unit={unit?.id ?? null} {openLesson} /></li>
-					{/each}
-				</ul>
 			</div>
+			<p class="visually-hidden" role="status">{isWriting ? 'The teacher is writing' : ''}</p>
+			{#if !data.greeting && data.failure && !data.job}
+				<Failure reason={data.failure}>
+					<Form action="?/retry">
+						{#snippet children()}<button class="chip">Try again</button>{/snippet}
+					</Form>
+				</Failure>
+			{/if}
+			<Composer
+				action="?/start"
+				busy={false}
+				language={data.learning}
+				failed={form}
+				quiet={first !== 'unit' || next !== 'lesson'}
+				focused={!unit && first === 'unit'}
+			/>
+			{#if data.ideas.length}
+				<Form action="/lessons?/start">
+					{#snippet children()}<Ideas ideas={data.ideas} name="idea" lang={data.explainedIn} />{/snippet}
+				</Form>
+			{/if}
+			<ul class="ways">
+				{#each WAYS as way (way)}
+					<li>
+						<UnitWay {way} unit={unit?.id ?? null} quiet={first !== 'unit' || next !== way} />
+					</li>
+				{/each}
+			</ul>
 		{/if}
 	</section>
 
@@ -257,20 +247,12 @@
 
 	.ways {
 		display: grid;
-		gap: 0.6rem;
-	}
-
-	.ways ul {
-		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 0.5rem;
 	}
 
 	.ways :global(.button) {
 		width: 100%;
-	}
-
-	.ways li :global(.button) {
 		flex-direction: column;
 		gap: 0.3rem;
 		height: 100%;

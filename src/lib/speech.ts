@@ -15,12 +15,18 @@ export type Spoken = {
 	as?: string;
 	/** A recording in this browser, such as what they have just said themselves. */
 	take?: string;
+	/** Read by the voice for this other language, so that one person speaks both. */
+	by?: string;
+	/** Belongs to the same sentence as the line before it. */
+	isJoined?: boolean;
 	/** For those who pay for it. Just to read, if left out. */
 	purpose?: Purpose;
 };
 
 /** The languages the voices in `voice/` can speak well enough. */
 export const SPOKEN_LANGUAGES = ['en', 'es', 'de', 'fr', 'it'];
+/** Those that ElevenLabs is asked to speak. */
+export const NATURAL_LANGUAGES = [...SPOKEN_LANGUAGES, 'pl'];
 
 /** How fast it is played, in percent. The voices themselves always speak at the same speed. */
 export const SPEEDS = [60, 80, 100, 120] as const;
@@ -47,10 +53,10 @@ export function speakable(text: string) {
 
 /** Where the sound of a line is. With other voices, which have another tag, it is somewhere else. */
 export function addressOf(line: Spoken, tag = '') {
-	const { text, language, voice = 'woman', as, address, take } = line;
+	const { text, language, voice = 'woman', as, by, address, take } = line;
 	const known = take ?? address;
 	if (known) return known;
-	const query = { text, ...(as && { as }), ...(tag && { v: tag }) };
+	const query = { text, ...(as && { as }), ...(by && { by }), ...(tag && { v: tag }) };
 	return `/voice/${language}/${voice}?${new URLSearchParams(query)}`;
 }
 
@@ -74,4 +80,38 @@ export function linesOf(text: string, language: string): string[] {
 		add(' ');
 	}
 	return lines.map((line) => line.replace(/\s+/g, ' ').trim()).filter((line) => /[\p{L}\p{N}]/u.test(line));
+}
+
+/** Lines that are only for the eye: tables, quotes, lists and headings. */
+const SHOWN = /^\s*(?:[|>#]|[-*+](?:\s|$)|\d+[.)](?:\s|$))/;
+
+/**
+ * What a teacher says of a reply: everything in plain sentences, each language with its own accent.
+ * What is **bold** in a reply in another language is in the one that is being learned. While the
+ * reply is being written, what is there already does not change, except for the last line.
+ */
+export function aloud(text: string, learning: string, explainedIn = learning): Spoken[] {
+	const lines: Spoken[] = [];
+	for (const paragraph of text.split('\n').filter((line) => !SHOWN.test(line))) {
+		let isJoined = false;
+		const parts = explainedIn === learning ? [paragraph.replaceAll('**', '')] : paragraph.split('**');
+		for (const [index, part] of parts.entries()) {
+			const language = index % 2 ? learning : explainedIn;
+			for (const line of sentencesOf(part, language)) {
+				// What follows a word in the other language may begin with a comma.
+				const text = speakable(line).replace(/^[\s,;:.)–-]+/, '');
+				if (!text) continue;
+				lines.push({ text, language, ...(language !== learning && { by: learning }), ...(isJoined && { isJoined }) });
+				isJoined = !/[.!?…:]["”»)]*$/.test(text);
+			}
+		}
+	}
+	return lines;
+}
+
+/** The first one on its own, so that nobody has to wait for the second. */
+function sentencesOf(text: string, language: string) {
+	const [first] = new Intl.Segmenter(language, { granularity: 'sentence' }).segment(text);
+	if (!first) return [];
+	return [first.segment, text.slice(first.segment.length)].flatMap((part) => linesOf(part, language));
 }

@@ -1,5 +1,5 @@
-// Plays a recording line by line, with the one player of the app. It can start while the last lines
-// are still being written.
+// Plays lines one by one, with the one player of the app: a recording, or what the teacher says. It
+// can start while the last lines are still being written.
 import { SPEEDS, type Spoken } from '#lib/speech.ts';
 import { player } from '#lib/voice.svelte.ts';
 
@@ -39,6 +39,19 @@ export class Tape {
 		if (!this.#isAhead) return;
 		if (this.at + 1 < this.length) this.#play(this.at + 1);
 		else if (isComplete) this.#isAhead = false;
+	}
+
+	/** Begins by itself, as soon as there is a line. Only after a tap that has made a sound. */
+	expect() {
+		this.at = -1;
+		this.#isAhead = true;
+	}
+
+	/** Stops, also what is still to come. */
+	stop() {
+		this.#isAhead = this.#wasOn = false;
+		this.at = 0;
+		if (this.#isOurs) player.stop();
 	}
 
 	/** Keeps up with the player. Call it in an effect. */

@@ -102,9 +102,18 @@ when it starts.
   shared, as one that comes at once tells what others have asked. What has to be new every time never goes
   through it. `dictionary.ts` decides what a word is known to mean: anywhere once two answers agree, never
   again after another meaning, and otherwise only in the same sentence.
+- `teacher/talk.ts` is talking in a lesson: a recording becomes a message like any other. `voice/hearing.ts`
+  writes it down and keeps the text for a while by the id the browser gave the take, so that nothing is paid
+  or answered twice; the recording is never stored. The microphone stands where Send is (`Composer.svelte`),
+  `talk.svelte.ts` keeps what could not be sent and `tape.svelte.ts` reads replies out. Before that `aloud`
+  in `speech.ts` leaves out what is only for the eyes and gives each language its voice: what is bold is in
+  the learned one.
+- How much is corrected (`src/lib/corrections.ts`) and that somebody talks changes from message to message,
+  so `notesFor` puts it with the message: a changed system prompt would lose the cache of the session.
+  Mistakes held back until the end are kept with `isHeld` and shown once the lesson is over.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
-  them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
+  them, `talk.ts` tries what is said aloud, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
   and `listening.ts` judge exercises. `ear.ts` has the judges of pronunciation hear the same recordings. Run the one that fits after changing a prompt.
 - Tests use `src/test/fake-claude.ts` in place of Claude Code and `src/test/fake-voice.ts` and
   `fake-elevenlabs.ts` in place of the voices. `fake-azure.ts` listens in place of Azure. Never call the

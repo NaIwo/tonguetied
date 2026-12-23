@@ -9,6 +9,7 @@ const RECORDING_MAX = RECORDING_BYTES + 16 * 1024;
 /** The actions that take files, and how much. The server itself takes up to BODY_SIZE_LIMIT. */
 const UPLOADS: Record<string, { action?: string; max: number }> = {
 	'/(app)/pronunciation': { max: RECORDING_MAX },
+	'/(app)/say': { max: RECORDING_MAX },
 	'/(app)/words/anki': { action: '/upload', max: 100 * MB },
 	'/(app)/reading/own': { max: 50 * MB }
 };

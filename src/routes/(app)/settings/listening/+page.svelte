@@ -198,13 +198,13 @@
 			{#if data.natural}
 				<p class="error">The key cannot be read any more. Enter it again.</p>
 			{:else}
-				<p>More natural voices, with a key of your own.</p>
+				<p>Natural voices, and lessons in which you can talk, with a key of your own.</p>
 			{/if}
 			{@render advice()}
 			{@render keyForm('Connect')}
 		{/if}
 		<p class="muted">
-			What is read aloud goes to ElevenLabs, and so will what you say. Only for adults. Only enter a key
+			What is read aloud and what you say goes to ElevenLabs. Only for adults. Only enter a key
 			where you trust whoever runs the server.
 		</p>
 	</section>

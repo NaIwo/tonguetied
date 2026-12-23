@@ -20,7 +20,8 @@
 	let choice = $state<string | null>(null);
 	/** Nothing came back, or an error. The page stays, with all that is on it. */
 	let problem = $state('');
-	let next: HTMLElement | null = null;
+	/** What to submit next. Null for a form that saves itself, without a button. */
+	let next: HTMLElement | null | undefined;
 
 	const submit: SubmitFunction = ({ action, cancel, submitter, formElement }) => {
 		const value = submitter?.getAttribute('value') ?? null;
@@ -38,7 +39,18 @@
 		const focused = document.activeElement;
 		const place = formElement.closest('[data-message], section, main');
 
+		const submitNext = () => {
+			if (next === undefined) return false;
+			const button = next;
+			next = undefined;
+			pending = false;
+			formElement.requestSubmit(button);
+			return true;
+		};
+
 		return async ({ result, update }) => {
+			// The answer to the last one must not change what they have picked since.
+			if (result.type === 'success' && submitNext()) return;
 			const isGone = result.type === 'error' && (result.status === 401 || result.status === 404);
 			if (result.type !== 'error' || isGone) {
 				await update({ reset: reset && result.type === 'success' });
@@ -51,13 +63,8 @@
 				const isOffline = !result.status && message === 'Internal Error';
 				problem = isOffline ? 'There is no connection. Try again.' : message;
 			}
+			if (submitNext()) return;
 			pending = false;
-			if (next) {
-				const button = next;
-				next = null;
-				formElement.requestSubmit(button);
-				return;
-			}
 			choice = null;
 
 			// SvelteKit moves focus to the top of the page after a submit; undo that.

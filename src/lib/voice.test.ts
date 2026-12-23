@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Spoken } from './speech.ts';
+import { Tape } from './tape.svelte.ts';
 import { player } from './voice.svelte.ts';
 
 /** Plays nothing, but says so like the element in a browser. */
@@ -221,4 +222,49 @@ it('plays what somebody has just said as it was', async () => {
 	expect(player.state).toBe('failed');
 	expect(onanswer).not.toHaveBeenCalled();
 	player.onanswer = () => {};
+});
+
+it('leaves out an explanation that nobody can read, but not the rest', () => {
+	vi.advanceTimersByTime(60_001);
+	setUp();
+	expect(player.can('pl')).toBe(false);
+	player.setUp({ speed: 100, isUp: true, isNatural: true });
+	expect(player.can('pl')).toBe(true);
+	player.play([{ text: 'Czyli', language: 'pl', by: 'es' }, { ...es('dos'), isJoined: true }]);
+	expect(FakeAudio.last.src).toContain('by=es');
+	FakeAudio.last.onerror?.();
+	vi.advanceTimersByTime(100);
+	expect(asked()).toBe('dos');
+	expect(player.state).toBe('waiting');
+});
+
+it('reads what is still being written, and stops for good when told to', () => {
+	vi.advanceTimersByTime(60_001);
+	setUp();
+	const [one, two, three] = [es('uno'), es('dos'), es('tres')];
+	const tape = new Tape();
+	tape.fill([one, two], true);
+	expect(player.state).toBe('idle');
+
+	const live = new Tape();
+	live.expect();
+	expect(live).toMatchObject({ state: 'waiting', isOn: true });
+	live.fill([one], false);
+	expect(asked()).toBe('uno');
+	FakeAudio.last.begin();
+	live.follow();
+	FakeAudio.last.end();
+	live.follow();
+	expect(live.state).toBe('waiting');
+	live.fill([one, two], false);
+	expect(asked()).toBe('dos');
+	live.follow();
+	live.stop();
+	live.follow();
+	live.fill([one, two, three], true);
+	expect(live).toMatchObject({ state: 'idle', length: 3 });
+	expect(asked()).toBe('dos');
+	// Once more, from the beginning.
+	live.toggle();
+	expect(asked()).toBe('uno');
 });
