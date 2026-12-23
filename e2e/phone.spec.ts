@@ -968,11 +968,29 @@ async function startListening(page: Page) {
 	await expect(page.getByText('What does Ana want?')).toBeVisible();
 }
 
-/** A tap that comes too soon after the answer still means the button that was there. */
 async function goOn(page: Page) {
-	await expect(page.locator('a[data-main]')).toBeVisible();
-	await page.waitForTimeout(500);
 	await page.locator('a[data-main]').tap();
+}
+
+/** Answers, and goes on this long after the answer is there, in milliseconds. */
+async function answerAndGoOn(page: Page, delay: number) {
+	const number = page.locator('.exercise input[name=number]').first();
+	const before = await number.inputValue();
+	await page.evaluate(async (delay) => {
+		const next = () => document.querySelector<HTMLElement>('a[data-main]');
+		const isThere = new Promise<void>((resolve) => {
+			new MutationObserver((_, observer) => {
+				if (!next()) return;
+				observer.disconnect();
+				resolve();
+			}).observe(document.body, { childList: true, subtree: true });
+		});
+		document.querySelector<HTMLElement>('button[name=skip]')?.click();
+		await isThere;
+		if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+		next()?.click();
+	}, delay);
+	await expect(number).not.toHaveValue(before);
 }
 
 /** Whether something can be seen and tapped in the middle, and nothing lies over it. */
@@ -1115,20 +1133,62 @@ test('two quick taps on the button', async ({ page }) => {
 	await page.getByRole('button', { name: 'Fill the gap' }).tap();
 	await page.locator('[data-key]').first().tap();
 	const verdict = page.getByRole('status').getByText(/^(Right|Not quite)(, but.*)?$/);
-	await page.locator('[data-main]').evaluate((button: HTMLElement) => {
-		new MutationObserver((_, observer) => {
-			const next = document.querySelector<HTMLElement>('a[data-main]');
-			if (!next) return;
-			observer.disconnect();
-			next.click();
-		}).observe(document.body, { childList: true, subtree: true });
-		button.click();
+	// Several, as nobody knows when the answer comes.
+	await page.locator('[data-main]').evaluate(async (button: HTMLElement) => {
+		const { x, y, width, height } = button.getBoundingClientRect();
+		for (let taps = 0; taps < 7; taps++) {
+			const under = document.elementFromPoint(x + width / 2, y + height / 2);
+			under?.closest<HTMLElement>('a, button')?.click();
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		}
 	});
 	await expect(verdict).toBeVisible();
 	await page.waitForTimeout(500);
 	await expect(verdict).toBeVisible();
-	await page.locator('a[data-main]').tap();
+	await goOn(page);
 	await expect(verdict).toHaveCount(0);
+});
+
+test('going on right after an answer', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/practice');
+	await page.getByRole('button', { name: 'Fill the gap' }).tap();
+	await expect(page.locator('.exercise')).toBeVisible();
+	for (const delay of [0, 150, 400]) await answerAndGoOn(page, delay);
+	await startListening(page);
+	for (const delay of [0, 150, 400]) await answerAndGoOn(page, delay);
+});
+
+test('an answer while a recording plays', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/listening');
+	await page.getByLabel('Key', { exact: true }).first().fill('sk_test_0123456789abcdef');
+	await page.getByRole('button', { name: 'Connect' }).first().tap();
+	await expect(page.getByText('Connected', { exact: true }).first()).toBeVisible();
+	await startListening(page);
+	// The page takes longer to come than a line to be over, and after each the app asks how the voices are.
+	const line = Buffer.from(writeWav(new Float32Array(1.2 * RATE)));
+	await page.route('**/sound/*', (route) => route.fulfill({ body: line, contentType: 'audio/wav' }));
+	await page.route(/__data\.json/, async (route) => {
+		const response = await route.fetch();
+		await new Promise((resolve) => setTimeout(resolve, 1800));
+		await route.fulfill({ response });
+	});
+	const player = page.getByRole('region', { name: 'Player' });
+	const play = player.getByRole('button', { name: 'Play' });
+	await play.tap();
+	// The first line is over, and the news about it are on their way.
+	await page.waitForRequest(/__data\.json/);
+	await page.getByRole('button', { name: 'I don’t know' }).tap();
+	await expect(page.locator('a[data-main]')).toBeVisible();
+	await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible();
+	await page.unroute(/__data\.json/);
+	await page.waitForTimeout(400);
+	await goOn(page);
+	for (const delay of [0, 150]) {
+		if (await play.isVisible()) await play.tap();
+		await answerAndGoOn(page, delay);
+	}
 });
 
 test('something to read while it is being written', async ({ page }) => {

@@ -1,8 +1,8 @@
 <script lang="ts" generics="T">
 	// Follows a job on the server and reloads the page's data when it ends. Without JavaScript the
 	// page refreshes itself instead.
-	import { invalidateAll } from '$app/navigation';
-	import { follow } from '#lib/follow.ts';
+		import { follow } from '#lib/follow.ts';
+	import { refresh as reload } from '#lib/refresh.ts';
 
 	type Props = {
 		job: { id: string } | null;
@@ -23,7 +23,7 @@
 		for (;;) {
 			try {
 				await follow<T>(address, signal, (progress) => onprogress?.(progress));
-				return await invalidateAll();
+				return await reload();
 			} catch {
 				// The connection broke, as when a phone is locked. The job itself goes on.
 				await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER));

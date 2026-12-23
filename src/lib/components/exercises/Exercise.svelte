@@ -114,28 +114,32 @@
 		};
 	});
 
-	/** For so long after the answer, in milliseconds, a tap still means the button that was there. */
-	const SECOND_TAP = 450;
+	/** How long two quick taps may take, in milliseconds. */
+	const TWO_TAPS = 400;
+	/** The second one is not for the button that has come in between, so that one waits. */
+	let isTapped = $state(false);
+	let calm: ReturnType<typeof setTimeout> | undefined;
+	function tapped() {
+		clearTimeout(calm);
+		isTapped = true;
+		calm = setTimeout(() => (isTapped = false), TWO_TAPS);
+	}
 	/** The one that has been on the page without an answer. */
 	let open = 0;
-	let answeredAt = 0;
+	let wasAnswered = false;
 	$effect(() => {
 		if (!done) {
 			// It has taken the place of another one. The keyboard goes on with it.
-			if (open === 0 && answeredAt && !box?.contains(document.activeElement))
+			if (open === 0 && wasAnswered && !box?.contains(document.activeElement))
 				box?.querySelector('h2')?.focus({ preventScroll: true });
 			open = exercise.number;
 		} else if (open === exercise.number) {
 			open = 0;
-			answeredAt = Date.now();
+			wasAnswered = true;
 			bar?.scrollIntoView({ block: 'nearest' });
 			outcome?.scrollIntoView({ block: 'nearest' });
 		}
 	});
-	function goOn(event: MouseEvent) {
-		if (Date.now() - answeredAt < SECOND_TAP) event.preventDefault();
-		else next.onclick?.(event);
-	}
 
 	/** The numbers pick, Enter does what the button at the bottom does. */
 	function onkeydown(event: KeyboardEvent) {
@@ -167,7 +171,7 @@
 	function check(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		const { form } = event.currentTarget;
 		const empty = form && missingIn(form);
-		if (!empty) return;
+		if (!empty) return tapped();
 		event.preventDefault();
 		goTo(form, empty);
 	}
@@ -204,7 +208,7 @@
 							{#if isAloud}
 								<button class="link skip" formaction={to('later')}>Can’t talk now</button>
 							{:else}
-								<button class="link skip" name="skip" value="1">I don’t know</button>
+								<button class="link skip" name="skip" value="1" onclick={tapped}>I don’t know</button>
 							{/if}
 						</div>
 					</div>
@@ -239,7 +243,13 @@
 	</div>
 	{#if done}
 		<div class="bar" bind:this={bar}>
-			<a class="button" href={next.href} data-main data-next={isAloud || undefined} onclick={goOn}>{next.name}</a>
+			{#if isTapped}
+				<span class="button quiet" aria-hidden="true">{next.name}</span>
+			{:else}
+				<a class="button" href={next.href} data-main data-next={isAloud || undefined} onclick={next.onclick}>
+					{next.name}
+				</a>
+			{/if}
 			{#if done.canDispute}
 				<div class="help">
 					<Form action={to('dispute')}>

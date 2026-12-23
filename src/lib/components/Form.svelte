@@ -2,6 +2,7 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { fromAction } from 'svelte/attachments';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { atOnce } from '#lib/refresh.ts';
 
 	type Props = {
 		action?: string;
@@ -90,7 +91,7 @@
 			if (result.type === 'success' && submitNext()) return;
 			const isGone = result.type === 'error' && (result.status === 401 || result.status === 404);
 			if (result.type !== 'error' || isGone) {
-				await update({ reset: reset && result.type === 'success' });
+				await atOnce(() => update({ reset: reset && result.type === 'success' }));
 				// SvelteKit keeps what another page has refused to itself.
 				if (result.type === 'failure' && address.pathname !== location.pathname)
 					problem = String(result.data?.error ?? 'Something went wrong.');

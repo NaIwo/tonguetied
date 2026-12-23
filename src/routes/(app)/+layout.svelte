@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { fromAction } from 'svelte/attachments';
 	import { enhance } from '$app/forms';
-	import { afterNavigate, beforeNavigate, invalidate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
@@ -10,6 +10,7 @@
 	import SaySheet from '#lib/components/SaySheet.svelte';
 	import { FULL_SCREEN, MODES } from '#lib/modes.ts';
 	import { describeProblem } from '#lib/natural.ts';
+	import { refresh } from '#lib/refresh.ts';
 	import { say } from '#lib/say.svelte.ts';
 	import { talk } from '#lib/talk.svelte.ts';
 	import { trail } from '#lib/trail.svelte.ts';
@@ -44,7 +45,7 @@
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		player.onanswer = () => {
 			clearTimeout(timer);
-			timer = setTimeout(() => void invalidate('app:voice'), 1000);
+			timer = setTimeout(() => void refresh('app:voice'), 1000);
 		};
 		return () => {
 			clearTimeout(timer);
@@ -70,13 +71,13 @@
 		// All other pages lead back to what has to be chosen first.
 		if (!data.hasCourse) trail.forget();
 		isNews = Boolean(data.voice.problem);
-		if (type !== 'enter' && !data.voice.isUp) void invalidate('app:voice');
+		if (type !== 'enter' && !data.voice.isUp) void refresh('app:voice');
 	});
 
 	/** They stay where they are, although the form belongs to another page. */
 	const close = (form: HTMLFormElement) =>
 		enhance(form, () => async () => {
-			await invalidate('app:voice');
+			await refresh('app:voice');
 			content.focus({ preventScroll: true });
 		});
 
