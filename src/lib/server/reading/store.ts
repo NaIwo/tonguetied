@@ -106,17 +106,24 @@ export async function deleteText(courseId: string, id: string) {
 }
 
 /** Adds to what is there already, as single words may be asked for while Claude goes through all. */
-export const addGlosses = (pageId: string, glosses: Gloss[], isExplained = false) =>
-	db
+export function addGlosses(pageId: string, added: Gloss[], isExplained = false) {
+	const glosses = JSON.stringify(added);
+	return db
 		.update(textPages)
 		.set({
-			glosses: sql`${textPages.glosses} || ${JSON.stringify(glosses)}::jsonb`,
+			glosses: sql`${textPages.glosses} || ${glosses}::jsonb`,
 			...(isExplained && { isExplained })
 		})
-		// The whole page only once, also when two devices ask for it.
+		// The same only once, also when two devices ask for it.
 		.where(
-			and(eq(textPages.id, pageId), isExplained ? eq(textPages.isExplained, false) : undefined)
+			and(
+				eq(textPages.id, pageId),
+				isExplained
+					? eq(textPages.isExplained, false)
+					: sql`not ${textPages.glosses} @> ${glosses}::jsonb`
+			)
 		);
+}
 
 export const listNotes = (pageId: string): Promise<Note[]> =>
 	db.select().from(notes).where(eq(notes.pageId, pageId)).orderBy(asc(notes.id));

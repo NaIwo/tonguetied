@@ -24,6 +24,9 @@ export type Word = typeof words.$inferSelect;
 export type Card = typeof cards.$inferSelect;
 export type Course = { courseId: string; learning: { code: string } };
 
+/** How many of their topics Claude is told. */
+export const TOPICS_SHOWN = 40;
+
 /** Enough for anyone, and few enough to look through in memory. */
 export const WORDS_MAX = 20_000;
 

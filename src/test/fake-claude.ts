@@ -147,6 +147,7 @@ function writeWords() {
 			exampleMeaning: 'Here it is.',
 			note: '',
 			related: [],
+			...(USUAL.includes(term) && { other: 'none' }),
 			...more
 		})}\n`;
 	if (system.includes('has saved words and phrases')) {
@@ -172,6 +173,8 @@ function writeWords() {
 			.map((term) => word(term))
 	]);
 }
+/** These mean the same everywhere. */
+const USUAL = ['la manzana', 'el gato'];
 /** What it knows, in an order that is a little wrong. */
 const GLOSSES: Record<string, string> = {
 	'se dio cuenta': 'darse cuenta | noticed',
@@ -190,7 +193,7 @@ function writeGlosses() {
 function lookUp() {
 	const word = prompt.split('[The word]\n')[1]?.split('\n')[0] ?? '';
 	const text = Object.keys(GLOSSES).find((one) => one.split(' ').includes(word));
-	if (text) write([`${text} | ${GLOSSES[text]}`]);
+	if (text) write([`${text} | ${GLOSSES[text]}${text === 'gato' ? ' | | none' : ''}`]);
 	else write([word === 'Ana' ? 'It is a name.' : `${word} | base ${word} | meaning of ${word} | `]);
 }
 /** A short script, and one exercise of every kind that is asked for. */

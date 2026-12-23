@@ -3,11 +3,17 @@ import { LINKS, WORD_KINDS } from '../../words.ts';
 import type { WordDraft } from '../schema.ts';
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+/** What Claude answers when a word cannot be anything else. */
+export const isNothing = (other: string) => /^none\.?$/i.test(other);
 const oneOf = <T extends string>(options: readonly T[], value: unknown) =>
 	options.find((option) => option === value);
 
 /** `number` tells which of the given words it belongs to, when there were any. */
-export type WrittenWord = WordDraft & { number: number | null };
+export type WrittenWord = WordDraft & {
+	number: number | null;
+	/** It means this wherever it stands. */
+	isUsual: boolean;
+};
 
 function readLine(line: string): WrittenWord | null {
 	let data: unknown;
@@ -23,6 +29,7 @@ function readLine(line: string): WrittenWord | null {
 	if (!term || !meaning) return null;
 	const related = Array.isArray(word.related) ? word.related : [];
 	return {
+		isUsual: isNothing(text(word.other)),
 		number: typeof word.number === 'number' ? word.number : null,
 		term,
 		meaning,
