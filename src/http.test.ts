@@ -1,13 +1,21 @@
 // Talks to the production build over HTTP, the way a browser without JavaScript does.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { azureKey, startFakeAzure } from './test/fake-azure.ts';
 import { GOOD_KEY, startFakeElevenLabs } from './test/fake-elevenlabs.ts';
 import { startFakeVoice } from './test/fake-voice.ts';
 import { recordingOf } from './test/recording.ts';
 
-const ORIGIN = 'http://localhost:3999';
+/** One that is free, as others may be running these tests, too. */
+const PORT = await new Promise<string>((resolve) => {
+	const server = createServer().listen(0, () => {
+		const { port } = server.address() as AddressInfo;
+		server.close(() => resolve(String(port)));
+	});
+});
+const ORIGIN = `http://localhost:${PORT}`;
 const PASSWORD = 'good-password';
 let server: ChildProcess;
 let voice: Awaited<ReturnType<typeof startFakeVoice>>;
@@ -19,7 +27,7 @@ let addresses = 0;
 beforeAll(async () => {
 	[voice, natural, azure] = await Promise.all([startFakeVoice(), startFakeElevenLabs(), startFakeAzure()]);
 	const more = {
-		...{ PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M', ADDRESS_HEADER: 'x-address' },
+		...{ PORT, ORIGIN, BODY_SIZE_LIMIT: '100M', ADDRESS_HEADER: 'x-address' },
 		...{ VOICE_URL: voice.url, ELEVENLABS_URL: natural.url, AZURE_SPEECH_URL: azure.url },
 		TONGUETIED_SECRET: 'only for tests, and long enough to count'
 	};
