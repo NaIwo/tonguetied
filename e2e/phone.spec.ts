@@ -1175,6 +1175,80 @@ test('exercises with the keyboard', async ({ page }) => {
 	}
 });
 
+test('a pile of words has an end', async ({ page }) => {
+	test.slow();
+	await setUp(page);
+	await page.goto('/settings/words');
+	await page.getByLabel('New words a day').fill('40');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await page.goto('/words/own');
+	const words = Array.from({ length: 26 }, (_, index) => `palabra ${index} = word ${index}`);
+	await page.getByRole('textbox').fill(words.join('\n'));
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await page.waitForURL('**/words?*');
+
+	const review = page.getByRole('link', { name: 'Review' });
+	await page.goto('/today');
+	await expect(review).toContainText('26');
+	await expect(review.locator('.button')).not.toHaveClass(/quiet/);
+	await expectComfortable(page);
+	await review.tap();
+	const over = page.getByRole('heading', { name: 'Done', exact: true });
+	for (let index = 0; index < 20; index++) {
+		await expect(over).toHaveCount(0);
+		await page.getByRole('button', { name: 'Show answer' }).tap();
+		await page.getByRole('button', { name: 'Easy' }).tap();
+		await expect(page.getByRole('button', { name: 'Easy' })).toHaveCount(0);
+	}
+	await expect(over).toBeFocused();
+	await expectComfortable(page);
+	await expect(page.getByRole('button', { name: 'Start the lesson' })).toBeVisible();
+
+	// The rest waits, and is not in the way of anything else.
+	await page.goto('/today');
+	await expect(review).toContainText('6');
+	await expect(review.locator('.button')).toHaveClass(/quiet/);
+	await expectComfortable(page);
+	await page.goBack();
+	await page.getByRole('link', { name: '6 more' }).tap();
+	await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
+});
+
+test('a lesson goes on from Today', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/today');
+	const field = page.getByRole('textbox', { name: 'Your message' });
+	const teacher = page.getByText('Hola <b>there</b>');
+	await field.fill('Hola');
+	await page.getByRole('button', { name: 'Send' }).tap();
+	await page.waitForURL('**/lessons/*');
+	const lesson = page.url();
+	await expect(teacher).toBeVisible();
+	await page.goto('/today');
+	// What the teacher has said last is what they answer.
+	await expect(teacher).toBeVisible();
+	await expectComfortable(page);
+	await field.fill('Bien');
+	await page.getByRole('button', { name: 'Send' }).tap();
+	await page.waitForURL(lesson);
+	await expect(teacher).toHaveCount(2);
+	await page.goto('/lessons');
+	await expect(page.getByRole('link', { name: 'Go on' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Start', exact: true })).toHaveCount(1);
+});
+
+test('without a language, the arrow goes one step back', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings');
+	await page.getByRole('link', { name: /I am learning/ }).tap();
+	await page.getByRole('link', { name: 'Delete Spanish' }).tap();
+	await page.getByRole('main').getByRole('button', { name: /Delete/ }).tap();
+	await expect(page.getByRole('heading', { name: 'I am learning' })).toBeVisible();
+	await page.getByRole('link', { name: 'I speak' }).tap();
+	await expect(page.getByRole('heading', { name: 'I speak' })).toBeVisible();
+});
+
 test('a whole day', async ({ page }) => {
 	test.slow();
 	await setUp(page);
@@ -1231,7 +1305,7 @@ test('a whole day', async ({ page }) => {
 	};
 	await skip();
 	await today();
-	await expect(main.getByRole('link', { name: /^First words 1 of/ })).toBeVisible();
+	await expect(main.getByRole('link', { name: /^First words Practice, 1 of/ })).toBeVisible();
 	await first.tap();
 	while (!(await heading('Done').isVisible())) {
 		await skip();
