@@ -180,6 +180,14 @@ describe('what Claude is told', () => {
 		expect(prompt).not.toMatch(/undefined|\[object/);
 	});
 
+	it('gives every reason in the same language', () => {
+		const kinds = kindsFor('C1').map(({ kind }) => kind);
+		const reasons = (level: Learner['level']) =>
+			roundPrompt({ ...sam, level }, kinds, 'type').match(/"why": "[^"]*"/g) ?? [];
+		expect(reasons('B1').join()).not.toContain('Polish');
+		expect(reasons('A2').join()).not.toContain('Spanish');
+	});
+
 	it('leaves out what there is none of', () => {
 		const nothing = { mistakes: [], weak: [], words: [], interests: [], had: [] };
 		expect(roundRequest({ ...nothing, kinds: ['gap', 'say'] })).toBe(
