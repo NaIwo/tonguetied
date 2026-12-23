@@ -86,6 +86,7 @@
 		display: grid;
 		grid-template-rows: 1fr;
 		grid-template-columns: minmax(0, 1fr);
+		max-width: 42rem;
 		border-radius: var(--bubble-large);
 		background: var(--surface);
 		animation: unfold 0.4s ease-out;

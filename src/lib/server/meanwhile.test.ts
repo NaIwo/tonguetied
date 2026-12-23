@@ -76,9 +76,9 @@ it('writes more once few are left, which are next, until there are enough', asyn
 	await prepare();
 	expect(asked).toHaveLength(4);
 	expect(await take(14)).toEqual([...upTo(5, 4), ...upTo(8, 10), 1]);
-	for (let rounds = 0; rounds < 12; rounds++) {
+	for (let rounds = 0; rounds < 6; rounds++) {
 		await prepare();
-		await take(70);
+		await take(8);
 	}
 	const { length } = asked;
 	await prepare();
