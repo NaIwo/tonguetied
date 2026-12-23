@@ -189,7 +189,8 @@ if (schema.includes('"greeting"')) {
 } else if (system.includes('One JSON object') || system.includes('one JSON object')) {
 	writeWords();
 } else if (schema.includes('"ideas"')) {
-	const ideas = ['A cat at the market', 'A lost key'];
+	const ideas =
+		options.model === 'no-ideas' ? ['A story '.repeat(20)] : ['A cat at the market', 'A lost key'];
 	print({ type: 'result', is_error: false, result: '', structured_output: { ideas } });
 } else if (system.includes('You write something to read')) {
 	const asked = prompt.split('[What they want to read]\n')[1]?.split('\n')[0];

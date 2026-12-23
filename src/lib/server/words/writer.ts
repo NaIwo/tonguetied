@@ -301,6 +301,7 @@ export async function ensureTopics(learner: Learner) {
 			const ideas = (data as { topics: string[] }).topics
 				.map((topic) => topic.replace(/\s+/g, ' ').trim())
 				.filter((topic) => topic && topic.length <= TOPIC_MAX);
+			if (!ideas.length) throw new ClaudeError('failed', 'There were no topics');
 			// If not, the page asks again.
 			if (!(await isStillOn(learner, unit))) return;
 			await db
