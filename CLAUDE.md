@@ -70,7 +70,8 @@ when it starts.
 - `listening/` has recordings with exercises, played while the rest is still being written. `plan.ts` says
   how long and how many, `script.ts` reads the answer, drops what does not hold together and makes up for
   missing exercises from the script. Keep what is asked for before the first line simple: Claude would
-  think for a minute first.
+  think for a minute first. What is said goes to the browser only once it may be read; until then lines are
+  heard by number.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
