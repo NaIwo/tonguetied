@@ -102,4 +102,32 @@ describe('a page', () => {
 		expect(sentenceAt(first, 25, 'es')).toEqual({ start: 18, text: 'Ana se dio cuenta.' });
 		expect(sentenceAt(first, 9999, 'es')).toEqual({ start: 18, text: 'Ana se dio cuenta.' });
 	});
+
+	it('has turns in a conversation, and nothing moves', () => {
+		const body = '## Un café\n\nEn el bar.\n\nAna: Hola. ¿Qué tal?\nLuis: Bien.\nMuy bien.\nAna (ríe): Ya.';
+		const paragraphs = paragraphsOf(body, 'es');
+		expect(paragraphs.map(({ text, turn }) => [text, turn?.side])).toEqual([
+			['Un café', undefined],
+			['En el bar.', undefined],
+			['Ana: Hola. ¿Qué tal?', 0],
+			['Luis: Bien.\nMuy bien.', 1],
+			['Ana (ríe): Ya.', 0]
+		]);
+		for (const { start, text, turn, tokens } of paragraphs) {
+			expect(body.startsWith(text, start)).toBe(true);
+			expect(tokens.map((token) => token.text).join('')).toBe(text);
+			for (const token of tokens) expect(body.startsWith(token.text, token.start)).toBe(true);
+			// The name and what is said are pieces of their own, with ")" and "¿".
+			for (const place of turn ? [turn.name, turn.speech] : [])
+				expect(tokens.some((token) => token.start === start + place)).toBe(true);
+		}
+		const [, , hola] = paragraphs;
+		if (!hola) throw new Error('no turn');
+		expect(sentenceAt(hola, body.indexOf('Hola'), 'es').text).toBe('Hola.');
+		expect(sentenceAt(hola, body.indexOf('tal'), 'es')).toEqual({
+			start: body.indexOf('¿'),
+			text: '¿Qué tal?'
+		});
+		expect(sentenceAt(hola, hola.start, 'es')).toEqual({ start: hola.start, text: 'Ana:' });
+	});
 });

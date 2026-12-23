@@ -6,7 +6,7 @@ import { trackUsage } from '../claude.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import { currentJob, jobFinished, lastFailure } from '../jobs.ts';
 import { currentLearner, describeLearner, type Learner } from '../learner.ts';
-import { answers, courses, texts, type TextRequest } from '../schema.ts';
+import { answers, cards, courses, texts, type TextRequest } from '../schema.ts';
 import {
 	createUser,
 	setLearningLanguage,
@@ -14,7 +14,10 @@ import {
 	setModels,
 	setNativeLanguage
 } from '../users.ts';
+import { paragraphsOf, type Gloss } from '../../reading.ts';
+import { addWords, levelsOf } from '../words/store.ts';
 import { importBody, importFiles } from './import.ts';
+import { findOnPage } from './known.ts';
 import {
 	addNote,
 	addText,
@@ -388,4 +391,38 @@ it('keeps texts away from others', async () => {
 	expect(await getPage(id, 1)).toMatchObject({ id: page.id });
 	for (const number of [0, -1, 2, 1e12, NaN]) expect(await getPage(id, number)).toBeNull();
 	expect(await findText(sam.courseId, 'not-an-id')).toBeNull();
+});
+
+it('knows the words of a page in every form that is explained, and how well', async () => {
+	const body = 'Por favor, dos manzanas. Una manzana, un favor.';
+	const glosses: Gloss[] = [
+		{ start: 15, text: 'manzanas', base: 'la manzana', meaning: 'jabłko', note: '' }
+	];
+	const [please, apple] = await addWords(
+		sam,
+		[
+			{ term: 'por favor', meaning: 'proszę' },
+			{ term: 'la manzana', meaning: 'jabłko' }
+		],
+		['recognise']
+	);
+	if (!please || !apple) throw new Error('not saved');
+	const paragraphs = paragraphsOf(body, 'es');
+	const marked = async (all: Gloss[]) => {
+		const { known } = await findOnPage(sam, { body, glosses: all }, paragraphs);
+		return paragraphs
+			.flatMap(({ tokens }) => tokens)
+			.flatMap(({ start, text }) => (known.has(start) ? [[text, known.get(start)]] : []));
+	};
+	// The space in it, too. "favor" alone is another word.
+	const phrase = ['Por', ' ', 'favor'].map((text) => [text, please.id]);
+	expect(await marked(glosses)).toEqual([...phrase, ['manzanas', apple.id], ['manzana', apple.id]]);
+	// Until it is explained, nobody knows what "manzanas" is.
+	expect(await marked([])).toEqual([...phrase, ['manzana', apple.id]]);
+
+	const levels = () => levelsOf([please.id, apple.id]);
+	expect([...(await levels()).values()]).toEqual(['saved', 'saved']);
+	await db.update(cards).set({ state: 'review', interval: 10 }).where(eq(cards.wordId, apple.id));
+	expect((await levels()).get(apple.id)).toBe('familiar');
+	expect(await levelsOf([])).toEqual(new Map());
 });

@@ -4,6 +4,7 @@
 	import type { ComponentProps } from 'svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Level from '#lib/components/Level.svelte';
 	import Speak from '#lib/components/Speak.svelte';
 	import {
 		NOTE_NAMES,
@@ -14,7 +15,7 @@
 		type Passage
 	} from '#lib/reading.ts';
 	import type { NoteSoFar } from '#lib/server/reading/writer.ts';
-	import { TERM_MAX } from '#lib/words.ts';
+	import { LEVEL_NAMES, TERM_MAX, type WordLevel } from '#lib/words.ts';
 	import Answer from './Answer.svelte';
 
 	type Props = {
@@ -27,6 +28,7 @@
 		lookError: string;
 		/** The word it is in the vocabulary. */
 		saved: string | undefined;
+		level: WordLevel;
 		saveError: string | undefined;
 		notes: ComponentProps<typeof Answer>['note'][];
 		live: NoteSoFar | null;
@@ -50,6 +52,7 @@
 		looking,
 		lookError,
 		saved,
+		level,
 		saveError,
 		notes,
 		live,
@@ -133,8 +136,8 @@
 		<div class="side">
 			{#if saved}
 				<a class="chip done" href="/words/{saved}" data-next>
-					Saved
-					<Icon name="check" />
+					<span class={{ name: level !== 'saved' }}>{LEVEL_NAMES[level]}</span>
+					{#if level === 'saved'}<Icon name="check" />{:else}<Level {level} decorative />{/if}
 				</a>
 			{:else if term.length <= TERM_MAX}
 				<Form action={to('save')}>
@@ -376,6 +379,17 @@
 		padding-inline: 0;
 		background: none;
 		color: var(--text);
+	}
+
+	/* The dots say it, too, and what the word is needs the room more. */
+	@media (max-width: 23rem) {
+		.name {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
 	}
 
 	.done :global(svg) {
