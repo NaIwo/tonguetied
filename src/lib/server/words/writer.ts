@@ -27,7 +27,7 @@ import {
 	indexWords,
 	listDrafts,
 	listRelatives,
-	listTerms,
+	listKnown,
 	listTopics,
 	makeCards,
 	WordIndex,
@@ -41,8 +41,8 @@ export const topicsJob = (courseId: string) => `topics:${courseId}`;
 /** What a job tells the page while words are being written. */
 export type WordsSoFar = { topic: string; count: number; words: { term: string; meaning: string }[] };
 
-/** Claude can take in thousands of words, but not without end. All of them are checked here. */
-const TERMS_SHOWN = 2000;
+/** Every one is paid for with every question. All of them are checked here. */
+const TERMS_SHOWN = 300;
 const TOPICS_SHOWN = 40;
 const ROUNDS = 3;
 
@@ -72,9 +72,9 @@ async function propose(
 	report: (progress: WordsSoFar) => void
 ) {
 	const { courseId, learning } = learner;
-	const [taken, terms, topics, uses, about] = await Promise.all([
+	const [taken, has, topics, uses, about] = await Promise.all([
 		indexWords(courseId),
-		listTerms(courseId, TERMS_SHOWN),
+		listKnown(courseId, `${topic} ${unit?.title ?? ''}`, TERMS_SHOWN),
 		listTopics(courseId, TOPICS_SHOWN),
 		wordsUsed(courseId),
 		describeLearner(learner)
@@ -112,8 +112,9 @@ async function propose(
 			effort: 'low',
 			once: true,
 			system: proposalPrompt(learner),
-			prompt: proposalRequest(topic, missing, {
-				has: terms.map(({ term }) => term),
+			// Some will be among the words it has not been shown.
+			prompt: proposalRequest(topic, has.isAll ? missing : missing + Math.ceil(missing / 2) + 1, {
+				has,
 				uses,
 				rejected: [...rejected, ...chosen.map(({ term }) => term)],
 				topics,

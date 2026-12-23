@@ -53,7 +53,7 @@ export function proposalRequest(
 	topic: string,
 	count: number,
 	given: {
-		has: string[];
+		has: { terms: string[]; isAll: boolean };
 		uses: string[];
 		rejected: string[];
 		topics: string[];
@@ -65,7 +65,7 @@ export function proposalRequest(
 	return [
 		`[About the learner]\n${given.about}`,
 		list('Their topics', given.topics),
-		list('Words they have', given.has),
+		list(given.has.isAll ? 'Words they have' : 'Some of the words they have', given.has.terms),
 		list('Words they already use on their own', given.uses),
 		given.rejected.length && list('You have just written these; choose others', given.rejected),
 		`[Topic the learner asks for]\n${topic}`,
