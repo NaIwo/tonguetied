@@ -130,7 +130,7 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path', '/settings/account', '/settings/language/delete'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/say', `${lesson}?/putRight`, '/today?/start', '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/tip', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/save', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/next'])
+	for (const action of ['/say', `${lesson}?/putRight`, '/today?/start', '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/tip', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -367,9 +367,12 @@ it('links to what was looked up, until that is switched off', async () => {
 	const box = /<input[^>]*name="web"[^>]*>/;
 	const isOn = async () => /checked/.test(box.exec((await browser.get('/settings/claude')).html)?.[0] ?? '');
 	expect(await isOn()).toBe(true);
+	await browser.post('/settings/claude?/web', {});
+	expect(await isOn()).toBe(false);
+	// Has nothing to do with the models.
 	await browser.post('/settings/claude?/models', { teacher: 'opus', helper: 'opus' });
 	expect(await isOn()).toBe(false);
-	await browser.post('/settings/claude?/models', { teacher: 'opus', helper: 'opus', web: 'on' });
+	await browser.post('/settings/claude?/web', { web: 'on' });
 	expect(await isOn()).toBe(true);
 });
 
@@ -601,14 +604,19 @@ it('saves how to review', async () => {
 	const browser = await setUp();
 	const save = async (fields: Record<string, string>) =>
 		(await browser.post('/settings/words?/review', fields)).status;
-	const good = { newPerDay: '5', reviewsPerDay: '100', retention: '85', direction: 'produce' };
+	const good = { newPerDay: '5', reviewsPerDay: '100', retention: '85' };
 	expect(await save(good)).toBe(200);
 	expect(await save({ ...good, newPerDay: '-1' })).toBe(400);
 	expect(await save({ ...good, retention: '100' })).toBe(400);
 	expect(await save({ ...good, reviewsPerDay: '' })).toBe(400);
 	expect((await browser.post('/settings/words?/design', { design: 'orbit' })).status).toBe(200);
 	expect((await browser.post('/settings/words?/design', { design: '../x' })).status).toBe(400);
+	const ask = async (direction: string) =>
+		(await browser.post('/settings/words?/direction', { direction })).status;
+	expect(await ask('produce')).toBe(200);
+	expect(await ask('sideways')).toBe(400);
 	const { html } = await browser.get('/settings/words');
+	expect(html).toMatch(/value="produce" checked/);
 	expect(html).toContain('value="85"');
 	expect(html).toContain('value="orbit" aria-pressed="true"');
 });
@@ -664,7 +672,7 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 	}
 	expect((await connect(` ${GOOD_KEY} `)).status).toBe(200);
 	const { html } = keep(await ola.get(settings));
-	for (const text of ['Lucía', 'Pablo', '8,200 of 10,000 credits left', 'value="2"', '$0.00']) expect(html).toContain(text);
+	for (const text of ['Lucía', 'Pablo', '8,200 of 10,000 credits left', 'value="2"', '$0.00', 'Connected</span>']) expect(html).toContain(text);
 	for (const page of [`${settings}/__data.json`, '/settings', '/today/__data.json']) keep(await ola.get(page));
 
 	const hello = '/voice/es/woman?text=Una+voz+natural';
@@ -678,11 +686,19 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 	expect((await jan.get(settings)).html).not.toContain('Lucía');
 	expect((await ola.get(`${hello}&as=..%2Fx`)).status).toBe(400);
 
-	const good = { speed: '100', quality: 'cheap', limit: '5', woman: 'Marta0000000000', man: '', 'other-woman': '', 'other-man': '' };
-	const save = (more = {}) => ola.post(`${settings}?/save`, { ...good, ...more });
+	const good = { quality: 'cheap', woman: 'Marta0000000000', man: '', 'other-woman': '', 'other-man': '' };
+	const save = (more = {}) => ola.post(`${settings}?/voices`, { ...good, ...more });
+	const limit = async (dollars: string) => (await ola.post(`${settings}?/limit`, { limit: dollars })).status;
 	expect((await save()).status).toBe(200);
-	for (const wrong of [{ quality: 'x' }, { limit: '0' }, { limit: '' }, { limit: '1.5' }, { limit: '1e9' }, { woman: 'Nobody00000000' }])
-		expect((await save(wrong)).status).toBe(400);
+	expect(await limit('5')).toBe(200);
+	for (const wrong of [{ quality: 'x' }, { woman: 'Nobody00000000' }]) expect((await save(wrong)).status).toBe(400);
+	for (const wrong of ['0', '', '1.5', '1e9']) expect(await limit(wrong)).toBe(400);
+	// Neither of the two forms changes what is in the other one.
+	const chosen = keep(await ola.get(settings)).html;
+	expect(chosen).toMatch(/value="cheap" checked/);
+	expect(chosen).toContain('value="5"');
+	expect((await jan.post(`${settings}?/voices`, good)).status).toBe(200);
+	expect((await jan.get(settings)).html).not.toContain('Marta');
 	const ours = { 'sec-fetch-site': 'same-origin' };
 	// Without a word from the browser about where it was asked, the address has to be from a page of theirs.
 	expect((await ola.get(`${hello}&v=abcdefgh.${'x'.repeat(22)}`)).html).toContain('woman: Una voz');
@@ -789,14 +805,14 @@ it('holds corrections back until the end, for those who want it', async () => {
 	expect((await browser.get(path)).html).toMatch(/Mistakes<.*One hour\./s);
 }, 60_000);
 
-it('says once that this computer reads instead', async () => {
+it('says once that the built-in voice reads instead', async () => {
 	const browser = await setUp();
 	await browser.post('/settings/listening?/connect', { key: 'sk_test_no_credits_' });
 	expect((await browser.get('/today')).html).not.toContain('credits');
 	const heard = await browser.get('/voice/es/woman?text=Sin+dinero', { 'sec-fetch-site': 'same-origin' });
 	expect(heard.html).toContain('woman: Sin dinero');
 	expect(heard.headers.get('cache-control')).toBe('no-store');
-	expect((await browser.get('/today')).html).toContain('credits for your key are used up');
+	expect((await browser.get('/today')).html).toContain('credits for your key are used up. The built-in voice reads for now.');
 	expect((await browser.post('/settings/listening?/told', {})).status).toBe(200);
 	expect((await browser.get('/today')).html).not.toContain('used up');
 	expect((await browser.get('/settings/listening')).html).toContain('credits for your key are used up');
@@ -923,9 +939,27 @@ it('listens to how somebody says something, if they want that', async () => {
 
 it('saves how fast to read aloud', async () => {
 	const browser = await setUp();
-	expect((await browser.post('/settings/listening?/save', { speed: '80' })).status).toBe(200);
-	expect((await browser.post('/settings/listening?/save', { speed: '79' })).status).toBe(400);
+	expect((await browser.post('/settings/listening?/speed', { speed: '80' })).status).toBe(200);
+	expect((await browser.post('/settings/listening?/speed', { speed: '79' })).status).toBe(400);
 	expect((await browser.get('/settings')).html).toContain('0.8×');
+});
+
+it('has a button for choices only where they cannot save themselves', async () => {
+	const browser = await setUp();
+	const button = /<noscript>\s*<button[^>]*>Save<\/button>\s*<\/noscript>/;
+	for (const page of ['practice', 'words', 'listening', 'claude', 'teacher'])
+		expect((await browser.get(`/settings/${page}`)).html).toMatch(button);
+	expect((await browser.get('/settings/you')).html).not.toMatch(button);
+	expect((await browser.get('/settings/words')).html).not.toContain('Saved');
+	expect((await browser.post('/settings/words?/direction', { direction: 'produce' })).html).toContain('Saved');
+});
+
+it('says on the page about it that a machine makes the voices', async () => {
+	const browser = await setUp();
+	const isSaid = async () => (await browser.get('/settings/listening')).html.includes('made by a machine');
+	expect(await isSaid()).toBe(true);
+	await browser.post('/settings/listening?/connect', { key: GOOD_KEY });
+	expect(await isSaid()).toBe(true);
 });
 
 it('practises', async () => {
@@ -1062,6 +1096,7 @@ it('deletes a lesson, a language and an account, each only for its owner', async
 	const deleted = await browser.post('/settings/language/delete', { language: 'es' });
 	expect(deleted.location).toBe('/settings/language');
 	expect((await browser.get('/today')).location).toBe('/settings/language');
+	expect((await browser.get('/settings/language')).html).toContain('href="/settings/account"');
 	expect((await other.get('/today')).status).toBe(200);
 
 	expect((await other.post('/settings/account', { password: '' })).html).toContain('Enter your password.');

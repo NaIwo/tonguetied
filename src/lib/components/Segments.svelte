@@ -24,16 +24,18 @@
 					checked={option === value}
 					onchange={() => onpick?.(option)}
 				/>
-				<span>{title}</span>
+				<span class={{ word: !title.includes(' ') }}>{title}</span>
 			</label>
 		{/each}
 	</div>
 </fieldset>
 
 <style>
+	/* All on one line and equally wide. A long name breaks inside of its own place. */
 	div {
-		display: inline-flex;
-		flex-wrap: wrap;
+		display: inline-grid;
+		grid-auto-columns: minmax(min-content, 1fr);
+		grid-auto-flow: column;
 		max-width: 100%;
 		padding: 0.2rem;
 		border-radius: 1.6rem;
@@ -42,7 +44,6 @@
 
 	label {
 		position: relative;
-		flex: 1 0 auto;
 		cursor: pointer;
 	}
 
@@ -59,11 +60,26 @@
 		display: grid;
 		place-items: center;
 		min-width: 3rem;
+		height: 100%;
 		min-height: 2.75rem;
-		padding-inline: 1rem;
+		padding: 0.35rem clamp(0.55rem, 3vw, 1rem);
 		border-radius: 1.4rem;
 		color: var(--muted);
 		font-weight: 600;
+		line-height: 1.2;
+		text-align: center;
+	}
+
+	/* Not at a hyphen either. */
+	.word {
+		white-space: nowrap;
+	}
+
+	/* One below the other when the text is so large that there is no room. */
+	@media (max-width: 17rem) {
+		div {
+			grid-auto-flow: row;
+		}
 	}
 
 	label:hover span {

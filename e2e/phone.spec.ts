@@ -31,10 +31,10 @@ async function expectComfortable(page: Page) {
 }
 
 // Only so many can sign up from one address.
-let people = 0;
-test.beforeEach(({ page }, { workerIndex }) =>
-	page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.0.${workerIndex % 256}.${++people}` })
-);
+test.beforeEach(({ page }) => {
+	const part = () => Math.floor(Math.random() * 256);
+	return page.setExtraHTTPHeaders({ 'x-address': `10.0.${part()}.${part()}` });
+});
 
 async function signUp(page: Page) {
 	await page.goto('/signup');
@@ -263,11 +263,119 @@ test('the settings', async ({ page }) => {
 	// The menu does not cover the end of a page.
 	await page.goto('/settings/claude');
 	await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-	const [save, menu] = await Promise.all([
-		page.getByRole('button', { name: 'Save' }).boundingBox(),
+	const [last, menu] = await Promise.all([
+		page.getByText('Search the web').boundingBox(),
 		page.getByRole('navigation', { name: 'Main' }).boundingBox()
 	]);
-	expect((save?.y ?? 0) + (save?.height ?? 0)).toBeLessThan(menu?.y ?? 0);
+	expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThan(menu?.y ?? 0);
+});
+
+test('choices that save themselves', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/practice');
+	const [five, eight, twelve] = ['5', '8', '12'].map((name) => page.getByRole('radio', { name, exact: true })) as [Locator, Locator, Locator];
+	await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+	// Faster than the server: the last one counts, and nothing jumps back in between.
+	await page.route('**/settings/practice*', async (route) => {
+		if (route.request().method() === 'POST') await new Promise((resolve) => setTimeout(resolve, 500));
+		await route.continue();
+	});
+	const seen = page.evaluate(async () => {
+		const picked = new Set<string>();
+		for (const start = Date.now(); Date.now() - start < 3000; await new Promise(requestAnimationFrame))
+			picked.add(document.querySelector<HTMLInputElement>('[name=length]:checked')?.value ?? '');
+		return [...picked];
+	});
+	await five.tap();
+	await twelve.tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await expect(twelve).toBeChecked();
+	expect(await seen).toEqual(['8', '5', '12']);
+	await page.unroute('**/settings/practice*');
+	await page.reload();
+	await expect(twelve).toBeChecked();
+
+	// Without a connection what was picked stays, and there is a way to try again.
+	await page.route('**/settings/practice*', (route) => route.abort());
+	await eight.tap();
+	await expect(page.getByText('Not saved')).toBeVisible();
+	await expectComfortable(page);
+	await page.unroute('**/settings/practice*');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+	await page.reload();
+	await expect(eight).toBeChecked();
+
+	// Nothing is lost when somebody leaves right away.
+	let posts = 0;
+	await page.route('**/settings/practice*', async (route) => {
+		if (route.request().method() === 'POST') await new Promise((resolve) => setTimeout(resolve, 1000));
+		await route.continue();
+		if (route.request().method() === 'POST') posts++;
+	});
+	await five.tap();
+	await twelve.tap();
+	await page.getByRole('main').getByRole('link', { name: 'Settings' }).tap();
+	await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+	await expect.poll(() => posts).toBe(2);
+	await page.unroute('**/settings/practice*');
+	await expect(async () => {
+		await page.goto('/settings/practice');
+		await expect(twelve).toBeChecked({ timeout: 500 });
+	}).toPass();
+});
+
+test('what is saved is said beside the choices, never on them', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/teacher');
+	const choices = page.getByRole('group', { name: 'In writing' });
+	await choices.getByRole('radio', { name: 'What matters' }).tap();
+	const saved = await page.getByText('Saved', { exact: true }).boundingBox();
+	const first = await choices.getByRole('radio').first().boundingBox();
+	if (!saved || !first) throw new Error('Not on the page');
+	expect(saved.y + saved.height).toBeLessThanOrEqual(first.y);
+	await page.reload();
+	await expect(choices.getByRole('radio', { name: 'What matters' })).toBeChecked();
+});
+
+test('a button that waits for something to save', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/words');
+	const save = page.getByRole('button', { name: 'Save' });
+	const field = page.getByLabel('New cards a day');
+	await expect(save).toHaveClass(/quiet/);
+	const before = await field.inputValue();
+	await field.fill('7');
+	await expect(save).not.toHaveClass(/quiet/);
+	await field.fill(before);
+	await expect(save).toHaveClass(/quiet/);
+	await field.fill('7');
+	await save.tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await expect(save).toHaveClass(/quiet/);
+	await field.fill('8');
+	await expect(page.getByText('Saved', { exact: true })).toBeHidden();
+});
+
+test('choices next to each other stay on one line', async ({ page }) => {
+	await setUp(page);
+	for (const path of ['/settings/practice', '/settings/words', '/settings/listening', '/reading/new', '/words/new', '/practice']) {
+		await page.goto(path);
+		const lines = await page.locator('fieldset').evaluateAll((all) =>
+			all
+				.map((one) => [...one.querySelectorAll('label:has([type=radio])')].map((label) => label.getBoundingClientRect()))
+				.filter((places) => places.length)
+				.map((places) => ({
+					lines: new Set(places.map(({ top }) => Math.round(top))).size,
+					widest: Math.max(...places.map(({ width }) => width)) - Math.min(...places.map(({ width }) => width))
+				}))
+		);
+		for (const { lines: count, widest } of lines) {
+			expect(count, path).toBe(1);
+			expect(widest, path).toBeLessThan(25);
+		}
+	}
 });
 
 test('new words and their first review', async ({ page }) => {
@@ -370,7 +478,10 @@ test('deleting a lesson, a language and the account', async ({ page }) => {
 	await page.getByRole('button', { name: 'Delete for good' }).tap();
 	await expect(page.getByRole('heading', { name: 'I am learning' })).toBeVisible();
 
-	await page.goto('/settings/account');
+	await page.getByLabel('Account').tap();
+	await expectComfortable(page);
+	await page.getByRole('link', { name: 'Delete account' }).tap();
+	await expect(page.getByRole('heading', { name: 'Delete account' })).toBeVisible();
 	await expectComfortable(page);
 });
 
@@ -501,7 +612,6 @@ test('reading with the keyboard', async ({ page }) => {
 async function typeAnswers(page: Page) {
 	await page.goto('/settings/practice');
 	await page.getByRole('radio', { name: 'Type' }).check();
-	await page.getByRole('button', { name: 'Save' }).tap();
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 }
 
@@ -695,8 +805,8 @@ test('listening', async ({ page }) => {
 	// The sound is short, and then it can be heard again.
 	await expect(listen).toBeVisible();
 	await page.getByRole('radio', { name: '0.8×' }).tap();
-	await page.getByRole('button', { name: 'Save' }).tap();
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await page.reload();
 	await expect(page.getByRole('radio', { name: '0.8×' })).toBeChecked();
 });
 
@@ -710,13 +820,18 @@ test('voices of ElevenLabs', async ({ page }) => {
 	await connect('sk_test_unknown_key', 'Connect');
 	await expect(page.getByText('ElevenLabs does not know this key.')).toBeVisible();
 	await connect('sk_test_0123456789abcdef', 'Connect');
+	// What there is to choose now is in sight, and the focus is where it begins.
+	const connected = page.getByText('Connected', { exact: true });
+	await expect(connected.locator('..')).toBeFocused();
+	await expect(connected).toBeInViewport({ ratio: 1 });
+	await expect(page.getByRole('radio', { name: 'Best' }).locator('..')).toBeInViewport({ ratio: 0.9 });
 	await page.getByLabel('Woman', { exact: true }).selectOption('Marta');
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	await expectComfortable(page);
 	const sound = page.waitForRequest(/\/voice\/es\/woman\?.*as=Marta/);
 	await page.getByRole('button', { name: 'Listen: Woman, Marta' }).tap();
 	await sound;
-	await page.getByRole('button', { name: 'Save' }).tap();
-	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await page.reload();
 	await expect(page.getByLabel('Woman', { exact: true })).toHaveValue('Marta0000000000');
 
 	await page.getByText('Use another key').tap();
@@ -734,6 +849,8 @@ test('voices of ElevenLabs', async ({ page }) => {
 	const notice = page.getByRole('status').filter({ hasText: 'used up' });
 	await expect(notice).toBeVisible();
 	await expectComfortable(page);
+	expect(await isInReach(page.getByRole('heading', { name: 'Words', exact: true }))).toBe(true);
+	expect(await isInReach(page.getByRole('main').getByLabel('More'))).toBe(true);
 	await notice.getByRole('button', { name: 'Close' }).tap();
 	await expect(page.getByText(/used up/)).toHaveCount(0);
 	await expect(page).toHaveURL(/\/words$/);
@@ -759,6 +876,7 @@ test('who listens to pronunciation', async ({ page }) => {
 	await expect(page.getByText('Azure does not know this key in this region.')).toBeVisible();
 	await expect(page.getByLabel('Region')).toHaveValue('northeurope');
 	await connect('testgood');
+	await expect(page.getByText('Connected to Azure')).toBeInViewport({ ratio: 1 });
 	await expect(page.getByRole('radio', { name: 'Azure' })).toBeChecked();
 	await page.getByLabel('Limit in minutes a month').fill('90');
 	await page.getByText('Use another key').tap();

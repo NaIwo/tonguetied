@@ -68,10 +68,13 @@ export const actions: Actions = {
 		const teacherError = modelError(teacher);
 		const helperError = modelError(helper);
 		if (teacherError || helperError)
-			return fail(400, { teacher, helper, web: data.has('web'), teacherError, helperError });
-		const { id } = requireUser(locals);
-		await setModels(id, teacher, helper);
-		await setSearchesWeb(id, data.has('web'));
+			return fail(400, { teacher, helper, teacherError, helperError });
+		await setModels(requireUser(locals).id, teacher, helper);
 		return { saved: true };
+	},
+
+	web: async ({ request, locals }) => {
+		await setSearchesWeb(requireUser(locals).id, (await readForm(request)).has('web'));
+		return { webSaved: true };
 	}
 };

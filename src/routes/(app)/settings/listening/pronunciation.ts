@@ -53,7 +53,7 @@ export const pronunciationActions = {
 		if (monthLimit !== undefined && !isPronunciationLimit(monthLimit))
 			return fail(400, { minutesError: `Enter a whole number from 1 to ${PRONUNCIATION_LIMIT_MAX}.` });
 		await setPronunciation(id, { judge, monthLimit });
-		return { judgeSaved: true };
+		return monthLimit === undefined ? { judgeSaved: true } : { minutesSaved: true };
 	},
 
 	connectAzure: async ({ request, locals }: RequestEvent) => {

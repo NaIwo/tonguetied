@@ -175,7 +175,7 @@
 				</p>
 				{#if data.nothing}<p class="error" role="alert">There was nothing to export.</p>{/if}
 				<div class="buttons">
-					<button class="button">Download</button>
+					<button class={['button', { quiet: data.waiting }]}>Download</button>
 					<a class="button quiet" href="/settings/words">Settings</a>
 				</div>
 			</form>

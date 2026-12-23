@@ -2,6 +2,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import Save from '#lib/components/Save.svelte';
 	import type { PageProps } from './$types';
 
 	let { form }: PageProps = $props();
@@ -24,14 +25,8 @@
 					value={form?.own}
 					error={form?.ownError}
 				/>
-				<button class="button">{pending ? 'Saving…' : 'Save'}</button>
+				<Save label="Save" {pending} />
 			{/snippet}
 		</Form>
 	</section>
 </Page>
-
-<style>
-	.button {
-		justify-self: start;
-	}
-</style>

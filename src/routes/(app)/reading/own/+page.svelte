@@ -3,6 +3,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import Save from '#lib/components/Save.svelte';
 	import { shrinkPhoto } from '#lib/photos.ts';
 	import type { PageProps } from './$types';
 
@@ -49,24 +50,20 @@
 						bind:this={chosen}
 						{@attach sendEarly}
 					/>
-					<span class="muted">{pending || preparing ? '' : 'PDF, photos or a text file'}</span>
-					{#if pending || preparing}<span class="muted" role="status">Opening…</span>{/if}
+					<span class="muted">PDF, photos or a text file</span>
+					<span class="visually-hidden" role="status">{pending || preparing ? 'Opening…' : ''}</span>
 				</div>
 				<Field name="text" label="Or paste it" rows={6} value={form?.pasted} />
 				{#if form?.importError}
 					<p class="error" id="import-error" role="alert">{form.importError}</p>
 				{/if}
-				<button class="button">Open</button>
+				<Save label="Open" busy="Opening…" pending={pending || preparing} />
 			{/snippet}
 		</Form>
 	</section>
 </Page>
 
 <style>
-	.button {
-		justify-self: start;
-	}
-
 	.files {
 		display: flex;
 		flex-wrap: wrap;

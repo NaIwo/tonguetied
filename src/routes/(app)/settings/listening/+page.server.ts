@@ -64,36 +64,49 @@ const KEY_ERRORS: Partial<Record<ElevenLabsError['failure'], string>> = {
 
 export const actions: Actions = {
 	...pronunciationActions,
-	save: async ({ request, locals }) => {
+	speed: async ({ request, locals }) => {
+		const speed = Number(field(await readForm(request), 'speed'));
+		if (!isSpeed(speed)) return fail(400, { speedError: 'Pick one from the list.' });
+		await setListeningSpeed(requireUser(locals).id, speed);
+		return { speedSaved: true };
+	},
+
+	voices: async ({ request, locals }) => {
 		const { userId, learning } = await requireLearner(locals);
 		const data = await readForm(request);
-		const speed = Number(field(data, 'speed'));
-		if (!isSpeed(speed)) return fail(400, { problem: 'Pick one from the list.' });
+		const natural = await getNatural(userId);
+		// The key may have been removed on another device.
+		if (!natural) return;
+		const quality = QUALITIES.find((one) => one === field(data, 'quality'));
+		if (!quality) return fail(400, { voicesError: 'Pick one from the list.' });
 
-		const natural = data.has('quality') ? await getNatural(userId) : null;
-		if (natural) {
-			const quality = QUALITIES.find((one) => one === field(data, 'quality'));
-			const monthLimit = Number(field(data, 'limit') || NaN);
-			if (!quality) return fail(400, { problem: 'Pick one from the list.' });
-			if (!isLimit(monthLimit)) return fail(400, { limitError: `Enter a whole number from 1 to ${LIMIT_MAX}.` });
-
-			let cast: Cast | null = null;
-			if (data.has(VOICES[0])) {
-				const account = await getAccount(userId, natural);
-				cast = {};
-				for (const role of VOICES) {
-					const id = field(data, role);
-					if (!id) continue;
-					// If they cannot be asked now, only what was there before is known to exist.
-					const before = natural.casts[learning.code]?.[role];
-					const voice = account?.voices.find((one) => one.id === id) ?? (before?.id === id ? before : null);
-					if (!voice) return fail(400, { problem: 'This voice is no longer there. Pick another one.' });
-					cast[role] = { id, name: voice.name };
-				}
+		let cast: Cast | null = null;
+		if (data.has(VOICES[0])) {
+			const account = await getAccount(userId, natural);
+			cast = {};
+			for (const role of VOICES) {
+				const id = field(data, role);
+				if (!id) continue;
+				// If they cannot be asked now, only what was there before is known to exist.
+				const before = natural.casts[learning.code]?.[role];
+				const voice = account?.voices.find((one) => one.id === id) ?? (before?.id === id ? before : null);
+				if (!voice) return fail(400, { voicesError: 'This voice is no longer there. Pick another one.' });
+				cast[role] = { id, name: voice.name };
 			}
-			await setNatural(userId, { quality, monthLimit, language: learning.code, cast });
 		}
-		await setListeningSpeed(userId, speed);
+		await setNatural(userId, {
+			quality: quality === natural.quality ? undefined : quality,
+			language: learning.code,
+			cast
+		});
+		return { voicesSaved: true };
+	},
+
+	limit: async ({ request, locals }) => {
+		const { userId, learning } = await requireLearner(locals);
+		const monthLimit = Number(field(await readForm(request), 'limit') || NaN);
+		if (!isLimit(monthLimit)) return fail(400, { limitError: `Enter a whole number from 1 to ${LIMIT_MAX}.` });
+		await setNatural(userId, { monthLimit, language: learning.code });
 		return { saved: true };
 	},
 

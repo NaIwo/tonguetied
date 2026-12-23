@@ -174,12 +174,13 @@ describe('reading with a key', () => {
 		expect(await spentThisMonth(ola)).toBe(4 * 40);
 		const cheap = await getVoice(ola);
 		expect(cheap.tag).not.toBe(before.tag);
-		await setNatural(ola, { ...settings, quality: 'off' });
+		await setNatural(ola, { language: 'es', quality: 'off' });
+		expect(await getNatural(ola)).toMatchObject({ monthLimit: settings.monthLimit });
 		expect(await hear(ola, 'Hola')).toBe('woman: Hola');
 		expect((await getVoice(ola)).tag).toBe((await getVoice(await somebody())).tag);
 	});
 
-	it('reads with the voices they have chosen, and lets this computer read for the others', async () => {
+	it('reads with the voices they have chosen, and lets the built-in one read for the others', async () => {
 		const ola = await somebody(GOOD_KEY);
 		await setNatural(ola, { ...settings, cast: { woman: { id: 'Marta0000000000', name: 'Marta' } } });
 		expect(await hear(ola, 'Hola')).toBe('Marta: Hola');
@@ -221,7 +222,7 @@ describe('when it does not work', () => {
 		sk_test_broken_____: null
 	};
 	for (const [key, problem] of Object.entries(troubles))
-		it(`has this computer read: ${key}`, async () => {
+		it(`has the built-in voice read: ${key}`, async () => {
 			const ola = await somebody(key);
 			expect(await soundOf(ola, line('Hola'))).toMatchObject({ isStandIn: true });
 			// Players ask for the same sound several times.
@@ -245,6 +246,18 @@ describe('when it does not work', () => {
 		expect(modelOf((await getNatural(ola))!)).toBe('eleven_v4');
 		await saveKey(ola, GOOD_KEY, 'es');
 		expect(await hear(ola, 'Hola')).toBe('Lucia: Hola');
+	});
+
+	it('still says that the credits are used up after another voice was chosen', async () => {
+		const cast = { woman: { id: 'Marta0000000000', name: 'Marta' } };
+		const ola = await somebody('sk_test_no_credits_');
+		await hear(ola, 'Hola');
+		await setNatural(ola, { language: 'es', cast });
+		expect((await getVoice(ola)).problem).toBe('credits');
+		const jan = await somebody('sk_test_no_reading_');
+		await hear(jan, 'Hola');
+		await setNatural(jan, { language: 'es', cast });
+		expect((await getVoice(jan)).problem).toBeNull();
 	});
 
 	it('does not pretend that another voice is the one being tried out', async () => {
