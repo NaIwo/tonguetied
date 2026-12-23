@@ -62,6 +62,9 @@ export function currentJob(key: string) {
 	return job ? { id: job.id, kind: job.kind } : null;
 }
 
+/** What it has told so far. It may hold what a page must not know. */
+export const jobProgress = (key: string) => jobs.get(key)?.progress ?? null;
+
 /** Why the latest job with this key failed, until the next one starts. */
 export const lastFailure = (key: string) => failures.get(key)?.reason ?? null;
 

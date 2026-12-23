@@ -16,7 +16,8 @@ import {
 } from '../users.ts';
 import { aloudDue } from './aloud.ts';
 import { roundPrompt, roundRequest } from './prompts.ts';
-import { answerExercise, findRound, readRound, roundJob, YOUR_MISTAKES } from './rounds.ts';
+import { YOUR_MISTAKES } from '../../begun.ts';
+import { answerExercise, findRound, readRound, roundJob } from './rounds.ts';
 import { beginRound, isWritten, judgeAnswer, kindsFor, newRound, planKinds, startRound } from './writer.ts';
 
 let sam: Learner;

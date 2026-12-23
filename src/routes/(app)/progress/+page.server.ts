@@ -2,7 +2,7 @@ import { explainedIn, listHardWords, listOpenMistakes, listSkills } from '#lib/s
 import { clockFor } from '#lib/server/day.ts';
 import { canJudge } from '#lib/server/ear/judge.ts';
 import { getPath } from '#lib/server/path.ts';
-import { YOUR_MISTAKES } from '#lib/server/practice/rounds.ts';
+import { YOUR_MISTAKES } from '#lib/begun.ts';
 import {
 	barsFor,
 	countCanDos,

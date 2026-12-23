@@ -39,6 +39,8 @@ export type NewRound = {
 	unit?: string | null;
 	about?: string;
 	kind?: ExerciseKind | null;
+	/** How many exercises it will have. */
+	length?: number;
 	clipId?: string;
 };
 
@@ -347,19 +349,17 @@ export async function repeatRound(round: Round) {
 	});
 	if (!wrong.length) return null;
 	const { courseId, unit, about, kind, mode } = round;
+	const { length } = wrong;
 	const latest = await latestRound(courseId);
 	const there = latest ? await listRows(latest.id) : [];
 	const isThere =
 		there.length === wrong.length &&
 		there.every(({ result, content }, index) => !result && isDeepStrictEqual(content, wrong[index]));
 	if (latest && isThere) return latest.id;
-	const id = await createRound(courseId, { unit, about, kind, mode });
+	const id = await createRound(courseId, { unit, about, kind, mode, length });
 	await addExercises(id, wrong);
 	return id;
 }
-
-/** Stands for "what I got wrong" in place of a topic. */
-export const YOUR_MISTAKES = 'Your mistakes';
 
 export const titleOf = ({ about, unit, kind }: Pick<Round, 'about' | 'unit' | 'kind'>) =>
 	about ||

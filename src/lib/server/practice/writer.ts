@@ -10,15 +10,16 @@ import {
 } from '../../exercises/types.ts';
 import { isTyped } from '../../exercises/check.ts';
 import { shuffled } from '../../exercises/ask.ts';
+import { YOUR_MISTAKES } from '../../begun.ts';
 import { LEVELS, type Level } from '../../levels.ts';
 import { findUnit } from '../../path.ts';
 import { askOnce } from '../answers.ts';
 import { askClaude, ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
-import { startJob } from '../jobs.ts';
 import { learnerOfCourse, listOpenMistakes, listSkills, type Learner } from '../learner.ts';
 import { describeUnit, getPath } from '../path.ts';
 import { canJudge } from '../ear/judge.ts';
 import { getPracticeSettings } from '../users.ts';
+import { startWork } from '../works.ts';
 import { wordsInProgress } from '../words/reviews.ts';
 import { aloudExercises, aloudInMix } from './aloud.ts';
 import { ownExercises } from './own.ts';
@@ -38,9 +39,7 @@ import {
 	findRound,
 	finishRound,
 	recentExercises,
-	roundJob,
 	settleDispute,
-	YOUR_MISTAKES,
 	type Round
 } from './rounds.ts';
 import { answerOf, readExercise, readObjects, type Numbers } from './written.ts';
@@ -122,7 +121,7 @@ async function prepare(learner: Learner, round: Round) {
 		mode: round.mode,
 		kind: round.kind,
 		unwanted: settings.unwantedKinds,
-		length: Math.max(1, settings.roundLength - before.length),
+		length: Math.max(1, round.length - before.length),
 		onlyMistakes
 	});
 	const [path, mistakes, words, skills, had] = await Promise.all([
@@ -172,9 +171,8 @@ async function prepare(learner: Learner, round: Round) {
 
 /** Writes the exercises of a round. The question to Claude has been counted by the caller. */
 export const startRound = (round: Round) =>
-	startJob<RoundSoFar>(
-		roundJob(round.id),
-		'round',
+	startWork<RoundSoFar>(
+		{ kind: 'round', id: round.id, courseId: round.courseId, size: round.length },
 		async (report) => {
 			const learner = await learnerOfCourse(round.courseId);
 			const { request, numbers, before } = await prepare(learner, round);
@@ -239,6 +237,8 @@ export type NewRound = {
 	about: string;
 	kind: ExerciseKind | null;
 	mode: AnswerMode;
+	/** How many exercises. What is in their settings, if it is not said. */
+	length?: number;
 	/** They cannot talk where they are now. */
 	isQuiet?: boolean;
 	/** Of what there is to say, only what was off before and is due. */
@@ -246,27 +246,27 @@ export type NewRound = {
 };
 
 /** Starts a round with what the app can make itself. The rest is for Claude, see `startRound`. */
-export async function newRound(learner: Learner, { about, kind, mode, isQuiet = false }: NewRound) {
+export async function newRound(learner: Learner, { about, kind, mode, isQuiet = false, ...more }: NewRound) {
 	const { courseId, followPath } = learner;
 	// What they ask for themselves says nothing about the unit they are on.
 	const path = followPath && !about ? await getPath(learner) : null;
-	const round = { about, kind, mode, unit: path?.unit?.id ?? null };
 	const isAboutMistakes = about === YOUR_MISTAKES;
 	const [settings, mistakes, recent] = await Promise.all([
 		getPracticeSettings(learner.userId),
 		isAboutMistakes ? listOpenMistakes(courseId) : undefined,
 		recentExercises(courseId, OWN_NOT_AGAIN)
 	]);
-	const id = await createRound(courseId, round);
+	const length = more.length ?? settings.roundLength;
+	const id = await createRound(courseId, { about, kind, mode, length, unit: path?.unit?.id ?? null });
 	// Nobody knows whether their words have to do with the topic they ask for.
 	if (about && !isAboutMistakes) return id;
 	const kinds = kind ? [kind] : kindsFor(learner.level, settings.unwantedKinds).map((one) => one.kind);
-	const own = { mode, kinds, length: settings.roundLength, mistakes, recent };
+	const own = { mode, kinds, length, mistakes, recent };
 	const speaks =
 		!about && !kind && !isQuiet && !settings.unwantedKinds.includes('aloud') && (await canListen(learner));
 	await addExercises(id, [
 		...(await ownExercises(learner, own)),
-		...(speaks ? await aloudExercises(learner, aloudInMix(settings.roundLength), recent) : [])
+		...(speaks ? await aloudExercises(learner, aloudInMix(length), recent) : [])
 	]);
 	return id;
 }
@@ -274,25 +274,25 @@ export async function newRound(learner: Learner, { about, kind, mode, isQuiet = 
 const canListen = ({ userId, learning }: Learner) => canJudge(userId, learning.code);
 
 /** A round of things to say. Null if there is nothing to say yet, or nobody to listen. */
-async function aloudRound(learner: Learner, mode: AnswerMode, isOnlyDue = false) {
+async function aloudRound(learner: Learner, { mode, isOnlyDue = false, ...more }: NewRound) {
 	if (!(await canListen(learner))) return null;
 	const { courseId, userId } = learner;
-	const { roundLength } = await getPracticeSettings(userId);
+	const length = more.length ?? (await getPracticeSettings(userId)).roundLength;
 	const recent = await recentExercises(courseId, OWN_NOT_AGAIN);
-	const contents = await aloudExercises(learner, roundLength, recent, isOnlyDue);
+	const contents = await aloudExercises(learner, length, recent, isOnlyDue);
 	if (!contents.length) return null;
-	const id = await createRound(courseId, { mode, kind: 'aloud' });
+	const id = await createRound(courseId, { mode, kind: 'aloud', length: contents.length });
 	await addExercises(id, contents);
 	return id;
 }
 
 /** Starts a round and has Claude write the rest, if it needs one. Null if there is nothing to say aloud. */
 export async function beginRound(learner: Learner, about: NewRound) {
-	if (about.kind === 'aloud') return aloudRound(learner, about.mode, about.isOnlyDue);
+	if (about.kind === 'aloud') return aloudRound(learner, about);
 	if (!about.kind && !about.about && !about.isQuiet) {
 		const { unwantedKinds } = await getPracticeSettings(learner.userId);
 		const wanted = kindsFor(learner.level, unwantedKinds, true);
-		const id = wanted.every(({ kind }) => kind === 'aloud') && (await aloudRound(learner, about.mode));
+		const id = wanted.every(({ kind }) => kind === 'aloud') && (await aloudRound(learner, about));
 		if (id) return id;
 	}
 	const id = await newRound(learner, about);

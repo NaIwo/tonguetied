@@ -2,7 +2,7 @@
 // everything that takes long runs as a job.
 import { eq } from 'drizzle-orm';
 import { findUnit } from '../../path.ts';
-import { Glossary, type Gloss, type Passage } from '../../reading.ts';
+import { Glossary, LENGTHS, type Gloss, type Passage } from '../../reading.ts';
 import { askOnce, inTurn, recall, remember, type Question } from '../answers.ts';
 import { askClaude, ClaudeError, explainFailure, type ClaudeFile, type ClaudeRequest } from '../claude.ts';
 import { db } from '../db.ts';
@@ -23,6 +23,7 @@ import { describeUnit } from '../path.ts';
 import { courses, notes, type TextRequest } from '../schema.ts';
 import { withoutCues } from '../tones.ts';
 import { takesTones } from '../voice/natural.ts';
+import { startWork } from '../works.ts';
 import { readGloss, readGlosses } from './glosses.ts';
 import { cleanText, readWritten, splitTitle } from './layout.ts';
 import {
@@ -72,6 +73,10 @@ async function save(textId: string, learner: Learner, written: string, more: Mor
 const reportTo = (report: (progress: TextSoFar) => void) => (text: string) =>
 	report(readWritten(text));
 
+/** In words, as a long one takes longer. */
+const sizeOf = (request: TextRequest | null) =>
+	request && 'length' in request ? LENGTHS[request.length] : 0;
+
 /** Writes a text that has been asked for. */
 export const startWriting = ({
 	id,
@@ -79,9 +84,8 @@ export const startWriting = ({
 	request,
 	unit: unitId
 }: Pick<Text, 'id' | 'courseId' | 'request'> & Partial<Pick<Text, 'unit'>>) =>
-	startJob<TextSoFar>(
-		textJob(id),
-		'write',
+	startWork<TextSoFar>(
+		{ kind: 'text', id, courseId, size: sizeOf(request) },
 		async (report) => {
 			const learner = await learnerOfCourse(courseId);
 			if (!request) return;
@@ -164,9 +168,8 @@ const LONG = 8 * 60_000;
 
 /** Copies the text out of photos or a PDF. Without Claude, `fallback` has to do. */
 export const startCopying = (id: string, courseId: string, files: ClaudeFile[], fallback = '') =>
-	startJob<TextSoFar>(
-		textJob(id),
-		'copy',
+	startWork<TextSoFar>(
+		{ kind: 'copy', id, courseId, size: files.length },
 		async (report) => {
 			const learner = await learnerOfCourse(courseId);
 			try {

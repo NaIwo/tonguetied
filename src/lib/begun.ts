@@ -1,0 +1,62 @@
+// What somebody has begun or asked for, in words. See server/begun.ts, which finds it.
+import type { Making } from './making.ts';
+import type { Way } from './server/ways.ts';
+
+export type State =
+	| ({ is: 'making' } & Making)
+	/** Nothing was made, and why. */
+	| { is: 'failed'; why: string; canRetry: boolean }
+	/** It is there, and they have done nothing with it. */
+	| { is: 'ready' }
+	/** `left`: what comes back at the end, as it went wrong. A talk has no numbers. */
+	| { is: 'begun'; done?: number; of?: number; left?: number }
+	/** What came of it, if there is anything to count. */
+	| { is: 'done'; right?: number; of?: number };
+
+export type Begun = {
+	way: Way;
+	id: string;
+	href: string;
+	/** "8 exercises", "A recording": to go before the title. */
+	what: string;
+	title: string;
+	/** What the title is written in, if it is not the interface. */
+	lang?: string | undefined;
+	/** The unit of the path it is for. */
+	unit: string | null;
+	state: State;
+	/** They have not seen anything of it yet. */
+	isNew: boolean;
+	at: Date;
+	/** "today", "yesterday", "20 December". */
+	when: string;
+};
+
+/** Stands for "what I got wrong" in place of a topic. */
+export const YOUR_MISTAKES = 'Your mistakes';
+
+/** How far it is, or what came of it. */
+export function describeState({ way, state, when }: Pick<Begun, 'way' | 'state' | 'when'>) {
+	const parts = (what: string) => [what, when].filter(Boolean).join(' · ');
+	switch (state.is) {
+		case 'making':
+			return 'Being written';
+		case 'failed':
+			return parts('Could not be made');
+		case 'ready':
+			return parts('Ready');
+		case 'done':
+			return parts(state.of ? `${state.right} of ${state.of} right` : 'Done');
+		case 'begun': {
+			const { done = 0, of = 0, left = 0 } = state;
+			if (!of) return when;
+			if (way === 'reading') return parts(`Page ${done} of ${of}`);
+			const open = of - done || left;
+			if (way === 'listening') return parts(`${open} ${open === 1 ? 'question' : 'questions'} left`);
+			return parts(done < of ? `${done} of ${of} done` : `${left} left`);
+		}
+	}
+}
+
+/** What nobody has come back to for this many days is not on Today any more. It stays in its place. */
+export const FORGOTTEN_AFTER = 14;

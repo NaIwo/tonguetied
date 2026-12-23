@@ -4,7 +4,6 @@ import type { ClipKind, Line } from '../../listening.ts';
 import { findUnit } from '../../path.ts';
 import { SPOKEN_LANGUAGES, type Spoken } from '../../speech.ts';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
-import { startJob } from '../jobs.ts';
 import { learnerOfCourse } from '../learner.ts';
 import { describeError } from '../log.ts';
 import { describeUnit, getPath } from '../path.ts';
@@ -13,6 +12,7 @@ import { getPracticeSettings } from '../users.ts';
 import { takesTones } from '../voice/natural.ts';
 import { getVoice, prepareSounds } from '../voice/voice.ts';
 import { wordsInProgress } from '../words/reviews.ts';
+import { startWork } from '../works.ts';
 import { planFor } from './plan.ts';
 import { clipPrompt, clipRequest } from './prompts.ts';
 import { complete, readScript, type Script } from './script.ts';
@@ -128,9 +128,8 @@ async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
 
 /** Writes a clip that has been asked for. */
 export const startClip = (clip: Clip) =>
-	startJob<ClipSoFar>(
-		clipJob(clip.id),
-		'clip',
+	startWork<ClipSoFar>(
+		{ kind: 'clip', id: clip.id, courseId: clip.courseId },
 		(report) => writeClip(clip, report).finally(() => unfinished.delete(clip.id)),
 		explainFailure
 	);

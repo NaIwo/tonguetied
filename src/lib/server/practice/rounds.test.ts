@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { YOUR_MISTAKES } from '../../begun.ts';
 import type { Checked } from '../../exercises/check.ts';
 import type { Exercise } from '../../exercises/types.ts';
 import { closeDb, db, migrate } from '../db.ts';
@@ -22,7 +23,6 @@ import {
 	settleDispute,
 	titleOf,
 	unfinishedRound,
-	YOUR_MISTAKES,
 	type NewRound,
 	type Round
 } from './rounds.ts';

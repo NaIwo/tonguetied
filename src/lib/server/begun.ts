@@ -1,0 +1,231 @@
+// Everything somebody has begun or asked for, whatever place it belongs to: rounds, recordings, texts
+// and talks, each with how far it is. This is the one way to ask for them. Nothing is left out: what
+// could not be made says so, also when the app was stopped in the middle of it.
+import { and, count, desc, eq, gt, inArray, isNull, max, sql, type SQL } from 'drizzle-orm';
+import { FORGOTTEN_AFTER, type Begun, type State } from '../begun.ts';
+import { findUnit } from '../path.ts';
+import type { Clock } from './day.ts';
+import { db } from './db.ts';
+import { currentJob } from './jobs.ts';
+import { explainedIn, type Learner } from './learner.ts';
+import { titleOf as titleOfRound } from './practice/rounds.ts';
+import {
+	clips,
+	exercises,
+	lessons,
+	messages,
+	rounds,
+	textPages,
+	texts,
+	works
+} from './schema.ts';
+import { titleOf as titleOfLesson } from './teacher/lessons.ts';
+import type { Way } from './ways.ts';
+import { CUT_OFF, failureOf, makingOf, workJob, type Work } from './works.ts';
+
+type Found = Omit<Begun, 'when' | 'isNew'> & { work: Work | null };
+/** All of a course, or only these. */
+type Which = { courseId: string; ids?: string[] | undefined };
+
+const latest = (...dates: (Date | null | undefined)[]) =>
+	new Date(Math.max(...dates.map((date) => date?.getTime() ?? 0)));
+const isGoingOn = (work: Work | null, id: string) =>
+	Boolean(work && currentJob(workJob(work.kind, id)));
+
+/** What there is to say while nobody has done anything with it. */
+async function untouched(work: Work | null, id: string, isThere: boolean): Promise<State> {
+	const making = await makingOf(work);
+	if (making) return { is: 'making', ...making };
+	const why = failureOf(work, isGoingOn(work, id));
+	if (isThere && !why) return { is: 'ready' };
+	// The files a text was in are not kept.
+	return { is: 'failed', why: why ?? CUT_OFF, canRetry: work?.kind !== 'copy' };
+}
+
+const isOwn = sql`${exercises.content} ->> 'again' is null`;
+/** Of a round, without what came back at its end. */
+const counts = {
+	total: sql<number>`count(${exercises.id}) filter (where ${isOwn})`.mapWith(Number),
+	done: sql<number>`count(${exercises.result}) filter (where ${isOwn})`.mapWith(Number),
+	right: sql<number>`count(${exercises.id}) filter (where ${isOwn} and ${exercises.result} <> 'wrong')`.mapWith(Number),
+	left: sql<number>`count(${exercises.id}) filter (where ${exercises.result} is null)`.mapWith(Number),
+	answeredAt: max(exercises.answeredAt)
+};
+
+async function findRounds({ courseId, ids }: Which): Promise<Found[]> {
+	const rows = await db
+		.select({ round: rounds, work: works, ...counts })
+		.from(rounds)
+		.leftJoin(exercises, eq(exercises.roundId, rounds.id))
+		.leftJoin(works, eq(works.roundId, rounds.id))
+		.where(and(eq(rounds.courseId, courseId), isNull(rounds.clipId), ids && inArray(rounds.id, ids)))
+		.groupBy(rounds.id, works.id);
+	return Promise.all(
+		rows.map(async ({ round, work, total, done, right, left, answeredAt }) => {
+			const { id, unit, length, finishedAt } = round;
+			const isMissing = isGoingOn(work, id) || (work && !work.endedAt);
+			const of = isMissing ? Math.max(length, total) : total;
+			const state: State = !done
+				? await untouched(work, id, total > 0)
+				: finishedAt
+					? { is: 'done', right, of: total }
+					: { is: 'begun', done, of, left };
+			const size = total && !isMissing ? total : length;
+			return {
+				...{ way: 'practice' as const, id, href: `/practice/${id}`, unit, state, work },
+				...{ what: size === 1 ? 'An exercise' : `${size} exercises`, title: titleOfRound(round) },
+				at: latest(answeredAt, round.createdAt)
+			};
+		})
+	);
+}
+
+async function findClips({ courseId, ids }: Which, lang: string): Promise<Found[]> {
+	const rows = await db
+		.select({ clip: clips, finishedAt: rounds.finishedAt, work: works, ...counts })
+		.from(clips)
+		.leftJoin(rounds, eq(rounds.clipId, clips.id))
+		.leftJoin(exercises, eq(exercises.roundId, rounds.id))
+		.leftJoin(works, eq(works.clipId, clips.id))
+		.where(and(eq(clips.courseId, courseId), ids && inArray(clips.id, ids)))
+		.groupBy(clips.id, rounds.id, works.id);
+	return Promise.all(
+		rows.map(async ({ clip, finishedAt, work, total, done, right, left, answeredAt }) => {
+			const { id, unit, title, about } = clip;
+			/** There are none about it, so to have heard it is all. */
+			const isHeard = title && !total && (!work || work.openedAt);
+			const state: State = isHeard
+				? { is: 'done' }
+				: !done
+					? await untouched(work, id, Boolean(title))
+					: finishedAt
+						? { is: 'done', right, of: total }
+						: { is: 'begun', done, of: total, left };
+			return {
+				...{ way: 'listening' as const, id, href: `/listening/${id}`, unit, state, work },
+				...{ what: 'A recording', title: title || about || findUnit(unit)?.title || '' },
+				lang: title ? lang : undefined,
+				at: latest(answeredAt, work?.openedAt, clip.createdAt)
+			};
+		})
+	);
+}
+
+async function findTexts({ courseId, ids }: Which, lang: string): Promise<Found[]> {
+	const rows = await db
+		.select({ text: texts, work: works, pages: count(textPages.id) })
+		.from(texts)
+		.leftJoin(textPages, eq(textPages.textId, texts.id))
+		.leftJoin(works, eq(works.textId, texts.id))
+		.where(and(eq(texts.courseId, courseId), ids && inArray(texts.id, ids)))
+		.groupBy(texts.id, works.id);
+	return Promise.all(
+		rows.map(async ({ text, work, pages }) => {
+			const { id, unit, title, request, position, readAt, finishedAt } = text;
+			const about = request && 'about' in request ? request.about : '';
+			const state: State = finishedAt
+				? { is: 'done' }
+				: readAt && title
+					? { is: 'begun', done: position, of: pages }
+					: await untouched(work, id, Boolean(title));
+			return {
+				...{ way: 'reading' as const, id, href: `/reading/${id}`, unit, state, work },
+				...{ what: 'A text', title: title || about || findUnit(unit)?.title || '' },
+				lang: title ? lang : undefined,
+				at: latest(readAt, text.createdAt)
+			};
+		})
+	);
+}
+
+/** Those in which nobody has said anything are there again when the next one begins. */
+async function findTalks({ courseId }: Which, lang: string): Promise<Found[]> {
+	const said = sql`count(*) filter (where ${messages.author} = 'learner')`;
+	const rows = await db
+		.select({
+			lesson: lessons,
+			at: max(messages.createdAt),
+			isOver: sql<boolean>`coalesce(${lessons.reviewedUpTo}::text >= max(${messages.id}::text), false)`
+		})
+		.from(lessons)
+		.innerJoin(messages, eq(messages.lessonId, lessons.id))
+		.where(eq(lessons.courseId, courseId))
+		.groupBy(lessons.id)
+		.having(gt(said, 0));
+	return rows.map(({ lesson, at, isOver }) => ({
+		...{ way: 'lesson' as const, id: lesson.id, href: `/lessons/${lesson.id}`, unit: lesson.unit },
+		...{ what: 'A talk', title: titleOfLesson(lesson), lang: lesson.title ? lang : undefined },
+		...{ state: { is: isOver ? 'done' : 'begun' }, work: null },
+		at: latest(at, lesson.createdAt)
+	}));
+}
+
+const DAY_OF_YEAR = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const WITH_YEAR = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+const MANY_DAYS = 300;
+
+/** The day of something, where they are. */
+export function describeDay(moment: Date, clock: Clock) {
+	const days = clock.daysSince(moment);
+	if (days <= 0) return 'today';
+	if (days === 1) return 'yesterday';
+	return (days < MANY_DAYS ? DAY_OF_YEAR : WITH_YEAR).format(clock.dateOf(moment));
+}
+
+const find = (learner: Learner, way: Way, ids?: string[]) => {
+	const { courseId, learning } = learner;
+	const which = { courseId, ids };
+	switch (way) {
+		case 'lesson':
+			return findTalks(which, explainedIn(learner).code);
+		case 'practice':
+			return findRounds(which);
+		case 'listening':
+			return findClips(which, learning.code);
+		case 'reading':
+			return findTexts(which, learning.code);
+	}
+};
+
+const inOrder = (found: Found[], clock: Clock): Begun[] =>
+	found
+		.sort((a, b) => b.at.getTime() - a.at.getTime())
+		.map(({ work, ...one }) => ({
+			...one,
+			isNew: Boolean(work && !work.openedAt),
+			when: describeDay(one.at, clock)
+		}));
+
+const EVERYWHERE: Way[] = ['lesson', 'practice', 'listening', 'reading'];
+
+/** Everything of a place, or of all of them, the latest first. */
+export const listBegun = async (learner: Learner, clock: Clock, way?: Way) =>
+	inOrder((await Promise.all((way ? [way] : EVERYWHERE).map((one) => find(learner, one)))).flat(), clock);
+
+/**
+ * What they have asked for and not seen yet: being made, ready, or not made after all. This is asked
+ * with every page, so it looks only at these.
+ */
+export async function listNews(learner: Learner, clock: Clock): Promise<Begun[]> {
+	const unseen = await db
+		.select()
+		.from(works)
+		.where(
+			and(
+				eq(works.courseId, learner.courseId),
+				isNull(works.openedAt),
+				gt(works.startedAt, clock.startOfDay(-FORGOTTEN_AFTER))
+			)
+		)
+		.orderBy(desc(works.startedAt));
+	const all: [Way, (string | null)[]][] = [
+		['practice', unseen.map(({ roundId }) => roundId)],
+		['listening', unseen.map(({ clipId }) => clipId)],
+		['reading', unseen.map(({ textId }) => textId)]
+	];
+	const found = all.map(([way, some]) => {
+		const ids = some.filter((id) => id !== null);
+		return ids.length ? find(learner, way, ids) : [];
+	});
+	return inOrder((await Promise.all(found)).flat(), clock);
+}

@@ -35,6 +35,7 @@ import { NOTE_KINDS, type Cue, type Gloss, type Ease, type Kind, type Length } f
 import { TEACHER_STYLES } from '../teacher-styles.ts';
 import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
 import { CARD_STATES, DIRECTIONS, LINKS, WORD_KINDS } from '../words.ts';
+import { WORK_KINDS } from '../making.ts';
 import type { PackageSummary } from './anki/describe.ts';
 import type { AnkiPackage } from './anki/types.ts';
 import type { Topic } from './teacher/topics.ts';
@@ -72,6 +73,7 @@ export const unitState = pgEnum('unit_state', ['done', 'claimed', 'skipped']);
 export const quality = pgEnum('quality', QUALITIES);
 export const purpose = pgEnum('purpose', PURPOSES);
 export const judge = pgEnum('judge', JUDGES);
+export const workKind = pgEnum('work_kind', WORK_KINDS);
 export const inWriting = pgEnum('in_writing', IN_WRITING);
 /** In the order they were added, as another one would mean a migration. */
 export const aloud = pgEnum('aloud', ['matters', 'all', 'never']);
@@ -472,6 +474,8 @@ export const rounds = pgTable(
 		/** Null for a mix. */
 		kind: text().$type<ExerciseKind>(),
 		mode: answerMode().notNull(),
+		/** How many exercises they asked for. */
+		length: smallint().notNull().default(8),
 		createdAt: createdAt(),
 		finishedAt: timestamp({ withTimezone: true })
 	},
@@ -498,6 +502,40 @@ export const exercises = pgTable(
 		answeredAt: timestamp({ withTimezone: true })
 	},
 	(table) => [unique().on(table.roundId, table.number)]
+);
+
+/**
+ * What Claude makes for somebody, and how that went: a row for each round, recording and text, see
+ * works.ts. Without an end and without a job, it was cut off when the app stopped.
+ */
+export const works = pgTable(
+	'works',
+	{
+		id: id(),
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		kind: workKind().notNull(),
+		/** Which of these it is. */
+		roundId: uuid()
+			.unique()
+			.references(() => rounds.id, { onDelete: 'cascade' }),
+		clipId: uuid()
+			.unique()
+			.references(() => clips.id, { onDelete: 'cascade' }),
+		textId: uuid()
+			.unique()
+			.references(() => texts.id, { onDelete: 'cascade' }),
+		/** What makes one take longer than another of its kind, such as the number of exercises. */
+		size: smallint().notNull().default(0),
+		startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+		endedAt: timestamp({ withTimezone: true }),
+		/** Why nothing came of it, as they are told. */
+		failure: text(),
+		/** When they first saw something of it. */
+		openedAt: timestamp({ withTimezone: true })
+	},
+	(table) => [index().on(table.courseId), index().on(table.kind, table.endedAt)]
 );
 
 /** The vocabulary of a course: everything the learner has saved, is learning or knows. */
