@@ -85,7 +85,8 @@ when it starts.
   `Pronounce.svelte` is what is in it and in the exercise `aloud`. No scores, only what was surely off, and
   "I said it right" always wins. `rememberSaid` in `learner.ts` keeps those words until they stay right;
   `practice/aloud.ts` makes the exercises without Claude, and `aloudDue` tells Today. `ear/pairs.ts` has words
-  that differ in one sound. `quiet.ts` is "Can't talk now". A judge that does not answer is never a mistake.
+  that differ in one sound. What was off is told in letters (`ear/letters.ts`, `ear/explain.ts`), never in
+  phonetic symbols, and only where it is certain which letters they are. `quiet.ts` is "Can't talk now". A judge that does not answer is never a mistake.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
 - `src/lib/exercises/` says what an exercise is and whether an answer is right (`check.ts`, `compare.ts`),
   without Claude and the same in the browser and on the server. `spelling.ts` and `numbers.ts` know what
@@ -116,7 +117,7 @@ when it starts.
   its voice: what is bold is in the learned one.
 - How much is corrected (`src/lib/corrections.ts`) and that somebody talks changes from message to message,
   so `notesFor` puts it with the message: a changed system prompt would lose the cache of the session.
-  Mistakes held back until the end are kept with `isHeld` and shown once the lesson is over.
+  Mistakes held back until the end are kept with `isHeld` and shown once, with the summary.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `talk.ts` tries what is said aloud, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`

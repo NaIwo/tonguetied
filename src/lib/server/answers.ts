@@ -119,6 +119,16 @@ export async function inTurn<T>(questions: Question[], work: () => Promise<T>): 
 const LOOKED_UP_KEPT = 7 * 24 * 60 * 60_000;
 type Kept = Pick<ClaudeAnswer, 'text' | 'data' | 'sources'>;
 
+function questionOf(courseId: string, request: ClaudeRequest): Question {
+	const { task, model, effort, thinks, system, prompt, schema, web, files = [] } = request;
+	const pictures = files.map(({ type, data }) => [type, sha256(data)]);
+	return { about: [task, model, effort, thinks, system, prompt, schema, Boolean(web), pictures], courseId };
+}
+
+/** What `askOnce` knows already, in the order of the requests. */
+export const recallOnce = (courseId: string, requests: ClaudeRequest[]) =>
+	recall<Kept>(requests.map((request) => questionOf(courseId, request)));
+
 /**
  * Asks Claude, unless the very same has been asked for this course before. `isGood` says whether an
  * answer is one, as a failure is never kept.
@@ -129,16 +139,11 @@ export function askOnce(
 	isGood: (answer: Kept) => boolean,
 	from?: Origin
 ): Promise<Kept> {
-	const { task, model, effort, thinks, system, prompt, schema, web, files = [], onText } = request;
-	const pictures = files.map(({ type, data }) => [type, sha256(data)]);
-	const question = {
-		about: [task, model, effort, thinks, system, prompt, schema, Boolean(web), pictures],
-		courseId
-	};
+	const question = questionOf(courseId, request);
 	return inTurn([question], async () => {
 		const [known] = await recall<Kept>([question]);
 		if (known) {
-			onText?.(known.text);
+			request.onText?.(known.text);
 			return known;
 		}
 		const { text, data, sources, hasSearched } = await askClaude(request);

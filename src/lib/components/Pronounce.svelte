@@ -119,22 +119,29 @@
 			<p class={{ 'visually-hidden': filled }}>Nothing to correct.</p>
 		{:else if words.length}
 			<ul>
-				{#each words as { word, start, isMissing, like, sounds } (start)}
-					{const sound = $derived(sounds.find(({ expected, heard }) => expected && heard && expected !== heard))}
-					{const tip = $derived(tips[word])}
+				{#each words as { word, start, isMissing, like, tip: known, sounds } (start)}
+					{const own = $derived(sounds.filter(({ sure, letters }) => sure && letters))}
+					{const sound = $derived(own.find(({ near }) => near) ?? own[0])}
+					{const tip = $derived(tips[word] ?? (known ? { tip: known } : undefined))}
 					<li>
 						<div class="word">
 							<p>
-								<b lang={language}>{word}</b>
-								{#if isMissing}
-									was left out
+								<b lang={language}>
+									{#each piecesOf(word, own.flatMap(({ letters }) => letters ?? [])) as { text, isOff }, index (index)}{#if isOff}<mark>{text}</mark
+											>{:else}{text}{/if}{/each}</b
+								>{#if isMissing}
+									{' '}was left out
 								{:else if like}
-									sounded like <b lang={language}>{like}</b>
-								{:else if sound}
-									sounded like <span class="ipa">[{sound.heard}]</span>, not
-									<span class="ipa">[{sound.expected}]</span>
+									{' '}sounded like <b lang={language}>{like}</b>
+								{:else if sound?.letters}: <b lang={language}>{word.slice(sound.letters.start, sound.letters.end)}</b>
+									{#if sound.near}
+										sounded like <b lang={language}>{sound.near.letters}</b> in
+										<b lang={language}>{sound.near.word}</b>
+									{:else}
+										was off
+									{/if}
 								{:else}
-									was off
+									{' '}was off
 								{/if}
 							</p>
 							<Speak text={word} {language} />
@@ -287,10 +294,6 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
-	}
-
-	.ipa {
-		white-space: nowrap;
 	}
 
 	.link {

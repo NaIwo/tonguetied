@@ -104,6 +104,11 @@ export async function startFakeAzure(port = 0) {
 if (import.meta.main) {
 	const { troubles } = await startFakeAzure(Number(process.argv[2]));
 	// For trying out what happens then.
-	troubles.está = { score: 30, sounds: [{ score: 95 }, { name: 's', score: 10, heard: 'θ' }] };
-	troubles.calle = { score: 30, sounds: [{ name: 'k', score: 95 }, { name: 'ʎ', score: 10, heard: 'l' }] };
+	const [fine, off] = [{ score: 95 }, { score: 10 }];
+	const named = (names: string, wrong: string, heard: string) =>
+		names.split(' ').map((name) => (name === wrong ? { name, score: 10, heard } : { name, score: 95 }));
+	troubles.está = { score: 30, sounds: [fine, off, fine, fine] };
+	troubles.calle = { score: 30, sounds: [fine, fine, off, fine] };
+	troubles.think = { score: 30, sounds: named('θ ɪ ŋ k', 'θ', 'f') };
+	troubles.sheep = { score: 30, sounds: named('ʃ i p', 'i', 'ɪ') };
 }
