@@ -291,11 +291,19 @@ const PATIENCE = 12 * SECOND;
 /** Where bought sounds are kept. */
 export type Shelf = { read: () => Promise<Buffer | null>; keep: (sound: Buffer) => Promise<unknown> };
 
+const nameOf = ({ userId, key }: Offer) => `${userId}:${key}`;
+/** Whether this computer has just read the line in its place, and goes on doing so for a moment. */
+export const isLate = (offer: Offer) => Boolean(resting.get(nameOf(offer)));
+
 /** Null when it cannot be had now. */
 export async function buy(offer: Offer, { read, keep }: Shelf): Promise<Buffer | null> {
-	const { userId, key } = offer;
-	const name = `${userId}:${key}`;
-	if (resting.get(userId) || resting.get(`${userId}:${offer.speech.voice}`) || resting.get(name)) return null;
+	const { userId } = offer;
+	const name = nameOf(offer);
+	if (isLate(offer)) return null;
+	if (resting.get(userId) || resting.get(`${userId}:${offer.speech.voice}`)) {
+		resting.set(name, true, LINE_RESTS);
+		return null;
+	}
 	let purchase = buying.get(name);
 	if (!purchase) {
 		// It may have been bought since they looked, by another tap that was a little earlier.

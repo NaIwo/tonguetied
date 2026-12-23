@@ -7,7 +7,7 @@ import { describeError } from '../log.ts';
 import { SoundCache } from './cache.ts';
 import { hasLocalVoice, isInTheMaking, isLocalUp, isWorthAsking, readLater, readNow } from './local.ts';
 import { narratorOf } from './cast.ts';
-import { buy, canHear, getNatural, learnLanguages, modelOf, offerFor, tagOf } from './natural.ts';
+import { buy, canHear, getNatural, isLate, learnLanguages, modelOf, offerFor, tagOf } from './natural.ts';
 
 /** Change it with anything in `voice/` that changes how a line sounds. */
 const MODEL = 'supertonic-3-int8/3';
@@ -47,7 +47,10 @@ export async function soundOf(userId: string, line: Spoken, mayBuy = true): Prom
 	const tappedAt = performance.now();
 	const offer = await offerFor(userId, line);
 	let isCounted = false;
-	if (offer && offer !== 'unknown') {
+	const key = keyOf(line);
+	// Players fetch a sound in several parts, and must not be given the rest of another one.
+	const goesOn = offer && offer !== 'unknown' && isLate(offer) && (await sounds.has(key));
+	if (offer && offer !== 'unknown' && !goesOn) {
 		const kept = await sounds.read(offer.key);
 		if (kept) return { key: offer.key, sound: kept, isStandIn: false };
 		if (mayBuy) {
@@ -63,7 +66,6 @@ export async function soundOf(userId: string, line: Spoken, mayBuy = true): Prom
 	// They want to know how one voice sounds, and not another one.
 	if (line.as || !SPOKEN_LANGUAGES.includes(line.language)) return 'silent';
 
-	const key = keyOf(line);
 	const heard = (sound: Buffer): Sound => ({ key, sound, isStandIn: offer !== null });
 	const kept = await sounds.read(key);
 	if (kept) return heard(kept);

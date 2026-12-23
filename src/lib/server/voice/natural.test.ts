@@ -317,8 +317,31 @@ describe('when it does not work', () => {
 		vi.useRealTimers();
 		expect(await first).toBe('woman: despacio');
 		go();
-		await vi.waitFor(async () => expect(await hear(ola, 'despacio')).toBe('Lucia: despacio'));
+		const bought = async () => (await db.$count(sounds, eq(sounds.userId, ola))) === 1;
+		await vi.waitFor(async () => expect(await bought()).toBe(true));
+		// An iPhone asks for the rest of the same sound now, and must not get the end of another one.
+		expect(await hear(ola, 'despacio')).toBe('woman: despacio');
+		vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31_000 });
+		expect(await hear(ola, 'despacio')).toBe('Lucia: despacio');
+		vi.useRealTimers();
 		expect(natural.said).toHaveLength(1);
+	});
+
+	it('does not change its mind in the middle of a line when ElevenLabs answers again', async () => {
+		const ola = await somebody(GOOD_KEY);
+		const use = (key: string) =>
+			db.update(apiKeys).set({ sealed: seal(key, { userId: ola, purpose: 'elevenlabs' }) }).where(eq(apiKeys.userId, ola));
+		await use('sk_test_busy_0123456');
+		await hear(ola, 'antes');
+		expect(await hear(ola, 'ahora')).toBe('woman: ahora');
+		await use(GOOD_KEY);
+		const start = Date.now();
+		vi.useFakeTimers({ toFake: ['Date'], now: start + 6000 });
+		expect(await hear(ola, 'ahora')).toBe('woman: ahora');
+		expect(await hear(ola, 'luego')).toBe('Lucia: luego');
+		vi.setSystemTime(start + 31_000);
+		expect(await hear(ola, 'ahora')).toBe('Lucia: ahora');
+		vi.useRealTimers();
 	});
 
 	it('does not buy the same nothing again', async () => {
