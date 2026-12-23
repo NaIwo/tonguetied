@@ -7,6 +7,7 @@
 	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Save from '#lib/components/Save.svelte';
+	import Speak from '#lib/components/Speak.svelte';
 	import {
 		formatInterval,
 		LEVEL_NAMES,
@@ -22,6 +23,7 @@
 	const { word } = $derived(data);
 	const text = $derived(form?.text ?? word);
 	const paused = $derived(data.cards.length > 0 && data.cards.every((card) => card.suspended));
+	const hasCard = $derived(data.cards.length > 0 && Boolean(word.meaning));
 	const answered = $derived(data.cards.some(({ reps }) => reps));
 
 	const DAY = 24 * 60 * 60_000;
@@ -56,6 +58,7 @@
 	back={{ href: '/words', name: 'Words' }}
 >
 	{#snippet actions()}
+		{#if !hasCard}<Speak text={word.term} language={data.learning.code} />{/if}
 		<Menu label="This word">
 			{#if word.known}
 				<Form action="?/unknown">
@@ -98,7 +101,7 @@
 	<p class="level"><Level level={data.level} decorative /> {LEVEL_NAMES[data.level]}</p>
 	<div class="word">
 	<div class="side">
-	{#if data.cards.length && word.meaning}
+	{#if hasCard}
 		<div class="card">
 			<CardFace
 				{word}
@@ -107,6 +110,7 @@
 				design={data.design}
 				lang={data.learning.code}
 				native={data.native}
+				speak
 			/>
 		</div>
 	{:else if !data.cards.length && !word.known}

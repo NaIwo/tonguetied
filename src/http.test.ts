@@ -1,16 +1,25 @@
 // Talks to the production build over HTTP, the way a browser without JavaScript does.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { startFakeVoice } from './test/fake-voice.ts';
 
 const ORIGIN = 'http://localhost:3999';
 const PASSWORD = 'good-password';
 let server: ChildProcess;
+let voice: Awaited<ReturnType<typeof startFakeVoice>>;
+let sounds: string;
 let counter = 0;
 
 beforeAll(async () => {
+	voice = await startFakeVoice();
+	sounds = await mkdtemp(join(tmpdir(), 'sounds-'));
+	const more = { PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M', VOICE_URL: voice.url, VOICE_CACHE: sounds };
 	server = spawn('node', ['build'], {
-		env: { ...process.env, PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M' },
+		env: { ...process.env, ...more },
 		stdio: ['ignore', 'ignore', 'inherit']
 	});
 	await vi.waitFor(async () => expect((await fetch(`${ORIGIN}/health`)).status).toBe(200), {
@@ -19,8 +28,10 @@ beforeAll(async () => {
 	});
 }, 20_000);
 
-afterAll(() => {
+afterAll(async () => {
 	server.kill('SIGKILL');
+	await voice.close();
+	await rm(sounds, { recursive: true, force: true });
 });
 
 class Browser {
@@ -47,7 +58,7 @@ class Browser {
 		};
 	}
 
-	get = (path: string) => this.#request(path);
+	get = (path: string, headers = {}) => this.#request(path, { headers });
 	upload = (path: string, fields: Record<string, Blob>, fileName = 'deck.apkg') => {
 		const body = new FormData();
 		for (const [name, file] of Object.entries(fields)) body.set(name, file, fileName);
@@ -100,7 +111,7 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const stranger = new Browser();
 	const signIn = { status: 303, location: '/login' };
 	const lesson = '/lessons/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words'])
+	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/voice/es/woman?text=Hola'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
 	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
@@ -485,6 +496,40 @@ it('saves how to review', async () => {
 	const { html } = await browser.get('/settings/words');
 	expect(html).toContain('value="85"');
 	expect(html).toContain('value="orbit" aria-pressed="true"');
+});
+
+it('reads aloud, for those who are signed in', async () => {
+	const browser = await setUp();
+	const hello = '/voice/es/woman?text=%C2%A1Hola!';
+	const { status, headers, html } = await browser.get(hello);
+	expect(status).toBe(200);
+	expect(html).toContain('woman: ¡Hola!');
+	expect(headers.get('content-type')).toBe('audio/mpeg');
+	expect(headers.get('x-content-type-options')).toBe('nosniff');
+	expect(headers.get('cache-control')).toMatch(/^private, max-age=\d{7}, immutable$/);
+	const part = await browser.get(hello, { range: 'bytes=0-1' });
+	expect(part).toMatchObject({ status: 206, html: 'ID' });
+	expect(part.headers.get('content-range')).toMatch(/^bytes 0-1\/\d+$/);
+	expect(voice.heard).toHaveLength(1);
+
+	const long = encodeURIComponent('Hola. '.repeat(200));
+	for (const query of ['', '?text=', '?text=%F0%9F%91%8D', `?text=${long}`])
+		expect((await browser.get(`/voice/es/woman${query}`)).status).toBe(400);
+	for (const path of ['/voice/es/robot?text=a', '/voice/xx/woman?text=a', '/voice/es?text=a'])
+		expect((await browser.get(path)).status).toBe(404);
+	voice.status = 500;
+	const failed = await browser.get('/voice/es/woman?text=Adi%C3%B3s');
+	expect(failed.status).toBe(503);
+	expect(failed.headers.get('cache-control')).toBe('no-store');
+	voice.status = 200;
+	expect((await browser.get('/settings')).headers.get('content-security-policy')).toContain("media-src 'self'");
+});
+
+it('saves how fast to read aloud', async () => {
+	const browser = await setUp();
+	expect((await browser.post('/settings/listening', { speed: '80' })).status).toBe(200);
+	expect((await browser.post('/settings/listening', { speed: '79' })).status).toBe(400);
+	expect((await browser.get('/settings')).html).toContain('0.8×');
 });
 
 // Last, because it takes the server away.

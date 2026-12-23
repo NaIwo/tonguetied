@@ -17,6 +17,8 @@ export const SPOKEN_LANGUAGES = ['en', 'es', 'de', 'fr', 'it'];
 export const SPEEDS = [60, 80, 100, 120] as const;
 export type Speed = (typeof SPEEDS)[number];
 export const isSpeed = (value: number): value is Speed => SPEEDS.some((speed) => speed === value);
+/** "0.8×" */
+export const speedName = (speed: number) => `${speed / 100}×`;
 
 /** The longest line. Longer text has to be cut, see `linesOf`. */
 export const SPEECH_MAX = 600;

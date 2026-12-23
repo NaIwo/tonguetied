@@ -4,6 +4,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import { LEVEL_NAMES } from '#lib/levels.ts';
+	import { speedName } from '#lib/speech.ts';
 	import { TEACHER_STYLE_NAMES } from '#lib/teacher-styles.ts';
 	import type { PageProps } from './$types';
 
@@ -20,6 +21,7 @@
 		[
 			['teacher', 'Teacher', TEACHER_STYLE_NAMES[settings.teacherStyle].title],
 			['words', 'Flashcards', CARD_DESIGN_NAMES[data.design]],
+			['listening', 'Listening', speedName(data.voice.speed)],
 			['claude', 'Claude', data.isConnected ? 'Connected' : 'Not connected']
 		],
 		[
