@@ -32,8 +32,10 @@
 	const done = $derived(doings.filter(({ total }) => total));
 	const dayName = new Intl.DateTimeFormat('en', { weekday: 'short', day: 'numeric', month: 'short' });
 	const shortName = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
+	/** A day begins at four; at noon it has the same name on a server elsewhere. */
+	const noonOf = (index: number) => (days[index]?.getTime() ?? 0) + 8 * 60 * MINUTE;
 	const nameOf = (index: number) =>
-		index === days.length - 1 ? 'Today' : days[index] ? dayName.format(days[index]) : '';
+		index === days.length - 1 ? 'Today' : dayName.format(noonOf(index));
 	const didOn = (index: number) =>
 		done.flatMap(({ doing, days }) => (days[index] ? say(doing, days[index]) : []));
 	/** The latest first. */
@@ -83,7 +85,7 @@
 		{/each}
 	</ul>
 	<p class="axis muted" aria-hidden="true">
-		<span>{days[0] && shortName.format(days[0])}</span><span>Today</span>
+		<span>{shortName.format(noonOf(0))}</span><span>Today</span>
 	</p>
 </div>
 
@@ -129,8 +131,9 @@
 
 	a {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.6rem;
+		gap: 0 0.6rem;
 		min-height: 2.75rem;
 		text-decoration: none;
 	}
@@ -139,8 +142,9 @@
 		color: var(--muted);
 	}
 
-	.name {
-		flex: 1;
+	/* Below the name, if there is no room beside it. */
+	a small {
+		margin-inline-start: auto;
 	}
 
 	a:hover .name {
@@ -231,6 +235,7 @@
 
 		a small {
 			grid-column: 2;
+			margin: 0;
 		}
 
 		.axis {
