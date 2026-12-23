@@ -1,6 +1,6 @@
 import type { AnswerMode, Exercise, ExerciseKind } from '../../exercises/types.ts';
 import { explainedIn, type Learner } from '../learner.ts';
-import { genderRules, notTheOwner } from '../teacher/prompts.ts';
+import { genderRules, listedOf, notTheOwner } from '../teacher/prompts.ts';
 
 /** The kinds that Claude writes. What is to be said aloud is made here, see aloud.ts. */
 export type PracticeKind = Exclude<
@@ -52,6 +52,7 @@ Both words as they stand in the sentences, in the same form. Each sentence makes
 export function roundPrompt(learner: Learner, kinds: PracticeKind[], mode: AnswerMode) {
 	const { learning, native, level } = learner;
 	const [L, N, E] = [learning.name, native.name, explainedIn(learner).name];
+	const listed = listedOf(learning.code);
 	return `You write exercises for one ${L} learner at level ${level} (CEFR), who does them on a phone. An app checks the answers by comparing them with yours, so whoever answers correctly in a way you did not think of is told that they are wrong. That is the worst that can happen here. The second worst is an exercise that nobody can get wrong.
 
 # Every exercise
@@ -71,7 +72,7 @@ export function roundPrompt(learner: Learner, kinds: PracticeKind[], mode: Answe
 
 "can": the number of what the exercise helps them to do, from the list of the unit. Only if it really does.
 "mistake": the number of the mistake it comes back to.
-"word": a ${L} word in the exercise, as a dictionary lists it, with its article, that is worth putting on a flashcard at ${level}. At most four in the round, and none they already learn.
+"word": a ${L} word in the exercise, as a dictionary lists it, with its article, that is worth putting on a flashcard at ${level}. At most four in the round, and none they already learn.${listed && ` ${listed}`}
 
 # Kinds
 

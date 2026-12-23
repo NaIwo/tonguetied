@@ -33,6 +33,20 @@ const TALKS: { persona: string; greeting: string; said: string[] }[] = [
 		persona: 'intermediate',
 		greeting: 'Hallo Robin! Was hast du am Wochenende gemacht?',
 		said: ['Ich habe nach Berlin gefahren, mit mein Bruder.', 'Wir haben ein Konzert besucht und danach sind wir essen gegangen.', 'Das Essen war gut, aber teuer. Wir haben fünfzig Euro bezahlen.']
+	},
+	{
+		persona: 'polish',
+		greeting: 'Hi Robin! You sit down in a small café in Kraków and the waiter asks: **Dzień dobry, co podać?** What do you say?',
+		said: ['Dzień dobry. Ja chcę kawa z mleko, prosze.', 'Ile kosztuje dwa kawy?', 'Why is it kawę and not kawa?']
+	},
+	{
+		persona: 'polish-german',
+		greeting: 'Cześć, Robin! Jak poszła przeprowadzka?',
+		said: [
+			'Wczoraj ja kupowałem nowe łóżko, ale nie mam jeszcze szafę.',
+			'Pomagali mi pięć osoby i czekaliśmy dwie godziny dla samochodu.',
+			'Kiedy byłem mały, napisałem listy do babci każdy tydzień.'
+		]
 	}
 ];
 const [out = '', inWriting = 'all', loud = 'matters', how = 'spoken'] = process.argv.slice(2);

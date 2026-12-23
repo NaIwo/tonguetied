@@ -158,6 +158,40 @@ const CASES: Record<string, Case> = {
 			{ quote: 'out of order', kind: 'rephrase' }
 		]
 	},
+	polish: {
+		...persona('polish'),
+		called: 'Sam',
+		unit: 'at-the-cafe',
+		topic: '',
+		found: [
+			['odjechał', 'Autobus właśnie odjechał.'],
+			['rogu', 'Ola wchodzi do kawiarni na rogu.'],
+			['patrzy', 'Ola patrzy na stolik pod oknem.'],
+			['ludzi', 'W środku jest dużo ludzi.'],
+			['zimną', 'Poproszę zimną wodę.']
+		],
+		about: '',
+		asks: [
+			{ quote: 'Nie ma tam nikogo.', kind: 'explain' },
+			{ quote: 'wraca', kind: 'examples' }
+		]
+	},
+	'polish-german': {
+		...persona('polish-german'),
+		called: 'Jonas',
+		topic: 'Ärger mit dem Vermieter',
+		found: [
+			['zamyślony', 'Był zawsze głęboko zamyślony.'],
+			['wziął', 'Na wszelki wypadek wziął parasol.'],
+			['dał sobie radę', 'Nikt mu nie pomógł, ale dał sobie radę.'],
+			['przyzwyczaiła się', 'Szybko przyzwyczaiła się do hałasu.']
+		],
+		about: 'eine Wohnung in Łódź und ein seltsamer Vermieter',
+		asks: [
+			{ quote: 'posuwał się z wolna', kind: 'explain' },
+			{ quote: 'chodził', kind: 'question', question: 'Dlaczego nie „szedł”?' }
+		]
+	},
 	free: {
 		...persona('old-mistakes'),
 		called: 'Kuba',

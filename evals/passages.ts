@@ -54,6 +54,32 @@ We were all feeling seedy, and we were getting quite nervous about it. Harris sa
 It is a most extraordinary thing, but I never read a patent medicine advertisement without being impelled to the conclusion that I am suffering from the particular disease therein dealt with in its most virulent form.`,
 		taps: ['seedy', 'come']
 	},
+	polish: {
+		title: 'Kapelusz',
+		body: `Ola wchodzi do kawiarni na rogu i zamawia kawę z mlekiem. Kelner ma na imię Marek i bardzo się dziś spieszy.
+
+– Coś jeszcze? – pyta.
+
+– Tak, poproszę szarlotkę.
+
+Marek wraca z dwiema szarlotkami.
+
+– Przepraszam, chciałam tylko jedną.
+
+– Druga jest dla pana w kapeluszu. Mówi, że panią zna.
+
+Ola patrzy na stolik pod oknem. Nie ma tam nikogo. Na krześle leży szary kapelusz, a pod nim kartka: „Czekam na przystanku, tam gdzie zawsze”. Ola nie ma zegarka, ale wie, że jest późno. Zostawia pieniądze na stole i wychodzi na ulicę. Autobus właśnie odjechał.`,
+		taps: ['spieszy', 'rogu']
+	},
+	'polish-german': {
+		title: 'Katarynka',
+		body: `Na ulicy Miodowej co dzień około południa można było spotkać jegomościa w pewnym wieku, który chodził z placu Krasińskich ku ulicy Senatorskiej. Latem nosił on wykwintne, ciemnogranatowe palto, popielate spodnie od pierwszorzędnego krawca, buty połyskujące jak zwierciadła — i nieco wyszarzany cylinder.
+
+Jegomość miał twarz rumianą, szpakowate faworyty i siwe, łagodne oczy. Chodził pochylony, trzymając ręce w kieszeniach. W dzień pogodny nosił pod pachą laskę, w pochmurny — dźwigał jedwabny parasol angielski.
+
+Był zawsze głęboko zamyślony i posuwał się z wolna.`,
+		taps: ['wyszarzany', 'pewnym']
+	},
 	advanced: {
 		title: 'La Parure',
 		body: `C'était une de ces jolies et charmantes filles, nées, comme par une erreur du destin, dans une famille d'employés. Elle n'avait pas de dot, pas d'espérances, aucun moyen d'être connue, comprise, aimée, épousée par un homme riche et distingué ; et elle se laissa marier avec un petit commis du ministère de l'Instruction publique.
