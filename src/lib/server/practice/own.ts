@@ -60,7 +60,7 @@ export function gapFrom(
 	).slice(0, WRONG_OPTIONS);
 	if (mode === 'choose' && (word.kind === 'other' || wrong.length < WRONG_OPTIONS)) return null;
 	return {
-		...{ kind: 'gap', target: { name: bare }, why: explain(word) },
+		...{ kind: 'gap', target: { name: bare }, why: explain(word), fromCard: true },
 		before: example.slice(0, place.index),
 		after: example.slice(place.index + bare.length),
 		meaning: exampleMeaning,
@@ -79,12 +79,16 @@ export function lettersFrom(word: Known): Exercise | null {
 	let tiles = shuffled(letters);
 	for (let tries = 0; tiles.join('') === bare && tries < 10; tries++) tiles = shuffled(letters);
 	if (tiles.join('') === bare) return null;
-	const about = { kind: 'build', target: { name: bare }, why: explain(word) } as const;
-	return { ...about, meaning, isWord: true, tiles, accepted: [bare] };
+	const about = { target: { name: bare }, why: explain(word), fromCard: true } as const;
+	return { kind: 'build', ...about, meaning, isWord: true, tiles, accepted: [bare] };
 }
 
-/** What they once got wrong, if a single word made the difference. */
+/**
+ * What they said in a lesson, if a single word made it wrong. A wrong answer to an exercise can be a
+ * good sentence that only did not mean what was asked.
+ */
 export function mistakeFrom(mistake: OpenMistake, mode: AnswerMode, language: string): Exercise | null {
+	if (!mistake.isFromLesson) return null;
 	const [wrong, right] = [mistake.wrong, mistake.right].map((text) => text.trim().split(/\s+/));
 	if (!wrong || !right || right.length < 3 || right.length > SENTENCE.max) return null;
 	const places = right.flatMap((word, at) => (isSame(word, wrong[at] ?? '', language) ? [] : [at]));

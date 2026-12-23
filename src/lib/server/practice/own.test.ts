@@ -3,10 +3,12 @@ import { hintFor } from '../../exercises/ask.ts';
 import { accept, check } from '../../exercises/check.ts';
 import type { Exercise } from '../../exercises/types.ts';
 import { closeDb, db, migrate } from '../db.ts';
-import { currentLearner, type Learner } from '../learner.ts';
+import { currentLearner, listOpenMistakes, type Learner } from '../learner.ts';
 import { cards, users, words } from '../schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from '../users.ts';
 import { gapFrom, lettersFrom, mistakeFrom, ownExercises } from './own.ts';
+import { answerExercise, findRound, readRound } from './rounds.ts';
+import { newRound } from './writer.ts';
 
 const LANGUAGES = { learning: 'es', native: 'en' };
 const noun = (bare: string, meaning: string, more = {}) => ({
@@ -66,7 +68,7 @@ it('has the letters of a word put in order', () => {
 });
 
 describe('what they got wrong', () => {
-	const mistake = { ids: ['1'], wrong: 'Hoy soy cansado.', right: 'Hoy estoy cansado.', why: 'A state.' };
+	const mistake = { ids: ['1'], wrong: 'Hoy soy cansado.', right: 'Hoy estoy cansado.', why: 'A state.', isFromLesson: true };
 
 	it('comes back if it was one word', () => {
 		expect(mistakeFrom(mistake, 'type', 'es')).toMatchObject({
@@ -83,6 +85,7 @@ describe('what they got wrong', () => {
 		for (const right of rights) expect(mistakeFrom({ ...mistake, right }, 'type', 'es')).toBeNull();
 		expect(mistakeFrom({ ...mistake, wrong: 'soy', right: 'estoy' }, 'type', 'es')).toBeNull();
 		expect(mistakeFrom({ ...mistake, why: '' }, 'type', 'es')).toBeNull();
+		expect(mistakeFrom({ ...mistake, isFromLesson: false }, 'type', 'es')).toBeNull();
 	});
 });
 
@@ -142,6 +145,17 @@ describe('for a round', () => {
 		await learn('review');
 		const recent = TERMS.slice(1).flatMap((term) => lettersFrom(noun(term, 'x')) ?? []);
 		expect((await ask({ recent })).map(({ target }) => target.name)).toEqual(['playa']);
+	});
+
+	it('does not take another word for a mistake in the language', async () => {
+		await learn('review');
+		const id = await newRound(sam, { about: '', kind: 'gap', mode: 'choose' });
+		const round = await findRound(sam.courseId, id);
+		if (!round) throw new Error('No round');
+		const [first] = await readRound(round);
+		await answerExercise(round, first?.number ?? 0, 'casa');
+		expect((await readRound(round))[0]?.result).toBe('wrong');
+		expect(await listOpenMistakes(sam.courseId)).toEqual([]);
 	});
 
 	it('leaves out words they have not seen yet', async () => {

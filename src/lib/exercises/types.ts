@@ -33,6 +33,8 @@ type Base = {
 	target: Target;
 	/** One line in the language of explanations: why the answer is what it is. */
 	why: string;
+	/** Made from a flashcard. Another word there is wrong, but no mistake in the language. */
+	fromCard?: true;
 	/** It went wrong a moment ago and comes back. */
 	again?: true;
 	/** What Claude said about an answer the learner thought was right too. */

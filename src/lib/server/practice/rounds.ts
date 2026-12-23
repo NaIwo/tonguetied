@@ -232,7 +232,7 @@ export async function answerExercise(round: Round, number: number, answer: strin
 		await tx.update(exercises).set(change).where(eq(exercises.id, row.id));
 		if (checked.result === 'wrong' && !content.again) {
 			if (!round.clipId) await append(tx, id, [{ ...content, again: true }]);
-			const mistake = mistakeIn(content, answer, checked);
+			const mistake = content.fromCard ? null : mistakeIn(content, answer, checked);
 			if (mistake) await tx.insert(mistakes).values({ courseId, ...mistake, why: content.why });
 		}
 		return { ...row, ...change, checked };

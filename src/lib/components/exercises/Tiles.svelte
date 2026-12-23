@@ -73,7 +73,7 @@
 
 	/* As high as two rows, so that nothing moves while it is filled. */
 	.line {
-		min-height: 7.25rem;
+		min-height: 7.75rem;
 		padding: 0.6rem;
 		border: 2px solid var(--separator);
 		border-radius: var(--bubble);

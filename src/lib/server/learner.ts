@@ -1,5 +1,5 @@
 // What the app knows about a person learning a language. Shared by every way of learning.
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { INTERESTS_MAX } from '../validation.ts';
 import type { Level } from '../levels.ts';
@@ -136,12 +136,22 @@ export const forgetIdeas = (userId: string) =>
 	db.update(courses).set({ topics: null, textIdeas: null }).where(eq(courses.userId, userId));
 
 /** A mistake to come back to. The same one made several times is listed once. */
-export type OpenMistake = { ids: string[]; wrong: string; right: string; why: string };
+export type OpenMistake = {
+	ids: string[];
+	wrong: string;
+	right: string;
+	why: string;
+	/** Not from an exercise. */
+	isFromLesson: boolean;
+};
 
 /** Mistakes the learner has not put right yet, latest first; optionally only from before a message. */
 export async function listOpenMistakes(courseId: string, beforeMessage?: string): Promise<OpenMistake[]> {
 	const rows = await db
-		.select({ id: mistakes.id, wrong: mistakes.wrong, right: mistakes.right, why: mistakes.why })
+		.select({
+			...{ id: mistakes.id, wrong: mistakes.wrong, right: mistakes.right, why: mistakes.why },
+			isFromLesson: sql<boolean>`${mistakes.messageId} is not null`
+		})
 		.from(mistakes)
 		.where(
 			and(
@@ -158,8 +168,10 @@ export async function listOpenMistakes(courseId: string, beforeMessage?: string)
 	for (const { id, ...mistake } of rows) {
 		const key = `${mistake.wrong}\n${mistake.right}`.toLowerCase();
 		const same = distinct.get(key);
-		if (same) same.ids.push(id);
-		else distinct.set(key, { ids: [id], ...mistake });
+		if (same) {
+			same.ids.push(id);
+			same.isFromLesson ||= mistake.isFromLesson;
+		} else distinct.set(key, { ids: [id], ...mistake });
 	}
 	return [...distinct.values()].slice(0, 15);
 }

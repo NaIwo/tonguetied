@@ -16,13 +16,13 @@
 	let { data, form }: PageProps = $props();
 
 	/** What there will be, while it is still being written. */
-	let coming = $state<RoundSoFar | null>(null);
-	let written = 0;
-	function onprogress(progress: RoundSoFar | null) {
-		coming = progress;
-		if (!progress || progress.written <= written) return;
-		written = progress.written;
-		void invalidateAll();
+	let progress = $state<RoundSoFar & { round: string }>();
+	const coming = $derived(data.job && progress?.round === data.id ? progress : null);
+	function onprogress(latest: RoundSoFar | null) {
+		if (!latest) return;
+		const isMore = progress?.round !== data.id || latest.written > progress.written;
+		progress = { ...latest, round: data.id };
+		if (isMore) void invalidateAll();
 	}
 
 	/** Which one is on the page. It stays there once it is answered, until they go on. */

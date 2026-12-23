@@ -3,7 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { closeDb, db, migrate } from '../db.ts';
 import { jobFinished, lastFailure } from '../jobs.ts';
 import { currentLearner, listOpenMistakes, type Learner } from '../learner.ts';
-import { exercises, mistakes, users } from '../schema.ts';
+import { exercises, messages, mistakes, users } from '../schema.ts';
+import { createLesson } from '../teacher/lessons.ts';
 import {
 	createUser,
 	setLearningLanguage,
@@ -43,6 +44,14 @@ async function write(asked: Partial<Parameters<typeof newRound>[1]> = {}) {
 	startRound(round);
 	await jobFinished(roundJob(id));
 	return round;
+}
+
+async function say(wrong: string, right: string) {
+	const { id: lessonId } = await createLesson(sam.courseId);
+	const said = { lessonId, author: 'learner' as const, text: wrong };
+	const [message] = await db.insert(messages).values(said).returning({ id: messages.id });
+	const mistake = { courseId: sam.courseId, messageId: message?.id, wrong, right, why: 'x' };
+	await db.insert(mistakes).values(mistake);
 }
 
 describe('which kinds a round has', () => {
@@ -107,10 +116,8 @@ it('knows which mistake an exercise is about', async () => {
 it('begins with exercises of its own, and Claude writes fewer', async () => {
 	await setPracticeSettings(sam.userId, { roundLength: 6 });
 	await setLevel(sam.userId, 'es', 'A2');
-	const [wrong, right] = [['soy cansado hoy', 'soy triste ahora'], ['estoy cansado hoy', 'estoy triste ahora']];
-	await db
-		.insert(mistakes)
-		.values(wrong.map((one, at) => ({ courseId: sam.courseId, wrong: one, right: right[at] ?? '', why: 'x' })));
+	await say('soy cansado hoy', 'estoy cansado hoy');
+	await say('soy triste ahora', 'estoy triste ahora');
 	const learner = await currentLearner(sam.userId);
 	if (!learner) throw new Error('No learner');
 	const id = await newRound(learner, { about: YOUR_MISTAKES, kind: null, mode: 'type' });
@@ -135,8 +142,7 @@ it('begins with exercises of its own, and Claude writes fewer', async () => {
 });
 
 it('has nothing of its own for a topic', async () => {
-	const mistake = { courseId: sam.courseId, wrong: 'soy cansado hoy', right: 'estoy cansado hoy', why: 'x' };
-	await db.insert(mistakes).values(mistake);
+	await say('soy cansado hoy', 'estoy cansado hoy');
 	const id = await newRound(sam, { about: 'the time', kind: null, mode: 'choose' });
 	const round = await findRound(sam.courseId, id);
 	expect(round && (await readRound(round))).toEqual([]);
