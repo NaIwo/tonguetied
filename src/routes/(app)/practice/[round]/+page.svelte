@@ -1,16 +1,17 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import Bubble from '#lib/components/Bubble.svelte';
+	import { countExercises } from '#lib/begun.ts';
 	import Exercise from '#lib/components/exercises/Exercise.svelte';
 	import Outcome from '#lib/components/exercises/Outcome.svelte';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Meanwhile from '#lib/components/Meanwhile.svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Phrases from '#lib/components/Phrases.svelte';
-	import { PRACTICE_KINDS } from '#lib/exercises/types.ts';
+	import Wait from '#lib/components/Wait.svelte';
 	import { refresh } from '#lib/refresh.ts';
 	import type { RoundSoFar } from '#lib/server/practice/writer.ts';
 	import type { PageProps } from './$types';
@@ -72,8 +73,21 @@
 	filled={Boolean(current)}
 	small={Boolean(current)}
 >
-	{#snippet actions()}<p class="muted">{place}</p>{/snippet}
+	{#snippet actions()}
+		<p class="muted">{place}</p>
+		<Menu label="This round">
+			<details>
+				<summary class="item">Delete</summary>
+				<Form action="?/delete">
+					{#snippet children()}<button class="item danger">Delete for good</button>{/snippet}
+				</Form>
+			</details>
+		</Menu>
+	{/snippet}
 
+	{#if data.making && !current}
+		<Wait what={countExercises(data.length)} making={data.making} live={coming} back={{ href: '/practice', name: 'Practice' }} />
+	{/if}
 	{#key data.id}<Meanwhile waiting={Boolean(data.job) && !current} bind:this={meanwhile} />{/key}
 	{#if current}
 		<Exercise
@@ -84,24 +98,10 @@
 			error={form?.answered === current.number ? form.error : undefined}
 			next={{ href: '?', name: isLast ? 'Done' : 'Next', onclick: goOn }}
 		/>
-	{:else}
+	{:else if !data.job}
 		<div class="body">
-			{#if data.job}
-				<div class="panel">
-					<Bubble author="teacher" typing />
-					<p role="status">
-						Writing exercises… {#if coming}{coming.written} of {coming.of}{/if}
-					</p>
-					{#if coming}
-						<ul class="coming" aria-label="Coming up">
-							{#each PRACTICE_KINDS.filter(({ kind }) => coming?.kinds.some((one) => one === kind)) as { kind, name } (kind)}
-								<li>{name}</li>
-							{/each}
-						</ul>
-					{/if}
-				</div>
-			{:else if data.failure || !data.exercises.length}
-				<Failure reason={form?.roundError ?? data.failure ?? 'The exercises were not finished.'}>
+			{#if data.failure}
+				<Failure reason={form?.error ?? data.failure}>
 					<Form action="?/again">
 						{#snippet children()}<button class="button">Try again</button>{/snippet}
 					</Form>
@@ -153,13 +153,6 @@
 
 	section {
 		gap: 0.8rem;
-	}
-
-	.coming {
-		display: grid;
-		gap: 0.35rem;
-		color: var(--muted);
-		font: 600 1.25rem / 1.3 var(--display);
 	}
 
 	.wrong {

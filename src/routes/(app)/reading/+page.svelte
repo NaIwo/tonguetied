@@ -3,6 +3,7 @@
 	import Earlier from '#lib/components/Earlier.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Menu from '#lib/components/Menu.svelte';
+	import News from '#lib/components/News.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Pills from '#lib/components/Pills.svelte';
 	import Segments from '#lib/components/Segments.svelte';
@@ -22,16 +23,17 @@
 </script>
 
 <svelte:head>
-	<title>Reading – Tonguetied</title>
+	<title>Read – Tonguetied</title>
 </svelte:head>
 
 <JobWatcher job={data.ideasJob} url="/reading/events" />
 
-<Page title="Reading">
+<Page title="Read">
 	{#snippet actions()}
 		<Menu><a class="item" href="/reading/own">Your own text</a></Menu>
 	{/snippet}
 
+	<News way="reading" />
 	<Beginning
 		open={data.open && { ...data.open, lang: data.language }}
 		unit={data.unit}

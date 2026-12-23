@@ -9,6 +9,8 @@
 	type Props = {
 		title: string;
 		titleLang?: string;
+		/** What this place is for, in a sentence. */
+		lead?: string;
 		/** The page above it. The arrow goes there unless they have come from somewhere else. */
 		back?: { href: string; name: string };
 		actions?: Snippet;
@@ -22,7 +24,7 @@
 		small?: boolean;
 		children: Snippet;
 	};
-	let { title, titleLang, back, actions, narrow, centered, filled, small, children }: Props = $props();
+	let { title, titleLang, lead, back, actions, narrow, centered, filled, small, children }: Props = $props();
 
 	const way = $derived(back && (trail.last ?? back));
 	/** A phone has these places not in its menu but on Today. */
@@ -31,7 +33,7 @@
 	);
 </script>
 
-<main class={{ narrow, centered, filled, small }}>
+<main class={{ narrow, centered, filled, small, led: lead }}>
 	<div class="top">
 		{#if way}
 			<a class="round" href={way.href} aria-label={way.name}><Icon name="back" /></a>
@@ -41,6 +43,7 @@
 		<h1 tabindex="-1" lang={titleLang} dir="auto">{title}</h1>
 		{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	</div>
+	{#if lead}<p class="muted lead">{lead}</p>{/if}
 	{@render children()}
 </main>
 
@@ -72,6 +75,17 @@
 		gap: 0.25rem 0.75rem;
 		min-height: 4.25rem;
 		padding-block: 0.6rem;
+	}
+
+	/* A place of the app, whose parts need more air between them. */
+	.led {
+		gap: 2rem;
+	}
+
+	.lead {
+		max-width: 42rem;
+		margin-top: -2rem;
+		text-wrap: pretty;
 	}
 
 	/* The arrow hangs into the margin, so that titles start where the text does. */
@@ -129,6 +143,14 @@
 		.top {
 			min-height: 5.5rem;
 			padding-top: 1.5rem;
+		}
+
+		.led {
+			gap: 2.25rem;
+		}
+
+		.lead {
+			margin-top: -2.5rem;
 		}
 	}
 </style>

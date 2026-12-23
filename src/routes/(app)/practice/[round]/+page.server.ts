@@ -3,11 +3,12 @@ import { readAnswer } from '#lib/exercises/check.ts';
 import { offIn } from '#lib/exercises/aloud.ts';
 import { ClaudeError, explainFailure } from '#lib/server/claude.ts';
 import { canJudge } from '#lib/server/ear/judge.ts';
-import { currentJob, lastFailure, onlyOnce } from '#lib/server/jobs.ts';
+import { currentJob, onlyOnce } from '#lib/server/jobs.ts';
 import { explainedIn, trustWords } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import {
 	answerExercise,
+	deleteRound,
 	dropAloud,
 	findDisputed,
 	findRound,
@@ -26,6 +27,7 @@ import { beQuiet, isQuiet } from '#lib/server/quiet.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { nextStep } from '#lib/server/ways.ts';
+import { failureOf, findWork, watchWork } from '#lib/server/works.ts';
 import { findSaved } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
 import { field, textError } from '#lib/validation.ts';
@@ -50,8 +52,8 @@ const WORDS_OFFERED = 6;
 
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const { learner, round } = await requireRound(locals, params.round);
-	const key = roundJob(round.id);
-	const job = currentJob(key);
+	// Before the exercises: a job that ends in between would otherwise leave them unseen.
+	const job = currentJob(roundJob(round.id));
 	const { learning, userId } = learner;
 	let exercises = await readRound(round);
 	// Nobody listens any more.
@@ -60,6 +62,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		if (!(await dropAloud(round))) redirect(303, '/practice');
 		exercises = await readRound(round);
 	}
+	const { making, failure } = await watchWork('round', round.id, exercises.length > 0);
 	const isOver = !job && exercises.length > 0 && exercises.every(({ result }) => result);
 	const words = isOver
 		? exercises
@@ -73,7 +76,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		title: titleOf(round),
 		mode: round.mode,
 		job,
-		failure: lastFailure(key),
+		making,
+		failure,
+		length: round.length,
 		exercises,
 		isOver,
 		next: isOver ? await nextStep(learner, 'practice', round.unit) : null,
@@ -138,8 +143,9 @@ export const actions: Actions = {
 	again: async ({ locals, params }) => {
 		const { learner, round } = await requireRound(locals, params.round);
 		if (round.kind === 'aloud') redirect(303, '/practice');
-		if ((await readRound(round)).length && !lastFailure(roundJob(round.id))) return;
-		if (!claudeLimit.hit(learner.userId)) return fail(429, { roundError: TOO_MANY_REQUESTS });
+		const failure = failureOf('round', round.id, await findWork('round', round.id));
+		if ((await readRound(round)).length && !failure) return;
+		if (!claudeLimit.hit(learner.userId)) return fail(429, { error: TOO_MANY_REQUESTS });
 		startRound(round);
 	},
 
@@ -171,5 +177,11 @@ export const actions: Actions = {
 		);
 		const context = found?.result ? answerOf(found.exercise) : '';
 		await saveFound(learner, [{ term, context }]);
+	},
+
+	delete: async ({ locals, params }) => {
+		const { round } = await requireRound(locals, params.round);
+		await deleteRound(round);
+		redirect(303, '/practice');
 	}
 };

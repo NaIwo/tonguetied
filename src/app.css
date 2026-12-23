@@ -158,13 +158,15 @@ summary::-webkit-details-marker {
 /* The main button of a page, under the thumb. */
 .button.wide {
 	width: 100%;
+	min-height: 3.4rem;
+	font-size: 1.125rem;
 }
 
 @media (min-width: 64rem) {
 	.button.wide {
 		justify-self: start;
 		width: auto;
-		min-width: 12rem;
+		min-width: 13rem;
 	}
 }
 
@@ -364,6 +366,141 @@ summary::-webkit-details-marker {
 .rows > li > a:focus-visible,
 .rows > li > form > button:focus-visible {
 	outline-offset: -3px;
+}
+
+/* A part of a page, with a title. */
+.section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	gap: 0.9rem;
+	min-width: 0;
+}
+
+.section > h2 {
+	font-size: 1.45rem;
+}
+
+/* What there is to choose from, as rows or as tiles. See Choice.svelte. */
+.choices,
+.tiles {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.6rem;
+}
+
+:is(.choices, .tiles) > li > * {
+	display: flex;
+	width: 100%;
+	border: 0;
+	border-radius: var(--bubble-large);
+	background: var(--surface);
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.choices > li > * {
+	align-items: center;
+	gap: 1rem;
+	min-height: 4.75rem;
+	padding: 0.85rem 1rem;
+}
+
+:is(.choices, .tiles) > li > :is(a, button) {
+	cursor: pointer;
+}
+
+/* The one to begin with. */
+.choices > .first > *,
+:is(.choices, .tiles) > li > :is(a, button):hover {
+	background: var(--raised);
+}
+
+.tiles {
+	grid-template-columns: repeat(auto-fill, minmax(max(8rem, 40%), 1fr));
+}
+
+.tiles > li > * {
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 1.1rem;
+	height: 100%;
+	min-height: 8.4rem;
+	padding: 1rem;
+}
+
+.tiles .pic {
+	width: auto;
+	height: auto;
+	background: none;
+}
+
+.tiles .go {
+	display: none;
+}
+
+.tiles svg {
+	width: 2.6rem;
+	height: 2.6rem;
+	stroke-width: 1.35;
+}
+
+@media (min-width: 64rem) {
+	.tiles {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 0.75rem;
+	}
+
+	.tiles > li > * {
+		min-height: 11rem;
+		padding: 1.25rem;
+	}
+}
+
+/* The name of something with a line about it. */
+.named {
+	display: grid;
+	flex: 1;
+	gap: 0.1rem;
+	min-width: 0;
+}
+
+.named b {
+	font: 700 1.2rem / 1.25 var(--display);
+	letter-spacing: -0.01em;
+}
+
+.named small {
+	font-size: 1rem;
+	line-height: 1.4;
+}
+
+/* The picture at the beginning of a row. */
+.pic {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 3rem;
+	height: 3rem;
+	border-radius: var(--bubble);
+	background: var(--raised);
+	font-size: 1.15rem;
+}
+
+.first .pic {
+	background: var(--text);
+	color: var(--ground);
+}
+
+/* The arrow at the end of one. */
+.go {
+	display: grid;
+	flex: none;
+	color: var(--muted);
+	font-size: 0.95rem;
 }
 
 .muted {

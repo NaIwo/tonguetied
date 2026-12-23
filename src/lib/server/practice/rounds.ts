@@ -392,6 +392,8 @@ export async function unfinishedRound(courseId: string) {
 	};
 }
 
+export const deleteRound = ({ id }: Round) => db.delete(rounds).where(eq(rounds.id, id));
+
 /** The latest exercises of a course that were not about a clip, newest first. */
 export async function recentExercises(courseId: string, limit: number) {
 	const rows = await db

@@ -3,7 +3,6 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import Bubble from '#lib/components/Bubble.svelte';
 	import Dock from '#lib/components/Dock.svelte';
 	import Exercise from '#lib/components/exercises/Exercise.svelte';
 	import { isWritten } from '#lib/components/exercises/fields.ts';
@@ -23,6 +22,7 @@
 	import { player } from '#lib/voice.svelte.ts';
 	import type { ActionData, PageData } from './$types';
 	import Hear from './Hear.svelte';
+	import Wait from '#lib/components/Wait.svelte';
 	import Transcript from './Transcript.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -149,11 +149,11 @@
 	};
 
 	/** For those who do not see it appear. */
-	const status = $derived(data.writing ? (lines.length ? 'You can listen already' : live?.isSearching ? 'Looking it up…' : 'Writing…') : '');
+	const status = $derived(!data.writing ? '' : lines.length ? 'You can listen already' : live?.isSearching ? 'Looking it up…' : '');
 </script>
 
 <svelte:head>
-	<title>{data.title || 'Listening'} – Tonguetied</title>
+	<title>{data.title || 'New recording'} – Tonguetied</title>
 </svelte:head>
 
 <p class="visually-hidden" role="status">{status}</p>
@@ -174,9 +174,9 @@
 
 <div class={{ clip: true, docked: hasDock, thin: isThin, typing: isTyping }} {onfocusin} {onfocusout}>
 	<Page
-		title={clip.title || (data.writing ? 'Writing…' : 'Not finished')}
+		title={clip.title || (data.writing ? 'New recording' : 'Not finished')}
 		titleLang={clip.title ? lang : undefined}
-		back={{ href: '/listening', name: 'Listening' }}
+		back={{ href: '/listening', name: 'Listen' }}
 		centered
 		filled
 		small={exercise !== null}
@@ -238,7 +238,7 @@
 		{/if}
 
 		{#if !lines.length && !data.writing}
-			<Failure reason={form?.clipError ?? data.failure ?? 'It was interrupted.'}>
+			<Failure reason={form?.error ?? data.failure ?? ''}>
 				<Form action="?/again">
 					{#snippet children()}<button class="button">Try again</button>{/snippet}
 				</Form>
@@ -265,6 +265,9 @@
 					{clip.situation || data.about}
 				</p>
 			{/if}
+			{#if data.making && !lines.length}
+				<Wait what="a recording" making={data.making} back={{ href: '/listening', name: 'Listen' }} />
+			{/if}
 			<Meanwhile waiting={Boolean(data.writing) && !lines.length} />
 			{#if data.writing || !data.exercises.length}
 				{#if names.length}
@@ -276,11 +279,6 @@
 					{#if data.writing && data.wantsExercises}
 						<p class="muted later">The exercises come in a moment.</p>
 					{/if}
-				{:else}
-					<div class="panel">
-						<Bubble author="teacher" typing />
-						<p>{live?.isSearching ? 'Looking it up…' : 'This takes a minute or two.'}</p>
-					</div>
 				{/if}
 			{/if}
 

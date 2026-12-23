@@ -2,6 +2,7 @@
 	import Beginning from '#lib/components/Beginning.svelte';
 	import Earlier from '#lib/components/Earlier.svelte';
 	import Menu from '#lib/components/Menu.svelte';
+	import News from '#lib/components/News.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Pills from '#lib/components/Pills.svelte';
 	import { ABOUT_MAX } from '#lib/exercises/types.ts';
@@ -18,14 +19,15 @@
 </script>
 
 <svelte:head>
-	<title>Listening – Tonguetied</title>
+	<title>Listen – Tonguetied</title>
 </svelte:head>
 
-<Page title="Listening">
+<Page title="Listen">
 	{#snippet actions()}
 		<Menu><a class="item" href="/settings/listening">Settings</a></Menu>
 	{/snippet}
 
+	<News way="listening" />
 	<Beginning
 		open={data.open && { ...data.open, lang: data.language }}
 		unit={data.unit}

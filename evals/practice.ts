@@ -10,7 +10,8 @@ import { currentLearner } from '../src/lib/server/learner.ts';
 import { findUnit } from '../src/lib/path.ts';
 import { chooseUnit } from '../src/lib/server/path.ts';
 import { describeExercise } from '../src/lib/server/practice/prompts.ts';
-import { findRound, roundJob, YOUR_MISTAKES } from '../src/lib/server/practice/rounds.ts';
+import { YOUR_MISTAKES } from '../src/lib/begun.ts';
+import { findRound, roundJob } from '../src/lib/server/practice/rounds.ts';
 import { newRound, startRound } from '../src/lib/server/practice/writer.ts';
 import { exercises, mistakes, users } from '../src/lib/server/schema.ts';
 import {

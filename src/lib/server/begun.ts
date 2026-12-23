@@ -2,7 +2,8 @@
 // and talks, each with how far it is. This is the one way to ask for them. Nothing is left out: what
 // could not be made says so, also when the app was stopped in the middle of it.
 import { and, count, desc, eq, gt, inArray, isNull, max, sql, type SQL } from 'drizzle-orm';
-import { FORGOTTEN_AFTER, type Begun, type State } from '../begun.ts';
+import { countExercises, FORGOTTEN_AFTER, type Begun, type State } from '../begun.ts';
+import type { WorkKind } from '../making.ts';
 import { findUnit } from '../path.ts';
 import type { Clock } from './day.ts';
 import { db } from './db.ts';
@@ -29,17 +30,14 @@ type Which = { courseId: string; ids?: string[] | undefined };
 
 const latest = (...dates: (Date | null | undefined)[]) =>
 	new Date(Math.max(...dates.map((date) => date?.getTime() ?? 0)));
-const isGoingOn = (work: Work | null, id: string) =>
-	Boolean(work && currentJob(workJob(work.kind, id)));
 
 /** What there is to say while nobody has done anything with it. */
-async function untouched(work: Work | null, id: string, isThere: boolean): Promise<State> {
-	const making = await makingOf(work);
+async function untouched(kind: WorkKind, id: string, work: Work | null, isThere: boolean): Promise<State> {
+	const making = await makingOf(kind, id, work);
 	if (making) return { is: 'making', ...making };
-	const why = failureOf(work, isGoingOn(work, id));
-	if (isThere && !why) return { is: 'ready' };
+	if (isThere) return { is: 'ready' };
 	// The files a text was in are not kept.
-	return { is: 'failed', why: why ?? CUT_OFF, canRetry: work?.kind !== 'copy' };
+	return { is: 'failed', why: failureOf(kind, id, work) ?? CUT_OFF, canRetry: work?.kind !== 'copy' };
 }
 
 const isOwn = sql`${exercises.content} ->> 'again' is null`;
@@ -63,18 +61,17 @@ async function findRounds({ courseId, ids }: Which): Promise<Found[]> {
 	return Promise.all(
 		rows.map(async ({ round, work, total, done, right, left, answeredAt }) => {
 			const { id, unit, length, finishedAt } = round;
-			const isMissing = isGoingOn(work, id) || (work && !work.endedAt);
-			const of = isMissing ? Math.max(length, total) : total;
+			const isComplete = total > 0 && !currentJob(workJob('round', id)) && !failureOf('round', id, work);
+			const of = isComplete ? total : Math.max(length, total);
 			const state: State = !done
-				? await untouched(work, id, total > 0)
+				? await untouched('round', id, work, total > 0)
 				: finishedAt
 					? { is: 'done', right, of: total }
 					: { is: 'begun', done, of, left };
-			const size = total && !isMissing ? total : length;
 			return {
 				...{ way: 'practice' as const, id, href: `/practice/${id}`, unit, state, work },
-				...{ what: size === 1 ? 'An exercise' : `${size} exercises`, title: titleOfRound(round) },
-				at: latest(answeredAt, round.createdAt)
+				...{ what: countExercises(of), title: titleOfRound(round) },
+				at: +latest(answeredAt, round.createdAt)
 			};
 		})
 	);
@@ -97,7 +94,7 @@ async function findClips({ courseId, ids }: Which, lang: string): Promise<Found[
 			const state: State = isHeard
 				? { is: 'done' }
 				: !done
-					? await untouched(work, id, Boolean(title))
+					? await untouched('clip', id, work, Boolean(title))
 					: finishedAt
 						? { is: 'done', right, of: total }
 						: { is: 'begun', done, of: total, left };
@@ -105,7 +102,7 @@ async function findClips({ courseId, ids }: Which, lang: string): Promise<Found[
 				...{ way: 'listening' as const, id, href: `/listening/${id}`, unit, state, work },
 				...{ what: 'A recording', title: title || about || findUnit(unit)?.title || '' },
 				lang: title ? lang : undefined,
-				at: latest(answeredAt, work?.openedAt, clip.createdAt)
+				at: +latest(answeredAt, work?.openedAt, clip.createdAt)
 			};
 		})
 	);
@@ -127,12 +124,12 @@ async function findTexts({ courseId, ids }: Which, lang: string): Promise<Found[
 				? { is: 'done' }
 				: readAt && title
 					? { is: 'begun', done: position, of: pages }
-					: await untouched(work, id, Boolean(title));
+					: await untouched('text', id, work, Boolean(title));
 			return {
 				...{ way: 'reading' as const, id, href: `/reading/${id}`, unit, state, work },
 				...{ what: 'A text', title: title || about || findUnit(unit)?.title || '' },
 				lang: title ? lang : undefined,
-				at: latest(readAt, text.createdAt)
+				at: +latest(readAt, text.createdAt)
 			};
 		})
 	);
@@ -156,7 +153,7 @@ async function findTalks({ courseId }: Which, lang: string): Promise<Found[]> {
 		...{ way: 'lesson' as const, id: lesson.id, href: `/lessons/${lesson.id}`, unit: lesson.unit },
 		...{ what: 'A talk', title: titleOfLesson(lesson), lang: lesson.title ? lang : undefined },
 		...{ state: { is: isOver ? 'done' : 'begun' }, work: null },
-		at: latest(at, lesson.createdAt)
+		at: +latest(at, lesson.createdAt)
 	}));
 }
 
@@ -189,11 +186,11 @@ const find = (learner: Learner, way: Way, ids?: string[]) => {
 
 const inOrder = (found: Found[], clock: Clock): Begun[] =>
 	found
-		.sort((a, b) => b.at.getTime() - a.at.getTime())
+		.sort((a, b) => b.at - a.at)
 		.map(({ work, ...one }) => ({
 			...one,
 			isNew: Boolean(work && !work.openedAt),
-			when: describeDay(one.at, clock)
+			when: describeDay(new Date(one.at), clock)
 		}));
 
 const EVERYWHERE: Way[] = ['lesson', 'practice', 'listening', 'reading'];
@@ -201,6 +198,13 @@ const EVERYWHERE: Way[] = ['lesson', 'practice', 'listening', 'reading'];
 /** Everything of a place, or of all of them, the latest first. */
 export const listBegun = async (learner: Learner, clock: Clock, way?: Way) =>
 	inOrder((await Promise.all((way ? [way] : EVERYWHERE).map((one) => find(learner, one)))).flat(), clock);
+
+const FEW = 3;
+/** Of these, as many as a place shows, and how many there are. `?all` in its address asks for all. */
+export const fewOf = (begun: Begun[], { searchParams }: URL) => ({
+	items: searchParams.has('all') ? begun : begun.slice(0, FEW),
+	total: begun.length
+});
 
 /**
  * What they have asked for and not seen yet: being made, ready, or not made after all. This is asked
@@ -223,9 +227,17 @@ export async function listNews(learner: Learner, clock: Clock): Promise<Begun[]>
 		['listening', unseen.map(({ clipId }) => clipId)],
 		['reading', unseen.map(({ textId }) => textId)]
 	];
-	const found = all.map(([way, some]) => {
-		const ids = some.filter((id) => id !== null);
-		return ids.length ? find(learner, way, ids) : [];
+	const found = await Promise.all(
+		all.map(([way, some]) => {
+			const ids = some.filter((id) => id !== null);
+			return ids.length ? find(learner, way, ids) : [];
+		})
+	);
+	// Whoever has begun with the first few of it has not seen the rest.
+	const news = found.flat().map(async (one): Promise<Found> => {
+		if (one.state.is !== 'begun' && one.state.is !== 'done') return one;
+		const making = one.work && (await makingOf(one.work.kind, one.id, one.work));
+		return { ...one, state: making ? { is: 'making', ...making } : { is: 'ready' } };
 	});
-	return inOrder((await Promise.all(found)).flat(), clock);
+	return inOrder(await Promise.all(news), clock);
 }

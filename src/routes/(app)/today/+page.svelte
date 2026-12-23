@@ -11,9 +11,11 @@
 	import Ideas from '#lib/components/Ideas.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
+	import News from '#lib/components/News.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import RoadPiece from '#lib/components/RoadPiece.svelte';
 	import UnitWay from '#lib/components/UnitWay.svelte';
+	import { news } from '#lib/news.svelte.ts';
 	import { firstOf } from '#lib/today.ts';
 	import type { PageProps } from './$types';
 
@@ -25,8 +27,12 @@
 	 */
 	const WAYS = ['lesson', 'practice', 'listening', 'reading'] as const;
 
-	const { unit, unfinished, toReview, open } = $derived(data);
-	const first = $derived(firstOf(data));
+	const { unit, toReview, open } = $derived(data);
+	/** What is new is above, and says how it stands. */
+	const unfinished = $derived(
+		data.unfinished.filter((one) => !news.of().some(({ href }) => href === one.href))
+	);
+	const first = $derived(firstOf({ ...data, unfinished }));
 	/** What comes next in the unit. Answering the teacher is the lesson. */
 	const next = $derived(unit?.main ?? 'lesson');
 	const isWayFirst = $derived(first === 'unit' && next !== 'lesson');
@@ -107,6 +113,8 @@
 	{#snippet actions()}
 		<a class="round settings" href="/settings" aria-label="Settings"><Icon name="settings" /></a>
 	{/snippet}
+
+	<News />
 
 	{#if toReview}
 		<Due count={toReview} quiet={first !== 'review'} />
@@ -227,9 +235,6 @@
 				<a href="/path"><Icon name="path" /><span class="what">Path</span><span class="arrow"><Icon name="next" /></span></a>
 			</li>
 		{/if}
-		<li class="on-phone">
-			<a href="/lessons"><Icon name="lessons" /><span class="what">Lessons</span><span class="arrow"><Icon name="next" /></span></a>
-		</li>
 	</ul>
 </Page>
 

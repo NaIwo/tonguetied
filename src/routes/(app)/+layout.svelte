@@ -8,8 +8,10 @@
 	import Logo from '#lib/components/Logo.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import SaySheet from '#lib/components/SaySheet.svelte';
-	import { FULL_SCREEN, MODES } from '#lib/modes.ts';
+	import Strip from '#lib/components/Strip.svelte';
+	import { FULL_SCREEN, MODES, placeOf } from '#lib/modes.ts';
 	import { describeProblem } from '#lib/natural.ts';
+	import { news } from '#lib/news.svelte.ts';
 	import { refresh } from '#lib/refresh.ts';
 	import { say } from '#lib/say.svelte.ts';
 	import { talk } from '#lib/talk.svelte.ts';
@@ -27,6 +29,24 @@
 	const isInside = (href: string) => `${address}/`.startsWith(`${href}/`);
 	const place = $derived(MODES.find(({ href }) => isInside(href)));
 	const isFullScreen = $derived(FULL_SCREEN.some((path) => page.route.id === `/(app)${path}`));
+
+	// They may leave what is being made, wherever they go, and are told when it is there. Not in the
+	// middle of something else, though.
+	$effect(() => {
+		void data.news;
+		news.forget();
+	});
+	const isWaiting = $derived(
+		news.of().some(({ state, href }) => state.is === 'making' && href !== page.url.pathname)
+	);
+	$effect(() => (isWaiting ? news.watch() : undefined));
+	const ready = $derived(
+		isFullScreen
+			? undefined
+			: news.elsewhere(({ way }) => address === HOME || isInside(placeOf(way)))
+	);
+	const isNewIn = (href: string) =>
+		!isInside(href) && news.of().some(({ way, state }) => state.is === 'ready' && placeOf(way) === href);
 
 	// So that a day of reviews starts and ends where the learner is, see server/day.ts.
 	$effect(() => {
@@ -71,7 +91,10 @@
 		// All other pages lead back to what has to be chosen first.
 		if (!data.hasCourse) trail.forget();
 		isNews = Boolean(data.voice.problem);
-		if (type !== 'enter' && !data.voice.isUp) void refresh('app:voice');
+		if (type === 'enter') return;
+		if (!data.voice.isUp) void refresh('app:voice');
+		// They may have just seen it.
+		if (news.of().length) void news.ask();
 	});
 
 	/** They stay where they are, although the form belongs to another page. */
@@ -111,6 +134,7 @@
 						{
 							inside: isInside(href) || (href === HOME && !place),
 							'inside-on-phone': href === HOME && place?.onlyWide,
+							after: href === '/path',
 							settings: href === '/settings',
 							'only-wide': onlyWide
 						}
@@ -119,6 +143,7 @@
 				>
 					<Icon name={icon} />
 					{name}
+					{#if isNewIn(href)}<span class="dot"><span class="visually-hidden">, something is ready</span></span>{/if}
 				</a>
 			{/each}
 		</nav>
@@ -146,6 +171,9 @@
 			{/if}
 		</div>
 		{@render children()}
+	</div>
+	<div class="news" role="status">
+		{#if ready}<Strip one={ready} onclose={() => news.putAside(ready)} />{/if}
 	</div>
 	{#if say.open}<SaySheet {...say.open} />{/if}
 </div>
@@ -243,6 +271,7 @@
 	}
 
 	.place {
+		position: relative;
 		display: flex;
 		color: var(--muted);
 		font-weight: 600;
@@ -256,6 +285,32 @@
 
 	.place :global(svg) {
 		border-radius: var(--bubble);
+	}
+
+	/* There is something new. */
+	.dot {
+		width: 0.55rem;
+		height: 0.55rem;
+		border-radius: 50%;
+		background: var(--text);
+	}
+
+	/* Above the tabs, or in the corner of a larger screen. */
+	.news {
+		position: fixed;
+		z-index: 4;
+		right: var(--gutter);
+		bottom: calc(var(--tabs) + 0.75rem);
+		left: var(--gutter);
+	}
+
+	.news:empty {
+		display: none;
+	}
+
+	.news > :global(.strip) {
+		margin-inline: auto;
+		box-shadow: var(--shadow);
 	}
 
 	.app {
@@ -278,7 +333,7 @@
 			z-index: 4;
 			inset: auto 0 0;
 			display: grid;
-			grid-template-columns: repeat(5, minmax(0, 1fr));
+			grid-template-columns: repeat(6, minmax(0, 1fr));
 			justify-content: center;
 			height: var(--tabs);
 			padding: 0 max(0.25rem, 50vw - 17rem) env(safe-area-inset-bottom);
@@ -295,13 +350,20 @@
 			align-items: center;
 			justify-content: center;
 			gap: 0.2rem;
-			/* As in other apps, these do not grow with the text: there are five on one line. */
+			/* As in other apps, these do not grow with the text: there are six on one line. */
 			font-size: 12px;
 			line-height: 1.2;
 		}
 
+		.dot {
+			position: absolute;
+			top: 0.35rem;
+			left: calc(50% + 0.8rem);
+			box-shadow: 0 0 0 3px var(--surface);
+		}
+
 		.place :global(svg) {
-			width: min(3.4rem, 100%);
+			width: min(3.2rem, 100%);
 			height: 1.85rem;
 			padding: 0.2rem;
 		}
@@ -368,8 +430,31 @@
 			color: var(--ground);
 		}
 
+		/* What one does comes first, then how far one is. */
+		.after {
+			margin-top: 1.25rem;
+		}
+
+		.after::before {
+			position: absolute;
+			inset: -0.65rem 0.9rem auto;
+			border-top: 1px solid var(--separator);
+			content: '';
+		}
+
 		.settings {
 			margin-top: auto;
+		}
+
+		.dot {
+			margin-inline-start: auto;
+		}
+
+		.news {
+			right: 1.5rem;
+			bottom: 1.5rem;
+			left: auto;
+			width: 27rem;
 		}
 	}
 </style>

@@ -32,6 +32,11 @@ export const ICONS = {
 	keyboard: 'M4 6.5h16v11H4Zm3.5 3.5h.01m3 0h.01m3 0h.01m3 0h.01M8.5 14h7',
 	stop: 'M6.5 6.5h11v11h-11Z',
 	flag: 'M6.5 20.5V4H18l-2.75 4.5L18 13H6.5',
+	clock: 'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm0 3.75V12l3 2',
+	gap: 'M3.5 8.5H7m10 0h3.5M9 5.5h6v6H9ZM3.5 17.5h17',
+	order: 'M3.5 6h8v4.5h-8Zm10.5 0h6.5v4.5H14ZM6.5 13.5h11V18h-11Z',
+	again: 'M5 11a7 7 0 0 1 12.5-3.5L19 9m0-4.5V9h-4.5M19 13a7 7 0 0 1-12.5 3.5L5 15m0 4.5V15h4.5',
+	people: 'M3.5 5h9.5v6.5H8L5.25 14v-2.5H3.5Zm8.5 9.5V15h4.5l2.75 2.5V15h1.25V8.5H16',
 	undo: 'M9 5 4.5 9.5 9 14M5 9.5h9a5 5 0 0 1 0 10h-3'
 } as const;
 export type IconName = keyof typeof ICONS;

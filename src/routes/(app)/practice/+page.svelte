@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Beginning from '#lib/components/Beginning.svelte';
 	import Menu from '#lib/components/Menu.svelte';
+	import News from '#lib/components/News.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Segments from '#lib/components/Segments.svelte';
 	import { ABOUT_MAX, MODE_NAMES } from '#lib/exercises/types.ts';
@@ -18,6 +19,7 @@
 		<Menu><a class="item" href="/settings/practice">Settings</a></Menu>
 	{/snippet}
 
+	<News way="practice" />
 	<Beginning
 		open={data.open}
 		unit={data.unit}

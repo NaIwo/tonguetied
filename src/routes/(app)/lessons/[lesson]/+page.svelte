@@ -315,7 +315,7 @@
 	<Chat
 		title={data.title}
 		titleLang={data.lessonLanguage}
-		back={{ href: '/lessons', name: 'Lessons' }}
+		back={{ href: '/lessons', name: 'Talk' }}
 		character={data.character}
 		action="?/send"
 		busy={Boolean(job)}

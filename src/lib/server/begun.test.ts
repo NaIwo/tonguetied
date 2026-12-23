@@ -12,7 +12,7 @@ import { addText, fillText, setPosition } from './reading/store.ts';
 import { startWriting, textJob } from './reading/writer.ts';
 import { lessons, messages, rounds, users, works } from './schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
-import { CUT_OFF, findWork, makingOf, markOpened, startWork, timeFor } from './works.ts';
+import { CUT_OFF, startWork, timeFor, watchWork } from './works.ts';
 
 const DAY = 24 * 60 * 60_000;
 const gap: Exercise = {
@@ -126,9 +126,32 @@ describe('what is being made', () => {
 		resolve();
 		await jobFinished(roundJob(id));
 		expect(await news()).toEqual([['the past', 'ready']]);
-		await markOpened('round', id);
+		expect(await watchWork('round', id, true)).toEqual({ making: null, failure: null });
 		expect(await news()).toEqual([]);
 		expect((await listBegun(sam, clock()))[0]).toMatchObject({ state: { is: 'ready' }, isNew: false });
+	});
+
+	it('is news again for whoever has begun with the first few of it', async () => {
+		const id = await createRound(sam.courseId, { about: 'the past', mode: 'choose', length: 3 });
+		await addExercises(id, [gap]);
+		const { promise, resolve } = Promise.withResolvers<void>();
+		const write = () => promise.then(() => addExercises(id, [gap, gap]));
+		startWork({ kind: 'round', id, courseId: sam.courseId, size: 3 }, write, String);
+		await answerExercise((await findRound(sam.courseId, id))!, 1, 'soy');
+		expect((await watchWork('round', id, true)).making).toMatchObject({ takes: 60 });
+		expect(await news()).toEqual([['the past', 'making']]);
+		expect((await listBegun(sam, clock()))[0]?.state).toEqual({ is: 'begun', done: 1, of: 3, left: 0 });
+		resolve();
+		await jobFinished(roundJob(id));
+		expect(await news()).toEqual([['the past', 'ready']]);
+	});
+
+	it('says that the rest is missing when it was cut off after the first few', async () => {
+		const id = await round(['soy']);
+		await db.update(rounds).set({ length: 8 }).where(eq(rounds.id, id));
+		await db.insert(works).values({ courseId: sam.courseId, kind: 'round', roundId: id, startedAt: new Date() });
+		expect(await watchWork('round', id, true)).toEqual({ making: null, failure: CUT_OFF });
+		expect((await listBegun(sam, clock()))[0]?.state).toEqual({ is: 'begun', done: 1, of: 8, left: 2 });
 	});
 
 	it('says why nothing came of it, and that it was cut off', async () => {
@@ -175,7 +198,7 @@ describe('what is being made', () => {
 		const id = await round([]);
 		startWork({ kind: 'round', id, courseId: sam.courseId, size: 8 }, async (report) => report({ written: 3, of: 8 }), String);
 		await jobFinished(roundJob(id));
-		expect(await makingOf(await findWork('round', id))).toBeNull();
+		expect((await watchWork('round', id, false)).making).toBeNull();
 		await db.update(works).set({ startedAt: sql`now() - interval '20 days'` });
 		expect(await news()).toEqual([]);
 	});

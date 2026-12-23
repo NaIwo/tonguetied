@@ -69,15 +69,11 @@ export async function findWork(kind: WorkKind, id: string): Promise<Work | null>
 	return work ?? null;
 }
 
-/** Somebody has something of it before them. Until then it is announced, see begun.ts. */
+/** They have seen what there is of it. Until then it is news, see begun.ts. */
 export const markOpened = (kind: WorkKind, id: string) =>
 	db.update(works).set({ openedAt: new Date() }).where(and(eq(ITEMS[kind], id), isNull(works.openedAt)));
 
 export const CUT_OFF = 'The app was restarted in the middle of it.';
-
-/** Why nothing, or not all of it, was made. Null as long as it is being made, too. */
-export const failureOf = (work: Work | null, isGoingOn: boolean) =>
-	!work || isGoingOn ? null : work.endedAt ? work.failure : CUT_OFF;
 
 /** Until this computer has made so many of a kind, nobody knows better. In seconds. */
 const ENOUGH = 5;
@@ -103,15 +99,34 @@ export async function timeFor(kind: WorkKind, size = 0) {
 }
 
 /** How far it is. Null when nothing is being made. */
-export async function makingOf(work: Work | null, now = Date.now()): Promise<Making | null> {
-	const id = work && (work.roundId ?? work.clipId ?? work.textId);
-	if (!work || !id) return null;
-	const key = workJob(work.kind, id);
+export async function makingOf(kind: WorkKind, id: string, work: Work | null): Promise<Making | null> {
+	const key = workJob(kind, id);
 	if (!currentJob(key)) return null;
 	const { written, of } = (jobProgress(key) ?? {}) as Partial<Making>;
+	// The row is there a moment after the job, and still has the last try until then.
+	const isRow = work && !work.endedAt;
 	return {
-		since: Math.max(0, Math.round((now - work.startedAt.getTime()) / 1000)),
-		takes: await timeFor(work.kind, work.size),
+		since: isRow ? Math.max(0, Math.round((Date.now() - work.startedAt.getTime()) / 1000)) : 0,
+		takes: await timeFor(work?.kind ?? kind, work?.size),
 		...(of && { written, of })
 	};
+}
+
+/** Why nothing, or not all of it, was made. Null as long as it is being made. */
+export function failureOf(kind: WorkKind, id: string, work: Work | null) {
+	if (!work || currentJob(workJob(kind, id))) return null;
+	return work.endedAt ? work.failure : CUT_OFF;
+}
+
+/**
+ * For the page of something: how far it is, or why there is not more of it. `hasSome`: whether
+ * anything of it is there.
+ */
+export async function watchWork(kind: WorkKind, id: string, hasSome: boolean) {
+	const work = await findWork(kind, id);
+	const making = await makingOf(kind, id, work);
+	const failure = failureOf(kind, id, work);
+	// What they see while it is being made, they may leave again and be told about.
+	if (hasSome && !making && work && !work.openedAt) await markOpened(kind, id);
+	return { making, failure: failure ?? (hasSome || making ? null : CUT_OFF) };
 }

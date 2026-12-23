@@ -13,12 +13,12 @@
 </script>
 
 <svelte:head>
-	<title>Lessons – Tonguetied</title>
+	<title>Talk – Tonguetied</title>
 </svelte:head>
 
 <JobWatcher job={data.job} url="/today/events" />
 
-<Page title="Lessons">
+<Page title="Talk">
 	{#snippet actions()}
 		<Menu><a class="item" href="/settings/teacher">Settings</a></Menu>
 	{/snippet}

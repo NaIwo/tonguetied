@@ -27,10 +27,13 @@ export type Begun = {
 	state: State;
 	/** They have not seen anything of it yet. */
 	isNew: boolean;
-	at: Date;
+	/** When they last did something with it, in milliseconds. */
+	at: number;
 	/** "today", "yesterday", "20 December". */
 	when: string;
 };
+
+export const countExercises = (count: number) => (count === 1 ? '1 exercise' : `${count} exercises`);
 
 /** Stands for "what I got wrong" in place of a topic. */
 export const YOUR_MISTAKES = 'Your mistakes';

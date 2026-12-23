@@ -19,10 +19,10 @@
 	let { starts, step, doings, hasMore, isAll }: Props = $props();
 
 	const NAMES: Record<Doing, { name: string; href: string; icon: IconName; one: string; many: string }> = {
-		lesson: { name: 'Lessons', href: '/lessons', icon: 'lessons', one: 'message', many: 'messages' },
+		lesson: { name: 'Talk', href: '/lessons', icon: 'lessons', one: 'message', many: 'messages' },
 		practice: { name: 'Practice', href: '/practice', icon: 'practice', one: 'exercise', many: 'exercises' },
-		listening: { name: 'Listening', href: '/listening', icon: 'listening', one: 'question', many: 'questions' },
-		reading: { name: 'Reading', href: '/reading', icon: 'reading', one: 'text read', many: 'texts read' },
+		listening: { name: 'Listen', href: '/listening', icon: 'listening', one: 'question', many: 'questions' },
+		reading: { name: 'Read', href: '/reading', icon: 'reading', one: 'text read', many: 'texts read' },
 		words: { name: 'Words', href: '/words', icon: 'words', one: 'answer', many: 'answers' }
 	};
 	const say = (doing: Doing, times: number) =>

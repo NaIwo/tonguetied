@@ -18,6 +18,7 @@
 	import Sources from '#lib/components/Sources.svelte';
 	import Speed from '#lib/components/Speed.svelte';
 	import TalkAbout from '#lib/components/TalkAbout.svelte';
+	import Wait from '#lib/components/Wait.svelte';
 	import { bringIntoView, scrollGently } from '#lib/in-view.ts';
 	import {
 		Glossary,
@@ -301,7 +302,7 @@
 	/** For those who do not see the text appear. */
 	let status = $state('');
 	$effect(() => {
-		if (data.writing) status = liveText?.isSearching ? 'Looking it up…' : 'Writing…';
+		if (data.writing) status = liveText?.isSearching ? 'Looking it up…' : liveText?.body ? 'Writing…' : '';
 		else untrack(() => (status = status && page ? 'The text is ready' : ''));
 	});
 
@@ -329,7 +330,7 @@
 	const draft = $derived(paragraphsOf(liveText?.body ?? '', lang));
 	const isWriting = $derived(!page && data.writing);
 	const title = $derived(
-		data.title || liveText?.title || (data.writing?.kind === 'copy' ? 'Copying the text…' : 'Writing…')
+		data.title || liveText?.title || 'New text'
 	);
 	/** Every one where it stands first. */
 	const words = $derived.by(() => {
@@ -395,7 +396,7 @@
 <Page
 	title={page || isWriting ? title : 'Not finished'}
 	titleLang={page ? lang : undefined}
-	back={{ href: '/reading', name: 'Reading' }}
+	back={{ href: '/reading', name: 'Read' }}
 	narrow
 	filled={page !== null}
 >
@@ -429,10 +430,13 @@
 	{/snippet}
 
 	{#if data.about && (page ? page.number === 1 : data.writing)}<p class="about" dir="auto">{data.about}</p>{/if}
+	{#if data.making && !draft.length}
+		<Wait what={data.writing?.kind === 'copy' ? 'copying your text' : 'a text'} making={data.making} back={{ href: '/reading', name: 'Read' }} />
+	{/if}
 	{#key `${data.id} ${page?.number ?? 1}`}<Meanwhile waiting={Boolean(isWriting) && !draft.length} />{/key}
 
 	{#if !page}
-		{#if data.writing}
+		{#if data.writing && draft.length}
 			<div class={['draft', { opening: opensLikeABook(draft) }]} {lang} dir={data.learning.rtl ? 'rtl' : 'ltr'} aria-busy="true">
 				{#each draft as { start, text, turn, tokens } (start)}
 					{#if turn}
@@ -447,8 +451,8 @@
 				<Bubble author="teacher" typing />
 			</div>
 			{#if liveText?.isSearching}<p class="muted">Looking it up…</p>{/if}
-		{:else}
-			<Failure reason={form?.textError ?? data.failure ?? 'It was interrupted.'}>
+		{:else if !data.writing}
+			<Failure reason={form?.error ?? data.failure ?? ''}>
 				{#if data.canRetry}
 					<Form action={to('again')}>
 						{#snippet children()}<button class="button">Try again</button>{/snippet}

@@ -2,6 +2,7 @@
 	// How every place of the app begins: what they are in the middle of, their unit, and anything else
 	// they would like. One form, so that what is chosen in it counts for all of its buttons.
 	import type { Snippet } from 'svelte';
+	import { news } from '#lib/news.svelte.ts';
 	import Field from './Field.svelte';
 	import Form from './Form.svelte';
 	import Ideas from './Ideas.svelte';
@@ -31,7 +32,7 @@
 		below?: Snippet;
 	};
 	let {
-		open = null,
+		open: begun = null,
 		unit,
 		otherwise,
 		sent,
@@ -46,6 +47,8 @@
 		below
 	}: Props = $props();
 
+	/** What is new says so by itself, above. */
+	const open = $derived(news.of().some(({ href }) => href === begun?.href) ? null : begun);
 	const next = $derived(unit?.title ?? otherwise);
 	/** Two of the same name would only make them wonder. */
 	const fresh = $derived(next === open?.title ? undefined : next);

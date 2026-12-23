@@ -46,6 +46,7 @@ import {
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { nextStep } from '#lib/server/ways.ts';
+import { watchWork } from '#lib/server/works.ts';
 import { findSaved, isId, levelsOf } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
 import { field, textError } from '#lib/validation.ts';
@@ -80,10 +81,10 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 	const asked = Math.trunc(Number(url.searchParams.get('page'))) || text.position;
 	const number = Math.max(1, Math.min(pages, asked));
 	const page = pages ? await getPage(text.id, number) : null;
+	const work = await watchWork('text', text.id, page !== null);
 	if (!page) {
 		const canRetry = Boolean(text.request);
-		const failure = lastFailure(textJob(text.id));
-		return { ...about, writing, failure, canRetry, canBeEasier: false, isFinished: false, next: null, more: null, speakers: [], page: null };
+		return { ...about, writing, ...work, canRetry, canBeEasier: false, isFinished: false, next: null, more: null, speakers: [], page: null };
 	}
 	// The address has to say which page it is, for going back and for another tab. After a form
 	// without JavaScript it does not, and must stay as it is.
@@ -95,6 +96,7 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 	return {
 		...about,
 		writing: null,
+		...work,
 		canBeEasier: isEasierPossible(learner, text, pages),
 		isPlain: Boolean(cookies.get(PLAIN)),
 		isFinished: Boolean(text.finishedAt),
@@ -200,7 +202,7 @@ export const actions: Actions = {
 	again: async ({ locals, params }) => {
 		const { learner, text } = await requireText(locals, params.text);
 		if (!text.request || (await countPages(text.id))) return;
-		if (!claudeLimit.hit(learner.userId)) return fail(429, { textError: TOO_MANY_REQUESTS });
+		if (!claudeLimit.hit(learner.userId)) return fail(429, { error: TOO_MANY_REQUESTS });
 		startWriting(text);
 	},
 

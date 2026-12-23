@@ -3,7 +3,7 @@ import { readAnswer } from '#lib/exercises/check.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
 import type { ClipKind } from '#lib/listening.ts';
 import { ClaudeError, explainFailure } from '#lib/server/claude.ts';
-import { currentJob, lastFailure, onlyOnce } from '#lib/server/jobs.ts';
+import { currentJob, onlyOnce } from '#lib/server/jobs.ts';
 import { explainedIn, type Learner } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import {
@@ -20,6 +20,7 @@ import { judgeAnswer } from '#lib/server/practice/writer.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { nextStep } from '#lib/server/ways.ts';
+import { watchWork } from '#lib/server/works.ts';
 import { getVoice } from '#lib/server/voice/voice.ts';
 import { findSaved } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
@@ -92,7 +93,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		wantsTranscript: url.searchParams.has('transcript'),
 		words: isOpen ? await wordsIn(learner, clip) : [],
 		writing: lines.length ? null : writing,
-		failure: lines.length ? null : lastFailure(clipJob(id)),
+		...(await watchWork('clip', id, lines.length > 0)),
 		learning: learner.learning,
 		languages: {
 			learning: learner.learning.code,
@@ -107,7 +108,7 @@ export const actions: Actions = {
 	again: async ({ locals, params }) => {
 		const { learner, clip } = await requireClip(locals, params.clip);
 		if (clip.lines.length) return;
-		if (!claudeLimit.hit(learner.userId)) return fail(429, { clipError: TOO_MANY_REQUESTS });
+		if (!claudeLimit.hit(learner.userId)) return fail(429, { error: TOO_MANY_REQUESTS });
 		startClip(clip);
 	},
 

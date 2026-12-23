@@ -2,6 +2,7 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { fromAction } from 'svelte/attachments';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
 	import { atOnce } from '#lib/refresh.ts';
 
 	type Props = {
@@ -14,6 +15,8 @@
 		saves?: boolean;
 		/** Whether that has just happened, for those without JavaScript. */
 		saved?: boolean | undefined;
+		/** They stay where they are, although the form belongs to another page. */
+		stays?: boolean;
 		/** For forms with a file in them. */
 		files?: boolean;
 		/** `choice` is the value of the clicked button until its submit is finished. */
@@ -25,6 +28,7 @@
 		keepLatest = false,
 		saves = false,
 		saved = false,
+		stays = false,
 		files = false,
 		children
 	}: Props = $props();
@@ -91,7 +95,10 @@
 			if (result.type === 'success' && submitNext()) return;
 			const isGone = result.type === 'error' && (result.status === 401 || result.status === 404);
 			if (result.type !== 'error' || isGone) {
-				await atOnce(() => update({ reset: reset && result.type === 'success' }));
+				const isDone = result.type === 'success' || result.type === 'redirect';
+				await atOnce(() =>
+					stays && isDone ? refreshAll() : update({ reset: reset && result.type === 'success' })
+				);
 				// SvelteKit keeps what another page has refused to itself.
 				if (result.type === 'failure' && address.pathname !== location.pathname)
 					problem = String(result.data?.error ?? 'Something went wrong.');

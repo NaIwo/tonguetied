@@ -35,7 +35,7 @@
 	<title>Your own text – Tonguetied</title>
 </svelte:head>
 
-<Page title="Your own text" back={{ href: '/reading', name: 'Reading' }} narrow>
+<Page title="Your own text" back={{ href: '/reading', name: 'Read' }} narrow>
 	<section class="panel" aria-label="Your own text">
 		<Form files>
 			{#snippet children(pending)}
