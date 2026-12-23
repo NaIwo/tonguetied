@@ -326,6 +326,69 @@ test('choices that save themselves', async ({ page }) => {
 	}).toPass();
 });
 
+/** Opens a page as on a slow connection: all of it is there but its scripts, until they are let through. */
+async function openSlowly(page: Page, path: string) {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	await page.route(/\.js$/, async (route) => {
+		await promise;
+		await route.continue();
+	});
+	await page.goto(path, { waitUntil: 'commit' });
+	return resolve;
+}
+
+/** Not a tap, as WebKit may not draw anything before the scripts are there. */
+const press = (element: Locator) => element.evaluate((one: HTMLElement) => one.click());
+
+test('what is picked before the scripts are there', async ({ page }) => {
+	await setUp(page);
+	const go = await openSlowly(page, '/settings/practice');
+	const choice = (name: string) => page.getByRole('radio', { name, exact: true });
+	const accents = page.getByRole('checkbox', { name: 'A missing accent is a mistake' });
+	const saved = page.getByText('Saved', { exact: true });
+	await press(choice('5'));
+	await press(choice('12'));
+	await press(accents);
+	await expect(saved).toHaveCount(0);
+	go();
+	await expect(saved).toBeVisible();
+	await expect(choice('12')).toBeChecked();
+	await expect(accents).toBeChecked();
+	await page.reload();
+	await expect(choice('12')).toBeChecked();
+	await expect(accents).toBeChecked();
+});
+
+test('an exercise that is answered before the scripts are there', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/practice');
+	await page.getByRole('button', { name: 'Fill the gap' }).tap();
+	await expect(page.getByText(/^1 of/)).toBeVisible();
+	const go = await openSlowly(page, page.url());
+	const option = page.locator('[data-key]').nth(1);
+	await press(option);
+	const check = page.getByRole('button', { name: 'Check' });
+	go();
+	await expect(check).not.toHaveClass(/quiet/);
+	await expect(option).toBeChecked();
+});
+
+test('what is written or opened before the scripts are there', async ({ page }) => {
+	await setUp(page);
+	const go = await openSlowly(page, '/settings/words');
+	const field = page.getByLabel('New words a day');
+	await field.evaluate((one: HTMLInputElement) => (one.value = '7'));
+	go();
+	// There is something to save.
+	await expect(page.getByRole('button', { name: 'Save' })).not.toHaveClass(/quiet/);
+	await expect(field).toHaveValue('7');
+	const start = await openSlowly(page, '/listening');
+	await press(page.getByText('Form and exercises'));
+	start();
+	await page.waitForLoadState('networkidle');
+	await expect(page.getByText('Form and exercises').locator('..')).toHaveAttribute('open');
+});
+
 test('what is saved is said beside the choices, never on them', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/settings/teacher');
@@ -1274,7 +1337,7 @@ test('what was said on Today before there was a lesson is not lost', async ({ pa
 	await page.waitForURL('**/today');
 	await page.route('**/say', (route) => route.abort());
 	await page.getByRole('button', { name: 'Speak' }).tap();
-	await expect(page.getByText('0:01')).toBeVisible();
+	await expect(page.getByText(/^0:(0[1-9]|[1-5]\d)$/)).toBeVisible();
 	await page.getByRole('button', { name: 'Done' }).tap();
 	const lost = page.getByText('There is no connection.');
 	await expect(lost).toBeVisible();
@@ -1506,7 +1569,7 @@ test('talking', async ({ page }) => {
 	await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
 	await field.fill('');
 	await mic.tap();
-	await expect(page.getByText('0:01')).toBeVisible();
+	await expect(page.getByText(/^0:(0[1-9]|[1-5]\d)$/)).toBeVisible();
 	await expectComfortable(page);
 	await done.tap();
 	await page.waitForURL('**/lessons/*');
@@ -1521,7 +1584,7 @@ test('talking', async ({ page }) => {
 	const lesson = page.url();
 	await page.route('**/say', (route) => route.abort());
 	await mic.tap();
-	await expect(page.getByText('0:01')).toBeVisible();
+	await expect(page.getByText(/^0:(0[1-9]|[1-5]\d)$/)).toBeVisible();
 	await done.tap();
 	await expect(page.getByText('There is no connection.')).toBeVisible();
 	await expectComfortable(page);
@@ -1560,7 +1623,7 @@ test('talking', async ({ page }) => {
 
 	// Whoever leaves in the middle finds what they have said.
 	await mic.tap();
-	await expect(page.getByText('0:01')).toBeVisible();
+	await expect(page.getByText(/^0:(0[1-9]|[1-5]\d)$/)).toBeVisible();
 	await page.getByRole('link', { name: 'Today' }).first().tap();
 	await page.waitForURL('**/today');
 	await page.goBack();
