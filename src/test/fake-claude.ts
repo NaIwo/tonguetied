@@ -47,6 +47,7 @@ const { values } = parseArgs({
 	options: {
 		model: { type: 'string' },
 		resume: { type: 'string' },
+		'resume-session-at': { type: 'string' },
 		'session-id': { type: 'string' },
 		'json-schema': { type: 'string' },
 		'system-prompt': { type: 'string' },
@@ -124,6 +125,12 @@ if (options.resume === '00000000-0000-4000-8000-000000000000') {
 	process.exit(1);
 }
 
+if (options['resume-session-at'] === '00000000-0000-4000-8000-000000000000') {
+	const errors = [`No message found with message.uuid of: ${options['resume-session-at']}`];
+	print({ type: 'result', subtype: 'error_during_execution', is_error: true, errors });
+	process.exit(1);
+}
+
 const schema = options['json-schema'] ?? '';
 const system = options['system-prompt'] ?? '';
 /** Can stop for some seconds after a number of parts. */
@@ -133,6 +140,7 @@ const write = (parts: string[], breakAfter = Infinity) => {
 		if (index === breakAfter) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);
 		say(part);
 	}
+	print({ type: 'assistant', uuid: randomUUID(), message: { content: [] } });
 	print({ type: 'result', is_error: false, result: parts.join('') });
 };
 
