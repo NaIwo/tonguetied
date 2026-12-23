@@ -32,6 +32,8 @@
 
 	let judgement = $state.raw<Judgement | null>(null);
 	let isJudging = $state(false);
+	/** Why nothing can be recorded. */
+	let problem = $state('');
 	let own = $state.raw<Spoken[]>([]);
 	const isOwnOn = $derived(
 		player.lines === own && (player.state === 'waiting' || player.state === 'playing')
@@ -87,7 +89,7 @@
 			<Speak {text} {language} {model} />
 			{#if player.can(language)}<small aria-hidden="true">Listen</small>{/if}
 		</div>
-		<Microphone label="Say it" large {main} {quiet} busy={isJudging} {ontake} />
+		<Microphone label="Say it" large {main} {quiet} busy={isJudging} {ontake} onproblem={(sentence) => (problem = sentence)} />
 		<div class="side">
 			{#if own.length}
 				<button
@@ -103,6 +105,7 @@
 		</div>
 	</div>
 
+	{#if problem}<p class="error" role="alert">{problem}</p>{/if}
 	<div class="result" role="status">
 		{#if judgement?.kind === 'unheard'}
 			<p>{UNHEARD[judgement.why]}</p>

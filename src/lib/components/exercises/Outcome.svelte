@@ -60,7 +60,7 @@
 
 {#if exercise.result && content}
 	<div class="outcome">
-		{#if content.kind === 'build' || content.kind === 'say' || content.kind === 'aloud'}
+		{#if content.kind === 'build' || content.kind === 'say' || (content.kind === 'aloud' && content.meaning)}
 			<p class="muted" lang={languages.native} dir="auto">{content.meaning}</p>
 		{:else if content.kind === 'change'}
 			<p class="muted" lang={languages.learning} dir="auto">{content.source}</p>
