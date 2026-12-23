@@ -53,6 +53,12 @@ when it starts.
   paragraphs and pages, `glosses.ts` finds the explained words in them, `writer.ts` has all the jobs.
   What the browser needs too is in `src/lib/reading.ts`; places in a text are offsets in the page's body.
   `known.ts` finds the learner's words on a page: the better one is known, the less it stands out.
+  On a computer the words of the page (`Words.svelte`) and what was marked (`Sheet.svelte`) share the column
+  `Beside.svelte`; on a phone it is a sheet that comes up from the bottom.
+- A text is read aloud like a recording: `toldIn` makes its sentences, `castOf` in `speakers.ts` gives everybody
+  a voice by name, `tape.svelte.ts` plays them. `Dock.svelte` is the one bar for that, in Listening and in
+  Reading, which has its words and pages in it. `in-view.ts` keeps the line in sight, but never scrolls against
+  somebody. Nothing is asked for before Play.
 - `src/lib/speakers.ts` finds who says what ("Ana: Hola.") and gives each of two people a side; `.turn` in
   `app.css` shows it, in texts and in transcripts.
 - `words/` is the vocabulary of a course. `store.ts` is the only way in, so that no word is there twice

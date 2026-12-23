@@ -2,6 +2,7 @@
 	// The text of a page. A tap on a word points at it, and so does marking a passage. With the
 	// keyboard: arrows go from word to word, Shift with them marks several, Enter opens.
 	import { onMount, tick } from 'svelte';
+	import { bringIntoView, noticeScrolling } from '#lib/in-view.ts';
 	import { QUOTE_MAX, type Paragraph, type Passage, type Token } from '#lib/reading.ts';
 	import type { WordLevel } from '#lib/words.ts';
 
@@ -16,10 +17,15 @@
 		marked: Passage | null;
 		/** The sentence that is in. */
 		sentence: Passage | null;
+		/** The one that is being read aloud. */
+		told: Passage | null;
+		/** Whether a word is the one that is pointed at, here or in the list. */
+		isPointed: (start: number) => boolean;
+		onpoint: (start: number | null) => void;
 		/** `byKey` tells that the focus should go along. */
 		onmark: (passage: Passage | null, byKey: boolean) => void;
 	};
-	let { body, paragraphs, lang, rtl, known, levels, marked, sentence, onmark }: Props = $props();
+	let { body, paragraphs, lang, rtl, known, levels, marked, sentence, told, isPointed, onpoint, onmark }: Props = $props();
 
 	let element = $state<HTMLElement>();
 	const words = $derived(paragraphs.flatMap(({ tokens }) => tokens.filter(({ isWord }) => isWord)));
@@ -49,6 +55,23 @@
 		const level = levels.get(known.get(start) ?? '');
 		return level === 'saved' ? 'learning' : level;
 	};
+
+	/** What the rest of the text steps back for. */
+	const near = $derived(sentence ?? told);
+	$effect(noticeScrolling);
+	$effect(() => {
+		if (!told || !element) return;
+		const { start, text } = told;
+		const words = [...element.querySelectorAll<HTMLElement>('[data-word]')];
+		bringIntoView(words.filter(({ dataset }) => isIn({ start, text }, Number(dataset.word))));
+	});
+
+	/** With a mouse: a finger would leave the last one lit. */
+	function onpointerover({ target, pointerType }: PointerEvent) {
+		if (pointerType !== 'mouse') return;
+		const word = target instanceof Element && target.closest<HTMLElement>('[data-word]');
+		onpoint(word ? Number(word.dataset.word) : null);
+	}
 
 	const wordAt = (target: EventTarget | null) => {
 		const place = target instanceof Element && target.closest<HTMLElement>('[data-word]')?.dataset.word;
@@ -130,7 +153,12 @@
 
 {#snippet piece({ start, text, isWord }: Token)}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><span
 		class={[
-			{ word: isWord, marked: isIn(shown, start), near: isIn(sentence, start) },
+			{
+				word: isWord,
+				marked: isIn(shown, start),
+				near: isIn(near, start),
+				pointed: isWord && isPointed(start)
+			},
 			levelAt(start)
 		]}
 		data-word={isWord ? start : undefined}
@@ -141,12 +169,14 @@
 <!-- The words in it take the focus; the text itself is only where their events are handled. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
-	class={['text', { focused: sentence }]}
+	class={['text', { focused: sentence, told: told && !sentence }]}
 	{lang}
 	dir={rtl ? 'rtl' : 'ltr'}
 	bind:this={element}
 	{onclick}
 	{onkeydown}
+	{onpointerover}
+	onpointerleave={() => onpoint(null)}
 >
 	{#each paragraphs as { start, isHeading, turn, tokens } (start)}
 		{const speech = $derived(start + (turn?.speech ?? 0))}
@@ -221,10 +251,22 @@
 		.word:hover {
 			background: var(--raised);
 		}
+	}
 
-		.other .word:hover {
-			background: var(--ground);
-		}
+	.pointed {
+		background: var(--raised);
+	}
+
+	.other :is(.word:hover, .pointed) {
+		background: var(--ground);
+	}
+
+	.told span:not(.near, .marked) {
+		color: var(--muted);
+	}
+
+	.told .near:not(.learning, .marked) {
+		color: var(--text);
 	}
 
 	/* What comes up from the bottom leaves little to see, so the sentence stands out in it. */
