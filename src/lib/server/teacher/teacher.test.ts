@@ -13,6 +13,7 @@ import {
 	listSkills,
 	savePerson,
 	saveSkills,
+	setSearchesWeb,
 	type Learner
 } from '../learner.ts';
 import { getPath, setFollowPath, setUnitState } from '../path.ts';
@@ -555,4 +556,29 @@ it('begins the lesson of a unit itself', async () => {
 	expect(currentJob(lessonJob(greeted))).toBeNull();
 	expect((await listMessages(greeted)).map(({ text }) => text)).toEqual(['**Hola**, what shall we do?']);
 	expect(await getOpening(learner.courseId)).toBeNull();
+});
+
+it('looks things up and names the sites, unless they do not want it', async () => {
+	const sam = await newLearner();
+	const lesson = await newLesson(sam, 'Who won? [search]');
+	const [question, answer] = await listMessages(lesson);
+	expect(question!.sources).toEqual([]);
+	expect(answer).toMatchObject({ text: '**Hola** <b>there</b>', sources: { length: 3 } });
+
+	const ask = async () => {
+		const aside = await addAside(lesson, { messageId: answer!.id, quote: '', question: 'Who? [search]' });
+		startAside(lesson, aside!.id);
+		await jobFinished(asideJob(lesson));
+		return (await listAsides(lesson)).at(-1)!;
+	};
+	expect((await ask()).sources).toHaveLength(3);
+
+	await setSearchesWeb(sam.userId, true);
+	expect((await getLesson(lesson)).claudeSession).not.toBeNull();
+	await setSearchesWeb(sam.userId, false);
+	expect((await getLesson(lesson)).claudeSession).toBeNull();
+	expect((await ask()).sources).toEqual([]);
+	await sendMessage(lesson, 'And now? [search]');
+	await jobFinished(lessonJob(lesson));
+	expect((await listMessages(lesson)).at(-1)!.sources).toEqual([]);
 });

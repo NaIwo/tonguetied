@@ -1,6 +1,8 @@
 import type { Correction } from '../../corrections.ts';
 
 export type Reply = { title: string | null; corrections: Correction[]; text: string };
+/** What the page is told while the teacher is writing. */
+export type ReplySoFar = Reply & { isSearching?: boolean };
 
 const block = (text: string, tag: string) =>
 	new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)?.[1] ?? null;

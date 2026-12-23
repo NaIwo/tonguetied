@@ -26,14 +26,15 @@
 </script>
 
 {#snippet keyForm(label: string)}
-	<ol>
-		<li>
-			Search for “Speech” in the
-			<a href="https://portal.azure.com" target="_blank" rel="noreferrer">Azure portal</a>
-			and create one with the pricing tier Free F0, which has 5 hours a month.
-		</li>
-		<li>Copy a key and the region from “Keys and Endpoint” there.</li>
-	</ol>
+	<div>
+		<a class="link" href="https://portal.azure.com" target="_blank" rel="noreferrer">Azure portal</a>
+		<ol>
+			<li>
+				Search for “Speech” and create one with the pricing tier Free F0, which has 5 hours a month.
+			</li>
+			<li>Copy a key and the region from “Keys and Endpoint”.</li>
+		</ol>
+	</div>
 	<Form action="?/connectAzure" reset>
 		{#snippet children(pending)}
 			<div class="region">

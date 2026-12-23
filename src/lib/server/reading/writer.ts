@@ -40,18 +40,18 @@ export const noteJob = (textId: string) => `note:${textId}`;
 export const ideasJob = (courseId: string) => `ideas:${courseId}`;
 
 /** What the jobs tell the page meanwhile. */
-export type TextSoFar = { title: string; body: string };
-export type NoteSoFar = { id: string; text: string };
+export type TextSoFar = { title: string; body: string; isSearching?: boolean };
+export type NoteSoFar = { id: string; text: string; isSearching?: boolean };
 
 class NoTextError extends Error {}
 
 const explain = (error: unknown) =>
 	error instanceof NoTextError ? 'There is no text in it.' : explainFailure(error);
 
-async function save(textId: string, learner: Learner, written: string) {
+async function save(textId: string, learner: Learner, written: string, sources: string[] = []) {
 	const { title, body } = readWritten(cleanText(written));
 	if (!body) throw new ClaudeError('failed', 'The text was empty');
-	await fillText(textId, learner, { title, body });
+	await fillText(textId, learner, { title, body, sources });
 }
 
 const reportTo = (report: (progress: TextSoFar) => void) => (text: string) =>
@@ -79,13 +79,15 @@ export const startWriting = ({
 				const system = easierPrompt(learner, easierLevel(learner, original));
 				const prompt = `[The text]\n# ${original.title}\n\n${await getBody(original.id)}`;
 				const { text } = await askClaude({ ...ask, system, prompt, onText, timeout: LONG });
-				return save(id, learner, text);
+				return save(id, learner, text, original.sources);
 			}
 			const unit = findUnit(unitId ?? null);
-			const { text } = await askClaude({
+			// Without a wish there is nothing to look up.
+			const web = learner.searchesWeb && Boolean(request.about);
+			const { text, sources } = await askClaude({
 				...ask,
 				effort: 'medium',
-				system: writerPrompt(learner, request.length, Boolean(unit)),
+				system: writerPrompt(learner, request.length, { hasUnit: Boolean(unit), web }),
 				prompt: [
 					`[About the learner]\n${await describeLearner(learner)}`,
 					unit && `[The unit they are on]\n${describeUnit(unit, learner.learning.code)}`,
@@ -93,9 +95,11 @@ export const startWriting = ({
 				]
 					.filter(Boolean)
 					.join('\n\n'),
+				web,
+				onSearch: () => report({ title: '', body: '', isSearching: true }),
 				onText
 			});
-			await save(id, learner, text);
+			await save(id, learner, text, sources);
 		},
 		explain
 	);
@@ -217,13 +221,14 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 			const earlier = all.filter(
 				(one) => one.answer && one.start === start && one.quote === quote && one.id < id
 			);
-			const { text } = await askClaude({
+			const web = learner.searchesWeb && kind === 'question';
+			const { text, sources } = await askClaude({
 				user: learner.userId,
 				task: 'note',
 				model: learner.teacherModel,
 				effort: 'low',
 				once: true,
-				system: notePrompt(learner, kind),
+				system: notePrompt(learner, kind, web),
 				prompt: [
 					PASSAGE(page.body, start, quote),
 					...earlier.map(({ answer }) => `[You have already told them; do not repeat it]\n${answer}`),
@@ -231,10 +236,12 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 				]
 					.filter(Boolean)
 					.join('\n\n'),
+				web,
+				onSearch: () => report({ id, text: '', isSearching: true }),
 				onText: (text) => report({ id, text })
 			});
 			if (!text.trim()) throw new ClaudeError('failed', 'The answer was empty');
-			await db.update(notes).set({ answer: text.trim() }).where(eq(notes.id, id));
+			await db.update(notes).set({ answer: text.trim(), sources }).where(eq(notes.id, id));
 		},
 		explainFailure
 	);

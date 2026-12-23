@@ -1,6 +1,6 @@
 {
-  "id": "08b36834-2cc5-4680-b34f-4e864a3574c6",
-  "prevId": "0944ddcb-7735-48b5-8342-fe5716429347",
+  "id": "5562b4cd-4ed4-4717-b68e-ae35f4f05701",
+  "prevId": "d05c97c0-9e33-4a67-8e95-e57ae12a2217",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -105,6 +105,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "sources": {
+          "name": "sources",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
         },
         "created_at": {
           "name": "created_at",
@@ -456,6 +463,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "sources": {
+          "name": "sources",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
         },
         "created_at": {
           "name": "created_at",
@@ -946,6 +960,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "sources": {
+          "name": "sources",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1223,6 +1244,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "sources": {
+          "name": "sources",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1255,66 +1283,6 @@
           "tableTo": "text_pages",
           "columnsFrom": [
             "page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.pronunciation": {
-      "name": "pronunciation",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "judge": {
-          "name": "judge",
-          "type": "judge",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'off'"
-        },
-        "region": {
-          "name": "region",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "month_limit": {
-          "name": "month_limit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 60
-        },
-        "problem": {
-          "name": "problem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "pronunciation_user_id_users_id_fk": {
-          "name": "pronunciation_user_id_users_id_fk",
-          "tableFrom": "pronunciation",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
           ],
           "columnsTo": [
             "id"
@@ -1975,6 +1943,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "sources": {
+          "name": "sources",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
         "position": {
           "name": "position",
           "type": "integer",
@@ -2268,6 +2243,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'sonnet'"
+        },
+        "searches_web": {
+          "name": "searches_web",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "card_design": {
           "name": "card_design",
@@ -2799,15 +2781,6 @@
         "feminine"
       ]
     },
-    "public.judge": {
-      "name": "judge",
-      "schema": "public",
-      "values": [
-        "off",
-        "local",
-        "azure"
-      ]
-    },
     "public.level": {
       "name": "level",
       "schema": "public",
@@ -2846,8 +2819,7 @@
         "reading",
         "recording",
         "trial",
-        "hearing",
-        "pronunciation"
+        "hearing"
       ]
     },
     "public.quality": {

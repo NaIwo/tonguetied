@@ -2,6 +2,7 @@
 	// A line with gaps. The words are tapped into them, one after the other, or typed right there.
 	import Marked from '../Marked.svelte';
 	import type { KindProps } from './kinds.ts';
+	import { focusOnComputer } from './fields.ts';
 	import Letters from './Letters.svelte';
 
 	let { asked, done, languages, hear }: KindProps<'missing'> = $props();
@@ -49,12 +50,14 @@
 				autocapitalize="off"
 				autocorrect="off"
 				spellcheck="false"
-				enterkeyhint="go"
+				enterkeyhint={gap < asked.gaps.length - 1 ? 'next' : 'go'}
+				{@attach gap === 0 && focusOnComputer}
 			/>{:else}{#if isReady}<input type="hidden" name="answer{gap}" value={textOf(gap)} /><button
 					type="button"
 					class={['gap', { current: gap === current }]}
 					aria-label="Word {gap + 1}: {textOf(gap) || 'empty'}"
 					aria-pressed={gap === current}
+					data-part="answer{gap}"
 					onclick={() => open(gap)}>{textOf(gap) || '\u00a0'}</button
 				>{/if}<noscript><input type="text" name="answer{gap}" size="8" aria-label="Word {gap + 1}" /></noscript>{/if}{after}{' '}
 	{/each}

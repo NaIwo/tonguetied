@@ -1,12 +1,16 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Exercise from '#lib/components/exercises/Exercise.svelte';
+	import { isWritten } from '#lib/components/exercises/fields.ts';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import Sources from '#lib/components/Sources.svelte';
 	import { LISTENING_KINDS, type Result } from '#lib/exercises/types.ts';
 	import type { ClipSoFar } from '#lib/server/listening/writer.ts';
 	import { addressOf, type Spoken } from '#lib/speech.ts';
@@ -45,6 +49,15 @@
 	const canPlay = $derived(player.can(lang, new Set(lines.map(({ voice }) => voice)).size));
 	const canStandIn = $derived(!canPlay && player.can(lang));
 	let isStandIn = $state(false);
+	/** Remembers that the browser may read a conversation, too. */
+	const STAND_IN = 'one-voice';
+	$effect(() => {
+		if (canStandIn && !isStandIn && localStorage.getItem(STAND_IN)) untrack(standIn);
+	});
+	function standIn() {
+		isStandIn = true;
+		tape.useStandIn();
+	}
 	const isHeard = $derived(canPlay || isStandIn);
 	/** The browser takes a moment to say which voices it has. */
 	let isSure = $state(false);
@@ -52,6 +65,9 @@
 		const timer = setTimeout(() => (isSure = true), 800);
 		return () => clearTimeout(timer);
 	});
+
+	/** Nobody can answer by ear what they cannot hear. */
+	const isSilent = $derived(lines.length > 0 && isSure && !isHeard);
 
 	const hasDock = $derived(lines.length > 0 && (isHeard || !isSure));
 
@@ -81,6 +97,35 @@
 	});
 	const isFinished = $derived(data.exercises.length > 0 && !open.length);
 
+	/** Whoever has done the last one with the keyboard is told how it went. */
+	let ending = $state<HTMLElement>();
+	afterNavigate(({ from }) => {
+		if (from?.url.pathname === here) ending?.focus({ preventScroll: true });
+	});
+
+	/** Whether the exercise is about a single line, which is what they play then. */
+	const isAboutLine = $derived.by(() => {
+		const about = exercise?.result ? exercise.exercise : exercise?.asked;
+		if (!about || about.kind === 'question') return false;
+		return 'line' in about && about.line !== undefined;
+	});
+	const low = new MediaQuery('(max-height: 36rem)', false);
+	const isThin = $derived(isAboutLine || (exercise !== null && low.current));
+
+	/** Not over at once, or the button they leave the field for would move away under the finger. */
+	const STILL_TYPING = 400;
+	let isTyping = $state(false);
+	let typing: ReturnType<typeof setTimeout> | undefined;
+	function onfocusin({ target }: FocusEvent) {
+		clearTimeout(typing);
+		if (isWritten(target)) isTyping = true;
+		else onfocusout();
+	}
+	function onfocusout() {
+		clearTimeout(typing);
+		typing = setTimeout(() => (isTyping = false), STILL_TYPING);
+	}
+
 	const NAMES = new Map<string, string>(LISTENING_KINDS.map(({ kind, name }) => [kind, name]));
 	/** What an exercise that went wrong was about: its kind, and the line or the question. */
 	function describe({ number, exercise }: Extract<(typeof data.exercises)[number], { result: Result }>) {
@@ -100,7 +145,7 @@
 	};
 
 	/** For those who do not see it appear. */
-	const status = $derived(data.writing ? (lines.length ? 'You can listen already' : 'Writing…') : '');
+	const status = $derived(data.writing ? (lines.length ? 'You can listen already' : live?.isSearching ? 'Looking it up…' : 'Writing…') : '');
 </script>
 
 <svelte:head>
@@ -123,12 +168,14 @@
 	<Transcript {lines} words={data.words} {tape} canPlay={isHeard} {lang} {native} />
 {/snippet}
 
-<div class={{ clip: true, docked: hasDock }}>
+<div class={{ clip: true, docked: hasDock, thin: isThin, typing: isTyping }} {onfocusin} {onfocusout}>
 	<Page
 		title={clip.title || (data.writing ? 'Writing…' : 'Not finished')}
 		titleLang={clip.title ? lang : undefined}
 		back={{ href: '/listening', name: 'Listening' }}
 		centered
+		filled
+		small={exercise !== null}
 	>
 		{#snippet actions()}
 			{#if data.lines.length}
@@ -155,36 +202,48 @@
 			{/if}
 		{/snippet}
 
-		{#if lines.length && isSure && !isHeard}
-			<div class="silent">
+		{#if isSilent}
+			<div class="panel">
 				{#if canStandIn}
 					<p>There is no voice for a conversation here.</p>
-					<button
-						type="button"
-						class="button quiet"
-						onclick={() => {
-							isStandIn = true;
-							tape.useStandIn();
-						}}>Use the browser’s voice</button
-					>
 				{:else}
-					<p>There is no voice for {data.learning.name} here, so you can only read it.</p>
+					<p>There is no voice for {data.learning.name} here.</p>
 				{/if}
+				<div class="buttons">
+					{#if canStandIn}
+						<button
+							type="button"
+							class="button"
+							onclick={() => {
+								localStorage.setItem(STAND_IN, 'yes');
+								standIn();
+							}}>Use the browser’s voice</button
+						>
+					{/if}
+					{#if exercise && data.isOpen}
+						<a class={['button', { quiet: canStandIn }]} href="{here}?transcript">Read it instead</a>
+					{:else if exercise}
+						<Form action="?/transcript">
+							{#snippet children()}
+								<button class={['button', { quiet: canStandIn }]}>Read it instead</button>
+							{/snippet}
+						</Form>
+					{/if}
+				</div>
 			</div>
 		{/if}
 
 		{#if !lines.length && !data.writing}
-			<Failure reason={form?.clipError ?? data.failure ?? 'It was interrupted.'} />
-			<div class="buttons">
+			<Failure reason={form?.clipError ?? data.failure ?? 'It was interrupted.'}>
 				<Form action="?/again">
 					{#snippet children()}<button class="button">Try again</button>{/snippet}
 				</Form>
 				<Form action="?/delete">
 					{#snippet children()}<button class="button quiet">Delete</button>{/snippet}
 				</Form>
-			</div>
+			</Failure>
 		{:else if exercise}
-			{#if !exercise.result && open.length === data.exercises.length && clip.situation}
+			{#if exercise.number === 1 && !exercise.result && clip.situation}
 				<p class="muted" lang={explained} dir="auto">{clip.situation}</p>
 			{/if}
 			<Exercise
@@ -210,20 +269,24 @@
 						<li class="nobody"><i></i><i></i><i></i></li>
 					{/each}
 				</ul>
-				{#if data.writing && data.wantsExercises}
+				{#if live?.isSearching}
+					<p class="muted later">Looking it up…</p>
+				{:else if data.writing && data.wantsExercises}
 					<p class="muted later">The exercises come in a moment.</p>
 				{/if}
 			{/if}
 
-			{#if isFinished && wrong.length}
+			{#if isFinished && !wrong.length}
+				<h2 tabindex="-1" bind:this={ending}>All correct</h2>
+			{:else if isFinished}
 				<section aria-labelledby="wrong-title">
-					<h2 id="wrong-title">Went wrong</h2>
+					<h2 id="wrong-title" tabindex="-1" bind:this={ending}>Went wrong</h2>
 					<ul class="rows">
 						{#each wrong as { number, isQuestion, text, name } (number)}
 							<li>
-								<a href="{here}?n={number}">
+								<a class="about" href="{here}?n={number}">
 									{#if text}
-										<span class="about" lang={isQuestion ? explained : lang} dir="auto">{text}</span>
+										<span lang={isQuestion ? explained : lang} dir="auto">{text}</span>
 									{/if}
 									{#if name}<small>{name}</small>{/if}
 								</a>
@@ -235,6 +298,19 @@
 
 			{#if data.lines.length}
 				{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
+				{#if form?.clipError}<p class="error" role="alert">{form.clipError}</p>{/if}
+				<div class="buttons">
+					{#if open.length && !isSilent}
+						<a class="button" href="{here}?n={open[0]?.number}">Exercises</a>
+					{/if}
+					<Form action="?/another">
+						{#snippet children(pending)}
+							<button class={['button', { quiet: !isFinished }]}>
+								{pending ? 'Starting…' : 'One more'}
+							</button>
+						{/snippet}
+					</Form>
+				</div>
 				{#if data.exercises.length && data.isOpen}
 					<section aria-labelledby="transcript-title">
 						<h2 id="transcript-title">Transcript</h2>
@@ -246,19 +322,7 @@
 						{@render transcript()}
 					</details>
 				{/if}
-				{#if form?.clipError}<p class="error" role="alert">{form.clipError}</p>{/if}
-				<div class="buttons">
-					{#if open.length}
-						<a class="button" href="{here}?n={open[0]?.number}">Exercises</a>
-					{/if}
-					<Form action="?/another">
-						{#snippet children(pending)}
-							<button class={['button', { quiet: !isFinished }]}>
-								{pending ? 'Starting…' : 'Another one about this'}
-							</button>
-						{/snippet}
-					</Form>
-				</div>
+				<Sources sources={data.sources} />
 			{/if}
 		{/if}
 
@@ -266,13 +330,24 @@
 			<noscript>
 				<ol class="sounds" aria-label="Lines">
 					{#each spoken as line, index (index)}
-						<li><audio controls preload="none" src={addressOf(line)}></audio></li>
+						<li>
+							<span>{index + 1}</span>
+							<audio controls preload="none" src={addressOf(line)}></audio>
+						</li>
 					{/each}
 				</ol>
 			</noscript>
 		{/if}
 		{#if hasDock}
-			<Dock {tape} {speakers} isGrowing={Boolean(data.writing)} usual={data.voice.speed} quiet={exercise !== null || isFinished} />
+			<Dock
+				{tape}
+				{speakers}
+				isGrowing={Boolean(data.writing)}
+				usual={data.voice.speed}
+				beside={isAboutLine ? 'line' : exercise ? 'whole' : 'nothing'}
+				quiet={exercise !== null || isFinished}
+				{isThin}
+			/>
 		{/if}
 	</Page>
 </div>
@@ -283,27 +358,20 @@
 		--dock: calc(5.9rem + env(safe-area-inset-bottom));
 	}
 
-	/* A column, so that the player is at the bottom even when there is little above it. */
-	.clip :global(main) {
-		display: flex;
-		flex-direction: column;
-		min-height: 100dvh;
-		padding-bottom: 0;
+	.docked.thin {
+		--dock: calc(4.2rem + env(safe-area-inset-bottom));
 	}
 
-	.clip :global(.exercise) {
-		flex: 1;
+	/* An open keyboard leaves no room for it. */
+	@media (max-height: 36rem) {
+		.typing :global(.dock) {
+			position: static;
+		}
 	}
 
-	.clip > :global(main) > :global(.buttons) {
-		padding-bottom: 1.5rem;
-	}
-
-	.silent {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.6rem 1.25rem;
+	/* The end of a page without exercises. */
+	.clip :global(main > :nth-last-child(2):not(.exercise)) {
+		margin-bottom: 1.5rem;
 	}
 
 	section {
@@ -374,17 +442,10 @@
 		text-align: center;
 	}
 
-	.rows a {
-		justify-content: space-between;
-	}
-
-	.rows small {
-		flex-shrink: 0;
-	}
-
-	.about {
-		min-width: 0;
-		overflow-wrap: anywhere;
+	.rows .about {
+		flex-direction: column;
+		align-items: start;
+		gap: 0.1rem;
 	}
 
 	.hidden-text[open] > summary {
@@ -396,7 +457,14 @@
 		gap: 0.5rem;
 	}
 
+	.sounds li {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+	}
+
 	audio {
-		width: 100%;
+		flex: 1;
+		min-width: 0;
 	}
 </style>

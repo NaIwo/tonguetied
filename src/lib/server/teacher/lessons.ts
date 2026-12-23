@@ -3,11 +3,12 @@ import { db } from '../db.ts';
 import { courses, lessons, messages, mistakes, type Opening } from '../schema.ts';
 import type { Correction } from '../../corrections.ts';
 import { findUnit } from '../../path.ts';
+import type { Reply } from './reply.ts';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export type Lesson = typeof lessons.$inferSelect;
-export type Message = Pick<typeof messages.$inferSelect, 'id' | 'author' | 'text'> & {
+export type Message = Pick<typeof messages.$inferSelect, 'id' | 'author' | 'text' | 'sources'> & {
 	corrections: Correction[];
 };
 
@@ -124,10 +125,11 @@ export async function listMessages(lessonId: string): Promise<Message[]> {
 				.where(inArray(mistakes.messageId, rows.map(({ id }) => id)))
 				.orderBy(asc(mistakes.id))
 		: [];
-	return rows.map(({ id, author, text }) => ({
+	return rows.map(({ id, author, text, sources }) => ({
 		id,
 		author,
 		text,
+		sources,
 		corrections: corrections
 			.filter(({ messageId }) => messageId === id)
 			.map(({ wrong, right, why }) => ({ wrong, right, why }))
@@ -141,11 +143,12 @@ export async function addLearnerMessage(lessonId: string, text: string) {
 /** Saves a reply together with the corrections of the messages it answers. */
 export async function addTeacherMessage(
 	lesson: Lesson,
-	reply: { title: string | null; text: string; corrections: Correction[]; session: string | null },
+	reply: Reply & { session: string | null; sources: string[] },
 	answered: Message[]
 ) {
 	await db.transaction(async (tx) => {
-		await tx.insert(messages).values({ lessonId: lesson.id, author: 'teacher', text: reply.text });
+		const { text, sources } = reply;
+		await tx.insert(messages).values({ lessonId: lesson.id, author: 'teacher', text, sources });
 		if (reply.corrections.length)
 			await tx.insert(mistakes).values(
 				reply.corrections.map((correction) => {

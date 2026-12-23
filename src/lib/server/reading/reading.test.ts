@@ -217,6 +217,21 @@ it('answers questions about a passage, knowing what was said before', async () =
 	expect(await listNotes(page.id)).toHaveLength(1);
 });
 
+it('looks up what texts and questions are about, but not what a passage means', async () => {
+	const id = await write({ about: 'the last match [search]', length: 'short' });
+	expect((await findText(sam.courseId, id))?.sources).toHaveLength(3);
+	const easier = await write({ easier: id });
+	expect((await findText(sam.courseId, easier))?.sources).toHaveLength(3);
+
+	const { id: other, page } = await open('El gato [search] mira.');
+	for (const kind of ['question', 'explain'] as const) {
+		const note = { start: 3, quote: 'gato [search]', kind, question: kind === 'question' ? 'Who?' : '' };
+		startNote(sam, other, page, await addNote(page.id, note));
+		await jobFinished(noteJob(other));
+	}
+	expect((await listNotes(page.id)).map(({ sources }) => sources.length)).toEqual([3, 0]);
+});
+
 it('takes in pasted text', async () => {
 	const imported = await importBody(sam, `El gato\n\n${'Llueve mucho hoy. '.repeat(300)}`);
 	if (!('id' in imported)) throw new Error('not imported');

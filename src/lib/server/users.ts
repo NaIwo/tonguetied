@@ -133,6 +133,7 @@ export async function getSettings(id: string) {
 			teacherStyle: users.teacherStyle,
 			teacherModel: users.teacherModel,
 			helperModel: users.helperModel,
+			searchesWeb: users.searchesWeb,
 			followPath: users.followPath
 		})
 		.from(users)

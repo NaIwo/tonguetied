@@ -23,6 +23,7 @@ export type Learner = {
 	teacherModel: string;
 	helperModel: string;
 	followPath: boolean;
+	searchesWeb: boolean;
 };
 
 /**
@@ -48,7 +49,8 @@ const learners = () =>
 			teacherStyle: users.teacherStyle,
 			teacherModel: users.teacherModel,
 			helperModel: users.helperModel,
-			followPath: users.followPath
+			followPath: users.followPath,
+			searchesWeb: users.searchesWeb
 		})
 		.from(courses)
 		.innerJoin(users, eq(users.id, courses.userId))
@@ -169,6 +171,18 @@ export async function changeSettings<Result>(userId: string, change: () => Promi
 			.where(eq(courses.id, id));
 	}
 	return result;
+}
+
+/** Lessons go on in a new session, as a session keeps its instructions. */
+export async function setSearchesWeb(userId: string, searchesWeb: boolean) {
+	const changed = await db
+		.update(users)
+		.set({ searchesWeb })
+		.where(and(eq(users.id, userId), ne(users.searchesWeb, searchesWeb)))
+		.returning({ id: users.id });
+	if (!changed.length) return;
+	const theirs = db.select({ id: courses.id }).from(courses).where(eq(courses.userId, userId));
+	await db.update(lessons).set({ claudeSession: null }).where(inArray(lessons.courseId, theirs));
 }
 
 /** A mistake to come back to. The same one made several times is listed once. */

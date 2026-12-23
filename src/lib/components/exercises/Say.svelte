@@ -10,6 +10,6 @@
 		<p class="muted" lang={languages.explained} dir="auto">{asked.situation}</p>
 	{/if}
 	<p class="sentence" lang={languages.native} dir="auto">{asked.meaning}</p>
-	{#if asked.use}<p>With <b lang={languages.learning}>{asked.use}</b></p>{/if}
+	{#if asked.use}<p>Use <b lang={languages.learning}>{asked.use}</b></p>{/if}
 </div>
 <Sentence tiles={asked.tiles} {done} {languages} />

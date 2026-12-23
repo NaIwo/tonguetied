@@ -151,6 +151,19 @@ summary::-webkit-details-marker {
 	color: var(--text);
 }
 
+/* The main button of a page, under the thumb. */
+.button.wide {
+	width: 100%;
+}
+
+@media (min-width: 64rem) {
+	.button.wide {
+		justify-self: start;
+		width: auto;
+		min-width: 12rem;
+	}
+}
+
 .button:hover {
 	border-radius: 1.5rem;
 }

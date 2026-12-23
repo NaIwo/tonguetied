@@ -31,13 +31,13 @@
 	$effect(() => {
 		if (!data.voice.isNatural) return;
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		player.onheard = () => {
+		player.onanswer = () => {
 			clearTimeout(timer);
 			timer = setTimeout(() => void invalidate('app:voice'), 1000);
 		};
 		return () => {
 			clearTimeout(timer);
-			player.onheard = () => {};
+			player.onanswer = () => {};
 		};
 	});
 	/** On the page about it, it is written down anyway. */

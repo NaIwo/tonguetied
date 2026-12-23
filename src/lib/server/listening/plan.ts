@@ -1,5 +1,5 @@
 // How long something to listen to is, and what is asked about it.
-import { LISTENING_KINDS } from '../../exercises/types.ts';
+import { LISTENING_KINDS, type AnswerMode } from '../../exercises/types.ts';
 import { LEVELS, type Level } from '../../levels.ts';
 import type { ClipKind } from '../../listening.ts';
 
@@ -30,17 +30,22 @@ const MIX: Kind[] = [
 
 const startsAt = (kind: Kind) => LISTENING_KINDS.find((one) => one.kind === kind)?.from ?? 'A1';
 
+type Settings = { roundLength: number; unwantedKinds: readonly string[]; answerMode: AnswerMode };
+
 /** `kind` is null for a mix. */
 export function planFor(
 	level: Level,
 	kind: ClipKind | null,
-	{ roundLength, unwantedKinds }: { roundLength: number; unwantedKinds: readonly string[] }
+	{ roundLength, unwantedKinds, answerMode }: Settings
 ): Plan {
 	const words = WORDS[level];
 	const lines = Math.round(words / PER_LINE[level]);
 	if (kind === 'none') return { words, lines, exercises: {}, isMix: false };
 	const most = Math.min(roundLength, MOST[level]);
-	const suits = (one: Kind) => LEVELS.indexOf(startsAt(one)) <= LEVELS.indexOf(level);
+	const suits = (one: Kind) =>
+		LEVELS.indexOf(startsAt(one)) <= LEVELS.indexOf(level) &&
+		// There is nothing to choose in a form.
+		(answerMode === 'type' || one !== 'details');
 	const wanted: Kind[] = kind
 		? // One about the whole, or nobody would listen to what it is about. A form is long enough alone.
 			['question', ...Array<Kind>(Math.min(most, MOST_ALONE[kind] ?? QUESTIONS[level]) - 1).fill(kind)]

@@ -2,21 +2,24 @@
 	// One exercise, whatever its kind: the question, one button at the bottom that first checks and
 	// then goes on, and what was right and why. It posts to these actions of its page:
 	//   ?/answer (number, the answer, helped, skip)   ?/hint (number)   ?/dispute (number)
-	import type { Component } from 'svelte';
+	import { tick, type Component } from 'svelte';
 	import { hideAnswer } from '#lib/exercises/ask.ts';
 	import {
 		LISTENING_KINDS,
 		PRACTICE_KINDS,
 		type AnswerMode,
-		type ExerciseKind
+		type ExerciseKind,
+		type Result
 	} from '#lib/exercises/types.ts';
 	import type { Shown } from '#lib/server/practice/rounds.ts';
 	import Form from '../Form.svelte';
 	import Markdown from '../Markdown.svelte';
+	import Speak from '../Speak.svelte';
 	import Build from './Build.svelte';
 	import Change from './Change.svelte';
 	import Details from './Details.svelte';
 	import Dictation from './Dictation.svelte';
+	import { goTo, isWritten, missingIn, nextEmpty } from './fields.ts';
 	import Fix from './Fix.svelte';
 	import Gap from './Gap.svelte';
 	import Guess from './Guess.svelte';
@@ -25,6 +28,7 @@
 	import Pair from './Pair.svelte';
 	import Question from './Question.svelte';
 	import Reply from './Reply.svelte';
+	import { rightAnswer } from './right.ts';
 	import Say from './Say.svelte';
 	import Spot from './Spot.svelte';
 
@@ -63,27 +67,69 @@
 		[...PRACTICE_KINDS, ...LISTENING_KINDS].map(({ kind, name }) => [kind, name])
 	).set('question', 'Question');
 
+	const VERDICTS: Record<Result, string> = {
+		right: 'Right',
+		close: 'Right, but for the spelling',
+		wrong: 'Not quite'
+	};
+
 	const done = $derived(exercise.result ? exercise : null);
 	const asked = $derived(exercise.result ? hideAnswer(exercise.exercise, mode) : exercise.asked);
 	const Kind = $derived(COMPONENTS[asked.kind] as Component<KindProps<ExerciseKind>>);
 	const name = $derived(
 		asked.kind === 'build' && asked.isWord ? 'Build the word' : (NAMES.get(asked.kind) ?? '')
 	);
+	const rightLang = $derived(asked.kind === 'question' ? languages.explained : languages.learning);
 	const canHelp = $derived(!exercise.result && exercise.canHelp);
 
 	let box = $state<HTMLElement>();
 	let outcome = $state<HTMLElement>();
+	let bar = $state<HTMLElement>();
+	const main = () => box?.querySelector<HTMLElement>('[data-main]');
+
+	/** Whether every part has an answer. */
+	let isReady = $state(false);
+	/** The button comes to the bottom of a low screen once something is picked, as only it is left. */
+	let isPicked = $state(false);
+	$effect(() => {
+		const form = box?.querySelector('form');
+		if (done || !form) return;
+		const look = async () => {
+			// Tiles put what is tapped into the form only then.
+			await tick();
+			isReady = missingIn(form) === null;
+			isPicked = isReady && !form.querySelector('[type="text"], textarea, .bank, [type="checkbox"]');
+		};
+		void look();
+		const events = ['input', 'change', 'click'];
+		for (const event of events) form.addEventListener(event, look);
+		return () => {
+			for (const event of events) form.removeEventListener(event, look);
+		};
+	});
+
+	/** For so long after the answer, in milliseconds, a tap still means the button that was there. */
+	const SECOND_TAP = 450;
 	/** The one that has been on the page without an answer. */
 	let open = 0;
+	let answeredAt = 0;
 	$effect(() => {
-		if (!done) open = exercise.number;
-		else if (open === exercise.number) {
+		if (!done) {
+			// It has taken the place of another one. The keyboard goes on with it.
+			if (open === 0 && answeredAt && !box?.contains(document.activeElement))
+				box?.querySelector('h2')?.focus({ preventScroll: true });
+			open = exercise.number;
+		} else if (open === exercise.number) {
 			open = 0;
+			answeredAt = Date.now();
+			bar?.scrollIntoView({ block: 'nearest' });
 			outcome?.scrollIntoView({ block: 'nearest' });
 		}
 	});
-	const isWriting = (target: EventTarget | null) =>
-		target instanceof HTMLInputElement && target.type === 'text';
+	function goOn(event: MouseEvent) {
+		if (Date.now() - answeredAt < SECOND_TAP) event.preventDefault();
+		else next.onclick?.(event);
+	}
 
 	/** The numbers pick, Enter does what the button at the bottom does. */
 	function onkeydown(event: KeyboardEvent) {
@@ -93,11 +139,13 @@
 			// Enter also confirms a word in Japanese and similar keyboards.
 			if (event.isComposing || event.keyCode === 229) return;
 			// Not on what somebody has gone to with the keyboard, to press it.
-			const own = target instanceof Element && target.closest('a, button, summary, textarea');
+			const own = target instanceof Element && target.closest('a, button, summary');
 			if (own && own.matches(':focus-visible')) return;
 			event.preventDefault();
-			box?.querySelector<HTMLElement>('[data-main]')?.click();
-		} else if (/^[1-9]$/.test(key) && !isWriting(target) && !done) {
+			const following = isWritten(target) && box?.contains(target) && nextEmpty(target);
+			if (following) following.focus();
+			else main()?.click();
+		} else if (/^[1-9]$/.test(key) && !isWritten(target) && !done) {
 			// When there are several lists, the first in which nothing is picked yet.
 			const lists = [...(box?.querySelectorAll('fieldset, .bank') ?? [])];
 			const list = lists.find((one) => !one.querySelector(':checked')) ?? lists.at(-1);
@@ -109,24 +157,19 @@
 		}
 	}
 
-	/** An empty answer is not sent by mistake. */
-	function onclick(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+	/** An answer with something missing is not sent by mistake. To give up there is another button. */
+	function check(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		const { form } = event.currentTarget;
-		if (!form) return;
-		const data = [...new FormData(form)];
-		const parts = data.filter(([name, value]) => name.startsWith('answer') && value);
-		if (parts.length >= (asked.kind === 'fix' || asked.kind === 'pair' ? 2 : 1)) return;
+		const empty = form && missingIn(form);
+		if (!empty) return;
 		event.preventDefault();
-		const lists = [...form.querySelectorAll('fieldset')];
-		const open = lists.find((list) => !list.querySelector(':checked'));
-		if (parts.length && open) return open.querySelector<HTMLElement>('[data-key]')?.focus();
-		form.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, [data-key]')?.focus();
+		goTo(form, empty);
 	}
 </script>
 
 <svelte:window {onkeydown} />
 
-<div class="exercise" bind:this={box}>
+<div class={['exercise', { answered: done, picked: isPicked }]} bind:this={box}>
 	{#key exercise.number}
 		<h2 tabindex="-1">{name}</h2>
 		<Form action={to('answer')}>
@@ -136,18 +179,22 @@
 				{#if !done}
 					{#if error}<p class="error" role="alert">{error}</p>{/if}
 					<div class="bar">
+						<!-- First, as it is what Enter presses without a script. -->
+						<button class={['button', 'try', { quiet: !isReady }]} data-main onclick={check}>
+							{pending ? 'Checking…' : 'Check'}
+						</button>
 						<div class="help">
-							{#if !exercise.result && exercise.hint}
-								<p role="status">
-									<span class="muted">Hint</span>
-									<b lang={languages.learning}>{exercise.hint}</b>
-								</p>
-							{:else if canHelp}
+							{#if canHelp && !exercise.result && !exercise.hint}
 								<button class="link" formaction={to('hint')}>Hint</button>
 							{/if}
-							<button class="link" name="skip" value="1">I don’t know</button>
+							<p class="hint" role="status">
+								{#if !exercise.result && exercise.hint}
+									<span class="muted">Hint</span>
+									<b lang={languages.learning}>{exercise.hint}</b>
+								{/if}
+							</p>
+							<button class="link skip" name="skip" value="1">I don’t know</button>
 						</div>
-						<button class="button" data-main {onclick}>{pending ? 'Checking…' : 'Check'}</button>
 					</div>
 				{/if}
 			{/snippet}
@@ -156,10 +203,17 @@
 
 	<div class="outcome" role="status" bind:this={outcome}>
 		{#if done}
-			{const { checked, exercise: content, result } = $derived(done)}
-			{#if done.answer.trim()}
-				<p class={['verdict', result]}>{result === 'wrong' ? 'Not quite' : 'Right'}</p>
-			{/if}
+			{const { checked, exercise: content, result, answer } = $derived(done)}
+			{const right = $derived(rightAnswer(content))}
+			<div class="verdict">
+				{#if answer.trim()}
+					<p class={result}>{VERDICTS[result]}</p>
+				{/if}
+				{#if result === 'wrong'}
+					<p class="visually-hidden">Right answer: <span lang={rightLang}>{right}</span></p>
+				{/if}
+				{#if !hear}<Speak text={right} language={languages.learning} />{/if}
+			</div>
 			{#each [checked.reason, content.verdict ?? content.why].filter(Boolean) as reason, index (index)}
 				<div lang={languages.explained} dir="auto">
 					<Markdown text={reason} boldLang={languages.learning} />
@@ -169,28 +223,32 @@
 		{/if}
 	</div>
 	{#if done}
-		<div class="bar">
+		<div class="bar" bind:this={bar}>
+			<a class="button" href={next.href} data-main data-next onclick={goOn}>{next.name}</a>
 			{#if done.canDispute}
-				<Form action={to('dispute')}>
-					{#snippet children(pending)}
-						<input type="hidden" name="number" value={exercise.number} />
-						<button class="link">{pending ? 'Looking again…' : 'Mine is right too'}</button>
-					{/snippet}
-				</Form>
+				<div class="help">
+					<Form action={to('dispute')}>
+						{#snippet children(pending)}
+							<input type="hidden" name="number" value={exercise.number} />
+							<button class="link">{pending ? 'Looking again…' : 'Mine is right too'}</button>
+						{/snippet}
+					</Form>
+				</div>
 			{/if}
-			<a class="button" href={next.href} data-main data-next onclick={next.onclick}>{next.name}</a>
 		</div>
 	{/if}
 </div>
 
 <style>
-	/* As high as the page and without the space below it, so that the button stays where the thumb is.
-	   `--dock` is what a page keeps at the bottom. */
+	/* It takes the room a page leaves it, so that the button stays where the thumb is. `--dock` is
+	   what else the page keeps at the bottom. */
 	.exercise {
+		/* What the buttons cover. */
+		--bar: 9.5rem;
+
 		display: flex;
+		flex: 1;
 		flex-direction: column;
-		min-height: calc(100svh - 5.75rem - var(--tabs) - var(--dock, 0rem));
-		margin-bottom: calc(-3rem + min(3rem, var(--dock, 0rem)));
 	}
 
 	.exercise > :global(form:first-of-type) {
@@ -203,7 +261,7 @@
 	}
 
 	h2 {
-		margin-bottom: 1rem;
+		margin-bottom: 0.75rem;
 		color: var(--muted);
 		font: 600 1rem / 1.4 var(--body);
 		letter-spacing: 0;
@@ -213,7 +271,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
-		gap: 1.5rem;
+		gap: 1.25rem;
 	}
 
 	.question :global(.text) {
@@ -231,26 +289,36 @@
 	}
 
 	/* Not behind the buttons when it is scrolled to. */
-	.outcome {
-		scroll-margin-bottom: calc(8rem + var(--dock, 0rem));
+	.outcome,
+	.question :global(:is(input, textarea, button)) {
+		scroll-margin-block: 1rem calc(var(--bar) + var(--dock, 0rem));
 	}
 
 	.outcome:not(:empty) {
 		display: grid;
 		gap: 0.35rem;
-		margin-block: 1.25rem 1rem;
+		margin-top: 1.25rem;
 		padding-top: 1rem;
 		border-top: 1px solid var(--separator);
 		overflow-wrap: anywhere;
 	}
 
 	.verdict {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
 		font: 700 1.3rem / 1.3 var(--display);
 		color: var(--success);
 	}
 
-	.verdict.wrong {
+	.verdict .wrong {
 		color: var(--error);
+	}
+
+	.verdict :global(button) {
+		margin-block: -0.4rem;
+		color: var(--text);
 	}
 
 	.bar {
@@ -260,30 +328,104 @@
 		display: grid;
 		gap: 0.35rem;
 		margin-top: auto;
-		padding-block: 0.5rem calc(0.75rem + env(safe-area-inset-bottom));
+		padding-block: 0.25rem calc(0.75rem + env(safe-area-inset-bottom));
 		background: var(--ground);
+	}
+
+	/* What goes on below it fades out. There is room for it at the end. */
+	.bar::before {
+		position: absolute;
+		inset: auto 0 100%;
+		height: 1.5rem;
+		background: linear-gradient(transparent, var(--ground));
+		content: '';
+		pointer-events: none;
+	}
+
+	.question,
+	.outcome:not(:empty) {
+		padding-bottom: 1.25rem;
+	}
+
+	.answered .question {
+		padding-bottom: 0;
 	}
 
 	.help {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
 		gap: 0 1.25rem;
+		order: -1;
+	}
+
+	.hint:empty {
+		display: contents;
 	}
 
 	.link {
 		color: var(--muted);
 	}
 
-	@media (min-width: 64rem) {
-		.exercise {
-			min-height: calc(100svh - 10rem);
-			margin-bottom: 0;
+	.link:hover {
+		color: var(--text);
+	}
+
+	.skip {
+		margin-inline-start: auto;
+	}
+
+	/* Where the content needs the room, or a keyboard has taken it, the buttons come after it. */
+	@media (max-height: 42rem) {
+		.exercise:not(.answered, .picked) {
+			--bar: 1rem;
+		}
+
+		.exercise:not(.answered, .picked) .bar {
+			position: relative;
+			bottom: 0;
+		}
+
+		/* Fades out what goes on below the screen. */
+		.exercise:not(.answered, .picked)::after {
+			position: sticky;
+			bottom: var(--dock, 0rem);
+			height: 2.5rem;
+			margin-top: -2.5rem;
+			background: linear-gradient(transparent, var(--ground));
+			content: '';
+			pointer-events: none;
 		}
 	}
 
-	.link:hover {
-		color: var(--text);
+	/* Next to each other, and on computers right under the content. */
+	@media (min-width: 64rem), (max-height: 42rem) and (min-width: 30rem) {
+		.bar {
+			grid-template-columns: auto 1fr;
+			align-items: center;
+			gap: 1.25rem;
+		}
+
+		.bar .button {
+			min-width: 9rem;
+		}
+
+		.help {
+			order: 0;
+		}
+	}
+
+	@media (min-width: 64rem) {
+		.exercise {
+			flex: none;
+		}
+	}
+
+	/* It does not find out about answers then. */
+	@media (scripting: none) {
+		.try {
+			background: var(--accent);
+			color: var(--on-accent);
+		}
 	}
 </style>
