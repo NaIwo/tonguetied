@@ -4,7 +4,11 @@ import type { Correction } from '../../corrections.ts';
 type Found = Correction & { small?: true };
 export type Reply = { title: string | null; corrections: Found[]; text: string };
 /** What the page is told while the teacher is writing. */
-export type ReplySoFar = Reply & { isSearching?: boolean };
+export type ReplySoFar = Reply & {
+	isSearching?: boolean;
+	/** Nothing more will come in `text`, although the teacher is not done. */
+	isWhole?: boolean;
+};
 
 const block = (text: string, tag: string) =>
 	new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)?.[1] ?? null;
@@ -13,30 +17,42 @@ const OPEN = '<reply>';
 const CLOSE = '</reply>';
 
 /**
- * Reads what the teacher writes: `<title>` and `<mistakes>`, both optional, and `<reply>`. Works
- * while it is still being written. Anything around the blocks, such as notes the model makes for
- * itself, is not for the learner.
+ * Reads what the teacher writes: `<title>` and `<mistakes>`, both optional, and `<reply>`, which comes
+ * first when it is read out. Works while it is still being written. Anything around the blocks, such as
+ * notes the model makes for itself, is not for the learner.
  */
 export function parseReply(written: string, finished = false): Reply {
 	const start = written.indexOf(OPEN);
-	const header = start < 0 ? written : written.slice(0, start);
-	const mistakes = block(header, 'mistakes');
+	const around = start < 0 ? written : written.slice(0, start) + written.slice(endOf(written, start));
+	const mistakes = block(around, 'mistakes');
 	return {
-		title: block(header, 'title')?.trim().slice(0, 80) || null,
+		title: block(around, 'title')?.trim().slice(0, 80) || null,
 		corrections: mistakes === null ? [] : parseCorrections(mistakes, finished),
 		text: replyText(written, start, finished)
 	};
 }
+
+/** Where a reply that begins at `start` is over. Whoever forgets to close it goes on with the next block. */
+function endOf(written: string, start: number) {
+	const end = written.lastIndexOf(CLOSE);
+	if (end > start) return end;
+	const next = written.slice(start).search(/\n<(?:mistakes|title)>/);
+	return next < 0 ? written.length : start + next;
+}
+
+/** Whether all of the reply is there. */
+export const isWhole = (written: string) => {
+	const start = written.indexOf(OPEN);
+	return start >= 0 && endOf(written, start) < written.length;
+};
 
 function replyText(written: string, start: number, finished: boolean) {
 	if (start < 0) {
 		// Better than no answer at all, but only once it is certain that no <reply> will follow.
 		return finished ? written.replace(/^[\s\S]*<\/(title|mistakes)>/, '').trim() : '';
 	}
-	const text = written.slice(start + OPEN.length);
-	const end = text.lastIndexOf(CLOSE);
-	if (end >= 0) return text.slice(0, end).trim();
-	if (finished) return text.trim();
+	const text = written.slice(start + OPEN.length, endOf(written, start));
+	if (finished || isWhole(written)) return text.trim();
 	// Never half of the closing tag.
 	const half = text.lastIndexOf('<');
 	return (half >= 0 && CLOSE.startsWith(text.slice(half)) ? text.slice(0, half) : text).trim();

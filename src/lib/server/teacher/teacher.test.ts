@@ -51,8 +51,10 @@ import {
 	startLesson,
 	startOpening,
 	startReply,
-	startReview
+	startReview,
+	talkAbout
 } from './teacher.ts';
+import { readTopic } from './topics.ts';
 
 const HOUR = 60 * 60_000;
 
@@ -628,4 +630,52 @@ it('looks things up and names the sites, unless they do not want it', async () =
 	await sendMessage(lesson, 'And now? [search]');
 	await jobFinished(lessonJob(lesson));
 	expect((await listMessages(lesson)).at(-1)!.sources).toEqual([]);
+});
+
+const seenIn = async (id: string) => JSON.parse((await listMessages(id)).at(-1)?.text ?? '');
+
+it('talks about what they have just finished', async () => {
+	const learner = await newLearner();
+	const { courseId } = learner;
+	const lesson = await startLesson(courseId, 'son la una');
+	await jobFinished(lessonJob(lesson));
+	await saveOpening(courseId, { greeting: 'Hola, Sam.', ideas: ['Food'] });
+
+	const topic = { kind: 'lesson', id: lesson } as const;
+	const id = await talkAbout(learner, topic);
+	expect(id).not.toBe(lesson);
+	// Pressed twice, it is the same one, and the greeting is still there for a lesson.
+	expect(await talkAbout(learner, topic)).toBe(id);
+	expect((await getOpening(courseId))?.greeting).toBe('Hola, Sam.');
+	await jobFinished(lessonJob(id));
+	expect(await listMessages(id)).toMatchObject([{ author: 'teacher' }]);
+	await sendMessage(id, '[debug]', { isAloud: true });
+	await jobFinished(lessonJob(id));
+	const { args, prompt } = await seenIn(id);
+	const system = args[args.indexOf('--system-prompt') + 1];
+	expect(system).toContain('The lesson they have just finished');
+	expect(system).toContain('[corrected: "son la una" to "es la una"]');
+	expect(prompt).toContain('read out');
+	expect(prompt).not.toContain('have said this message aloud');
+
+	// Not what belongs to somebody else, and not what is gone.
+	const other = await newLearner('Ida');
+	const theirs = await talkAbout(other, topic);
+	await jobFinished(lessonJob(theirs));
+	await sendMessage(theirs, '[debug]');
+	await jobFinished(lessonJob(theirs));
+	expect(JSON.stringify((await seenIn(theirs)).args)).not.toContain('just finished');
+	expect(readTopic(`text:${id}`)).toEqual({ kind: 'text', id });
+	expect(readTopic('')).toBeNull();
+	expect(readTopic(`else:${id}`)).toBeNull();
+});
+
+it('keeps the ideas with the greeting they belong to', async () => {
+	const learner = await newLearner();
+	await saveOpening(learner.courseId, { greeting: 'Hola, Sam.', ideas: ['Food'] });
+	const greeted = await getLesson(await beginLesson(learner, null, true));
+	expect(greeted.ideas).toEqual(['Food']);
+	expect(await listMessages(greeted.id)).toMatchObject([{ text: 'Hola, Sam.' }]);
+	const { ideas } = await getLesson(await startLesson(learner.courseId, 'Something else'));
+	expect(ideas).toEqual([]);
 });

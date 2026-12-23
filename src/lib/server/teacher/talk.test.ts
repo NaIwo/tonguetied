@@ -10,10 +10,9 @@ import { readRecording } from '../ear/recording.ts';
 import { jobFinished } from '../jobs.ts';
 import { currentLearner, listHardWords, listOpenMistakes, trustWords, type Learner } from '../learner.ts';
 import { apiKeys, messages, naturalVoices, purchases, users } from '../schema.ts';
-import { getPath } from '../path.ts';
 import { createUser, setCorrectionSettings, setLearningLanguage, setLevel, setModels, setNativeLanguage } from '../users.ts';
 import { getNatural, saveKey, setNatural } from '../voice/natural.ts';
-import { getLesson, lastSaid, listMessages, setMispronounced } from './lessons.ts';
+import { createLesson, getLesson, lastSaid, listMessages, setMispronounced } from './lessons.ts';
 import { notesFor } from './prompts.ts';
 import { isElsewhere, mispronounced, say } from './talk.ts';
 import { lessonJob, putRight, sendMessage, startLesson, startReview } from './teacher.ts';
@@ -60,17 +59,20 @@ function newTake(seconds = 2) {
 const bought = async () =>
 	(await db.select().from(purchases)).map(({ purpose, calls, seconds }) => ({ purpose, calls, seconds }));
 const answered = (id: string) => jobFinished(lessonJob(id));
+const newLesson = async ({ courseId }: Learner) => (await createLesson(courseId, null, false)).id;
+/** Says something in a lesson, or in a new one, and waits for the answer. */
+async function tell(learner: Learner, lesson?: string, take = newTake()) {
+	const id = lesson ?? (await newLesson(learner));
+	await say(learner, id, take);
+	await answered(id);
+	return id;
+}
 
 describe('saying something', () => {
-	it('begins a lesson and goes on in it', async () => {
+	it('is a message like any other', async () => {
 		const learner = await newLearner();
-		const id = await say(learner, null, newTake());
-		await answered(id);
-		// On Today it answers the greeting, just as something written does.
-		expect((await getLesson(id)).unit).toBe((await getPath(learner)).unit?.id);
-		expect((await getLesson(id)).unit).toBeTruthy();
-		expect(await say(learner, id, newTake(3))).toBe(id);
-		await answered(id);
+		const id = await tell(learner);
+		await tell(learner, id, newTake(3));
 		const conversation = await listMessages(id);
 		expect(conversation.map(({ author, text }) => [author, text])).toEqual([
 			['learner', 'son la una'],
@@ -79,35 +81,23 @@ describe('saying something', () => {
 			['teacher', '**Hola** <b>there</b>']
 		]);
 		expect(conversation[0]).toMatchObject({ corrections: [{ right: 'es la una', isHeld: false }] });
-		expect(natural.heard).toMatchObject([
-			{ language_code: 'es', no_verbatim: 'false' },
-			{ language_code: 'es' }
-		]);
+		expect(natural.heard).toMatchObject([{ language_code: 'es', no_verbatim: 'false' }, {}]);
 		expect(await bought()).toEqual([{ purpose: 'hearing', calls: 2, seconds: 5 }]);
-	});
-
-	it('makes a lesson of each of two recordings with the same words', async () => {
-		const learner = await newLearner();
-		const both = await Promise.all([say(learner, null, newTake()), say(learner, null, newTake())]);
-		await Promise.all(both.map(answered));
-		expect(new Set(both).size).toBe(2);
-		for (const id of both) expect(await listMessages(id)).toHaveLength(2);
 	});
 
 	it('neither pays nor answers twice when the same recording comes again', async () => {
 		const learner = await newLearner();
-		const take = newTake();
-		const both = await Promise.all([say(learner, null, take), say(learner, null, take)]);
-		await answered(both[0]);
-		expect([...both, await say(learner, null, take)]).toEqual(Array(3).fill(both[0]));
+		const [id, take] = [await newLesson(learner), newTake()];
+		await Promise.all([say(learner, id, take), say(learner, id, take)]);
+		await answered(id);
+		await tell(learner, id, take);
 		expect(natural.heard).toHaveLength(1);
-		expect(await listMessages(both[0])).toHaveLength(2);
+		expect(await listMessages(id)).toHaveLength(2);
 	});
 
 	it('keeps what was written down while the teacher is busy', async () => {
 		const learner = await newLearner();
-		const id = await say(learner, null, newTake());
-		await answered(id);
+		const id = await tell(learner);
 		await setModels(learner.userId, 'half-a-second', 'sonnet');
 		await sendMessage(id, 'typed on another phone');
 		await expect(say(learner, id, newTake())).rejects.toThrow('Wait for the teacher first.');
@@ -125,8 +115,7 @@ describe('saying something', () => {
 		listening.resolve();
 		await saying;
 		await answered(id);
-		await say(learner, id, take);
-		await answered(id);
+		await tell(learner, id, take);
 		expect((await listMessages(id)).at(-2)).toMatchObject({ text: 'es la una', takeId: take.takeId });
 		expect(natural.heard).toHaveLength(2);
 		expect(await bought()).toMatchObject([{ calls: 2 }]);
@@ -134,7 +123,7 @@ describe('saying something', () => {
 
 	it('does not take a recording that somebody else has sent, nor pay for it', async () => {
 		const [sam, take] = [await newLearner(), newTake()];
-		await answered(await say(sam, null, take));
+		await tell(sam, undefined, take);
 		const other = await createUser('Ida', 'good-password');
 		await setLearningLanguage(other!.id, 'es');
 		await setNativeLanguage(other!.id, 'pl');
@@ -142,7 +131,7 @@ describe('saying something', () => {
 		await saveKey(other!.id, GOOD_KEY, 'es');
 		const ida = (await currentLearner(other!.id)) as Learner;
 		natural.heard.length = 0;
-		await expect(say(ida, null, take)).rejects.toMatchObject({ status: 400 });
+		await expect(say(ida, await newLesson(ida), take)).rejects.toMatchObject({ status: 400 });
 		expect(natural.heard).toEqual([]);
 	});
 
@@ -153,7 +142,7 @@ describe('saying something', () => {
 		['sk_test_broken_00000', /does not answer/]
 	])('says in a sentence why %s did not work, and takes no money', async (key, sentence) => {
 		const learner = await newLearner(key);
-		await expect(say(learner, null, newTake())).rejects.toThrow(sentence);
+		await expect(say(learner, await newLesson(learner), newTake())).rejects.toThrow(sentence);
 		if (key !== 'sk_test_broken_00000') expect(await bought()).toEqual([{ purpose: 'hearing', calls: 0, seconds: 0 }]);
 		expect(log.mock.calls.join()).not.toContain(key);
 		expect(await db.select().from(messages)).toEqual([]);
@@ -162,36 +151,36 @@ describe('saying something', () => {
 	it('stops at the limit, and without a key', async () => {
 		const learner = await newLearner();
 		await db.update(naturalVoices).set({ monthLimit: 0 });
-		const take = newTake();
-		await expect(say(learner, null, take)).rejects.toThrow(/limit/);
+		const [id, take] = [await newLesson(learner), newTake()];
+		await expect(say(learner, id, take)).rejects.toThrow(/limit/);
 		expect(natural.heard).toEqual([]);
 		// The same recording, with more money.
 		await setNatural(learner.userId, { quality: 'off', monthLimit: 5, language: 'es', cast: null });
-		await answered(await say(learner, null, take));
+		await tell(learner, id, take);
 		expect(natural.heard).toHaveLength(1);
 		await db.update(naturalVoices).set({ problem: 'key' });
-		await expect(say(learner, null, newTake())).rejects.toThrow(/key/);
+		await expect(say(learner, await newLesson(learner), newTake())).rejects.toThrow(/key/);
 		expect((await getNatural(learner.userId))?.problem).toBe('key');
 	});
 
 	it('says what is true about a key that is missing or cannot be read', async () => {
 		const none = await newLearner(null);
-		await expect(say(none, null, newTake())).rejects.toThrow('Talking needs a key');
+		await expect(say(none, await newLesson(none), newTake())).rejects.toThrow('Talking needs a key');
 		await saveKey(none.userId, GOOD_KEY, 'es');
 		await db.update(apiKeys).set({ sealed: Buffer.from('from another server') });
-		await expect(say(none, null, newTake())).rejects.toThrow('Enter your ElevenLabs key again.');
+		await expect(say(none, await newLesson(none), newTake())).rejects.toThrow('Enter your ElevenLabs key again.');
 		await saveKey(none.userId, GOOD_KEY, 'es');
 		await db.update(naturalVoices).set({ problem: 'key' });
-		await expect(say(none, null, newTake())).rejects.toThrow('does not accept your key');
+		await expect(say(none, await newLesson(none), newTake())).rejects.toThrow('does not accept your key');
 		expect(natural.heard).toEqual([]);
 	});
 
 	it('does not answer silence, and does not pay for it twice', async () => {
 		const learner = await newLearner();
 		natural.transcript = '…';
-		const take = newTake();
-		await expect(say(learner, null, take)).rejects.toMatchObject({ isEmpty: true });
-		await expect(say(learner, null, take)).rejects.toMatchObject({ isEmpty: true });
+		const [id, take] = [await newLesson(learner), newTake()];
+		await expect(say(learner, id, take)).rejects.toMatchObject({ isEmpty: true });
+		await expect(say(learner, id, take)).rejects.toMatchObject({ isEmpty: true });
 		expect(natural.heard).toHaveLength(1);
 		expect(await db.select().from(messages)).toEqual([]);
 	});
@@ -200,8 +189,7 @@ describe('saying something', () => {
 describe('something that was heard wrongly', () => {
 	it('is put right, with everything that came of it', async () => {
 		const learner = await newLearner();
-		const id = await say(learner, null, newTake());
-		await answered(id);
+		const id = await tell(learner);
 		const [heard] = await listMessages(id);
 		expect(await listOpenMistakes(learner.courseId)).toHaveLength(1);
 		expect(lastSaid(await getLesson(id), await listMessages(id))?.id).toBe(heard?.id);
@@ -219,12 +207,10 @@ describe('something that was heard wrongly', () => {
 
 	it('stays when something else was said since', async () => {
 		const learner = await newLearner();
-		const id = await say(learner, null, newTake());
-		await answered(id);
+		const id = await tell(learner);
 		const [first] = await listMessages(id);
 		natural.transcript = 'dos cafés';
-		await say(learner, id, newTake());
-		await answered(id);
+		await tell(learner, id);
 		const before = await listMessages(id);
 		// From a tab in which the first one is still the last.
 		expect(await putRight(id, first?.id ?? '', 'es la una')).toBe('old');
@@ -234,8 +220,7 @@ describe('something that was heard wrongly', () => {
 
 	it('is only what was said last, before the lesson is over', async () => {
 		const learner = await newLearner();
-		const id = await say(learner, null, newTake());
-		await answered(id);
+		const id = await tell(learner);
 		startReview(id, learner.courseId);
 		await answered(id);
 		expect(lastSaid(await getLesson(id), await listMessages(id))).toBeNull();
@@ -283,7 +268,9 @@ describe('corrections', () => {
 		// The app tells the languages apart by it.
 		expect(notesFor(learner, true, 'all', 'never')).toContain('everything in Spanish in **bold**');
 		expect(notesFor({ ...learner, level: 'B1' }, true, 'all', 'never')).not.toContain('**bold**');
-		expect(notesFor(learner, true, 'end', 'matters')).toMatch(/begin with how one says it.*lesson is over/s);
+		expect(notesFor(learner, true, 'end', 'matters')).toMatch(/say that piece the right way.*lesson is over/s);
+		// The teacher speaks first, so nothing has been heard yet.
+		expect(notesFor(learner, true, 'all', 'matters', false)).not.toMatch(/written down|mistake makes/);
 	});
 });
 
@@ -311,14 +298,12 @@ describe('pronunciation', () => {
 		azure.asked.length = 0;
 		azure.troubles = { perro: { score: 10, error: 'Mispronunciation', sounds: [{ score: 5 }] } };
 		natural.transcript = 'tengo un perro muy grande';
-		const id = await say(learner, null, newTake());
-		await answered(id);
+		const id = await tell(learner);
 		expect((await listMessages(id))[0]?.mispronounced).toEqual(['perro']);
 		// Without the sentence, as nobody has checked it.
 		expect(await listHardWords(learner.courseId)).toMatchObject([{ word: 'perro', said: 'perro' }]);
 		await setCorrectionSettings(learner.userId, { correctsPronunciation: false });
-		await say(learner, id, newTake());
-		await answered(id);
+		await tell(learner, id);
 		expect((await listMessages(id))[2]?.mispronounced).toEqual([]);
 		expect(azure.asked).toHaveLength(1);
 	});
@@ -331,7 +316,8 @@ describe('pronunciation', () => {
 		natural.transcript = 'tengo un perro muy grande';
 		const judging = Promise.withResolvers<void>();
 		azure.until = judging.promise;
-		const id = await say(learner, null, newTake());
+		const id = await newLesson(learner);
+		await say(learner, id, newTake());
 		await vi.waitFor(() => expect(azure.asked).toHaveLength(1));
 		const [message] = await listMessages(id);
 		await db.update(messages).set({ text: 'tengo un perro' }).where(eq(messages.id, message?.id ?? ''));
@@ -350,11 +336,9 @@ describe('pronunciation', () => {
 		await connectAzure(learner.userId, { key: azureKey(), region: 'westeurope' });
 		azure.troubles = { perro: { score: 10, error: 'Mispronunciation', sounds: [{ score: 5 }] } };
 		natural.transcript = 'tengo un perro muy grande';
-		const id = await say(learner, null, newTake());
-		await answered(id);
+		const id = await tell(learner);
 		await trustWords(learner.courseId, ['perro']);
-		await say(learner, id, newTake());
-		await answered(id);
+		await tell(learner, id);
 		expect((await listMessages(id))[2]?.mispronounced).toEqual([]);
 	});
 });

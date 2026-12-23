@@ -50,7 +50,7 @@ const results = await Promise.all(
 		await saveOpening(learner.courseId, { greeting, ideas: [] });
 		const { id } = await createLesson(learner.courseId);
 		for (const text of said) {
-			await sendMessage(id, text, how === 'typed' ? undefined : { takeId: randomUUID() });
+			await sendMessage(id, text, how === 'typed' ? undefined : { isAloud: true, takeId: randomUUID() });
 			await jobFinished(lessonJob(id));
 			const failure = lastFailure(lessonJob(id));
 			if (failure) throw new Error(failure);

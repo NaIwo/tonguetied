@@ -3,6 +3,7 @@ import { db } from '../db.ts';
 import { courses, lessons, messages, mistakes, type Opening } from '../schema.ts';
 import type { Correction } from '../../corrections.ts';
 import { findUnit } from '../../path.ts';
+import type { Topic } from './topics.ts';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -18,8 +19,13 @@ export type Message = Pick<
 export const titleOf = ({ title, unit }: Pick<Lesson, 'title' | 'unit'>) =>
 	title ?? findUnit(unit)?.title ?? 'New lesson';
 
-/** The lesson of a unit, or without one, that waits for its first answer. */
-async function findWaiting(tx: Pick<typeof db, 'select'>, courseId: string, unit: string | null) {
+/** The lesson of a unit, about a topic, or about neither, that waits for its first answer. */
+async function findWaiting(
+	tx: Pick<typeof db, 'select'>,
+	courseId: string,
+	unit: string | null,
+	topic: Topic | null = null
+) {
 	const [waiting] = await tx
 		.select()
 		.from(lessons)
@@ -27,6 +33,7 @@ async function findWaiting(tx: Pick<typeof db, 'select'>, courseId: string, unit
 			and(
 				eq(lessons.courseId, courseId),
 				unit ? eq(lessons.unit, unit) : isNull(lessons.unit),
+				topic ? eq(lessons.topic, topic) : isNull(lessons.topic),
 				notExists(messageThat(byLearner))
 			)
 		)
@@ -37,13 +44,14 @@ async function findWaiting(tx: Pick<typeof db, 'select'>, courseId: string, unit
 
 /**
  * Starts a lesson. If they are to be greeted and an opening is ready, it begins with that and uses it
- * up. Only one lesson of a unit, or with a greeting, waits for its first answer, however often the
- * button is pressed.
+ * up. Only one lesson of a unit, about a topic, or with a greeting, waits for its first answer, however
+ * often the button is pressed.
  */
 export const createLesson = (
 	courseId: string,
 	unit: string | null = null,
-	isGreeted = true
+	isGreeted = true,
+	topic: Topic | null = null
 ): Promise<Lesson> =>
 	db.transaction(async (tx) => {
 		const [course] = await tx
@@ -51,14 +59,16 @@ export const createLesson = (
 			.from(courses)
 			.where(eq(courses.id, courseId))
 			.for('update');
-		if (unit || isGreeted) {
-			const waiting = await findWaiting(tx, courseId, unit);
+		if (unit || topic || isGreeted) {
+			const waiting = await findWaiting(tx, courseId, unit, topic);
 			if (waiting) return waiting;
 		}
-		const [lesson] = await tx.insert(lessons).values({ courseId, unit }).returning();
+		const opening = isGreeted ? course?.opening : null;
+		const ideas = opening?.ideas ?? [];
+		const [lesson] = await tx.insert(lessons).values({ courseId, unit, topic, ideas }).returning();
 		if (!lesson) throw new Error('The lesson was not saved');
-		if (course?.opening && isGreeted) {
-			const { greeting } = course.opening;
+		if (opening) {
+			const { greeting } = opening;
 			await tx.insert(messages).values({ lessonId: lesson.id, author: 'teacher', text: greeting });
 			await tx.update(courses).set({ opening: null }).where(eq(courses.id, courseId));
 		}

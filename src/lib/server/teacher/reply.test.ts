@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { parseReply } from './reply.ts';
+import { isWhole, parseReply } from './reply.ts';
 
 const correction = { wrong: 'son la una', right: 'es la una', why: 'One hour.' };
 const whole = `<title>The time</title>\n<mistakes>${JSON.stringify([correction])}</mistakes>\n<reply>**Es** la una <3</reply>`;
@@ -47,4 +47,18 @@ it('knows which mistakes matter less', () => {
 		{ ...correction, small: true },
 		correction
 	]);
+});
+
+it('finds the title and the corrections after a reply that is read out', () => {
+	const { title, corrections, text } = parseReply(whole);
+	const [header, reply] = whole.split('<reply>');
+	const spoken = `<reply>${reply}\n${header}`;
+	expect(parseReply(spoken, true)).toEqual({ title, corrections, text });
+	for (let end = 0; end <= spoken.length; end++) {
+		expect(parseReply(spoken.slice(0, end)).text).not.toMatch(/<[tmr/]|title|wrong|reply/);
+		expect(isWhole(spoken.slice(0, end))).toBe(end >= '<reply>'.length + (reply?.length ?? 0));
+	}
+	// The teacher has forgotten to say where the reply ends.
+	const open = spoken.replace('</reply>', '');
+	expect(parseReply(open, true)).toEqual({ title, corrections, text });
 });
