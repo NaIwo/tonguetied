@@ -3,7 +3,6 @@
 	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Chat from '#lib/components/Chat.svelte';
-	import Corrections from '#lib/components/Corrections.svelte';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
@@ -159,6 +158,7 @@
 		lesson={data.lessonId}
 		{answer}
 		busy={Boolean(data.job)}
+		quiet={Boolean(data.summary)}
 		language={data.learning}
 		failed={form?.error === undefined ? null : { text: form.text, error: form.error }}
 	>
@@ -240,12 +240,19 @@
 				<div lang={data.lessonLanguage}><Markdown text={data.summary} boldLang={lang} /></div>
 				{#if data.held.length}
 					<h3>Mistakes</h3>
-					<Corrections
-						corrections={data.held}
-						unplaced={data.held}
-						{lang}
-						explainedIn={data.lessonLanguage}
-					/>
+					<ul class="mistakes" role="list">
+						{#each data.held as { id, text, corrections } (id)}
+							<li>
+								<LearnerMessage
+									{text}
+									{corrections}
+									{lang}
+									rtl={data.learning.rtl}
+									explainedIn={data.lessonLanguage}
+								/>
+							</li>
+						{/each}
+					</ul>
 				{/if}
 				{#if data.toSave}
 					<Form action="?/saveAll">
@@ -296,8 +303,14 @@
 		gap: 0.6rem;
 	}
 
-	section > div {
+	section > div,
+	.mistakes {
 		width: 100%;
+	}
+
+	.mistakes {
+		display: grid;
+		gap: 0.75rem;
 	}
 
 	.status {
