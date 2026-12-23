@@ -36,7 +36,9 @@
 		pending = true;
 		problem = '';
 		choice = value;
-		const focused = document.activeElement;
+		// Safari does not focus a button that is tapped, but what is around it.
+		const active = document.activeElement;
+		const focused = active?.contains(formElement) ? submitter : active;
 		const place = formElement.closest('[data-message], section, main');
 
 		const submitNext = () => {
@@ -79,7 +81,7 @@
 				// What was used may be gone. Then the nearest thing to go on with is next.
 				const around = place?.isConnected ? place : document;
 				const next =
-					focused?.isConnected && focused !== document.body
+					focused?.isConnected
 						? focused
 						: (around.querySelector('[data-next]') ?? document.querySelector('main h1'));
 				if (next instanceof HTMLElement) next.focus({ preventScroll: true });
