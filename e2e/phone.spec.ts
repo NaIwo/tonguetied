@@ -418,7 +418,10 @@ test('new words and their first review', async ({ page }) => {
 	await page.getByText('Select la palabra10').locator('..').tap();
 	await expect(page.getByRole('group', { name: 'Selected words' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
+	// Only once that is saved, the page of the word knows it.
+	const saved = page.waitForResponse((response) => response.request().method() === 'POST');
 	await page.getByRole('button', { name: 'I know them' }).tap();
+	await saved;
 	await expect(page.getByRole('link', { name: 'la palabra10' })).toBeVisible();
 	await page.getByRole('link', { name: 'la palabra10' }).tap();
 	await expect(page.getByRole('heading', { name: 'la palabra10' })).toBeVisible();
@@ -1440,7 +1443,8 @@ test('a whole day', async ({ page }) => {
 	// A round they break off, go on with and finish.
 	await page.waitForURL('**/practice/*');
 	const skip = async () => {
-		await page.getByRole('button', { name: 'I don’t know' }).tap();
+		// Not for good, if there is none.
+		await page.getByRole('button', { name: 'I don’t know' }).tap({ timeout: 15_000 });
 		await goOn(page);
 	};
 	await skip();
@@ -1470,12 +1474,16 @@ test('a whole day', async ({ page }) => {
 	await startListening(page);
 	await skip();
 	await page.getByRole('main').getByRole('link', { name: 'Listening' }).tap();
+	// The exercise says "1 of 5", too.
+	await page.waitForURL('**/listening');
 	await expect(main.getByText('1 of 5')).toBeVisible();
+	await expect(first).toHaveText('Go on');
 	await first.tap();
-	while (!(await heading('Done').isVisible())) {
+	for (const place of [2, 3, 4, 5]) {
+		await expect(main.getByText(`${place} of 5`)).toBeVisible();
 		await skip();
-		await expect(heading('Done').or(page.getByRole('button', { name: 'I don’t know' })).first()).toBeVisible();
 	}
+	await expect(heading('Done')).toBeVisible();
 	await leadsTo('Start the lesson');
 	await expect(first).toBeInViewport({ ratio: 1 });
 });
