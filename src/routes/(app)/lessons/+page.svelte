@@ -12,7 +12,9 @@
 </svelte:head>
 
 <Page title="Lessons">
-	{#snippet actions()}<a class="button" href="/today">New lesson</a>{/snippet}
+	{#snippet actions()}
+		{#if data.lessons.length}<a class="button" href="/today">New lesson</a>{/if}
+	{/snippet}
 
 	{#if data.lessons.length}
 		<ul class="rows">
@@ -26,7 +28,10 @@
 			{/each}
 		</ul>
 	{:else}
-		<p class="muted">Say something to the teacher, and your first lesson is here.</p>
+		<section class="panel">
+			<h2>No lessons yet</h2>
+			<div><a class="button" href="/today">New lesson</a></div>
+		</section>
 	{/if}
 </Page>
 

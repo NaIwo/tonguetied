@@ -300,10 +300,6 @@
 		border-color: var(--text);
 	}
 
-	.r1 {
-		border-color: var(--accent);
-	}
-
 	.r3 {
 		border-color: var(--accent);
 		background: var(--accent);
@@ -317,10 +313,6 @@
 	.r3:hover,
 	.r3.chosen {
 		background: var(--accent-lighter);
-	}
-
-	.r4 {
-		border-color: var(--success);
 	}
 
 	.done {

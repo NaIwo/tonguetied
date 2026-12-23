@@ -74,15 +74,21 @@
 
 <Page title="Words">
 	{#snippet actions()}
-		<a class="button" href="/words/new">New words</a>
+		{#if data.all}<a class="button" href="/words/new">New words</a>{/if}
 		<Menu>
 			<a class="item" href="/words/anki">Anki</a>
-			<a class="item" href="/settings/words">Flashcard settings</a>
+			<a class="item" href="/settings/words?from=words">Flashcards</a>
 		</Menu>
 	{/snippet}
 
 	{#if !data.all}
-		<p class="muted">Pick a topic, bring <a href="/words/anki">your cards from Anki</a>, or save words during a lesson.</p>
+		<section class="panel">
+			<h2>No words yet</h2>
+			<div class="buttons">
+				<a class="button" href="/words/new">New words</a>
+				<a class="button quiet" href="/words/anki">From Anki</a>
+			</div>
+		</section>
 	{:else}
 		{#if toReview}
 			<a class="review" href="/words/review">
@@ -101,7 +107,6 @@
 					>
 						<strong>{data.levels[level]}</strong>
 						{LEVEL_NAMES[level]}
-						<Level {level} decorative />
 					</a>
 				{/if}
 			{/each}
@@ -180,7 +185,7 @@
 					<input class="visually-hidden" type="checkbox" id="select" />
 					<Icon name="check" /> Select
 				</label>
-				{#if data.levels.saved}
+				{#if level === 'saved'}
 					<Form action="{here}&/allCards">
 						{#snippet children()}
 							<button class="chip">
@@ -229,36 +234,33 @@
 							{/if}
 							<div class="actions">
 								<button class="chip" formaction="{here}&/cards">Learn</button>
-								<button class="chip" formaction="{here}&/known">Know</button>
-								<details>
-									<summary class="chip">More</summary>
-									<div class="actions">
-										{#if !ticked || paused < ticked}
-											<button class="chip" formaction="{here}&/pause">Pause</button>
-										{/if}
-										{#if !ticked || paused}
-											<button class="chip" formaction="{here}&/resume">Resume</button>
-										{/if}
-										<details>
-											<summary class="chip">Delete</summary>
-											<button class="chip danger" formaction="{here}&/delete">Delete for good</button>
-										</details>
-										<div class="topic">
-											<input
-												name="topic"
-												aria-label="Topic"
-												placeholder="Topic"
-												list="topics"
-												autocomplete="off"
-												maxlength="60"
-											/>
-											<datalist id="topics">
-												{#each data.topics as topic (topic)}<option value={topic}></option>{/each}
-											</datalist>
-											<button class="chip" formaction="{here}&/topic">Set</button>
-										</div>
+								<button class="chip" formaction="{here}&/known">I know them</button>
+								<Menu label="More for the selected">
+									{#if !ticked || paused < ticked}
+										<button class="item" formaction="{here}&/pause">Pause</button>
+									{/if}
+									{#if !ticked || paused}
+										<button class="item" formaction="{here}&/resume">Resume</button>
+									{/if}
+									<div class="topic">
+										<input
+											name="topic"
+											aria-label="Topic"
+											placeholder="Topic"
+											list="topics"
+											autocomplete="off"
+											maxlength="60"
+										/>
+										<datalist id="topics">
+											{#each data.topics as topic (topic)}<option value={topic}></option>{/each}
+										</datalist>
+										<button class="chip" formaction="{here}&/topic">Set</button>
 									</div>
-								</details>
+									<details>
+										<summary class="item">Delete</summary>
+										<button class="item danger" formaction="{here}&/delete">Delete for good</button>
+									</details>
+								</Menu>
 							</div>
 						</div>
 						{#each data.groups as { name, words, total } (name)}
@@ -329,23 +331,26 @@
 	/* How many words there are of each kind, which also shows only those. */
 	nav {
 		display: flex;
-		flex-wrap: wrap;
-		gap: 0.6rem;
+		border-radius: var(--bubble);
+		background: var(--surface);
 	}
 
 	nav a {
 		display: grid;
-		flex: 1 1 6.2rem;
-		align-content: start;
+		flex: 1 1 0;
+		align-content: center;
+		justify-items: center;
 		min-width: 0;
-		padding: 0.8rem 1rem 0.9rem;
+		min-height: 4rem;
+		padding: 0.5rem 0.2rem;
 		border: 2px solid transparent;
 		border-radius: var(--bubble);
-		background: var(--surface);
 		color: var(--muted);
+		font-size: clamp(0.78rem, 3.4vw, 1rem);
 		font-weight: 550;
+		line-height: 1.3;
+		text-align: center;
 		text-decoration: none;
-		overflow-wrap: anywhere;
 	}
 
 	nav a:hover {
@@ -353,25 +358,20 @@
 	}
 
 	nav [aria-current] {
-		border-color: var(--accent);
+		border-color: var(--text);
 		background: var(--raised);
 		color: var(--text);
 	}
 
 	nav strong {
 		color: var(--text);
-		font: 750 1.7rem / 1.2 var(--display);
-	}
-
-	nav :global(.level) {
-		margin-top: 0.4rem;
+		font: 750 1.4rem / 1.2 var(--display);
 	}
 
 	.search {
 		position: relative;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 0.75rem;
 	}
 
 	.search > input {
@@ -386,11 +386,12 @@
 	}
 
 	.search [open] summary {
-		color: var(--accent);
+		color: var(--text);
 	}
 
 	.filters {
 		display: flex;
+		padding-top: 0.75rem;
 		flex-wrap: wrap;
 		align-items: end;
 		gap: 0.6rem;
@@ -546,6 +547,11 @@
 			inset: auto 0.6rem calc(var(--tabs) + 0.6rem);
 			width: auto;
 		}
+
+		.actions :global(.menu .list) {
+			top: auto;
+			bottom: calc(100% + 0.4rem);
+		}
 	}
 
 	.bulk p {
@@ -566,25 +572,17 @@
 		background: var(--ground);
 	}
 
-	.bulk details[open] {
-		display: grid;
-		justify-items: start;
-		gap: 0.5rem;
-		width: 100%;
-	}
-
-	.topic .chip {
-		flex: none;
+	.actions :global(.menu) {
+		margin-left: auto;
 	}
 
 	.topic {
 		display: flex;
-		flex: 1 1 100%;
 		gap: 0.5rem;
+		padding: 0.4rem;
 	}
 
-	.actions .danger:not(:hover) {
-		background: var(--accent);
-		color: var(--on-accent);
+	.topic .chip {
+		flex: none;
 	}
 </style>

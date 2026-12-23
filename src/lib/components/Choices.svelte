@@ -66,7 +66,7 @@
 
 	[aria-pressed='true'] {
 		position: relative;
-		border-color: var(--accent);
+		border-color: var(--text);
 		background: var(--raised);
 		color: var(--text);
 	}
@@ -77,7 +77,7 @@
 		right: 1rem;
 		width: 0.4rem;
 		height: 0.8rem;
-		border: solid var(--accent);
+		border: solid var(--text);
 		border-width: 0 3px 3px 0;
 		rotate: 40deg;
 		content: '';

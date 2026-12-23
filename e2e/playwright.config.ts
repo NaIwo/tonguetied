@@ -18,7 +18,7 @@ export default defineConfig({
 	outputDir: '/tmp/phone',
 	fullyParallel: true,
 	workers: 3,
-	timeout: 60_000,
+	timeout: 120_000,
 	// Three browsers and three servers can keep a computer busy.
 	expect: { timeout: 15_000 },
 	reporter: 'list',

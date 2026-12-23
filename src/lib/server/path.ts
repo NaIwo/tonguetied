@@ -36,20 +36,22 @@ const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 /** What is done again within this time counts as the same occasion. */
 const APART = HOUR / 3;
-const FIRST_PAUSE = 3 * DAY;
-const LONGEST_PAUSE = 90 * DAY;
+/** In days. */
+const FIRST_PAUSE = 3;
+const LONGEST_PAUSE = 90;
 
 /** Seen right often enough, more than once, and at least once in their own words. */
 export const isShown = ({ score, occasions, produced }: Pick<CanDo, 'score' | 'occasions' | 'produced'>) =>
 	score >= ENOUGH && occasions > 1 && produced;
 
 /** When to come back to it: later every time it goes well, tomorrow when it does not. */
-function nextDue(before: CanDo | undefined, right: boolean, now: number) {
-	if (!right) return new Date(now + DAY);
-	if (!before?.due) return new Date(now + FIRST_PAUSE);
-	if (before.due.getTime() > now) return before.due;
-	const pause = before.due.getTime() - before.updatedAt.getTime();
-	return new Date(now + Math.min(Math.max(pause, FIRST_PAUSE) * 3, LONGEST_PAUSE));
+function comeBack(before: CanDo | undefined, right: boolean, now: number) {
+	if (!right) return { pause: 0, due: new Date(now + DAY) };
+	// Doing it early says little about how long it will last.
+	if (before?.due && before.pause && before.due.getTime() > now)
+		return { pause: before.pause, due: before.due };
+	const pause = Math.min(before?.pause ? before.pause * 3 : FIRST_PAUSE, LONGEST_PAUSE);
+	return { pause, due: new Date(now + pause * DAY) };
 }
 
 /** The open units in the order to go through them: from the chosen one on, then those before it. */
@@ -108,17 +110,17 @@ export async function recordEvidence(courseId: string, evidence: Evidence[], now
 			const isApart = !before || now - before.updatedAt.getTime() > APART;
 			const after = {
 				score: Math.min(score, 2 * ENOUGH),
-				occasions: (before?.occasions ?? 0) + (isApart ? 1 : 0),
+				occasions: (before?.occasions ?? 0) + (right && isApart ? 1 : 0),
 				produced: (before?.produced ?? false) || (right && how === 'produced' && !helped),
 				updatedAt: new Date(now)
 			};
-			const due = isShown(after) || before?.due ? nextDue(before, right, now) : null;
+			const next = isShown(after) || before?.due ? comeBack(before, right, now) : { pause: 0, due: null };
 			await tx
 				.insert(canDos)
-				.values({ courseId, unit: id, can, ...after, due })
+				.values({ courseId, unit: id, can, ...after, ...next })
 				.onConflictDoUpdate({
 					target: [canDos.courseId, canDos.unit, canDos.can],
-					set: { ...after, due }
+					set: { ...after, ...next }
 				});
 			const shown = new Set(rows.filter(isShown).map((row) => row.can));
 			if (isShown(after)) shown.add(can);
@@ -130,10 +132,17 @@ export async function recordEvidence(courseId: string, evidence: Evidence[], now
 
 /** Null opens the unit again. */
 export const setUnitState = (courseId: string, unit: string, state: UnitState | null) =>
-	change(courseId, async (tx) => {
-		await tx.delete(unitStates).where(stateOf(courseId, unit));
-		if (state) await tx.insert(unitStates).values({ courseId, unit, state });
-	});
+	change(courseId, (tx) =>
+		state
+			? tx
+					.insert(unitStates)
+					.values({ courseId, unit, state })
+					.onConflictDoUpdate({
+						target: [unitStates.courseId, unitStates.unit],
+						set: { state, at: new Date() }
+					})
+			: tx.delete(unitStates).where(stateOf(courseId, unit))
+	);
 
 /** The unit to go on from, even if it was over. */
 export const chooseUnit = (courseId: string, unit: string) =>
@@ -179,6 +188,7 @@ export async function getPath({ courseId, level }: Pick<Learner, 'courseId' | 'l
 	const [unit = null, ...next] = openUnits(level, course?.unit ?? null, (id) => states.has(id));
 	const [due] = rows
 		.filter((row) => row.due && row.due.getTime() <= now && row.unit !== unit?.id)
+		.filter((row) => states.get(row.unit) !== 'skipped')
 		.sort((a, b) => (a.due?.getTime() ?? 0) - (b.due?.getTime() ?? 0));
 	const dueUnit = due && findUnit(due.unit);
 	return {

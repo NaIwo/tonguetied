@@ -114,11 +114,6 @@
 							autocomplete="off"
 							maxlength={200}
 						/>
-						{#if data.topics?.length}
-							<Ideas ideas={data.topics} name="idea" lang={data.explainedIn} />
-						{:else if data.topicsJob}
-							<p class="muted">Thinking of topics…</p>
-						{/if}
 						<div class="count">
 							<Segments
 								name="count"
@@ -143,6 +138,11 @@
 						</div>
 						{#if form?.countError}<p class="error" id="count-error">{form.countError}</p>{/if}
 						<button class="button go">{pending ? 'Starting…' : 'Find words'}</button>
+						{#if data.topics?.length}
+							<Ideas ideas={data.topics} name="idea" lang={data.explainedIn} />
+						{:else if data.topicsJob}
+							<p class="muted">Thinking of topics…</p>
+						{/if}
 					{/snippet}
 				</Form>
 			</section>

@@ -46,8 +46,9 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const learner = await requireLearner(locals);
 	const { courseId, userId, followPath } = learner;
 	const key = openingJob(courseId);
-	const isConnected = (await getConnection()).state === 'connected';
-	if (isConnected) await ensureOpening(learner);
+	const { state } = await getConnection();
+	const isConnected = state !== 'signed-out';
+	if (state === 'connected') await ensureOpening(learner);
 	const job = currentJob(key);
 	const [opening, lessons, texts, words, queue, path, owner] = await Promise.all([
 		getOpening(courseId),

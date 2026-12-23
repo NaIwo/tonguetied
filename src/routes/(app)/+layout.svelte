@@ -46,7 +46,10 @@
 			{/each}
 		</nav>
 	{:else}
-		<header><Logo /></header>
+		<header>
+			<Logo />
+			<form method="POST" action="/settings?/logout"><button class="link">Log out</button></form>
+		</header>
 	{/if}
 	<div class="page" id="content" tabindex="-1">{@render children()}</div>
 </div>
@@ -69,6 +72,9 @@
 
 	/* In line with the narrow pages under it. */
 	header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
 		width: min(100%, 42rem + 2 * var(--gutter));
 		margin-inline: auto;
 		padding: 1rem var(--gutter) 0;

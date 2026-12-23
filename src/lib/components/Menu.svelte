@@ -62,10 +62,7 @@
 		width: 100%;
 		min-height: 2.9rem;
 		padding: 0.4rem 0.9rem;
-		border: 0;
 		border-radius: 0.95rem;
-		background: none;
-		color: var(--text);
 		font: 600 1rem / 1.3 var(--body);
 		text-align: start;
 		text-decoration: none;
@@ -73,13 +70,14 @@
 		cursor: pointer;
 	}
 
-	.list :global(.item:hover) {
-		background: var(--separator);
+	.list :global(.item:not(.danger)) {
+		border: 0;
+		background: none;
+		color: var(--text);
 	}
 
-	.list :global(.item.danger) {
-		background: var(--accent);
-		color: var(--on-accent);
+	.list :global(.item:not(.danger):hover) {
+		background: var(--separator);
 	}
 
 	.list :global(form) {
