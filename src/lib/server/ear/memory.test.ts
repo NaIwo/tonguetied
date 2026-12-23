@@ -1,5 +1,4 @@
 // What stays of how somebody said something: words in `learner.ts`, and tips.
-import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { HeardWord, Judgement } from '../../pronunciation.ts';
 import { closeDb, db, migrate } from '../db.ts';
@@ -12,16 +11,16 @@ import {
 	trustWords,
 	type Learner
 } from '../learner.ts';
-import { hardWords, soundTips, users } from '../schema.ts';
-import { createUser, setLearningLanguage, setLevel, setModels, setNativeLanguage } from '../users.ts';
+import { hardWords, users } from '../schema.ts';
+import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from '../users.ts';
 import { tipFor } from './tips.ts';
 
 let sam: Learner;
 
-const newLearner = async (name: string, native = 'pl') => {
+const newLearner = async (name: string) => {
 	const user = await createUser(name, 'good-password');
 	if (!user) throw new Error('username taken');
-	await setNativeLanguage(user.id, native);
+	await setNativeLanguage(user.id, 'pl');
 	await setLearningLanguage(user.id, 'es');
 	await setLevel(user.id, 'es', 'A1');
 	const learner = await currentLearner(user.id);
@@ -41,7 +40,6 @@ const wordsNow = async () => (await listHardWords(sam.courseId)).map(({ word }) 
 beforeAll(migrate);
 beforeEach(async () => {
 	await db.delete(users);
-	await db.delete(soundTips);
 	sam = await newLearner('Sam');
 });
 afterAll(closeDb);
@@ -110,21 +108,14 @@ it('takes their word for it, for them alone', async () => {
 	expect(await findHardWord(sam.courseId, 'perro')).toBeNull();
 });
 
-it('explains a sound once for everybody', async () => {
+it('explains a sound once in a course', async () => {
 	const sounds = [{ at: 2, expected: 'r', heard: 'ɾ', sure: true }];
 	const tip = await tipFor(sam, { word: 'perro', sounds });
 	expect(tip).toContain('perro');
-	const ida = await newLearner('Ida');
 	// Another word, the same sound.
-	expect(await tipFor(ida, { word: 'carro', sounds })).toBe(tip);
-	expect(await tipFor(ida, { word: 'carro', sounds: [] })).not.toBe(tip);
-	const max = await newLearner('Max', 'de');
-	expect(await tipFor(max, { word: 'carro', sounds })).not.toBe(tip);
-	expect(await db.$count(soundTips)).toBe(3);
-
-	await setModels(sam.userId, 'crash', 'crash');
-	const broken = { ...sam, helperModel: 'crash' };
-	expect(await tipFor(broken, { word: 'perro', sounds })).toBe(tip);
-	await expect(tipFor(broken, { word: 'mesa', sounds: [] })).rejects.toThrow();
-	expect(await db.$count(soundTips, eq(soundTips.about, 'mesa'))).toBe(0);
+	expect(await tipFor(sam, { word: 'carro', sounds })).toBe(tip);
+	expect(await tipFor(sam, { word: 'carro', sounds: [] })).toContain('carro');
+	// What others have asked stays with them.
+	expect(await tipFor(await newLearner('Ida'), { word: 'carro', sounds })).toContain('carro');
+	await expect(tipFor({ ...sam, helperModel: 'crash' }, { word: 'mesa', sounds: [] })).rejects.toThrow();
 });

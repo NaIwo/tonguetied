@@ -12,7 +12,8 @@ import { isTyped } from '../../exercises/check.ts';
 import { shuffled } from '../../exercises/ask.ts';
 import { LEVELS, type Level } from '../../levels.ts';
 import { findUnit } from '../../path.ts';
-import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
+import { askOnce } from '../answers.ts';
+import { askClaude, ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
 import { startJob } from '../jobs.ts';
 import { learnerOfCourse, listOpenMistakes, listSkills, type Learner } from '../learner.ts';
 import { describeUnit, getPath } from '../path.ts';
@@ -314,7 +315,7 @@ export async function judgeAnswer(learner: Learner, round: Round, number: number
 	const disputed = await findDisputed(round, number);
 	if (!disputed) return null;
 	const { exercise, answer } = disputed;
-	const { data } = await askClaude({
+	const request: ClaudeRequest = {
 		user: learner.userId,
 		task: 'verdict',
 		model: learner.helperModel,
@@ -324,7 +325,8 @@ export async function judgeAnswer(learner: Learner, round: Round, number: number
 			exercise.kind === 'fix' ? answer.split('\n')[1] : answer
 		}`,
 		schema: VERDICT_SCHEMA
-	});
+	};
+	const { data } = await askOnce(learner.courseId, request, () => true);
 	const { why, isRight } = data as { why: string; isRight: boolean };
 	const verdict = { isRight, why: why.trim().slice(0, WHY_MAX).toWellFormed() };
 	await settleDispute(round, number, verdict);

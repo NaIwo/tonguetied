@@ -332,28 +332,6 @@ export const hardWords = pgTable(
 	(table) => [primaryKey({ columns: [table.courseId, table.word] })]
 );
 
-/** How to make a sound, as Claude explained it once. The same for everybody. */
-export const soundTips = pgTable(
-	'sound_tips',
-	{
-		language: text()
-			.notNull()
-			.references(() => languages.code),
-		/** The language it is explained in, and the one of the learner, whose sounds are the ones they know. */
-		explained: text()
-			.notNull()
-			.references(() => languages.code),
-		native: text()
-			.notNull()
-			.references(() => languages.code),
-		/** The sounds it is about, or the word if they are not known. */
-		about: text().notNull(),
-		tip: text().notNull(),
-		createdAt: createdAt()
-	},
-	(table) => [primaryKey({ columns: [table.language, table.explained, table.native, table.about] })]
-);
-
 /** What Claude was asked to write, or which text to make easier. */
 export type TextRequest = { about: string; length: Length } | { easier: string };
 
@@ -738,4 +716,22 @@ export const purchases = pgTable(
 		seconds: doublePrecision().notNull().default(0)
 	},
 	(table) => [primaryKey({ columns: [table.userId, table.day, table.purpose, table.model] })]
+);
+
+/** What Claude has answered, so that the same is not asked twice. See `answers.ts`. */
+export const answers = pgTable(
+	'answers',
+	{
+		/** Made of the question and everything else the answer depends on. */
+		key: text().primaryKey(),
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		answer: jsonb().notNull(),
+		/** Right to about a day. */
+		usedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+		/** For what does not stay true, such as something from the web. */
+		expiresAt: timestamp({ withTimezone: true })
+	},
+	(table) => [index().on(table.usedAt), index().on(table.courseId)]
 );

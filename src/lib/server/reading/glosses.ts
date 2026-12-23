@@ -2,6 +2,10 @@
 // one on a line, so that the first ones can be used while the rest is being written.
 import type { Gloss } from '../../reading.ts';
 import { TERM_MAX, TEXT_MAX } from '../../words.ts';
+import { isNothing } from '../words/drafts.ts';
+
+/** `isUsual`: it means the same in any other sentence. */
+export type Explained = Gloss & { isUsual?: true };
 
 const LETTER = /[\p{L}\p{M}\p{N}]/u;
 /** Written without spaces, so that any place can be the beginning of a word. */
@@ -37,14 +41,15 @@ function locateNear(body: string, text: string, place: number, taken: Set<string
 const line = (text: string, length: number) =>
 	text.replace(/\s+/g, ' ').trim().slice(0, length).toWellFormed();
 
-function readLine(written: string): Omit<Gloss, 'start'> | null {
-	const [text = '', base = '', meaning = '', note = ''] = written.split('|').map((part) => part.trim());
+function readLine(written: string): Omit<Explained, 'start'> | null {
+	const [text = '', base = '', meaning = '', note = '', other = ''] = written.split('|').map((part) => part.trim());
 	if (!LETTER.test(text) || !LETTER.test(base) || !meaning || text.length > TERM_MAX) return null;
 	return {
 		text,
 		base: line(base, TERM_MAX),
 		meaning: line(meaning, TEXT_MAX),
-		note: line(note, TERM_MAX)
+		note: line(note, TERM_MAX),
+		...(isNothing(other) && { isUsual: true })
 	};
 }
 
@@ -71,7 +76,11 @@ export function readGlosses(written: string, body: string): Gloss[] {
 }
 
 /** Reads what a single word means, or the expression it is a part of. */
-export function readGloss(written: string, body: string, word: { start: number; text: string }): Gloss | null {
+export function readGloss(
+	written: string,
+	body: string,
+	word: { start: number; text: string }
+): Explained | null {
 	const found = written.split('\n').flatMap((one) => readLine(one) ?? [])[0];
 	if (!found) return null;
 	const end = word.start + word.text.length;

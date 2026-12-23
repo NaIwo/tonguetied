@@ -1,12 +1,9 @@
-// How to make a sound that was off. Claude explains it once, when somebody asks, and it is kept for all.
-import { and, eq } from 'drizzle-orm';
+// How to make a sound that was off. Claude explains it when somebody asks, once in a course.
 import type { HeardSound } from '../../pronunciation.ts';
-import { askClaude } from '../claude.ts';
-import { db } from '../db.ts';
-import { onlyOnce } from '../jobs.ts';
+import { askOnce } from '../answers.ts';
+import type { ClaudeRequest } from '../claude.ts';
 import { explainedIn, type HardWord, type Learner } from '../learner.ts';
 import { claudeLimit } from '../limits.ts';
-import { soundTips } from '../schema.ts';
 
 const TIP_MAX = 500;
 
@@ -26,45 +23,24 @@ If you are only given the word, say what people with ${native.name} most often g
 
 /** Null when they have asked for too much. Throws a ClaudeError if it does not work. */
 export async function tipFor(learner: Learner, { word, sounds }: Pick<HardWord, 'word' | 'sounds'>) {
+	if (!claudeLimit.hit(learner.userId)) return null;
 	const sound = soundIn(sounds);
-	const about = sound ? `${sound.expected} > ${sound.heard}` : word;
-	const key = {
-		language: learner.learning.code,
-		native: learner.native.code,
-		explained: explainedIn(learner).code,
-		about
+	const lines = [
+		`Word: ${word}`,
+		sound && `Should be: [${sound.expected}]`,
+		sound && (sound.heard ? `Sounded like: [${sound.heard}]` : 'The sound was left out.')
+	];
+	const request: ClaudeRequest = {
+		user: learner.userId,
+		task: 'tip',
+		model: learner.helperModel,
+		effort: 'low',
+		once: true,
+		system: prompt(learner),
+		prompt: lines.filter(Boolean).join('\n')
 	};
-	const [known] = await db
-		.select({ tip: soundTips.tip })
-		.from(soundTips)
-		.where(
-			and(
-				eq(soundTips.language, key.language),
-				eq(soundTips.native, key.native),
-				eq(soundTips.explained, key.explained),
-				eq(soundTips.about, key.about)
-			)
-		);
-	if (known) return known.tip;
-	return onlyOnce(`tip ${JSON.stringify(key)}`, async () => {
-		if (!claudeLimit.hit(learner.userId)) return null;
-		const { text } = await askClaude({
-			user: learner.userId,
-			task: 'tip',
-			model: learner.helperModel,
-			effort: 'low',
-			once: true,
-			system: prompt(learner),
-			prompt: [
-				`Word: ${word}`,
-				sound && `Should be: [${sound.expected}]`,
-				sound && (sound.heard ? `Sounded like: [${sound.heard}]` : 'The sound was left out.')
-			]
-				.filter(Boolean)
-				.join('\n')
-		});
-		const tip = text.trim().slice(0, TIP_MAX).toWellFormed();
-		if (tip) await db.insert(soundTips).values({ ...key, tip }).onConflictDoNothing();
-		return tip;
-	});
+	// It is about the sound, whatever the word.
+	const asked = sound ? `${sound.expected} > ${sound.heard}` : word;
+	const { text } = await askOnce(learner.courseId, request, ({ text }) => Boolean(text.trim()), asked);
+	return text.trim().slice(0, TIP_MAX).toWellFormed();
 }

@@ -25,6 +25,7 @@ import {
 	editWord,
 	findWord,
 	listDrafts,
+	listKnown,
 	listRelatives,
 	listWords,
 	makeCards,
@@ -349,6 +350,22 @@ describe('words from Claude', () => {
 		// Known words are not proposed again.
 		const next = await propose('zakupy', 3);
 		for (const { term } of list) expect(next?.words.map((word) => word.term)).not.toContain(term);
+	});
+
+	it('shows the words that are close to what they ask for, and then the latest', async () => {
+		await add(
+			{ term: 'el tomate', meaning: 'pomidor', topic: 'Warzywa' },
+			{ term: 'pagar', meaning: 'płacić', topic: 'Zakupy' },
+			{ term: 'la verdulería', meaning: 'warzywniak', topic: 'Zakupy' },
+			{ term: 'el perro', meaning: 'pies', topic: 'Zwierzęta' },
+			{ term: 'el gato', meaning: 'kot', topic: 'Zwierzęta' }
+		);
+		const known = (limit: number) => listKnown(sam.courseId, 'W warzywniaku', limit);
+		expect(await known(9)).toEqual({
+			terms: ['el tomate', 'la verdulería', 'pagar', 'el gato', 'el perro'],
+			isAll: true
+		});
+		expect(await known(4)).toMatchObject({ terms: { length: 4 }, isAll: false });
 	});
 
 	it('takes choices only for the words they were made for', async () => {

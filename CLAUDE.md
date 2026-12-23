@@ -92,6 +92,11 @@ when it starts.
   heard by number.
 - `web: true` in a request to `claude.ts` lets Claude search the web and nothing else, never open pages, as that
   would reach the owner's network. `WEB_RULES` says when; `sources.ts` picks the links from what was found.
+- `server/answers.ts` keeps what Claude has answered, so that the same is not asked twice: `askOnce` for a
+  whole request, `inTurn` with `recall` and `remember` for the rest. Answers belong to a course and are never
+  shared, as one that comes at once tells what others have asked. What has to be new every time never goes
+  through it. `dictionary.ts` decides what a word is known to mean: anywhere once two answers agree, never
+  again after another meaning, and otherwise only in the same sentence.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
