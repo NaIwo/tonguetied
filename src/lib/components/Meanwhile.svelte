@@ -19,7 +19,12 @@
 	let box = $state<HTMLElement>();
 	/** Only then a screen reader says what is new here. */
 	let hasAsked = $state(false);
-	const words = $derived([...(note?.text.matchAll(/\*\*(.+?)\*\*/g) ?? [])].map(([, word]) => word).join(', '));
+	/** Not single letters and endings, which nobody can say by themselves. */
+	const words = $derived(
+		[...(note?.text.matchAll(/\*\*(.+?)\*\*/g) ?? [])]
+			.flatMap(([, word = '']) => (/^[^-].*[^-]$/.test(word) ? word : []))
+			.join(', ')
+	);
 
 	async function show() {
 		try {

@@ -297,11 +297,11 @@ const KINDS: Record<string, Kind> = {
 		}
 	},
 	notes: {
-		task: 'Notes on the two languages of the learner, read one at a time while a page is being made.',
+		task: 'Notes on the two languages of the learner and on the people who speak the new one, read one at a time while a page is being made.',
 		criteria: [
-			'Every note is true in all it says about both languages, also about today, everyday use and where a word comes from. One that is wrong is serious.',
+			'Every note is true in all it says about both languages, where a word comes from, and what most people do there today. One that is wrong is serious.',
 			'In the native language at A1 and A2, in the language being learned from B1 on, faultless and natural, and one understands it at once.',
-			'It is about just these two languages, and most people who begin to learn would not know it.',
+			'It is about just these two languages or a habit that comes with a phrase, no cliché and no fact about a country, and most people who begin to learn would not know it.',
 			'It says the thing itself: no question, no praise, no advice, nothing about how interesting it is.',
 			'They are of different kinds, and none says the same as another.'
 		],
