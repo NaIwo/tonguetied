@@ -157,7 +157,7 @@
 							hideLabel
 							hint="One on each line. With the meaning, if you like: word = meaning"
 							rows={6}
-							value={form?.own ?? ''}
+							value={form?.own}
 							error={form?.ownError}
 						/>
 						<button class="button go">{pending ? 'Saving…' : 'Save'}</button>

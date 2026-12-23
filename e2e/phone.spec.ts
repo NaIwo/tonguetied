@@ -133,6 +133,19 @@ test('a connection that breaks while the teacher is writing', async ({ page }) =
 	expect(broken).toBeGreaterThan(1);
 });
 
+test('a message written before the page is ready', async ({ page }) => {
+	await setUp(page);
+	await page.route(/\.js$/, async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		await route.continue();
+	});
+	await page.goto('/today', { waitUntil: 'commit' });
+	const field = page.getByRole('textbox', { name: 'Your message' });
+	await field.fill('son la una');
+	await page.waitForLoadState('networkidle');
+	await expect(field).toHaveValue('son la una');
+});
+
 test('a long message, sent from the keyboard', async ({ page }) => {
 	await setUp(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
