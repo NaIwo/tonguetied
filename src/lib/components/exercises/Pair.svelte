@@ -40,6 +40,11 @@
 		line-height: 1.5;
 	}
 
+	/* The rest is gone once it is answered. */
+	legend:last-child {
+		margin-bottom: 0;
+	}
+
 	.gap {
 		display: inline-block;
 		width: 4rem;

@@ -222,6 +222,41 @@ function writeClip() {
 	];
 	write(parts, about === 'slowly' ? 4 : undefined);
 }
+
+/** One of each kind that is asked for, and one in between that cannot be used. */
+function writeExercises() {
+	const base = { target: 'ser', can: 1, mistake: 1, why: '**Yo** goes with **soy**.' };
+	const others: Record<string, object> = {
+		build: { meaning: 'I want a coffee', right: ['quiero un café'], extra: ['una'] },
+		reply: {
+			situation: 'In a bar',
+			lines: [['Camarero', '¿Qué le pongo?']],
+			right: 'Un café, por favor.',
+			wrong: [['Me llamo Ana.', 'He did not ask for your name.'], ['Son las tres.', 'He did not ask for the time.']]
+		},
+		fix: { sentence: 'Ana son mi hermana.', wrong: 'son', right: ['es'], others: ['está', 'soy'], meaning: 'Ana is my sister.' },
+		change: { source: 'Hablo con Ana.', instruction: 'Yesterday, he', right: ['Habló con Ana.'] },
+		say: { situation: 'In a bar', meaning: 'I want a coffee.', use: '', right: ['Quiero un café.'] },
+		guess: { clues: ['Es de papel.', 'La trae el camarero.', 'Dice cuánto hay que pagar.'], right: ['la cuenta'], wrong: ['la carta', 'el menú'] },
+		pair: { words: ['ser', 'estar'], sentences: [['Quiero ___ médico.', 0], ['Quiero ___ en casa.', 1]] }
+	};
+	const names = ['Ana', 'Luis', 'Eva', 'Juan', 'Sara', 'Pablo', 'Lola', 'Raúl', 'Inés', 'Hugo', 'Alba', 'Leo'];
+	const wanted = [...(prompt.split(/\[Write \d+ exercises\]\n/)[1] ?? '').matchAll(/^\d+\. (\w+)/gm)];
+	const written = wanted.map(([, kind = ''], index) => {
+		const gap = {
+			sentence: `Yo ___ ${names[index]}.`,
+			meaning: `I am ${names[index]}.`,
+			cue: 'ser',
+			right: ['soy'],
+			wrong: ['es', 'eres'],
+			word: 'la palabra'
+		};
+		// Only the first of the others, as they would all be the same.
+		const isNew = wanted.findIndex(([, one]) => one === kind) === index;
+		return `${JSON.stringify(isNew && others[kind] ? { kind, ...base, ...others[kind] } : { kind: wanted.some(([, one]) => one === 'gap') ? 'gap' : kind, ...base, ...gap })}\n`;
+	});
+	write(['Here they are:\n', '{"kind": "gap", "sentence": "no gap"}\n', ...written]);
+}
 if (options.model === 'no-reviews' && schema.includes('"summary"')) process.exit(3);
 if (schema.includes('"greeting"')) {
 	const opening = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };
@@ -242,6 +277,13 @@ if (schema.includes('"greeting"')) {
 	print({ type: 'result', is_error: false, result: '', structured_output: { topics } });
 } else if (system.includes('You write something to listen to')) {
 	writeClip();
+} else if (schema.includes('"isRight"')) {
+	const isRight = prompt.includes('vale');
+	const structured_output = { why: isRight ? 'People say both.' : 'That is another person.', isRight };
+	print({ type: 'result', is_error: false, result: '', structured_output });
+} else if (system.includes('You write exercises for')) {
+	if (options.model === 'no-exercises') write(['I would rather not.']);
+	else writeExercises();
 } else if (system.includes('One JSON object') || system.includes('one JSON object')) {
 	writeWords();
 } else if (schema.includes('"ideas"')) {

@@ -1,6 +1,15 @@
 // What an exercise is made of. Claude writes them, check.ts says whether an answer is right.
 export const ANSWER_MODES = ['choose', 'type'] as const;
 export type AnswerMode = (typeof ANSWER_MODES)[number];
+export const MODE_NAMES = [
+	['choose', 'Choose'],
+	['type', 'Type']
+] as const satisfies [AnswerMode, string][];
+
+/** How long a round can be. */
+export const ROUND_LENGTHS = [5, 8, 12] as const;
+/** For what somebody asks to practise. */
+export const ABOUT_MAX = 200;
 
 /** close: right but for a typo or an accent, which counts as right and is shown. */
 export const RESULTS = ['right', 'close', 'wrong'] as const;

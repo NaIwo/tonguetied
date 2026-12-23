@@ -12,6 +12,7 @@
 	} from '#lib/exercises/types.ts';
 	import type { Shown } from '#lib/server/practice/rounds.ts';
 	import Form from '../Form.svelte';
+	import Markdown from '../Markdown.svelte';
 	import Build from './Build.svelte';
 	import Change from './Change.svelte';
 	import Details from './Details.svelte';
@@ -31,14 +32,16 @@
 		exercise: Shown;
 		mode: AnswerMode;
 		languages: Languages;
-		/** Why the answer was not taken. */
+		/** Why it was not taken, or why nobody could look at it again. */
 		error?: string;
 		/** Where it goes on. */
 		next: { href: string; name: string; onclick?: (event: MouseEvent) => void };
+		/** The address of an action, when the page has something else in its address. */
+		to?: (action: string) => string;
 		/** Needed when it is about something to listen to. */
 		hear?: Hear;
 	};
-	let { exercise, mode, languages, error, next, hear }: Props = $props();
+	let { exercise, mode, languages, error, next, hear, to = (action) => `?/${action}` }: Props = $props();
 
 	/** The component of a kind only ever gets exercises of that kind. */
 	const COMPONENTS: Record<ExerciseKind, unknown> = {
@@ -86,7 +89,9 @@
 		if (key === 'Enter') {
 			// Enter also confirms a word in Japanese and similar keyboards.
 			if (event.isComposing || event.keyCode === 229) return;
-			if (target instanceof Element && target.closest('a, button, summary, textarea')) return;
+			// Not on what somebody has gone to with the keyboard, to press it.
+			const own = target instanceof Element && target.closest('a, button, summary, textarea');
+			if (own && own.matches(':focus-visible')) return;
 			event.preventDefault();
 			box?.querySelector<HTMLElement>('[data-main]')?.click();
 		} else if (/^[1-9]$/.test(key) && !isWriting(target) && !done) {
@@ -96,7 +101,7 @@
 			const option = list?.querySelectorAll<HTMLElement>('[data-key]')[Number(key) - 1];
 			if (!option) return;
 			event.preventDefault();
-			option.focus({ preventScroll: true });
+			if (option instanceof HTMLInputElement) option.focus({ preventScroll: true });
 			option.click();
 		}
 	}
@@ -118,7 +123,7 @@
 <div class="exercise" bind:this={box}>
 	{#key exercise.number}
 		<h2 tabindex="-1">{NAMES.get(asked.kind) ?? ''}</h2>
-		<Form action="?/answer">
+		<Form action={to('answer')}>
 			{#snippet children(pending)}
 				<input type="hidden" name="number" value={exercise.number} />
 				<div class="question"><Kind {asked} {done} {languages} {hear} /></div>
@@ -132,7 +137,7 @@
 									<b lang={languages.learning}>{exercise.hint}</b>
 								</p>
 							{:else if canHelp}
-								<button class="link" formaction="?/hint">Hint</button>
+								<button class="link" formaction={to('hint')}>Hint</button>
 							{/if}
 							<button class="link" name="skip" value="1">I don’t know</button>
 						</div>
@@ -147,18 +152,18 @@
 		{#if done}
 			{const { checked, exercise: content, result } = $derived(done)}
 			<p class={['verdict', result]}>{result === 'wrong' ? 'Not quite' : 'Right'}</p>
-			{#if checked.reason}
-				<p lang={languages.explained} dir="auto">{checked.reason}</p>
-			{/if}
-			{#if content.verdict || content.why}
-				<p lang={languages.explained} dir="auto">{content.verdict ?? content.why}</p>
-			{/if}
+			{#each [checked.reason, content.verdict ?? content.why].filter(Boolean) as reason, index (index)}
+				<div lang={languages.explained} dir="auto">
+					<Markdown text={reason} boldLang={languages.learning} />
+				</div>
+			{/each}
+			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		{/if}
 	</div>
 	{#if done}
 		<div class="bar">
 			{#if done.canDispute}
-				<Form action="?/dispute">
+				<Form action={to('dispute')}>
 					{#snippet children(pending)}
 						<input type="hidden" name="number" value={exercise.number} />
 						<button class="link">{pending ? 'Looking again…' : 'Mine is right too'}</button>
@@ -171,13 +176,13 @@
 </div>
 
 <style>
-	/* As high as the page, so that the button stays where the thumb is. `--dock` is what a page keeps
-	   at the bottom. */
+	/* As high as the page and without the space below it, so that the button stays where the thumb is.
+	   `--dock` is what a page keeps at the bottom. */
 	.exercise {
 		display: flex;
 		flex-direction: column;
-		gap: 1rem;
-		min-height: calc(100svh - 11rem - var(--tabs) - var(--dock, 0rem));
+		min-height: calc(100svh - 5.75rem - var(--tabs) - var(--dock, 0rem));
+		margin-bottom: calc(-3rem + min(3rem, var(--dock, 0rem)));
 	}
 
 	.exercise > :global(form:first-of-type) {
@@ -190,6 +195,7 @@
 	}
 
 	h2 {
+		margin-bottom: 1rem;
 		color: var(--muted);
 		font: 600 1rem / 1.4 var(--body);
 		letter-spacing: 0;
@@ -224,6 +230,7 @@
 	.outcome:not(:empty) {
 		display: grid;
 		gap: 0.35rem;
+		margin-block: 1.25rem 1rem;
 		padding-top: 1rem;
 		border-top: 1px solid var(--separator);
 		overflow-wrap: anywhere;
@@ -259,6 +266,13 @@
 
 	.link {
 		color: var(--muted);
+	}
+
+	@media (min-width: 64rem) {
+		.exercise {
+			min-height: calc(100svh - 10rem);
+			margin-bottom: 0;
+		}
 	}
 
 	.link:hover {

@@ -1,16 +1,14 @@
 // Has Claude write something to listen to and the exercises about it, in one go. Like in teacher.ts,
 // it runs as a job; the page plays the first lines while the others are being written.
-import { eq } from 'drizzle-orm';
 import type { ClipKind, Line } from '../../listening.ts';
 import { findUnit } from '../../path.ts';
 import type { Spoken } from '../../speech.ts';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
-import { db } from '../db.ts';
 import { startJob } from '../jobs.ts';
 import { explainedIn, learnerOfCourse } from '../learner.ts';
 import { describeUnit, getPath } from '../path.ts';
 import { addExercises, createRound } from '../practice/rounds.ts';
-import { users } from '../schema.ts';
+import { getPracticeSettings } from '../users.ts';
 import { prepareSounds } from '../voice/voice.ts';
 import { wordsInProgress } from '../words/reviews.ts';
 import { planFor } from './plan.ts';
@@ -39,18 +37,14 @@ async function describe(clip: Clip) {
 	const { courseId, about, form } = clip;
 	const learner = await learnerOfCourse(courseId);
 	const unit = findUnit(clip.unit);
-	const [round, [settings], heard, before, words, path] = await Promise.all([
+	const [round, settings, heard, before, words, path] = await Promise.all([
 		roundOf(clip.id),
-		db
-			.select({ roundLength: users.roundLength, unwantedKinds: users.unwantedKinds })
-			.from(users)
-			.where(eq(users.id, learner.userId)),
+		getPracticeSettings(learner.userId),
 		clipsBefore(clip, HEARD),
 		sameTopic(clip),
 		wordsInProgress(courseId, WORDS),
 		getPath(learner)
 	]);
-	if (!settings) throw new Error('This user does not exist');
 	const kind = round ? (round.kind as Exclude<ClipKind, 'none'> | null) : 'none';
 	const isAnywhere = !about && Math.random() < INTERESTS;
 	const request = clipRequest({
@@ -113,9 +107,9 @@ export async function askForClip(
 ) {
 	const id = await addClip(courseId, wish);
 	if (kind !== 'none') {
-		const [settings] = await db.select({ mode: users.answerMode }).from(users).where(eq(users.id, userId));
+		const { answerMode: mode } = await getPracticeSettings(userId);
 		const { about, unit } = wish;
-		await createRound(courseId, { clipId: id, kind, about, unit, mode: settings?.mode ?? 'choose' });
+		await createRound(courseId, { clipId: id, kind, about, unit, mode });
 	}
 	const clip = await findClip(courseId, id);
 	if (clip) startClip(clip);

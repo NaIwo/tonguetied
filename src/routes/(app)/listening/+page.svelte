@@ -2,7 +2,8 @@
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Page from '#lib/components/Page.svelte';
-	import { ABOUT_MAX, CLIP_FORMS, FORM_NAMES } from '#lib/listening.ts';
+	import { ABOUT_MAX } from '#lib/exercises/types.ts';
+	import { CLIP_FORMS, FORM_NAMES } from '#lib/listening.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();

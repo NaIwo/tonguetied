@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { readAnswer } from '#lib/exercises/check.ts';
 import type { ClipKind } from '#lib/listening.ts';
+import { ClaudeError, explainFailure } from '#lib/server/claude.ts';
 import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { explainedIn, type Learner } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
@@ -13,6 +14,7 @@ import {
 } from '#lib/server/listening/store.ts';
 import { askForClip, clipJob, startClip } from '#lib/server/listening/writer.ts';
 import { answerExercise, readRound } from '#lib/server/practice/rounds.ts';
+import { judgeAnswer } from '#lib/server/practice/writer.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { findSaved } from '#lib/server/words/store.ts';
@@ -89,6 +91,23 @@ export const actions: Actions = {
 		if (!answer.trim() && !data.has('skip')) return fail(400, { number, answerError: 'Nothing yet.' });
 		await answerExercise(round, number, answer, data.has('helped'));
 		return { number };
+	},
+
+	/** "Mine is right too." */
+	dispute: async ({ request, locals, params }) => {
+		const { learner, clip } = await requireClip(locals, params.clip);
+		const round = await roundOf(clip.id);
+		if (!round) error(404);
+		const number = Number(field(await readForm(request), 'number'));
+		if (!claudeLimit.hit(learner.userId)) return fail(429, { number, answerError: TOO_MANY_REQUESTS });
+		try {
+			const heard = clip.lines.map(({ speaker, text }) => `${speaker}: ${text}`).join('\n');
+			await judgeAnswer(learner, round, number, heard);
+			return { number };
+		} catch (error) {
+			if (!(error instanceof ClaudeError)) throw error;
+			return fail(502, { number, answerError: explainFailure(error) });
+		}
 	},
 
 	/** What is not answered yet counts as helped from now on. */

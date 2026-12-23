@@ -224,7 +224,7 @@
 	@media (min-width: 64rem) {
 		.dock {
 			border: 0;
-			border-radius: var(--bubble-large) var(--bubble-large) 0 0;
+			border-radius: 2rem 2rem 0 0;
 		}
 	}
 

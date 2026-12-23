@@ -405,7 +405,14 @@ test('listening to something and answering', async ({ page }) => {
 	const next = page.locator('[data-next]');
 	/** What came of it is in sight, and so is the way on. */
 	const isAnswered = async (verdict: string) => {
-		await expect(page.getByRole('status').getByText(verdict)).toBeInViewport();
+		const said = page.getByRole('status').getByText(verdict);
+		await expect(said).toBeInViewport();
+		// The buttons and the player must not lie over it.
+		const isOnTop = (element: Element) => {
+			const { x, y, height } = element.getBoundingClientRect();
+			return document.elementFromPoint(x + 5, y + height / 2) === element;
+		};
+		await expect.poll(() => said.evaluate(isOnTop)).toBe(true);
 		await expect(next).toBeInViewport({ ratio: 0.9 });
 		await expectComfortable(page);
 	};
@@ -475,4 +482,59 @@ test('listening', async ({ page }) => {
 	await page.getByRole('button', { name: 'Save' }).tap();
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	await expect(page.getByRole('radio', { name: '0.8×' })).toBeChecked();
+});
+
+test('a round of exercises', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/practice');
+	await expectComfortable(page);
+	await page.getByRole('radio', { name: 'Type' }).check();
+	await page.getByRole('button', { name: 'Start' }).tap();
+	const main = page.locator('[data-main]');
+	const field = page.getByRole('textbox').first();
+	const isOver = page.getByRole('heading', { name: 'To look at again' });
+	for (let answers = 0; answers < 20; answers++) {
+		await expect(main.or(isOver).first()).toBeVisible();
+		if (await isOver.isVisible()) break;
+		await expect(main).toBeInViewport({ ratio: 1 });
+		await expectComfortable(page);
+		if (await field.isVisible()) {
+			await field.fill('mal');
+			await page.getByRole('button', { name: 'á', exact: true }).tap();
+			await expect(field).toHaveValue('malá');
+		} else await page.locator('[data-key]').first().tap();
+		const { y = 0 } = (await main.boundingBox()) ?? {};
+		await main.tap();
+		const next = page.getByRole('link', { name: /Next|Finish/ });
+		await expect(next).toBeInViewport({ ratio: 1 });
+		// The thumb stays where it is.
+		expect(Math.abs(((await next.boundingBox())?.y ?? 0) - y)).toBeLessThan(4);
+		await expect(page.getByText(/^(Not quite|Right)$/).last()).toBeInViewport();
+		await expectComfortable(page);
+		await next.tap();
+	}
+	await expect(isOver).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'la palabra' }).tap();
+	await expect(page.getByRole('button', { name: 'la palabra saved' })).toBeVisible();
+	await page.getByRole('button', { name: 'These again' }).tap();
+	await expect(main).toBeVisible();
+	await page.goto('/settings/practice');
+	await expectComfortable(page);
+});
+
+test('exercises with the keyboard', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/practice');
+	await page.getByRole('button', { name: 'Fill the gap' }).press('Enter');
+	const verdict = page.getByText(/^(Not quite|Right)$/).last();
+	for (const place of [1, 2]) {
+		await expect(page.getByLabel(`${place} of`)).toBeVisible();
+		await page.keyboard.press('2');
+		await page.keyboard.press('Enter');
+		await expect(verdict).toBeVisible();
+		await page.keyboard.press('Enter');
+		await expect(verdict).toHaveCount(0);
+		await expect(page.getByRole('heading', { name: 'Fill the gap' })).toBeFocused();
+	}
 });

@@ -185,6 +185,7 @@
 				error={form?.answerError}
 				{next}
 				{hear}
+				to={(action) => `?n=${exercise.number}&/${action}`}
 			/>
 		{:else}
 			{#if clip.situation || data.about}

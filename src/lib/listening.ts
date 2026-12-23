@@ -27,6 +27,3 @@ export type Line = {
 /** Two women and two men are enough to tell people apart. */
 export const VOICES = ['woman', 'man', 'other-woman', 'other-man'] as const;
 export type Voice = (typeof VOICES)[number];
-
-/** How long a topic can be. */
-export const ABOUT_MAX = 200;
