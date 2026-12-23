@@ -42,13 +42,14 @@ function replyText(written: string, start: number, finished: boolean) {
 		// Better than no answer at all, but only once it is certain that no <reply> will follow.
 		return finished ? written.replace(/^[\s\S]*<\/(title|mistakes|tone)>/, '').trim() : '';
 	}
-	const text = written.slice(start + OPEN.length);
+	// A cue belongs in front of it, but nobody must see one that is in here after all.
+	const text = written.slice(start + OPEN.length).replace(/<tone>[\s\S]*?(?:<\/tone>\s*|$)/g, '');
 	const end = text.lastIndexOf(CLOSE);
 	if (end >= 0) return text.slice(0, end).trim();
 	if (finished) return text.trim();
 	// Never half of the closing tag.
 	const half = text.lastIndexOf('<');
-	return (half >= 0 && CLOSE.startsWith(text.slice(half)) ? text.slice(0, half) : text).trim();
+	return (half >= 0 && [CLOSE, '<tone>'].some((tag) => tag.startsWith(text.slice(half))) ? text.slice(0, half) : text).trim();
 }
 
 const cut = (text: string) => text.slice(0, 500);

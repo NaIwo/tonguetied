@@ -38,7 +38,7 @@ export async function explained(learner: Learner, words: HeardWord[]): Promise<H
 		const like = one.like ?? twinOf(code, one.word, one.sounds);
 		// One that was written beforehand is about what goes wrong most often, so not if it was something else.
 		const [mostly] = mixUps[at]?.said ?? [];
-		const isUsual = one.like ? one.like.toLowerCase() === mostly : !one.sounds.some(({ sure, heard }) => sure && heard);
+		const isUsual = one.like ? one.like.toLowerCase() === mostly?.toLowerCase() : !one.sounds.some(({ sure, heard }) => sure && heard);
 		const tip = tips[at] || (isUsual && mixUps[at]?.tip);
 		const sounds = one.sounds.map((sound) => named(code, sound));
 		return { ...one, sounds, ...(like && { like }), ...(tip && { tip }) };

@@ -22,12 +22,13 @@ export const toneRules = (level: Level) => `- A cue is one or two English words 
 
 /** Empty if a voice might not know what to do with it. */
 export function toneIn(text: string) {
-	const tone = text.replace(/[[\]\s-]+/g, ' ').trim().toLowerCase();
+	const tone = text.replace(/[[\]\s/.…!?&-]+/g, ' ').trim().toLowerCase();
 	return isTone(tone) ? tone : '';
 }
 
 /** With whatever room is around it. One that is too long or odd is not used, but not shown either. */
-const CUE = /(^|\n)\[([\p{Script=Latin} ,;’'-]{2,60})\]\s*|( ?)\[([\p{Script=Latin} ,;’'-]{2,60})\]( ?)/gu;
+const INSIDE = "\\[(?=[^\\]]{0,59}\\p{Script=Latin})([\\p{Script=Latin} ,;/.…!?&’'-]{2,60})\\]";
+const CUE = new RegExp(`(^|\\n)${INSIDE}\\s*|( ?)${INSIDE}( ?)`, 'gu');
 
 /** Takes the cues out of a text, and says where in the rest each of them was. */
 export function takeCues(text: string) {

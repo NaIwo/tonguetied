@@ -14,12 +14,18 @@ describe('cues', () => {
 			['a little sad', 'Va b']
 		]);
 	});
+	it('are taken out also when they are written in an odd way, and nothing else is', () => {
+		const { text, cues } = takeCues('[sighs…] Va bene. [sad / tired] No. [annoyed!] Basta. […] [12] [?]');
+		expect(text).toBe('Va bene. No. Basta. […] [12] [?]');
+		expect(cues.map(({ tone }) => tone)).toEqual(['sighs', 'sad tired', 'annoyed']);
+	});
 	it('never show while the text is being written', () => {
 		for (let end = 0; end <= TEXT.length; end++)
 			expect(withoutCues(TEXT.slice(0, end))).not.toMatch(/\[[a-z]|annoy|sigh|slam|sad|asleep/);
 	});
 	it('have to be something a voice may know', () => {
 		expect(toneIn(' [Half-amused] ')).toBe('half amused');
+		expect(toneIn('sad / tired…')).toBe('sad tired');
 		for (const odd of ['', 'he slams the door loudly', 'triste, molto', '♪']) expect(toneIn(odd)).toBe('');
 	});
 });

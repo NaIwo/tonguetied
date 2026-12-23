@@ -14,6 +14,8 @@ import { placesIn } from './words.ts';
 export type Known = { said: string[]; tip: string };
 
 const AT_ONCE = 40;
+/** Claude writes about none of them before it has thought about all, so more would take too long. */
+const BATCH = 10;
 const SAID_MAX = 4;
 const TIP_MAX = 300;
 
@@ -42,11 +44,11 @@ const SCRIPTS = ['Latin', 'Cyrillic', 'Greek', 'Arabic', 'Hebrew', 'Devanagari',
 	.map((name) => new RegExp(`[\\p{sc=${name}}]`, 'u'));
 const scriptsOf = (text: string) => SCRIPTS.filter((script) => script.test(text));
 
-/** Where a mark only says which part is louder, and two letters say no more than one. */
+/** Where a mark only says which part is louder, and two letters say no more than one, unlike "acción". */
 const SAYS_NOTHING: Record<string, RegExp> = {
-	es: /[\u0300\u0301]|([^lrn\W])(?=\1)/gu,
+	es: /[\u0300\u0301]|([^clrn\W])(?=\1)/gu,
 	it: /[\u0300\u0301]/gu,
-	fr: /([^sl\W])(?=\1)/gu
+	fr: /([^csl\W])(?=\1)/gu
 };
 const soundOf = (language: string, word: string) =>
 	keyOfWord(word).normalize('NFD').replace(SAYS_NOTHING[language] ?? /$^/, '');
@@ -119,7 +121,7 @@ export async function askMixUps(
 	};
 	const answer = await askClaude({
 		...{ user: userId, belongsTo: [courseId], task: 'mix-ups', model: helperModel, effort: 'low' },
-		...{ thinks: false, once: true, system: prompt(learner) },
+		...{ thinks: false, once: true, isAhead: true, system: prompt(learner) },
 		prompt: words.map((word, index) => `${index + 1}. ${word}`).join('\n'),
 		onText: (text) => readTo(text, text.lastIndexOf('\n') + 1)
 	});
@@ -152,13 +154,13 @@ export async function prepareMixUps(learner: Learner, texts: string[]) {
 
 function startAsking(learner: Learner, all: string[]) {
 	const words = all.slice(0, AT_ONCE);
-	const job = `mix-ups ${learner.courseId} ${words[0]}`;
+	const job = `mix-ups ${learner.courseId} ${words.map(keyOfWord).join(' ')}`;
 	if (!words.length || hasJustFailed(job)) return;
 	const questions = words.map((word) => questionOf(learner, word));
 	const work = async () => {
 		const known = await recall<Known>(questions);
 		const missing = words.filter((_, index) => !known[index]);
-		if (!missing.length || !lookUpLimit.hit(learner.userId)) return;
+		if (!missing.length) return;
 		const kept = new Map<string, Known>();
 		let saved = Promise.resolve();
 		const keep = (word: string, { said, tip }: Known) => {
@@ -168,10 +170,15 @@ function startAsking(learner: Learner, all: string[]) {
 			kept.set(word, answer);
 			saved = saved.then(() => remember([{ question: questionOf(learner, word), answer }]));
 		};
-		await askMixUps(learner, missing, keep);
-		// About the others there is nothing to say, and there would not be the next time.
-		if (kept.size) for (const word of missing) if (!kept.has(word)) keep(word, { said: [], tip: '' });
-		await saved;
+		for (let from = 0; from < missing.length; from += BATCH) {
+			if (!lookUpLimit.hit(learner.userId)) break;
+			const some = missing.slice(from, from + BATCH);
+			await askMixUps(learner, some, keep);
+			// About the others there is nothing to say, and there would not be the next time.
+			if (some.some((word) => kept.has(word)))
+				for (const word of some) if (!kept.has(word)) keep(word, { said: [], tip: '' });
+			await saved;
+		}
 	};
 	startJob(job, 'mix-ups', () => inTurn(questions, work), explainFailure);
 }

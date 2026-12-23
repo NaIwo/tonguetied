@@ -29,10 +29,10 @@ const heard = (word: string, more: Partial<HeardWord> = {}): HeardWord => ({
 let sam: Learner;
 /** What Claude was asked for, each time. */
 let asked: string[] = [];
-const jobOf = (word: string) => jobFinished(`mix-ups ${sam.courseId} ${word}`);
+const jobOf = (...texts: string[]) => jobFinished(`mix-ups ${sam.courseId} ${texts.join(' ').toLowerCase()}`);
 const prepare = async (...texts: string[]) => {
 	await prepareMixUps(sam, texts);
-	await Promise.all(texts.flatMap((text) => text.split(' ')).map(jobOf));
+	await Promise.all([jobOf(...texts), jobOf(texts[0]!), jobOf(...texts.slice(1))]);
 };
 const saidFor = async (...words: string[]) => (await knownMixUps(sam, words)).map((known) => known?.said);
 
@@ -68,6 +68,19 @@ describe('what words are mixed up with', () => {
 	it('is asked for the first text alone when there are many', async () => {
 		await prepare('perro', 'gato', 'rojo', 'casa');
 		expect(asked.toSorted()).toEqual(['mix-ups: 1. gato\n2. rojo\n3. casa', 'mix-ups: 1. perro']);
+	});
+
+	it('is asked for each text, also when they begin with the same word', async () => {
+		await Promise.all([prepare('un perro'), prepare('un rojo')]);
+		expect(await saidFor('perro', 'rojo')).toEqual([['pero'], ['roco']]);
+	});
+
+	it('is asked for a few at a time', async () => {
+		const words = Array.from({ length: 23 }, (_, index) => `perro${'aeiou'[index % 5]}${'bcdfg'[Math.floor(index / 5)]}`);
+		await prepare(...words.slice(0, 1));
+		await prepareMixUps(sam, [words[0]!, ...words.slice(1)]);
+		await jobOf(...words.slice(1));
+		expect(asked.map((one) => one.split('\n').length)).toEqual([1, 10, 10, 2]);
 	});
 
 	it('is not asked for again when there was nothing to say', async () => {
@@ -127,6 +140,8 @@ it('leaves out what nobody could tell apart, and what nobody would say', () => {
 	expect(kept('it', 'notte', 'note', 'nóte', 'notté')).toBe('note');
 	expect(kept('es', 'perro', 'pero', 'però', 'pperro')).toBe('pero');
 	expect(kept('es', 'español', 'espanol', 'espàñol')).toBe('espanol');
+	expect(kept('es', 'acción', 'ación', 'accion')).toBe('ación');
+	expect(kept('fr', 'accent', 'acent')).toBe('acent');
 	expect(kept('fr', 'dessert', 'désert', 'dessertt')).toBe('désert');
 	expect(kept('de', 'schön', 'schon', 'schän', 'Schoen')).toBe('schon schän Schoen');
 	expect(kept('pl', 'być', 'bić', 'być')).toBe('bić');
