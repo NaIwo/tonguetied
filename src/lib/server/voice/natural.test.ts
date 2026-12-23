@@ -292,7 +292,10 @@ describe('when it does not work', () => {
 		const ola = await somebody(GOOD_KEY);
 		const offer = await offerFor(ola, line('perdido'));
 		if (!offer || offer === 'unknown') throw new Error('no offer');
-		const sound = await buy(offer, () => Promise.reject(new Error('the disk is full')));
+		const sound = await buy(offer, {
+			read: async () => null,
+			keep: () => Promise.reject(new Error('the disk is full'))
+		});
 		expect(sound?.subarray(10).toString()).toContain('Lucia: perdido');
 	});
 
