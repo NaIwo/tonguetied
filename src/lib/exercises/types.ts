@@ -207,10 +207,10 @@ export type ExerciseKind = Exercise['kind'];
 export const PRACTICE_KINDS = [
 	{ kind: 'gap', name: 'Fill the gap', from: 'A1' },
 	{ kind: 'build', name: 'Build a sentence', from: 'A1' },
-	{ kind: 'reply', name: 'What to say', from: 'A1' },
+	{ kind: 'reply', name: 'Reply', from: 'A1' },
 	{ kind: 'fix', name: 'Find the mistake', from: 'A2' },
 	{ kind: 'change', name: 'Change it', from: 'A2' },
-	{ kind: 'say', name: 'Say it', from: 'A2' },
+	{ kind: 'say', name: 'In your words', from: 'A2' },
 	{ kind: 'guess', name: 'Guess the word', from: 'A2' },
 	{ kind: 'pair', name: 'Which word', from: 'B1' }
 ] as const;

@@ -384,6 +384,12 @@
 		.exercise:not(.answered, .picked) .bar {
 			position: relative;
 			bottom: 0;
+			gap: 0;
+			padding-bottom: 0.4rem;
+		}
+
+		.question {
+			padding-bottom: 0;
 		}
 
 		/* Fades out what goes on below the screen. */

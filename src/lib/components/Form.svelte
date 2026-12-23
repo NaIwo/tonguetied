@@ -22,7 +22,7 @@
 	let problem = $state('');
 	let next: HTMLElement | null = null;
 
-	const submit: SubmitFunction = ({ cancel, submitter, formElement }) => {
+	const submit: SubmitFunction = ({ action, cancel, submitter, formElement }) => {
 		const value = submitter?.getAttribute('value') ?? null;
 		if (pending) {
 			cancel();
@@ -40,9 +40,12 @@
 
 		return async ({ result, update }) => {
 			const isGone = result.type === 'error' && (result.status === 401 || result.status === 404);
-			if (result.type !== 'error' || isGone)
+			if (result.type !== 'error' || isGone) {
 				await update({ reset: reset && result.type === 'success' });
-			else {
+				// SvelteKit keeps what another page has refused to itself.
+				if (result.type === 'failure' && action.pathname !== location.pathname)
+					problem = String(result.data?.error ?? 'Something went wrong.');
+			} else {
 				// An error of the server has a status. What the browser itself runs into has none.
 				const message = result.error.message;
 				const isOffline = !result.status && message === 'Internal Error';
