@@ -777,6 +777,16 @@ test('listening to something and answering', async ({ page }) => {
 		await expectComfortable(page);
 	};
 
+	// The player does not lie over the button, also before anything is picked.
+	const check = page.getByRole('button', { name: 'Check', exact: true });
+	const player = page.getByRole('region', { name: 'Player' });
+	await expect
+		.poll(async () => {
+			const [button, bar] = await Promise.all([check.boundingBox(), player.boundingBox()]);
+			return button && bar ? bar.y - button.y - button.height : -1;
+		})
+		.toBeGreaterThanOrEqual(0);
+
 	await page.getByRole('radio', { name: 'A table' }).tap();
 	await go('Check');
 	await isAnswered('Right');
@@ -1292,6 +1302,8 @@ test('a pile of words has an end', async ({ page }) => {
 	const over = page.getByRole('heading', { name: 'Done', exact: true });
 	for (let index = 0; index < 20; index++) {
 		await expect(over).toHaveCount(0);
+		await expect(page.getByText(`${index + 1} of 20`, { exact: true })).toBeVisible();
+		if (index === 9) await expectComfortable(page);
 		await page.getByRole('button', { name: 'Show answer' }).tap();
 		await page.getByRole('button', { name: 'Easy' }).tap();
 		await expect(page.getByRole('button', { name: 'Easy' })).toHaveCount(0);
@@ -1306,7 +1318,13 @@ test('a pile of words has an end', async ({ page }) => {
 	await expect(review.locator('.button')).toHaveClass(/quiet/);
 	await expectComfortable(page);
 	await page.goBack();
+	// One that is taken back is asked again, in its place.
+	await page.getByRole('button', { name: 'Undo' }).tap();
+	await expect(page.getByText('20 of 20', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Show answer' }).tap();
+	await page.getByRole('button', { name: 'Easy' }).tap();
 	await page.getByRole('link', { name: '6 more' }).tap();
+	await expect(page.getByText('1 of 6', { exact: true })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
 });
 
