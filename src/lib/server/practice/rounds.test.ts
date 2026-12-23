@@ -156,6 +156,7 @@ describe('a round', () => {
 		await answerExercise(again!, 1, 'es');
 		// It comes back there as well.
 		expect(await results(again!)).toEqual(['wrong', null]);
+		expect((await readRound(again!)).map(({ isAgain }) => isAgain)).toEqual([false, true]);
 		expect(await recentExercises(sam.courseId, 10)).toHaveLength(3);
 	});
 

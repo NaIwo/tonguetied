@@ -112,7 +112,12 @@ async function rulesFor(courseId: string): Promise<Rules> {
 }
 
 /** An exercise as a page gets it. */
-export type Shown = { number: number; helped: boolean } & (
+export type Shown = {
+	number: number;
+	helped: boolean;
+	/** It went wrong a moment ago and comes back. */
+	isAgain: boolean;
+} & (
 	| {
 			result: null;
 			asked: Asked;
@@ -132,14 +137,15 @@ export type Shown = { number: number; helped: boolean } & (
 
 function show(row: Row, mode: AnswerMode, rules: Rules): Shown {
 	const { number, content, answer, result, helped } = row;
+	const about = { number, helped, isAgain: Boolean(content.again) };
 	if (!result || answer === null) {
 		const hint = hintFor(content, mode);
 		const asked = hideAnswer(content, mode);
-		return { number, helped, result: null, asked, hint: helped ? hint : null, canHelp: hint !== null };
+		return { ...about, result: null, asked, hint: helped ? hint : null, canHelp: hint !== null };
 	}
 	const checked = row.checked ?? { ...check(content, answer, rules), result };
 	const canDispute = result === 'wrong' && !content.verdict && accept(content, answer) !== null;
-	return { number, helped, result, answer, exercise: content, checked, canDispute };
+	return { ...about, result, answer, exercise: content, checked, canDispute };
 }
 
 /** The exercises of a round, with the right answers of those that are answered. */

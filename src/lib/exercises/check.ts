@@ -128,8 +128,10 @@ function partsOf(exercise: Exercise, answer: string, rules: Rules): Part[] {
 				partFor(given[index], [exercise.words[word]], rules, exercise.words)
 			);
 		}
-		case 'dictation':
-			return [compare(answer, exercise.accepted, rules)];
+		case 'dictation': {
+			const isExact = isFromTiles(answer, exercise.tiles ?? []);
+			return [compare(answer, exercise.accepted, rules, { isExact })];
+		}
 		case 'missing': {
 			const given = lines(answer);
 			return exercise.gaps.map((gap, index) => {

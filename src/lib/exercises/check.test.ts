@@ -353,6 +353,14 @@ describe('every kind', () => {
 	it('what has been heard', () => {
 		const dictation: Exercise = { kind: 'dictation', target, why, line: 0, accepted: ['Son las tres.'] };
 		expect(check(dictation, 'son las tres', es).result).toBe('right');
+		const place: Exercise = { ...dictation, accepted: ['Está cerca.'] };
+		expect(check(place, 'esta cerca', es).result).toBe('close');
+		const withTiles = { ...place, tiles: ['Está', 'cerca', 'Esta'] };
+		expect(check(withTiles, 'está cerca', es).result).toBe('right');
+		expect(check(withTiles, 'Esta cerca', es).result).toBe('wrong');
+		expect(hideAnswer(withTiles, 'choose')).toMatchObject({ tiles: withTiles.tiles });
+		expect(hideAnswer(withTiles, 'type')).toMatchObject({ tiles: [] });
+		expect(hideAnswer(dictation, 'choose')).toMatchObject({ tiles: [] });
 		const missing: Exercise = {
 			...{ kind: 'missing', target, why, line: 0 },
 			words: ['Quedamos', 'a', 'las', 'ocho'],

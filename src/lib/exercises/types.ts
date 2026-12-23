@@ -154,6 +154,8 @@ export type Dictation = Base & {
 	line: number;
 	/** The line and other ways to write the same sounds. */
 	accepted: string[];
+	/** Its words and a few others, for those who would rather not type. */
+	tiles?: string[];
 };
 
 /** A line with words missing, to be filled in by ear. */

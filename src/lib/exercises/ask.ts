@@ -30,7 +30,7 @@ export type Asked =
 	| Shown<Guess, 'clues' | 'options'>
 	| (Shown<Pair, 'words'> & { sentences: string[] })
 	| (Shown<Question, 'question'> & { options: string[] })
-	| Shown<Dictation, 'line'>
+	| (Shown<Dictation, 'line'> & { tiles: string[] })
 	| Shown<Missing, 'line' | 'words' | 'gaps' | 'options'>
 	| Shown<Spot, 'line' | 'words'>
 	| (Shown<Details, never> & { fields: string[] });
@@ -73,8 +73,10 @@ export function hideAnswer(exercise: Exercise, mode: AnswerMode): Asked {
 		}
 		case 'question':
 			return { kind: 'question', question: exercise.question, options: texts(exercise.options) };
-		case 'dictation':
-			return { kind: 'dictation', line: exercise.line };
+		case 'dictation': {
+			const { kind, line, tiles = [] } = exercise;
+			return { kind, line, tiles: mode === 'choose' ? tiles : [] };
+		}
 		case 'missing': {
 			const { kind, line, words, gaps, options } = exercise;
 			const left = words.map((word, index) => (gaps.includes(index) ? word.replace(CORE, '_') : word));
