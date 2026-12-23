@@ -15,7 +15,7 @@
 
 <fieldset disabled={Boolean(done)}>
 	<legend class="visually-hidden">{label}</legend>
-	{#each options as option, index (option)}
+	{#each options as option, index (index)}
 		{const isRight = $derived(done?.right === option)}
 		{const isPicked = $derived(done?.picked === option)}
 		<label class={{ right: isRight, wrong: isPicked && !isRight, other: done && !isRight && !isPicked }}>

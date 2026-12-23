@@ -12,11 +12,12 @@
 	<ul lang={languages.learning}>
 		{#each asked.words as word, index (index)}
 			{const at = $derived(changed.indexOf(index))}
-			<li class={{ found: at >= 0 && tapped.has(index), missed: at >= 0 !== tapped.has(index) }}>
+			{const isTapped = $derived(tapped.has(index))}
+			<li class={{ found: at >= 0 && isTapped, missed: at >= 0 && !isTapped, extra: at < 0 && isTapped }}>
 				{#if at >= 0}<Marked segments={[{ text: word, right: said[at] ?? '' }]} />{:else}{word}{/if}
-				{#if at >= 0 && !tapped.has(index)}
+				{#if at >= 0 && !isTapped}
 					<span class="visually-hidden" lang="en">missed</span>
-				{:else if at < 0 && tapped.has(index)}
+				{:else if at < 0 && isTapped}
 					<span class="visually-hidden" lang="en">was said like this</span>
 				{/if}
 			</li>
@@ -92,5 +93,10 @@
 
 	.missed {
 		border-color: var(--accent);
+	}
+
+	/* It was said like this. */
+	.extra {
+		border: 2px dashed var(--line);
 	}
 </style>
