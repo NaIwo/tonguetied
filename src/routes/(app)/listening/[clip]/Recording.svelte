@@ -4,6 +4,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Bubble from '#lib/components/Bubble.svelte';
+	import Dock from '#lib/components/Dock.svelte';
 	import Exercise from '#lib/components/exercises/Exercise.svelte';
 	import { isWritten } from '#lib/components/exercises/fields.ts';
 	import Failure from '#lib/components/Failure.svelte';
@@ -16,11 +17,10 @@
 	import { LISTENING_KINDS, type Result } from '#lib/exercises/types.ts';
 	import type { ClipSoFar } from '#lib/server/listening/writer.ts';
 	import { addressOf, type Spoken } from '#lib/speech.ts';
+	import { Tape } from '#lib/tape.svelte.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { ActionData, PageData } from './$types';
-	import Dock from './Dock.svelte';
 	import Hear from './Hear.svelte';
-	import { Tape } from '#lib/tape.svelte.ts';
 	import Transcript from './Transcript.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -349,6 +349,7 @@
 		{#if hasDock}
 			<Dock
 				{tape}
+				title={clip.title}
 				{speakers}
 				isGrowing={Boolean(data.writing)}
 				usual={data.voice.speed}
