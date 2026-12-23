@@ -1,33 +1,27 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { nextLevel } from '#lib/levels.ts';
-import { findUnit, toLearner, unitsOf, type Unit } from '#lib/path.ts';
+import { toLearner, unitsOf, type Unit } from '#lib/path.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
 import { clockFor } from '#lib/server/day.ts';
 import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { explainedIn, type Learner } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
-import { getPath } from '#lib/server/path.ts';
-import { latestText } from '#lib/server/reading/store.ts';
-import { readForm, readMessage } from '#lib/server/request.ts';
-import { getOpening, hasLessons } from '#lib/server/teacher/lessons.ts';
-import {
-	beginLesson,
-	ensureOpening,
-	listOpenLessons,
-	openingJob,
-	startLesson,
-	startOpening
-} from '#lib/server/teacher/teacher.ts';
+import { getPath, stateOf } from '#lib/server/path.ts';
+import { aloudDue } from '#lib/server/practice/aloud.ts';
+import { getGreeting, getOpening } from '#lib/server/teacher/lessons.ts';
+import { answerGreeting, ensureOpening, openingJob, startOpening } from '#lib/server/teacher/teacher.ts';
+import { listUnfinished, type Unfinished } from '#lib/server/today.ts';
+import { readMessage } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getOwner } from '#lib/server/users.ts';
 import { nextIn } from '#lib/server/ways.ts';
 import { getLimits, getQueue } from '#lib/server/words/reviews.ts';
-import { hasWords } from '#lib/server/words/store.ts';
-import { field } from '#lib/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
+type OnPath = { unit: Unit; shown: number[]; begun: number[] };
+
 /** The unit they are on, and what to do in it. */
-async function describe({ courseId, level }: Learner, unit: Unit, shown: number[]) {
+async function describe({ courseId, level }: Learner, { unit, shown, begun }: OnPath, open: Unfinished[]) {
 	const units = unitsOf(unit.level);
 	return {
 		id: unit.id,
@@ -36,8 +30,9 @@ async function describe({ courseId, level }: Learner, unit: Unit, shown: number[
 		level: unit.level === level ? null : unit.level,
 		place: units.indexOf(unit) + 1,
 		of: units.length,
-		can: unit.can.map((text, index) => ({ text: toLearner(text), isShown: shown.includes(index) })),
-		...(await nextIn(courseId, unit.id))
+		can: unit.can.map((text, index) => ({ text: toLearner(text), state: stateOf(index, shown, begun) })),
+		// What they are in the middle of is above it already.
+		...(await nextIn(courseId, unit.id, open.filter((one) => one.unit === unit.id).map(({ way }) => way)))
 	};
 }
 
@@ -49,18 +44,17 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const isConnected = state !== 'signed-out';
 	if (state === 'connected') await ensureOpening(learner);
 	const job = currentJob(key);
-	const [opening, someLessons, text, someWords, queue, path, owner, open] = await Promise.all([
+	const [opening, queue, path, owner, unfinished, aloud] = await Promise.all([
 		getOpening(courseId),
-		hasLessons(courseId),
-		latestText(courseId),
-		hasWords(courseId),
 		getLimits(userId).then((limits) => getQueue(courseId, limits, clockFor(cookies))),
 		followPath ? getPath(learner) : null,
 		isConnected ? null : getOwner(),
-		listOpenLessons(courseId)
+		listUnfinished(learner),
+		aloudDue(learner, cookies)
 	]);
 	const { left } = queue;
-	const unit = path?.unit ? await describe(learner, path.unit, path.shown) : null;
+	const { unit, ...where } = path ?? { unit: null, shown: [], begun: [] };
+	const greeting = await getGreeting(courseId, unit?.id ?? null);
 	return {
 		learning: learner.learning,
 		level: learner.level,
@@ -70,35 +64,26 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		/** Who has to connect Claude, unless it is this very person. */
 		owner: owner && owner.id !== userId ? owner.name : null,
 		job,
-		opening: job ? null : opening,
+		greeting,
+		/** The first idea is the unit. */
+		ideas: opening?.ideas.slice(unit ? 1 : 0) ?? [],
 		failure: lastFailure(key),
-		unit,
+		toReview: left.new + left.learning + left.review,
+		unfinished,
+		aloud,
+		unit: unit ? await describe(learner, { ...where, unit }, unfinished) : null,
 		/** Offered once everything of their level is over. */
-		nextLevel: path && !path.unit ? nextLevel(learner.level) : null,
-		/** To go on with. The unit has its own way back into its lesson. */
-		lesson: open.find(({ id, isAnswered }) => isAnswered && id !== unit?.openLesson) ?? null,
-		hasLessons: someLessons,
-		text,
-		hasWords: someWords,
-		toReview: left.new + left.learning + left.review
+		nextLevel: path && !unit ? nextLevel(learner.level) : null
 	};
 };
 
 export const actions: Actions = {
+	/** An answer to the teacher. */
 	start: async ({ request, locals }) => {
 		const learner = await requireLearner(locals);
-		const { userId, courseId } = learner;
-		const { text, failure } = await readMessage(request, userId);
+		const { text, failure } = await readMessage(request, learner.userId);
 		if (failure) return failure;
-		redirect(303, `/lessons/${await startLesson(courseId, text)}`);
-	},
-
-	/** The lesson of a unit, in which the teacher speaks first. */
-	begin: async ({ request, locals }) => {
-		const learner = await requireLearner(locals);
-		const unit = findUnit(field(await readForm(request), 'unit'));
-		if (!unit) error(400, 'There is no such unit.');
-		redirect(303, `/lessons/${await beginLesson(learner, unit)}`);
+		redirect(303, `/lessons/${await answerGreeting(learner, text)}`);
 	},
 
 	retry: async ({ locals }) => {

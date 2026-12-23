@@ -33,6 +33,8 @@ import {
 	createLesson,
 	findLesson,
 	getLesson,
+	dropIdea,
+	getGreeting,
 	getOpening,
 	listLessons,
 	listMessages,
@@ -40,6 +42,7 @@ import {
 	titleOf
 } from './lessons.ts';
 import {
+	answerGreeting,
 	beginLesson,
 	ensureOpening,
 	lessonJob,
@@ -262,12 +265,48 @@ it('makes one lesson of the same message sent twice', async () => {
 	expect((await listMessages(twice[0]!)).filter(({ text }) => text === 'Hola')).toHaveLength(1);
 });
 
+it('leaves the greeting for the unit when a lesson is about something else', async () => {
+	const learner = await newLearner();
+	await greet(learner);
+	const id = await startLesson(learner.courseId, 'Football');
+	await jobFinished(lessonJob(id));
+	expect((await listMessages(id)).map(({ author }) => author)).toEqual(['learner', 'teacher']);
+	expect(await getOpening(learner.courseId)).not.toBeNull();
+	await dropIdea(learner.courseId, 'Food');
+	expect((await getOpening(learner.courseId))?.ideas).not.toContain('Food');
+});
+
+it('begins the lesson of the unit with an answer to the greeting', async () => {
+	const learner = await newLearner();
+	const { courseId } = learner;
+	await setFollowPath(learner.userId, true);
+	await greet(learner);
+	const greeting = await getGreeting(courseId, 'first-words');
+	expect(greeting).toBeTruthy();
+	const id = await answerGreeting({ ...learner, followPath: true }, 'Hola');
+	await jobFinished(lessonJob(id));
+	expect(await getLesson(id)).toMatchObject({ unit: 'first-words' });
+	expect((await listMessages(id)).slice(0, 2).map(({ text }) => text)).toEqual([greeting, 'Hola']);
+	expect(await getGreeting(courseId, 'first-words')).toBeNull();
+
+	// One that waits already is the one they answer.
+	await setUnitState(courseId, 'first-words', 'claimed');
+	const waiting = await beginLesson({ ...learner, followPath: true }, findUnit('about-me'));
+	await jobFinished(lessonJob(waiting));
+	expect(await getGreeting(courseId, 'about-me')).toBe((await listMessages(waiting))[0]?.text);
+	expect(await answerGreeting({ ...learner, followPath: true }, 'Soy Sam')).toBe(waiting);
+	await jobFinished(lessonJob(waiting));
+});
+
 it('uses an opening once', async () => {
 	const learner = await newLearner();
 	await greet(learner);
 	const { id } = await createLesson(learner.courseId);
 	expect(await listMessages(id)).toHaveLength(1);
 	expect(await getOpening(learner.courseId)).toBeNull();
+	// Pressed again, it is the one that waits for an answer.
+	expect((await createLesson(learner.courseId)).id).toBe(id);
+	await send(id, 'Hola');
 	const { id: next } = await createLesson(learner.courseId);
 	expect(await listMessages(next)).toEqual([]);
 });
@@ -464,7 +503,12 @@ it('answers questions on the side without the lesson knowing', async () => {
 		return (await listAsides(lesson)).at(-1)!;
 	};
 	expect(await ask('why?')).toMatchObject({ answer: 'Because **casa** is feminine.', quote: 'Hola' });
+	expect(await ask('[debug] and now?')).toMatchObject({ answer: expect.stringContaining('[Asked before]\nwhy?') });
+	await ask('who?');
 	const { answer } = await ask('[debug] and now?');
+	// It is another question after another one.
+	expect(answer).toContain('[Asked before]\nwho?');
+	for (const { id } of (await listAsides(lesson)).slice(2)) await removeAside(lesson, id);
 	for (const part of ['the time, please', '[Marked]\nHola', '[Asked before]\nwhy?', 'casa'])
 		expect(answer).toContain(part);
 

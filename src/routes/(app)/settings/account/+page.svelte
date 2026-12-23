@@ -11,7 +11,7 @@
 	<title>Delete account – Tonguetied</title>
 </svelte:head>
 
-<Page title="Delete account" back={{ href: '/settings', name: 'Settings' }} narrow>
+<Page title="Delete account" back={{ href: '/settings', name: data.hasCourse ? 'Settings' : 'Back' }} narrow>
 	<section class="panel" aria-label="Delete account">
 		{#if data.canDelete}
 			<Form>

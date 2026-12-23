@@ -1,31 +1,62 @@
 // Deletes what somebody no longer wants the app to have. The database takes everything below it along,
 // and what Claude Code keeps of the lessons goes with them.
 import { and, desc, eq, isNotNull, ne, type SQL } from 'drizzle-orm';
-import { deleteSessions } from './claude.ts';
+import { allowClaude, deleteSessions, endClaude } from './claude.ts';
 import { signOut } from './claude-login.ts';
 import { db } from './db.ts';
+import { jobFinished } from './jobs.ts';
 import { verifyPassword } from './password.ts';
 import { courses, lessons, users } from './schema.ts';
+import { lessonJob } from './teacher/teacher.ts';
 import { getOwner } from './users.ts';
 
-async function withSessions(which: SQL | undefined, remove: () => Promise<unknown>) {
+/** In milliseconds. Any answer is in the database by then, or never will be. */
+const SETTLED_AFTER = 10 * 60_000;
+
+/** Drops sessions that are over, and those that no lesson goes on with, as after a change of settings. */
+export async function dropSessions(isOver: Parameters<typeof deleteSessions>[0]) {
 	const rows = await db
 		.select({ session: lessons.claudeSession })
 		.from(lessons)
-		.innerJoin(courses, eq(courses.id, lessons.courseId))
-		.where(and(which, isNotNull(lessons.claudeSession)));
-	await remove();
-	const theirs = new Set(rows.map(({ session }) => session));
-	if (theirs.size) await deleteSessions(({ id }) => theirs.has(id));
+		.where(isNotNull(lessons.claudeSession));
+	const used = new Set(rows.map(({ session }) => session));
+	const settled = new Date(Date.now() - SETTLED_AFTER);
+	await deleteSessions((one) => isOver(one) || (!used.has(one.id) && one.usedAt < settled));
+}
+
+/**
+ * Removes a user, a course or a lesson. What Claude writes for it is ended first, as it would leave a
+ * session that nobody knows of.
+ */
+async function withSessions(id: string, which: SQL | undefined, remove: () => Promise<unknown>) {
+	const theirs = () =>
+		db
+			.select({ id: lessons.id, session: lessons.claudeSession })
+			.from(lessons)
+			.innerJoin(courses, eq(courses.id, lessons.courseId))
+			.where(which);
+	const left = new Set<string | null>(await endClaude(id));
+	try {
+		// An answer that was there already may still be on its way to the database.
+		await Promise.all((await theirs()).map((lesson) => jobFinished(lessonJob(lesson.id))));
+		for (const { session } of await theirs()) left.add(session);
+		await remove();
+	} catch (error) {
+		allowClaude(id);
+		throw error;
+	}
+	await dropSessions((session) => left.has(session.id));
 }
 
 export const deleteLesson = (id: string) =>
-	withSessions(eq(lessons.id, id), () => db.delete(lessons).where(eq(lessons.id, id)));
+	withSessions(id, eq(lessons.id, id), () => db.delete(lessons).where(eq(lessons.id, id)));
 
 /** Goes on with the language they started last, if there is another one. */
 export async function deleteLanguage(userId: string, language: string) {
 	const course = and(eq(courses.userId, userId), eq(courses.language, language));
-	await withSessions(course, () =>
+	const [found] = await db.select({ id: courses.id }).from(courses).where(course);
+	if (!found) return;
+	await withSessions(found.id, course, () =>
 		db.transaction(async (tx) => {
 			await tx.delete(courses).where(course);
 			const [other] = await tx
@@ -58,8 +89,10 @@ export async function deleteAccount(userId: string, password: string) {
 		.from(users)
 		.where(eq(users.id, userId));
 	if (!(await verifyPassword(user?.passwordHash, password))) return false;
-	// First, as whoever signs up next must never find somebody else's Claude.
-	if (await isOnlyAccount(userId)) await signOut();
-	await withSessions(eq(courses.userId, userId), () => db.delete(users).where(eq(users.id, userId)));
+	await withSessions(userId, eq(courses.userId, userId), async () => {
+		// First, as whoever signs up next must never find somebody else's Claude.
+		if (await isOnlyAccount(userId)) await signOut();
+		await db.delete(users).where(eq(users.id, userId));
+	});
 	return true;
 }

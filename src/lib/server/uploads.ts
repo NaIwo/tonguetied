@@ -11,7 +11,7 @@ const UPLOADS: Record<string, { action?: string; max: number }> = {
 	'/(app)/pronunciation': { max: RECORDING_MAX },
 	'/(app)/say': { max: RECORDING_MAX },
 	'/(app)/words/anki': { action: '/upload', max: 100 * MB },
-	'/(app)/reading/new': { action: '/import', max: 50 * MB }
+	'/(app)/reading/own': { max: 50 * MB }
 };
 
 /** How long the body of this request may be if it has files in it, or null if none are expected. */

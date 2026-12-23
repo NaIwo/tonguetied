@@ -28,12 +28,11 @@ export const RATINGS = [
 ] as const;
 export const isRating = (value: number): value is Rating => [1, 2, 3, 4].includes(value);
 
-/** saved: no flashcards. new: never asked. known: remembered for three weeks or more, as in Anki. */
-export const LEVELS_OF_WORDS = ['saved', 'new', 'learning', 'familiar', 'known'] as const;
+/** saved: not asked yet. known: remembered for three weeks or more, as in Anki. */
+export const LEVELS_OF_WORDS = ['saved', 'learning', 'familiar', 'known'] as const;
 export type WordLevel = (typeof LEVELS_OF_WORDS)[number];
 export const LEVEL_NAMES: Record<WordLevel, string> = {
 	saved: 'Saved',
-	new: 'New',
 	learning: 'Learning',
 	familiar: 'Familiar',
 	known: 'Known'
@@ -52,9 +51,8 @@ export type ListedCard = {
 /** How well a word is known, going by the card that is remembered worst. */
 export function levelOf(known: boolean, cards: ListedCard[]): WordLevel {
 	if (known) return 'known';
-	if (!cards.length) return 'saved';
 	const asked = cards.filter(({ state }) => state !== 'new');
-	if (!asked.length) return 'new';
+	if (!asked.length) return 'saved';
 	const isOpen = ({ state, suspended }: ListedCard) => state === 'new' && !suspended;
 	if (cards.some(isOpen) || asked.some(({ state }) => state !== 'review')) return 'learning';
 	const days = Math.min(...asked.map(({ interval }) => interval));
@@ -201,7 +199,7 @@ export function browse(words: ListedWord[], query: WordQuery, dayEnds: Date, lan
 }
 
 export function countLevels(words: ListedWord[]) {
-	const counts: Record<WordLevel, number> = { saved: 0, new: 0, learning: 0, familiar: 0, known: 0 };
+	const counts: Record<WordLevel, number> = { saved: 0, learning: 0, familiar: 0, known: 0 };
 	for (const { level } of words) counts[level]++;
 	return counts;
 }

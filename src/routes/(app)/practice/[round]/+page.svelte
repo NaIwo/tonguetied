@@ -7,6 +7,7 @@
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
+	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Phrases from '#lib/components/Phrases.svelte';
 	import { PRACTICE_KINDS } from '#lib/exercises/types.ts';
@@ -102,13 +103,29 @@
 					</Form>
 				</Failure>
 			{:else}
-				<h2 tabindex="-1">{wrong.length ? 'Went wrong' : 'All correct'}</h2>
+				<h2 tabindex="-1">{wrong.length ? 'Done' : 'All correct'}</h2>
+				{#if form?.roundError}<p class="error" role="alert">{form.roundError}</p>{/if}
+				<Onward next={data.next}>
+					<Form action="?/more">
+						{#snippet children(pending)}
+							<button class="button quiet">{pending ? 'Starting…' : 'One more'}</button>
+						{/snippet}
+					</Form>
+					{#if wrong.length}
+						<Form action="?/repeat">
+							{#snippet children()}<button class="button quiet">These again</button>{/snippet}
+						</Form>
+					{/if}
+				</Onward>
 				{#if wrong.length}
-					<ul class="wrong">
-						{#each wrong as exercise (exercise.number)}
-							<li><Outcome {exercise} languages={data.languages} /></li>
-						{/each}
-					</ul>
+					<section aria-labelledby="wrong-title">
+						<h2 id="wrong-title">Went wrong</h2>
+						<ul class="wrong">
+							{#each wrong as exercise (exercise.number)}
+								<li><Outcome {exercise} languages={data.languages} /></li>
+							{/each}
+						</ul>
+					</section>
 				{/if}
 				{#if data.words.length}
 					<section aria-labelledby="words-title">
@@ -117,19 +134,6 @@
 						{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
 					</section>
 				{/if}
-				{#if form?.roundError}<p class="error" role="alert">{form.roundError}</p>{/if}
-				<div class="buttons">
-					<Form action="?/more">
-						{#snippet children(pending)}
-							<button class="button">{pending ? 'Starting…' : 'One more'}</button>
-						{/snippet}
-					</Form>
-					{#if wrong.length}
-						<Form action="?/repeat">
-							{#snippet children()}<button class="button quiet">These again</button>{/snippet}
-						</Form>
-					{/if}
-				</div>
 			{/if}
 		</div>
 	{/if}

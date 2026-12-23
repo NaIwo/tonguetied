@@ -6,10 +6,11 @@ const to = (id: string, address: string) =>
 	uploadMax({ route: { id: id as '/' }, url: new URL(address, 'http://localhost') });
 
 it('allows long bodies only for the action that takes files', () => {
-	expect(to('/(app)/reading/new', '/reading/new?/import')).toBe(50 * MB);
-	expect(to('/(app)/reading/new', '/reading/new?a=1&/import')).toBe(50 * MB);
+	expect(to('/(app)/reading/own', '/reading/own')).toBe(50 * MB);
+	expect(to('/(app)/reading/own', '/reading/own?/import')).toBeNull();
+	expect(to('/(app)/reading', '/reading?/start')).toBeNull();
+	expect(to('/(app)/words/anki', '/words/anki?a=1&/upload')).toBe(100 * MB);
 	// The first one runs.
-	expect(to('/(app)/reading/new', '/reading/new?/write&/import')).toBeNull();
 	expect(to('/(app)/words/anki', '/words/anki?/import&/upload')).toBeNull();
 	expect(to('/(app)/words', '/words?/import')).toBeNull();
 	expect(to('/(app)/pronunciation', '/pronunciation')).toBeGreaterThan(960_000);

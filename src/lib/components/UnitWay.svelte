@@ -1,5 +1,5 @@
 <script lang="ts">
-	// A button for one way into a unit of the path.
+	// A button that starts one of the ways into a unit of the path, or into anything without one.
 	import type { IconName } from '#lib/icons.ts';
 	import type { Way } from '#lib/server/ways.ts';
 	import Form from './Form.svelte';
@@ -7,35 +7,37 @@
 
 	type Props = {
 		way: Way;
-		unit: string;
+		unit: string | null;
 		/** The lesson of this unit they are in the middle of. */
-		openLesson: string | null;
-		/** The one to press first. */
+		openLesson?: string | null;
+		/** The way to take next, which has the room to say what happens. */
 		main?: boolean;
+		/** Not the button to press on this page. */
+		quiet?: boolean;
 	};
-	let { way, unit, openLesson, main = false }: Props = $props();
+	let { way, unit, openLesson = null, main = false, quiet = !main }: Props = $props();
 
-	const WAYS: Record<Way, { name: string; icon: IconName; href?: string }> = {
-		lesson: { name: 'Lesson', icon: 'lessons' },
-		practice: { name: 'Practice', icon: 'practice', href: '/practice' },
-		listening: { name: 'Listen', icon: 'listening', href: '/listening' },
-		reading: { name: 'Read', icon: 'reading', href: '/reading/new' }
+	const WAYS: Record<Way, { name: string; main: string; icon: IconName; action: string }> = {
+		lesson: { name: 'Lesson', main: 'Start the lesson', icon: 'lessons', action: '/lessons?/start' },
+		practice: { name: 'Practice', main: 'Practice', icon: 'practice', action: '/practice?/start' },
+		listening: { name: 'Listen', main: 'Listen', icon: 'listening', action: '/listening?/start' },
+		reading: { name: 'Read', main: 'Read', icon: 'reading', action: '/reading?/start' }
 	};
-	const { icon, href, name } = $derived(WAYS[way]);
-	const looks = $derived(['button', { quiet: !main }]);
+	const { icon, action, ...names } = $derived(WAYS[way]);
+	const looks = $derived(['button', { quiet }]);
 </script>
 
-{#if href}
-	<a class={looks} href="{href}?unit={unit}"><Icon name={icon} />{name}</a>
-{:else if openLesson}
+{#if way === 'lesson' && openLesson}
 	<a class={looks} href="/lessons/{openLesson}">
-		<Icon name={icon} />{main ? 'Go on' : name}
+		<Icon name={icon} />{main ? 'Go on with the lesson' : names.name}
 	</a>
 {:else}
-	<Form action="/today?/begin">
-		{#snippet children()}
-			<input type="hidden" name="unit" value={unit} />
-			<button class={looks}><Icon name={icon} />{main ? 'Start the lesson' : name}</button>
+	<Form {action}>
+		{#snippet children(pending)}
+			{#if unit}<input type="hidden" name="unit" value={unit} />{/if}
+			<button class={looks}>
+				<Icon name={icon} />{pending && main ? 'Starting…' : main ? names.main : names.name}
+			</button>
 		{/snippet}
 	</Form>
 {/if}

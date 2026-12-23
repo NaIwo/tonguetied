@@ -1,6 +1,7 @@
 // Words as Claude writes them: one JSON object on a line, so that they can be shown one by one.
-import { LINKS, WORD_KINDS } from '../../words.ts';
+import { LINKS, WORD_KINDS, type LinkKind } from '../../words.ts';
 import type { WordDraft } from '../schema.ts';
+import { looksDifferent, wordKey } from './keys.ts';
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 /** What Claude answers when a word cannot be anything else. */
@@ -49,3 +50,28 @@ function readLine(line: string): WrittenWord | null {
 /** Reads what has been written so far; a line that is not finished yet is left out. */
 export const readWords = (written: string) =>
 	written.split('\n').flatMap((line) => readLine(line) ?? []);
+
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? [];
+
+/**
+ * Takes back what cannot be of the related words: that a verb and a noun are similar, or two things
+ * that are called differently in the native language too, as a spoon and a fork are, and that somebody
+ * takes a thing for one with quite another name.
+ */
+export function withoutNeighbours<T extends WordDraft>(words: T[], language: string): T[] {
+	const keyOf = (term: string) => wordKey(term, language);
+	const byKey = new Map(words.map((word) => [keyOf(word.term).key, word]));
+	const canBe = (word: T, term: string, how: LinkKind) => {
+		const other = byKey.get(keyOf(term).key);
+		const isOther = other && other.kind !== word.kind;
+		const isNoun = word.kind === 'noun';
+		if (how === 'confusable') return !((isNoun || isOther) && looksDifferent(keyOf(word.term), keyOf(term)));
+		if (how !== 'similar' || !other) return true;
+		const meaning = new Set(wordsOf(word.meaning));
+		return !isOther && (!isNoun || wordsOf(other.meaning).some((one) => meaning.has(one)));
+	};
+	return words.map((word) => ({
+		...word,
+		related: word.related.filter(({ term, how }) => canBe(word, term, how))
+	}));
+}

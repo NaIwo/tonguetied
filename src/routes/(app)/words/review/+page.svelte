@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import CardFace from '#lib/components/CardFace.svelte';
+	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Menu from '#lib/components/Menu.svelte';
+	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import type { PageProps } from './$types';
 
@@ -64,7 +67,7 @@
 		index === 0
 			? 'Tomorrow'
 			: new Date(Date.now() + (index + 1) * DAY).toLocaleDateString('en', { weekday: 'short' });
-	const count = (cards: number) => `${cards} ${cards === 1 ? 'card' : 'cards'}`;
+	const count = (words: number) => `${words} ${words === 1 ? 'word' : 'words'}`;
 </script>
 
 <svelte:window {onkeydown} />
@@ -72,6 +75,9 @@
 <svelte:head>
 	<title>Review – Tonguetied</title>
 </svelte:head>
+
+<!-- Not while a card is asked, or it would change under their eyes. -->
+{#if data.isWaiting}<JobWatcher job={data.job} url="/words/events?of=completion" />{/if}
 
 <Page title="Review" back={{ href: '/words', name: 'Words' }} centered>
 	{#snippet actions()}
@@ -159,28 +165,40 @@
 				href="?{query}answer={data.card.id}"
 				role="button"
 				data-next
-				data-sveltekit-preload-data="off"
+				data-sveltekit-preload-data="false"
 				onclick={reveal}>Show answer</a
 			>
+		{/if}
+	{:else if data.isWaiting}
+		{#if data.job}
+			<p class="muted" role="status">Looking up what you have saved…</p>
+		{:else}
+			<Failure reason={data.failure ?? ''}>
+				<Form action="?{at}complete">
+					{#snippet children()}<button class="button">Try again</button>{/snippet}
+				</Form>
+			</Failure>
 		{/if}
 	{:else}
 		<div class="panel done">
 			<h2 tabindex="-1" data-next>
 				{#if !data.hasCards}
-					No flashcards yet
+					No words yet
 				{:else if data.nextAt}
-					Next card in {minutes} {minutes === 1 ? 'minute' : 'minutes'}
+					Next word in {minutes} {minutes === 1 ? 'minute' : 'minutes'}
 				{:else}
 					Done for today
 				{/if}
 			</h2>
-			{#if data.moreNew}
-				<a class="button" href="/words/review?extra={data.extra + 10}">
-					{Math.min(10, data.moreNew)} more new
-				</a>
-			{:else}
-				<a class="button" href="/words/new">New words</a>
-			{/if}
+			<Onward next={data.next}>
+				{#if data.moreNew}
+					<a class="button quiet" href="/words/review?extra={data.extra + 10}">
+						{Math.min(10, data.moreNew)} more
+					</a>
+				{:else if !data.hasCards}
+					<a class="button quiet" href="/words/new">New words</a>
+				{/if}
+			</Onward>
 		</div>
 		{#if data.coming?.some(Boolean)}
 			<section class="panel" aria-labelledby="coming">

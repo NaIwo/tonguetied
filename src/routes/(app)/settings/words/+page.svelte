@@ -25,10 +25,10 @@
 </script>
 
 <svelte:head>
-	<title>Flashcards – Tonguetied</title>
+	<title>Words – Tonguetied</title>
 </svelte:head>
 
-<Page title="Flashcards" back={data.back}>
+<Page title="Words" back={{ href: '/settings', name: 'Settings' }}>
 	<section aria-labelledby="design-title">
 		<h2 id="design-title">Design</h2>
 		<Form action="?/design" keepLatest>
@@ -58,21 +58,26 @@
 
 	<section class="panel" aria-labelledby="review-title">
 		<h2 id="review-title">Reviewing</h2>
-		<Form action="?/review">
-			{#snippet children(pending)}
+		<Form action="?/direction" saves saved={form?.directionSaved}>
+			{#snippet children()}
+				{#if form?.directionError}<p class="error" role="alert">{form.directionError}</p>{/if}
 				<Segments
 					name="direction"
-					label="New flashcards ask for"
+					label="New words ask for"
 					options={[
 						['', 'Both'],
 						['recognise', 'Meaning'],
 						['produce', 'Word']
 					]}
-					value={values.cardDirection ?? ''}
+					value={data.limits.cardDirection ?? ''}
 				/>
+			{/snippet}
+		</Form>
+		<Form action="?/review">
+			{#snippet children(pending)}
 				<Field
 					name="newPerDay"
-					label="New cards a day"
+					label="New words a day"
 					value={values.newPerDay}
 					error={form?.newError}
 					inputmode="numeric"

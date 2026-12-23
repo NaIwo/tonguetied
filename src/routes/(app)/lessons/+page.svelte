@@ -1,43 +1,36 @@
 <script lang="ts">
+	import Beginning from '#lib/components/Beginning.svelte';
+	import Earlier from '#lib/components/Earlier.svelte';
+	import JobWatcher from '#lib/components/JobWatcher.svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import { ABOUT_MAX } from '#lib/exercises/types.ts';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
-
-	const date = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
+	let { data, form }: PageProps = $props();
 </script>
 
 <svelte:head>
 	<title>Lessons – Tonguetied</title>
 </svelte:head>
 
+<JobWatcher job={data.job} url="/today/events" />
+
 <Page title="Lessons">
 	{#snippet actions()}
-		{#if data.lessons.length}<a class="button" href="/today">New lesson</a>{/if}
+		<Menu><a class="item" href="/settings/teacher">Settings</a></Menu>
 	{/snippet}
 
-	{#if data.lessons.length}
-		<ul class="rows">
-			{#each data.lessons as { id, title, usedAt } (id)}
-				<li>
-					<a href="/lessons/{id}">
-						<span lang={data.explainedIn} dir="auto">{title}</span>
-						<small><time datetime={usedAt.toISOString()}>{date.format(usedAt)}</time></small>
-					</a>
-				</li>
-			{/each}
-		</ul>
-	{:else}
-		<section class="panel">
-			<h2>No lessons yet</h2>
-			<div><a class="button" href="/today">New lesson</a></div>
-		</section>
-	{/if}
-</Page>
+	<Beginning
+		open={data.open && { ...data.open, lang: data.explainedIn }}
+		unit={data.unit}
+		otherwise="A new lesson"
+		sent={form}
+		max={ABOUT_MAX}
+		ideas={data.ideas}
+		lang={data.explainedIn}
+		isThinking={Boolean(data.job)}
+	/>
 
-<style>
-	span {
-		flex: 1;
-		min-width: 0;
-	}
-</style>
+	<Earlier items={data.earlier} href="/lessons" lang={data.explainedIn} aboutLang="en" />
+</Page>

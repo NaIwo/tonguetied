@@ -111,7 +111,7 @@ async function setUp() {
 }
 
 async function startLesson(browser: Browser, text = 'the time') {
-	const { status, location } = await browser.post('/today?/start', { text });
+	const { status, location } = await browser.post('/lessons?/start', { about: text });
 	expect(status).toBe(303);
 	return location ?? '';
 }
@@ -128,9 +128,9 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const lesson = '/lessons/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const clip = '/listening/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path', '/settings/account', '/settings/language/delete'])
+	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path', '/settings/account', '/settings/language/delete'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/say', `${lesson}?/putRight`, '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design', '/listening', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/tip', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/save', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/next'])
+	for (const action of ['/say', `${lesson}?/putRight`, '/today?/start', '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/tip', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -202,7 +202,7 @@ it('lets only the first account connect Claude', async () => {
 it('teaches a lesson to a browser without JavaScript', async () => {
 	const browser = await setUp();
 	expect((await browser.get('/today')).html).toContain('http-equiv="refresh"');
-	await settles(browser, '/today', 'Food</button>');
+	await settles(browser, '/lessons', 'Food</button>');
 	const lesson = await startLesson(browser);
 	await settles(browser, lesson, 'Hola</strong> &lt;b>there&lt;/b>');
 
@@ -214,7 +214,7 @@ it('teaches a lesson to a browser without JavaScript', async () => {
 
 	await browser.post(`${lesson}?/finish`, {});
 	await settles(browser, lesson, 'You can say what time it is.');
-	expect((await browser.get('/lessons')).html).toContain('A lesson</span>');
+	expect((await browser.get('/lessons')).html).toContain('A lesson');
 	expect((await browser.get('/settings/you')).html).toContain('climbing');
 });
 
@@ -222,30 +222,39 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	const browser = await setUp();
 	const today = async () => (await browser.get('/today')).html;
 	const act = (action: string, unit: string) => browser.post(`/path?/${action}`, { unit });
-	await settles(browser, '/today', 'Food</button>');
+	await settles(browser, '/lessons', 'Food</button>');
 	expect(await today()).toContain('Say hello and goodbye');
-	expect(await today()).toContain('Start the lesson');
-	expect((await browser.get('/words/new?unit=first-words')).html).toContain('value="First words"');
-	expect((await browser.get('/reading/new')).html).toContain('On your path: First words');
+	expect(await today()).toMatch(/what shall we do\?[^]*name="text"/);
+	for (const place of ['lessons', 'practice', 'listening', 'reading', 'words/new'])
+		expect((await browser.get(`/${place}`)).html).toMatch(/First words<\/h2>.*name="unit" value="first-words"/s);
 
 	// What they do in a unit decides what is next. A lesson about something else does not count.
 	await settles(browser, await startLesson(browser, 'Food'), 'there&lt;');
-	expect(await today()).toContain('Start the lesson');
-	const begun = await browser.post('/today?/begin', { unit: 'first-words' });
-	const lesson = begun.location ?? '';
-	await settles(browser, lesson, 'there&lt;');
+	// The greeting has not been used up by that.
+	expect(await today()).toContain('what shall we do?');
+	const begin = () => browser.post('/lessons?/start', { unit: 'first-words' });
+	const lesson = (await begin()).location ?? '';
+	// The greeting of Today is how it begins.
+	expect((await browser.get(lesson)).html).toContain('what shall we do?');
 	expect((await browser.get(lesson)).html).not.toContain('You:');
-	expect(await today()).toContain('Go on</a>');
-	expect((await browser.get('/path')).html).toContain('Go on</a>');
-	expect((await browser.post('/today?/begin', { unit: 'first-words' })).location).toBe(lesson);
-	expect((await browser.post('/today?/begin', { unit: 'no-such-unit' })).status).toBe(400);
-	await browser.post(`${lesson}?/send`, { text: 'Hola' });
+	// It is still there on Today, and an answer from there goes to that lesson.
+	expect(await today()).toContain('what shall we do?');
+	expect((await browser.get('/path')).html).toContain('Go on with the lesson');
+	expect((await begin()).location).toBe(lesson);
+	expect((await browser.post('/today?/start', { text: ' ' })).status).toBe(400);
+	expect((await browser.post('/today?/start', { text: 'Hola' })).location).toBe(lesson);
 	await vi.waitFor(async () => {
 		await browser.post(`${lesson}?/finish`, {});
-		expect(await today()).toMatch(/class="button[^"]*" href="\/practice\?unit=first-words"/);
+		const { html } = await browser.get(lesson);
+		// It leads on to the next way of the unit.
+		expect(html).toMatch(/action="\/practice\?\/start"[^]*value="first-words"[^]*Practice<\/button>/);
+		expect(html).toContain('One more');
 	}, 20_000);
-	const text = await browser.post('/reading/new?/write', { about: '', unit: 'first-words' });
-	await settles(browser, text.location ?? '', 'El gato');
+	const text = (await browser.post('/reading?/start', { unit: 'first-words' })).location ?? '';
+	await settles(browser, text, 'El gato');
+	expect(await today()).toMatch(/Go on<\/h2>[^]*El gato/);
+	expect((await browser.post(`${text}?/finish`, {})).html).toContain('One more');
+	expect(await today()).not.toContain('El gato');
 
 	expect((await act('know', 'first-words')).status).toBe(200);
 	expect(await today()).toContain('About me');
@@ -358,9 +367,12 @@ it('links to what was looked up, until that is switched off', async () => {
 	const box = /<input[^>]*name="web"[^>]*>/;
 	const isOn = async () => /checked/.test(box.exec((await browser.get('/settings/claude')).html)?.[0] ?? '');
 	expect(await isOn()).toBe(true);
+	await browser.post('/settings/claude?/web', {});
+	expect(await isOn()).toBe(false);
+	// Has nothing to do with the models.
 	await browser.post('/settings/claude?/models', { teacher: 'opus', helper: 'opus' });
 	expect(await isOn()).toBe(false);
-	await browser.post('/settings/claude?/models', { teacher: 'opus', helper: 'opus', web: 'on' });
+	await browser.post('/settings/claude?/web', { web: 'on' });
 	expect(await isOn()).toBe(true);
 });
 
@@ -373,7 +385,7 @@ it('takes one message at a time, and only so many in an hour', async () => {
 	for (let i = 0; i < 125 && status === 200; i++)
 		({ status } = await browser.post('/today?/retry', {}));
 	expect(status).toBe(429);
-	expect((await browser.post('/today?/start', { text: 'Hola' })).status).toBe(429);
+	expect((await browser.post('/lessons?/start', { about: 'Hola' })).status).toBe(429);
 }, 90_000);
 
 // Keep this test last: it stops the server.
@@ -384,10 +396,10 @@ const valueOf = (html: string, name: string) =>
 it('teaches words to a browser without JavaScript', async () => {
 	const browser = await setUp();
 	expect((await browser.get('/words')).html).toContain('No words yet');
-	expect((await browser.post('/words/new?/propose', { topic: '', count: '2' })).status).toBe(400);
-	expect((await browser.post('/words/new?/propose', { topic: 'food', count: '51' })).status).toBe(400);
-	expect((await browser.post('/words/new?/propose', { topic: 'food', count: '3' })).status).toBe(200);
-	await settles(browser, '/words/new', 'Make flashcards');
+	expect((await browser.post('/words/new?/start', { about: 'x'.repeat(301), count: '2' })).status).toBe(400);
+	expect((await browser.post('/words/new?/start', { about: 'food', count: '51' })).status).toBe(400);
+	expect((await browser.post('/words/new?/start', { about: 'food', count: '3' })).status).toBe(200);
+	await settles(browser, '/words/new', 'Discard all');
 	const proposal = valueOf((await browser.get('/words/new')).html, 'proposal');
 	expect((await browser.post('/words/new?/accept', { word0: 'learn' })).status).toBe(409);
 	const accepted = await browser.post('/words/new?/accept', {
@@ -415,7 +427,8 @@ it('teaches words to a browser without JavaScript', async () => {
 	const undone = await browser.post(`${REVIEW}?/undo`, {});
 	expect(undone.location).toBe(`${REVIEW}?card=${fields.card}`);
 
-	const own = await browser.post('/words/new?/own', { own: 'manzanas\nxyzzy = something' });
+	expect((await browser.post('/words/own', { own: ' ' })).status).toBe(400);
+	const own = await browser.post('/words/own', { own: 'manzanas\nxyzzy = something' });
 	expect(own.status).toBe(303);
 	await settles(browser, '/words', 'la manzana');
 	const list = (await browser.get('/words?q=MANZANA')).html;
@@ -443,8 +456,8 @@ it('moves words to Anki and back', async () => {
 		status: 303,
 		location: '/words/anki?nothing'
 	});
-	await browser.post('/words/new?/propose', { topic: 'food', count: '2' });
-	await settles(browser, '/words/new', 'Make flashcards');
+	await browser.post('/words/new?/start', { about: 'food', count: '2' });
+	await settles(browser, '/words/new', 'Discard all');
 	const proposal = valueOf((await browser.get('/words/new')).html, 'proposal');
 	await browser.post('/words/new?/accept', { proposal, word0: 'learn', word1: 'learn' });
 	const file = await browser.download('/words/anki/export', {
@@ -474,12 +487,12 @@ it('takes big files only where they belong', async () => {
 	const big = new Blob(['x'.repeat(600 * 1024)]);
 	expect((await browser.upload('/words/anki?/upload', { file: big })).status).toBe(400);
 	expect((await browser.upload('/settings/you', { name: big })).status).toBe(413);
-	expect((await browser.upload('/words/new?/own', { own: big })).status).toBe(413);
-	expect((await browser.upload('/reading/new?/import', { file: big })).status).toBe(303);
-	expect((await browser.upload('/reading/new?/write', { about: big })).status).toBe(413);
+	expect((await browser.upload('/words/own', { own: big })).status).toBe(413);
+	expect((await browser.upload('/reading/own', { file: big })).status).toBe(303);
+	expect((await browser.upload('/reading?/start', { about: big })).status).toBe(413);
 	const huge = new Blob([new Uint8Array(51 * 1024 * 1024)]);
-	expect((await browser.upload('/reading/new?/import', { file: huge })).status).toBe(413);
-	expect((await new Browser().upload('/reading/new?/import', { file: big })).location).toBe('/login');
+	expect((await browser.upload('/reading/own', { file: huge })).status).toBe(413);
+	expect((await new Browser().upload('/reading/own', { file: big })).location).toBe('/login');
 	expect((await browser.upload('/words/anki?/import', { deck: big })).status).toBe(413);
 	// A plain form is slow to take apart, and strangers have nothing long to send.
 	expect((await browser.post('/words/anki?/upload', { a: 'x'.repeat(200 * 1024) })).status).toBe(413);
@@ -489,14 +502,17 @@ it('takes big files only where they belong', async () => {
 it('saves words from a lesson and answers on the side', async () => {
 	const browser = await setUp();
 	const lesson = await startLesson(browser);
-	await settles(browser, lesson, 'Hola');
+	await settles(browser, lesson, 'there&lt;');
 	const { html } = await browser.get(lesson);
 	const messages = [...html.matchAll(/data-message="([^"]+)"/g)].map(([, id = '']) => id);
 	const message = messages.at(-1) ?? '';
 	expect((await browser.post(`${lesson}?/save`, { message, term: 'Hola' })).status).toBe(200);
 	expect((await browser.post(`${lesson}?/save`, { message, term: ' ' })).status).toBe(400);
-	await settles(browser, '/words', 'meaning of Hola');
 	expect((await browser.get(lesson)).html).toContain('saved');
+	// It comes back by itself, and gets its meaning on the way there.
+	expect((await browser.get('/today')).html).toContain('word to review');
+	await settles(browser, REVIEW, 'Hola');
+	await settles(browser, '/words', 'meaning of Hola');
 
 	expect((await browser.post(`${lesson}?/ask`, { message, question: '' })).status).toBe(400);
 	expect((await browser.post(`${lesson}?/ask`, { message: 'x', question: 'why?' })).status).toBe(400);
@@ -510,9 +526,9 @@ it('saves words from a lesson and answers on the side', async () => {
 
 it('reads a text without JavaScript', async () => {
 	const browser = await setUp();
-	expect(await browser.get('/reading')).toMatchObject({ status: 303, location: '/reading/new' });
-	expect((await browser.post('/reading/new?/write', { about: 'x'.repeat(301) })).status).toBe(400);
-	const written = await browser.post('/reading/new?/write', { about: 'cats', length: 'short' });
+	expect((await browser.get('/reading')).html).toContain('First words');
+	expect((await browser.post('/reading?/start', { about: 'x'.repeat(301) })).status).toBe(400);
+	const written = await browser.post('/reading?/start', { about: 'cats', length: 'short' });
 	expect(written.status).toBe(303);
 	const text = written.location ?? '';
 	await settles(browser, text, 'Words on this page');
@@ -562,16 +578,16 @@ it('reads a text without JavaScript', async () => {
 
 it('imports texts', async () => {
 	const browser = await setUp();
-	expect((await browser.post('/reading/new?/import', { text: ' ' })).status).toBe(400);
-	const pasted = await browser.post('/reading/new?/import', { text: 'El gato\n\nMira la luna.' });
+	expect((await browser.post('/reading/own', { text: ' ' })).status).toBe(400);
+	const pasted = await browser.post('/reading/own', { text: 'El gato\n\nMira la luna.' });
 	expect((await browser.get(pasted.location ?? '')).html).toContain('luna');
 	const file = new Blob(['Una carta\n\nQuerida Ana: <script>alert(1)</script>']);
-	const opened = await browser.upload('/reading/new?/import', { file }, 'carta.txt');
+	const opened = await browser.upload('/reading/own', { file }, 'carta.txt');
 	const { html } = await browser.get(opened.location ?? '');
 	expect(html).toContain('Una carta');
 	expect(html).not.toContain('<script>alert');
 	const long = `${'Nuestro gato es gris. '.repeat(120)}\n\nEl constructor llegó tarde.`;
-	const paged = (await browser.post('/reading/new?/import', { text: long })).location ?? '';
+	const paged = (await browser.post('/reading/own', { text: long })).location ?? '';
 	expect(await browser.get(paged)).toMatchObject({ status: 303, location: `${paged}?page=1` });
 	expect((await browser.get(`${paged}?page=2`)).html).toContain('2 of 2');
 	expect(await browser.get(paged)).toMatchObject({ location: `${paged}?page=2` });
@@ -580,7 +596,7 @@ it('imports texts', async () => {
 	expect((await browser.get(`${paged}?page=2`)).html).not.toContain('native code');
 
 	const photo = new Blob([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')]);
-	const copied = await browser.upload('/reading/new?/import', { file: photo }, 'photo.png');
+	const copied = await browser.upload('/reading/own', { file: photo }, 'photo.png');
 	await settles(browser, copied.location ?? '', 'Una foto');
 });
 
@@ -588,14 +604,19 @@ it('saves how to review', async () => {
 	const browser = await setUp();
 	const save = async (fields: Record<string, string>) =>
 		(await browser.post('/settings/words?/review', fields)).status;
-	const good = { newPerDay: '5', reviewsPerDay: '100', retention: '85', direction: 'produce' };
+	const good = { newPerDay: '5', reviewsPerDay: '100', retention: '85' };
 	expect(await save(good)).toBe(200);
 	expect(await save({ ...good, newPerDay: '-1' })).toBe(400);
 	expect(await save({ ...good, retention: '100' })).toBe(400);
 	expect(await save({ ...good, reviewsPerDay: '' })).toBe(400);
 	expect((await browser.post('/settings/words?/design', { design: 'orbit' })).status).toBe(200);
 	expect((await browser.post('/settings/words?/design', { design: '../x' })).status).toBe(400);
+	const ask = async (direction: string) =>
+		(await browser.post('/settings/words?/direction', { direction })).status;
+	expect(await ask('produce')).toBe(200);
+	expect(await ask('sideways')).toBe(400);
 	const { html } = await browser.get('/settings/words');
+	expect(html).toMatch(/value="produce" checked/);
 	expect(html).toContain('value="85"');
 	expect(html).toContain('value="orbit" aria-pressed="true"');
 });
@@ -651,7 +672,7 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 	}
 	expect((await connect(` ${GOOD_KEY} `)).status).toBe(200);
 	const { html } = keep(await ola.get(settings));
-	for (const text of ['Lucía', 'Pablo', '8,200 of 10,000 credits left', 'value="2"', '$0.00']) expect(html).toContain(text);
+	for (const text of ['Lucía', 'Pablo', '8,200 of 10,000 credits left', 'value="2"', '$0.00', 'Connected</span>']) expect(html).toContain(text);
 	for (const page of [`${settings}/__data.json`, '/settings', '/today/__data.json']) keep(await ola.get(page));
 
 	const hello = '/voice/es/woman?text=Una+voz+natural';
@@ -665,11 +686,19 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 	expect((await jan.get(settings)).html).not.toContain('Lucía');
 	expect((await ola.get(`${hello}&as=..%2Fx`)).status).toBe(400);
 
-	const good = { speed: '100', quality: 'cheap', limit: '5', woman: 'Marta0000000000', man: '', 'other-woman': '', 'other-man': '' };
-	const save = (more = {}) => ola.post(`${settings}?/save`, { ...good, ...more });
+	const good = { quality: 'cheap', woman: 'Marta0000000000', man: '', 'other-woman': '', 'other-man': '' };
+	const save = (more = {}) => ola.post(`${settings}?/voices`, { ...good, ...more });
+	const limit = async (dollars: string) => (await ola.post(`${settings}?/limit`, { limit: dollars })).status;
 	expect((await save()).status).toBe(200);
-	for (const wrong of [{ quality: 'x' }, { limit: '0' }, { limit: '' }, { limit: '1.5' }, { limit: '1e9' }, { woman: 'Nobody00000000' }])
-		expect((await save(wrong)).status).toBe(400);
+	expect(await limit('5')).toBe(200);
+	for (const wrong of [{ quality: 'x' }, { woman: 'Nobody00000000' }]) expect((await save(wrong)).status).toBe(400);
+	for (const wrong of ['0', '', '1.5', '1e9']) expect(await limit(wrong)).toBe(400);
+	// Neither of the two forms changes what is in the other one.
+	const chosen = keep(await ola.get(settings)).html;
+	expect(chosen).toMatch(/value="cheap" checked/);
+	expect(chosen).toContain('value="5"');
+	expect((await jan.post(`${settings}?/voices`, good)).status).toBe(200);
+	expect((await jan.get(settings)).html).not.toContain('Marta');
 	const ours = { 'sec-fetch-site': 'same-origin' };
 	// Without a word from the browser about where it was asked, the address has to be from a page of theirs.
 	expect((await ola.get(`${hello}&v=abcdefgh.${'x'.repeat(22)}`)).html).toContain('woman: Una voz');
@@ -689,7 +718,7 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 	// A recording is bought line by line, and only by a page of ours.
 	await connect(GOOD_KEY);
 	natural.said.length = 0;
-	const clip = (await ola.post('/listening', { about: 'a table', kind: 'none' })).location ?? '';
+	const clip = (await ola.post('/listening?/start', { about: 'a table', kind: 'none' })).location ?? '';
 	expect(clip).toMatch(/^\/listening\/.+/);
 	await expect.poll(async () => (await ola.get(`${clip}/sound/1`, { 'sec-fetch-site': 'cross-site' })).status, { timeout: 10_000 }).toBe(200);
 	expect(natural.said).toEqual([]);
@@ -804,14 +833,14 @@ it('holds corrections back until the end, for those who want it', async () => {
 	expect((await browser.get(path)).html).toMatch(/Mistakes<.*One hour\./s);
 }, 60_000);
 
-it('says once that this computer reads instead', async () => {
+it('says once that the built-in voice reads instead', async () => {
 	const browser = await setUp();
 	await browser.post('/settings/listening?/connect', { key: 'sk_test_no_credits_' });
 	expect((await browser.get('/today')).html).not.toContain('credits');
 	const heard = await browser.get('/voice/es/woman?text=Sin+dinero', { 'sec-fetch-site': 'same-origin' });
 	expect(heard.html).toContain('woman: Sin dinero');
 	expect(heard.headers.get('cache-control')).toBe('no-store');
-	expect((await browser.get('/today')).html).toContain('credits for your key are used up');
+	expect((await browser.get('/today')).html).toContain('credits for your key are used up. The built-in voice reads for now.');
 	expect((await browser.post('/settings/listening?/told', {})).status).toBe(200);
 	expect((await browser.get('/today')).html).not.toContain('used up');
 	expect((await browser.get('/settings/listening')).html).toContain('credits for your key are used up');
@@ -938,9 +967,27 @@ it('listens to how somebody says something, if they want that', async () => {
 
 it('saves how fast to read aloud', async () => {
 	const browser = await setUp();
-	expect((await browser.post('/settings/listening?/save', { speed: '80' })).status).toBe(200);
-	expect((await browser.post('/settings/listening?/save', { speed: '79' })).status).toBe(400);
+	expect((await browser.post('/settings/listening?/speed', { speed: '80' })).status).toBe(200);
+	expect((await browser.post('/settings/listening?/speed', { speed: '79' })).status).toBe(400);
 	expect((await browser.get('/settings')).html).toContain('0.8×');
+});
+
+it('has a button for choices only where they cannot save themselves', async () => {
+	const browser = await setUp();
+	const button = /<noscript>\s*<button[^>]*>Save<\/button>\s*<\/noscript>/;
+	for (const page of ['practice', 'words', 'listening', 'claude', 'teacher'])
+		expect((await browser.get(`/settings/${page}`)).html).toMatch(button);
+	expect((await browser.get('/settings/you')).html).not.toMatch(button);
+	expect((await browser.get('/settings/words')).html).not.toContain('Saved');
+	expect((await browser.post('/settings/words?/direction', { direction: 'produce' })).html).toContain('Saved');
+});
+
+it('says on the page about it that a machine makes the voices', async () => {
+	const browser = await setUp();
+	const isSaid = async () => (await browser.get('/settings/listening')).html.includes('made by a machine');
+	expect(await isSaid()).toBe(true);
+	await browser.post('/settings/listening?/connect', { key: GOOD_KEY });
+	expect(await isSaid()).toBe(true);
 });
 
 it('practises', async () => {
@@ -1001,11 +1048,11 @@ it('has something to listen to, with exercises', async () => {
 	const browser = await setUp();
 	await browser.post('/settings/practice', { mode: 'type', length: '12', kind: 'reply' });
 	expect((await browser.get('/listening')).html).toContain('First words');
-	const tooLong = await browser.post('/listening', { about: 'x'.repeat(201), form: 'story' });
+	const tooLong = await browser.post('/listening?/start', { about: 'x'.repeat(201), form: 'story' });
 	expect(tooLong.status).toBe(400);
 	expect(tooLong.html).toContain('at most 200 characters');
 
-	const clip = (await browser.post('/listening', { about: 'a <b>table</b>' })).location ?? '';
+	const clip = (await browser.post('/listening?/start', { about: 'a <b>table</b>' })).location ?? '';
 	expect(clip).toMatch(/^\/listening\//);
 	await settles(browser, clip, 'What does Ana want?');
 	const asked = await browser.get(clip);
@@ -1077,6 +1124,7 @@ it('deletes a lesson, a language and an account, each only for its owner', async
 	const deleted = await browser.post('/settings/language/delete', { language: 'es' });
 	expect(deleted.location).toBe('/settings/language');
 	expect((await browser.get('/today')).location).toBe('/settings/language');
+	expect((await browser.get('/settings/language')).html).toContain('href="/settings/account"');
 	expect((await other.get('/today')).status).toBe(200);
 
 	expect((await other.post('/settings/account', { password: '' })).html).toContain('Enter your password.');

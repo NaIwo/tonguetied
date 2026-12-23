@@ -39,7 +39,8 @@ when it starts.
   decides what Today offers first. Prompts that have ideas take `pathFor`, which is empty for people
   who do not follow the path. Nothing is ever locked, and no level changes by itself.
 - `clean-up.ts` drops what nobody can use any more, at the start and once a day; `delete.ts` is for what
-  people delete themselves. Everything of theirs hangs on `users` or `courses` with a cascade.
+  people delete themselves. Everything of theirs hangs on `users` or `courses` with a cascade. What Claude
+  writes for it is ended first (`endClaude`), as Claude Code keeps files of its own.
 - Change settings through `changeSettings` (`learner.ts`): it drops what was prepared with the old ones,
   and nothing when all stays the same. Put what makes something new and costs something into `onlyOnce`.
 - What has to be chosen before the first lesson is in `src/lib/choices.ts`. `requireLearner` sends
@@ -99,7 +100,8 @@ when it starts.
   would reach the owner's network. `WEB_RULES` says when; `sources.ts` picks the links from what was found.
 - `server/answers.ts` keeps what Claude has answered, so that the same is not asked twice: `askOnce` for a
   whole request, `inTurn` with `recall` and `remember` for the rest. Answers belong to a course and are never
-  shared, as one that comes at once tells what others have asked. What has to be new every time never goes
+  shared, as one that comes at once tells what others have asked. With `from`, one that has something of a
+  text or a lesson goes when that is deleted. What has to be new every time never goes
   through it. `dictionary.ts` decides what a word is known to mean: anywhere once two answers agree, never
   again after another meaning, and otherwise only in the same sentence.
 - `teacher/talk.ts` is talking in a lesson: a recording becomes a message like any other. `voice/hearing.ts`
@@ -148,6 +150,11 @@ learner's messages are bubbles; the teacher's text has the whole width, and what
 The phone comes first: every page has to work at 320 px and with a thumb. Forms must work without
 JavaScript. No flags for languages; a language introduces itself with a
 greeting.
+
+Choices save themselves (`saves` on a `Form`), and without JavaScript there is a button for them. Text
+and numbers have a form of their own with a `Save`, which is quiet until there is something to save, so
+that no page has two coral buttons at rest. The voices of `voice/` are called "Built-in", and
+`/settings/listening` has to say that a machine makes the voices, as their licence asks for it.
 
 Copy is as short as it can be. No marketing lines, no explaining what the page already shows, no
 announcing features that do not exist. A sentence stays only if someone would get stuck without it.

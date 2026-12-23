@@ -4,21 +4,20 @@ import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
-import { getLimits, getQueue } from '#lib/server/words/reviews.ts';
+import { directionsOf, getLimits, getQueue } from '#lib/server/words/reviews.ts';
 import {
 	deleteWords,
+	learn,
 	listDecks,
-	listSaved,
 	listTopics,
 	listWords,
-	makeCards,
 	setKnown,
 	setSuspended,
 	setTopic
 } from '#lib/server/words/store.ts';
 import { completionJob, ensureCompletion, startCompletion } from '#lib/server/words/writer.ts';
 import { field } from '#lib/validation.ts';
-import { browse, countLevels, DIRECTIONS, readQuery, TOPIC_MAX } from '#lib/words.ts';
+import { browse, countLevels, readQuery, TOPIC_MAX } from '#lib/words.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, cookies }) => {
@@ -33,7 +32,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		listDecks(courseId),
 		getLimits(userId)
 	]);
-	const { left, nextAt } = await getQueue(courseId, limits, clock);
+	const { left } = await getQueue(courseId, limits, clock);
 	const query = readQuery(url.searchParams);
 	return {
 		learning: learner.learning,
@@ -45,7 +44,6 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		topics,
 		decks: decks.map(({ name }) => name),
 		left,
-		nextAt,
 		job,
 		failure: lastFailure(completionJob(courseId))
 	};
@@ -62,20 +60,11 @@ const withWords =
 		await work(courseId, ids(data), userId, data);
 	};
 
-const directionsOf = async (userId: string) => {
-	const { cardDirection } = await getLimits(userId);
-	return cardDirection ? [cardDirection] : DIRECTIONS;
-};
-
 export const actions: Actions = {
-	cards: withWords(async (courseId, ids, userId) =>
-		makeCards(courseId, ids, await directionsOf(userId))
-	),
-	allCards: withWords(async (courseId, _, userId) =>
-		makeCards(courseId, await listSaved(courseId), await directionsOf(userId))
+	learn: withWords(async (courseId, ids, userId) =>
+		learn(courseId, ids, await directionsOf(userId))
 	),
 	known: withWords((courseId, ids) => setKnown(courseId, ids, true)),
-	unknown: withWords((courseId, ids) => setKnown(courseId, ids, false)),
 	pause: withWords((courseId, ids) => setSuspended(courseId, ids, true)),
 	resume: withWords((courseId, ids) => setSuspended(courseId, ids, false)),
 	delete: withWords((courseId, ids) => deleteWords(courseId, ids)),

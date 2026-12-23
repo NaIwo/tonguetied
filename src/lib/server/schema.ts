@@ -365,6 +365,10 @@ export const texts = pgTable(
 		sources: sources(),
 		/** The page that was open last. */
 		position: integer().notNull().default(1),
+		/** When a page was last open. */
+		readAt: timestamp({ withTimezone: true }),
+		/** When they said they were done with it. */
+		finishedAt: timestamp({ withTimezone: true }),
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.courseId)]
@@ -740,11 +744,19 @@ export const answers = pgTable(
 		courseId: uuid()
 			.notNull()
 			.references(() => courses.id, { onDelete: 'cascade' }),
+		/** The text or the lesson it has something of, and goes with. */
+		textId: uuid().references(() => texts.id, { onDelete: 'cascade' }),
+		lessonId: uuid().references(() => lessons.id, { onDelete: 'cascade' }),
 		answer: jsonb().notNull(),
 		/** Right to about a day. */
 		usedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 		/** For what does not stay true, such as something from the web. */
 		expiresAt: timestamp({ withTimezone: true })
 	},
-	(table) => [index().on(table.usedAt), index().on(table.courseId)]
+	(table) => [
+		index().on(table.usedAt),
+		index().on(table.courseId),
+		index().on(table.textId),
+		index().on(table.lessonId)
+	]
 );

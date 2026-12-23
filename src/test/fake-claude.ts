@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stands in for Claude Code in tests: same options, same output, no account needed.
 import { randomUUID } from 'node:crypto';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
@@ -47,6 +47,7 @@ const { values } = parseArgs({
 	options: {
 		model: { type: 'string' },
 		resume: { type: 'string' },
+		'session-id': { type: 'string' },
 		'json-schema': { type: 'string' },
 		'system-prompt': { type: 'string' },
 		tools: { type: 'string' },
@@ -66,7 +67,11 @@ const prompt = parts.map(({ text = '' }) => text).join('');
 const files = parts.flatMap(({ type, source }) =>
 	source ? [`${type} ${source.media_type} ${Buffer.from(source.data, 'base64').toString('latin1', 0, 4)}`] : []
 );
-const session = options.resume ?? randomUUID();
+const session = options.resume ?? options['session-id'] ?? randomUUID();
+/** Kept from the start, where a test has made the folder for it. */
+const kept = join(process.env.CLAUDE_CONFIG_DIR ?? '', 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'));
+if (process.env.CLAUDE_CONFIG_DIR && !options['no-session-persistence'] && existsSync(kept))
+	appendFileSync(join(kept, `${session}.jsonl`), `${JSON.stringify(input)}\n`);
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const LAYOUT = `Look:
@@ -291,7 +296,7 @@ async function search() {
 	say('Let me look.');
 	start({ type: 'tool_use', name: 'WebSearch', input: {} });
 	if (prompt.includes('[search slowly]')) await wait(5000);
-	const urls = [
+	const urls = prompt.includes('[search in vain]') ? [] : [
 		'https://www.example.com/won?a=1&b=2',
 		'http://plain.example.net/',
 		'javascript:alert(1)',
@@ -304,7 +309,7 @@ async function search() {
 	const content = urls.map((url) => ({ title: '<b>Who won</b>', url }));
 	print({ type: 'user', tool_use_result: { query: 'x', results: [{ content }, 'Somebody won.'] } });
 }
-if (options.tools === 'WebSearch' && /\[search( slowly)?\]/.test(prompt)) await search();
+if (options.tools === 'WebSearch' && /\[search( slowly| in vain)?\]/.test(prompt)) await search();
 if (options.model === 'no-reviews' && schema.includes('"summary"')) process.exit(3);
 if (schema.includes('"greeting"')) {
 	const opening = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };

@@ -16,7 +16,15 @@ import {
 } from '../learner.ts';
 import type { InWriting } from '../../corrections.ts';
 import { findUnit, type Unit } from '../../path.ts';
-import { describeUnit, getPath, isStillOn, listCanDos, pathFor, recordEvidence } from '../path.ts';
+import {
+	describeUnit,
+	getPath,
+	isStillOn,
+	listCanDos,
+	pathFor,
+	recordEvidence,
+	unitFor
+} from '../path.ts';
 import { claudeLimit } from '../limits.ts';
 import { describeError } from '../log.ts';
 import type { Opening } from '../schema.ts';
@@ -81,11 +89,25 @@ export async function sendMessage(lessonId: string, text: string, said?: Said) {
 	return started;
 }
 
-/** Starts a lesson with a message. */
-export const startLesson = (courseId: string, text: string, said?: Said) =>
-	onlyOnce(`lesson ${courseId} ${said?.takeId ?? text}`, async () => {
-		const { id } = await createLesson(courseId);
-		await sendMessage(id, text, said);
+/**
+ * Starts the lesson of the unit they are on, or a free one for those who are on none, with their
+ * answer to the greeting.
+ */
+export const answerGreeting = (learner: Learner, text: string, said?: Said) =>
+	onlyOnce(`answer ${learner.courseId} ${said?.takeId ?? text}`, async () => {
+		const { id } = await createLesson(learner.courseId, (await unitFor(learner))?.id);
+		if (await sendMessage(id, text, said)) return id;
+		// Another answer has come at the same moment, and this one must not be lost.
+		const other = await createLesson(learner.courseId, null, false);
+		await sendMessage(other.id, text, said);
+		return other.id;
+	});
+
+/** Starts a lesson about something else, so that the greeting is still there for later. */
+export const startLesson = (courseId: string, text: string) =>
+	onlyOnce(`lesson ${courseId} ${text}`, async () => {
+		const { id } = await createLesson(courseId, null, false);
+		await sendMessage(id, text);
 		return id;
 	});
 
@@ -120,13 +142,17 @@ export async function listOpenLessons(courseId: string) {
 	return open.filter(({ id }) => currentJob(lessonJob(id))?.kind !== 'review');
 }
 
-/** Starts the lesson of the unit they are on, with the greeting that is ready or a new one. */
-export async function beginLesson(learner: Learner, unit: Unit) {
+/**
+ * Starts the lesson of the unit they are on, or a free one for those who are on none, with the
+ * greeting that is ready or a new one.
+ */
+export async function beginLesson(learner: Learner, unit: Unit | null) {
 	const { courseId, userId } = learner;
-	const open = (await listOpenLessons(courseId)).find((lesson) => lesson.unit === unit.id);
+	const open = unit && (await listOpenLessons(courseId)).find((lesson) => lesson.unit === unit.id);
 	if (open) return open.id;
 	// The greeting is about the current unit. The button may be from a page that was left open.
-	const { id } = await createLesson(courseId, unit.id, await isStillOn(learner, unit));
+	const isGreeted = !unit || (await isStillOn(learner, unit));
+	const { id } = await createLesson(courseId, unit?.id ?? null, isGreeted);
 	// Over the limit, the page of the lesson offers to try again.
 	if (!(await listMessages(id)).length && claudeLimit.hit(userId)) startReply(id);
 	return id;
@@ -190,6 +216,7 @@ export const startReply = (
 			};
 			const request: ClaudeRequest = {
 				user: learner.userId,
+				belongsTo: [lesson.courseId, lessonId],
 				task: 'lesson',
 				model: learner.teacherModel,
 				effort: 'low',
@@ -280,6 +307,7 @@ async function review(lessonId: string) {
 	const unit = findUnit(lesson.unit) ?? (await pathFor(learner)).unit;
 	const { data } = await askClaude({
 		user: learner.userId,
+		belongsTo: [lesson.courseId, lessonId],
 		task: 'review',
 		model: learner.helperModel,
 		effort: 'low',

@@ -4,11 +4,12 @@ import { canJudge } from '#lib/server/ear/judge.ts';
 import { onlyOnce } from '#lib/server/jobs.ts';
 import { listOpenMistakes } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
-import { getPath } from '#lib/server/path.ts';
+import { unitFor } from '#lib/server/path.ts';
 import { unfinishedRound, YOUR_MISTAKES } from '#lib/server/practice/rounds.ts';
 import { beginRound, kindsFor } from '#lib/server/practice/writer.ts';
 import { canTalkAgain, isQuiet } from '#lib/server/quiet.ts';
 import { readForm } from '#lib/server/request.ts';
+import { placeIn } from '#lib/server/today.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getPracticeSettings } from '#lib/server/users.ts';
 import { field } from '#lib/validation.ts';
@@ -16,19 +17,22 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const learner = await requireLearner(locals);
-	const { courseId, level, userId, followPath, learning } = learner;
-	const [settings, path, unfinished, mistakes, listens] = await Promise.all([
+	const { courseId, level, userId, learning } = learner;
+	const [settings, unit, open, mistakes, listens] = await Promise.all([
 		getPracticeSettings(userId),
-		followPath ? getPath(learner) : null,
+		unitFor(learner),
 		unfinishedRound(courseId),
 		listOpenMistakes(courseId),
 		canJudge(userId, learning.code)
 	]);
 	return {
 		mode: settings.answerMode,
-		unit: path?.unit?.title ?? null,
+		unit: unit && { id: unit.id, title: unit.title },
 		kinds: kindsFor(level, settings.unwantedKinds, listens).map(({ kind, name }) => ({ kind, name })),
-		unfinished,
+		open: open && {
+			...{ href: `/practice/${open.id}`, title: open.title },
+			detail: placeIn(open.done, open.total)
+		},
 		mistakes: mistakes.length,
 		yourMistakes: YOUR_MISTAKES
 	};
@@ -39,7 +43,8 @@ export const actions: Actions = {
 		const learner = await requireLearner(locals);
 		const { courseId, userId } = learner;
 		const data = await readForm(request);
-		const about = (field(data, 'mistakes') || field(data, 'about')).replace(/\s+/g, ' ').trim();
+		const given = field(data, 'mistakes') || (data.get('unit') ? '' : field(data, 'about'));
+		const about = given.replace(/\s+/g, ' ').trim();
 		const kind = PRACTICE_KINDS.find((one) => one.kind === field(data, 'kind'))?.kind ?? null;
 		const mode =
 			ANSWER_MODES.find((one) => one === field(data, 'mode')) ??

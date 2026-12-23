@@ -384,7 +384,11 @@ export async function unfinishedRound(courseId: string) {
 	const rows = await listRows(round.id);
 	const left = rows.filter(({ result }) => !result).length;
 	if (!left && !currentJob(roundJob(round.id))) return null;
-	return { id: round.id, title: titleOf(round), done: rows.length - left, total: rows.length };
+	return {
+		...{ id: round.id, title: titleOf(round), done: rows.length - left, total: rows.length },
+		unit: round.unit,
+		usedAt: rows.findLast(({ answeredAt }) => answeredAt)?.answeredAt ?? round.createdAt
+	};
 }
 
 /** The latest exercises of a course that were not about a clip, newest first. */

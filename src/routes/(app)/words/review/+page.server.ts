@@ -1,7 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { clockFor } from '#lib/server/day.ts';
+import { currentJob, lastFailure } from '#lib/server/jobs.ts';
+import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
+import { nextStep } from '#lib/server/ways.ts';
 import {
 	answerCard,
 	comingDays,
@@ -13,6 +16,7 @@ import {
 } from '#lib/server/words/reviews.ts';
 import { answers, luckOf } from '#lib/server/words/schedule.ts';
 import { setKnown, setSuspended } from '#lib/server/words/store.ts';
+import { completionJob, ensureCompletion, startCompletion } from '#lib/server/words/writer.ts';
 import { field } from '#lib/validation.ts';
 import { formatInterval, isRating, RATINGS, type Rating } from '#lib/words.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -25,9 +29,11 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const learner = await requireLearner(locals);
 	const { courseId, userId } = learner;
 	const clock = clockFor(cookies);
+	await ensureCompletion(learner);
+	const job = currentJob(completionJob(courseId));
 	const limits = await getLimits(userId);
 	const extra = extraIn(url);
-	const { card, word, ...queue } = await getQueue(courseId, limits, clock, {
+	const { card, word, unwritten, ...queue } = await getQueue(courseId, limits, clock, {
 		extra,
 		first: url.searchParams.get('card') ?? ''
 	});
@@ -36,6 +42,10 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		card && answers(card, clock, limits.retention / 100, luckOf(card.id, card.reps));
 	return {
 		...queue,
+		/** Nothing else is left to ask until the rest has its meanings. */
+		isWaiting: !card && unwritten > 0,
+		job,
+		failure: lastFailure(completionJob(courseId)) ?? (job ? null : TOO_MANY_REQUESTS),
 		extra,
 		design: limits.cardDesign,
 		lang: learner.learning.code,
@@ -66,6 +76,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 					: next.due.getTime() - clock.now.getTime();
 			return { rating, name, next: formatInterval(wait) };
 		}),
+		next: card ? null : await nextStep(learner),
 		coming: card ? null : await comingDays(courseId, clock),
 		hasCards: Boolean(card) || (await hasCards(courseId))
 	};
@@ -86,6 +97,11 @@ export const actions: Actions = {
 		const { retention } = await getLimits(userId);
 		await answerCard(courseId, { ...answer, rating: rating as Rating }, retention, clockFor(cookies));
 		redirect(303, reviewUrl(url));
+	},
+
+	complete: async ({ locals }) => {
+		const { courseId, userId } = await requireLearner(locals);
+		if (claudeLimit.hit(userId)) startCompletion(courseId);
 	},
 
 	undo: async ({ locals, cookies, url }) => {

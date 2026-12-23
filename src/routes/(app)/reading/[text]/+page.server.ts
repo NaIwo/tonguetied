@@ -20,6 +20,7 @@ import {
 	countPages,
 	deleteText,
 	findText,
+	finishText,
 	getPage,
 	listNotes,
 	removeNote,
@@ -41,6 +42,7 @@ import {
 } from '#lib/server/reading/writer.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
+import { nextStep } from '#lib/server/ways.ts';
 import { findSaved, isId } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
 import { field, textError } from '#lib/validation.ts';
@@ -75,18 +77,25 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (!page) {
 		const canRetry = Boolean(text.request);
 		const failure = lastFailure(textJob(text.id));
-		return { ...about, writing, failure, canRetry, canBeEasier: false, page: null };
+		return { ...about, writing, failure, canRetry, canBeEasier: false, isFinished: false, next: null, more: null, page: null };
 	}
 	// The address has to say which page it is, for going back and for another tab. After a form
 	// without JavaScript it does not, and must stay as it is.
 	const isAction = [...url.searchParams.keys()].some((key) => key.startsWith('/'));
 	if (pages > 1 && !isAction && url.searchParams.get('page') !== String(number))
 		redirect(303, `/reading/${text.id}?page=${number}`);
-	if (number !== text.position) await setPosition(text.id, number);
+	await setPosition(text.id, number);
 	return {
 		...about,
 		writing: null,
 		canBeEasier: isEasierPossible(learner, text, pages),
+		isFinished: Boolean(text.finishedAt),
+		next: text.finishedAt && number === pages ? await nextStep(learner, 'reading') : null,
+		/** Another one like it, unless they have brought it themselves. */
+		more: text.request && {
+			about: 'about' in text.request ? text.request.about : '',
+			unit: text.unit ?? ''
+		},
 		page: { ...(await describePage(learner, page)), pages }
 	};
 };
@@ -275,10 +284,14 @@ export const actions: Actions = {
 			? sentenceWith(note.answer ?? '', term)
 			: contextOf(page, Number(field(data, 'start')) || 0, learner.learning.code);
 		const meaning = field(data, 'meaning').trim().slice(0, TEXT_MAX);
-		const saved = await saveFound(learner, [{ term, meaning, context, textId: text.id }]);
-		if (saved === null) return fail(429, { saveError: TOO_MANY_REQUESTS });
+		await saveFound(learner, [{ term, meaning, context, textId: text.id }]);
 		const id = (await findSaved(learner, [term])).get(term);
 		return { saved: id ? { term, id } : undefined };
+	},
+
+	/** They have read it. It leaves Today and counts for the unit. */
+	finish: async ({ locals, params }) => {
+		await finishText((await requireText(locals, params.text)).text.id);
 	},
 
 	easier: async ({ locals, params }) => {

@@ -41,7 +41,7 @@
 		other: 'Other'
 	};
 	function dueName(days: number | null) {
-		if (days === null) return 'New';
+		if (days === null) return 'Not asked yet';
 		if (days <= 0) return 'Due today';
 		return days === 1 ? 'Tomorrow' : `In ${formatInterval(days * DAY)}`;
 	}
@@ -69,7 +69,7 @@
 		{/if}
 		<Menu label="This word">
 			{#if word.known}
-				<Form action="?/unknown">
+				<Form action="?/learn">
 					{#snippet children()}<button class="item">I don’t know it after all</button>{/snippet}
 				</Form>
 			{:else}
@@ -121,10 +121,6 @@
 				speak
 			/>
 		</div>
-	{:else if !data.cards.length && !word.known}
-		<Form action="?/cards">
-			{#snippet children()}<button class="button">Make flashcards</button>{/snippet}
-		</Form>
 	{/if}
 
 	{#if data.links.length}
@@ -158,13 +154,13 @@
 
 	{#if data.cards.length}
 		<section aria-labelledby="cards-title">
-			<h2 id="cards-title">Flashcards</h2>
+			<h2 id="cards-title">Review</h2>
 			<table class="panel">
 				<tbody>
 					{#each data.cards as { direction, dueIn, recall, lapses, suspended } (direction)}
 						<tr>
 							<th scope="row">{NAMES[direction]}</th>
-							<td>{suspended ? 'Paused' : word.known ? 'Not asked' : dueName(dueIn)}</td>
+							<td>{suspended ? 'Paused' : word.known ? 'Not asked any more' : dueName(dueIn)}</td>
 							<td>{recall === null ? '' : `${Math.round(recall * 100)}% remembered`}</td>
 							<td>{lapses ? `Forgotten ${lapses}×` : ''}</td>
 						</tr>

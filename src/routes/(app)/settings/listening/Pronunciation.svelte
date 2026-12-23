@@ -1,8 +1,10 @@
 <script lang="ts">
+	import Connected from '#lib/components/Connected.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Save from '#lib/components/Save.svelte';
 	import Segments from '#lib/components/Segments.svelte';
+	import { BUILT_IN } from '#lib/natural.ts';
 	import {
 		AZURE_REGIONS,
 		PRONUNCIATION_LIMIT_MAX,
@@ -17,11 +19,9 @@
 
 	const judges = $derived<[JudgeName, string][]>([
 		['off', 'Off'],
-		...(hasLocal ? [['local', 'This computer'] as [JudgeName, string]] : []),
+		...(hasLocal ? [['local', BUILT_IN] as [JudgeName, string]] : []),
 		...(hasAzure ? [['azure', 'Azure'] as [JudgeName, string]] : [])
 	]);
-	/** As picked, before it is saved. */
-	let picked = $derived(judge as string);
 	const id = $props.id();
 </script>
 
@@ -56,27 +56,26 @@
 				autocapitalize="none"
 				spellcheck="false"
 			/>
-			<button class="button">{pending ? 'Checking…' : label}</button>
+			<Save {label} busy="Checking…" {pending} saved={form?.azureConnected} />
 		{/snippet}
 	</Form>
 {/snippet}
 
 <section class="panel" aria-labelledby="pronunciation-title">
-	<h2 id="pronunciation-title">Pronunciation</h2>
+	<h2 id="pronunciation-title" tabindex="-1" data-next={!hasAzure || undefined}>Pronunciation</h2>
 	{#if judges.length > 1}
+		{#if hasAzure && problem !== 'key'}<Connected>Connected to Azure</Connected>{/if}
 		{#if problem && judge === 'azure'}<p class="error">{PRONUNCIATION_PROBLEMS[problem]}</p>{/if}
-		<Form action="?/judge">
-			{#snippet children(pending)}
+		<Form action="?/judge" saves saved={form?.judgeSaved}>
+			{#snippet children()}
 				{#if form?.judgeError}<p class="error" role="alert">{form.judgeError}</p>{/if}
-				<Segments
-					name="judge"
-					label="Who listens"
-					hideLabel
-					options={judges}
-					value={judge}
-					onpick={(one) => (picked = one)}
-				/>
-				{#if hasAzure && picked === 'azure'}
+				<Segments name="judge" label="Who listens" options={judges} value={judge} />
+			{/snippet}
+		</Form>
+		{#if judge === 'azure'}
+			<Form action="?/judge">
+				{#snippet children(pending)}
+					<input type="hidden" name="judge" value="azure" />
 					<Field
 						name="minutes"
 						type="number"
@@ -88,10 +87,10 @@
 						max={PRONUNCIATION_LIMIT_MAX}
 						inputmode="numeric"
 					/>
-				{/if}
-				<Save label="Save" {pending} saved={form?.judgeSaved} />
-			{/snippet}
-		</Form>
+					<Save label="Save" {pending} saved={form?.minutesSaved} />
+				{/snippet}
+			</Form>
+		{/if}
 	{/if}
 	{#if hasAzure}
 		<details open={Boolean(form?.azureError) || problem === 'key'}>

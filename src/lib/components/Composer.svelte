@@ -22,12 +22,14 @@
 		language: { code: string; rtl: boolean };
 		/** What came back from a failed attempt to send. */
 		failed?: { text: string; error: string } | null;
+		/** Something else is what to press first, until there is something to send. */
+		quiet?: boolean;
 		/** Whether writing is what the page is for. */
 		focused?: boolean;
 		/** What the other side has said last. */
 		answer?: Tape | null;
 	};
-	let { action, lesson = null, busy, language, failed, focused = true, answer }: Props = $props();
+	let { action, lesson = null, busy, language, failed, quiet = false, focused = true, answer }: Props = $props();
 
 	/** In seconds. Less than this says nothing. */
 	const SHORTEST = 0.5;
@@ -137,7 +139,7 @@
 		{:else if problem}
 			<p class="error" role="alert">{problem}</p>
 		{/if}
-		<div class={['composer', { talking: isTalking }]}>
+		<div class={['composer', { talking: isTalking, quiet: quiet && isEmpty && !isTalking }]}>
 			{#if isTalking}
 				<button type="button" class="round" aria-label="Write" disabled={isRecording} onclick={writeAgain}>
 					<Icon name="keyboard" />
@@ -261,6 +263,12 @@
 		color: var(--on-accent);
 		font-size: 1.2rem;
 		cursor: pointer;
+	}
+
+	.quiet .send,
+	.quiet .end :global(.round:not(.recording)) {
+		background: var(--raised);
+		color: var(--text);
 	}
 
 	.end :global(button[aria-disabled='true']) {

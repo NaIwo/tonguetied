@@ -61,24 +61,24 @@ export const startAside = (lessonId: string, id: string) =>
 			const earlier = all.filter(
 				(one) => one.messageId === aside.messageId && one.id < id && one.answer
 			);
-			const lesson = `[The lesson]\n\n${context
-				.slice(-CONTEXT)
-				.map(({ author, text }) => `${author === 'teacher' ? 'Teacher' : 'Learner'}: ${text}`)
-				.join('\n\n')}`;
-			const question = `${aside.quote && `[Marked]\n${aside.quote}\n\n`}[The question]\n${aside.question}`;
 			const request: ClaudeRequest = {
 				user: learner.userId,
+				belongsTo: [courseId, lessonId],
 				task: 'aside',
 				model: learner.teacherModel,
 				effort: 'low',
 				once: true,
 				system: asidePrompt(learner),
 				prompt: [
-					lesson,
+					`[The lesson]\n\n${context
+						.slice(-CONTEXT)
+						.map(({ author, text }) => `${author === 'teacher' ? 'Teacher' : 'Learner'}: ${text}`)
+						.join('\n\n')}`,
 					...earlier.map(
 						({ question, answer }) => `[Asked before]\n${question}\n\n[Your answer]\n${answer}`
 					),
-					question
+					aside.quote && `[Marked]\n${aside.quote}`,
+					`[The question]\n${aside.question}`
 				]
 					.filter(Boolean)
 					.join('\n\n'),
@@ -87,7 +87,7 @@ export const startAside = (lessonId: string, id: string) =>
 				onText: (text) => report({ id, text })
 			};
 			const isGood = ({ text }: { text: string }) => Boolean(text.trim());
-			const { text, sources } = await askOnce(courseId, request, isGood, `${lesson}\n\n${question}`);
+			const { text, sources } = await askOnce(courseId, request, isGood, { lessonId });
 			if (!text.trim()) throw new ClaudeError('failed', 'The answer was empty');
 			await db.update(asides).set({ answer: text.trim(), sources }).where(eq(asides.id, id));
 		},

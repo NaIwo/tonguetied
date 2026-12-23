@@ -3,7 +3,7 @@ import { isLevel, nextLevel } from '#lib/levels.ts';
 import { findUnit, toLearner, unitsOf, type Unit } from '#lib/path.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
 import { changeSettings, type Learner } from '#lib/server/learner.ts';
-import { chooseUnit, getPath, setFollowPath, setUnitState } from '#lib/server/path.ts';
+import { chooseUnit, getPath, setFollowPath, setUnitState, stateOf } from '#lib/server/path.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { setLevel } from '#lib/server/users.ts';
@@ -13,7 +13,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const learner = await requireLearner(locals);
-	const { unit: current, states, progress } = await getPath(learner);
+	const { unit: current, states, progress, begunIn } = await getPath(learner);
 	const asked = url.searchParams.get('level') ?? '';
 	const level = isLevel(asked) ? asked : (current?.level ?? learner.level);
 	const isConnected = (await getConnection()).state !== 'signed-out';
@@ -29,7 +29,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			title,
 			can: can.map((text, index) => ({
 				text: toLearner(text),
-				isShown: progress.get(id)?.includes(index) ?? false
+				state: stateOf(index, progress.get(id), begunIn.get(id))
 			})),
 			state: learner.followPath && id === current?.id ? ('current' as const) : (states.get(id) ?? null)
 		}))

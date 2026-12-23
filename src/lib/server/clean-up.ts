@@ -1,8 +1,8 @@
 // Deletes what nobody can use any more, when the app starts and once a day.
 import { and, isNotNull, lt } from 'drizzle-orm';
 import { tidyAnswers } from './answers.ts';
-import { deleteSessions } from './claude.ts';
 import { db } from './db.ts';
+import { dropSessions } from './delete.ts';
 import { describeError } from './log.ts';
 import { hardWords, imports, reviews } from './schema.ts';
 
@@ -23,7 +23,7 @@ export async function cleanUp(now = Date.now()) {
 		.set({ before: null })
 		.where(and(lt(reviews.at, before(UNDO_KEPT)), isNotNull(reviews.before)));
 	await tidyAnswers();
-	await deleteSessions(({ usedAt }) => usedAt < before(SESSIONS_KEPT));
+	await dropSessions(({ usedAt }) => usedAt < before(SESSIONS_KEPT));
 }
 
 export function keepClean() {

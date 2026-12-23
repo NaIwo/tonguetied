@@ -41,7 +41,9 @@ export async function recall<T>(questions: Question[]): Promise<(T | undefined)[
 	return keys.map((key) => found.get(key));
 }
 
-export type Answered = { question: Question; answer: unknown; until?: Date };
+/** What an answer has something of. When people delete that, the answer goes too. */
+export type Origin = { textId?: string | null; lessonId?: string | null };
+export type Answered = { question: Question; answer: unknown; until?: Date; from?: Origin };
 
 const AT_ONCE = 500;
 /** So many new ones may come before it is time to look whether they are too many. */
@@ -50,9 +52,10 @@ let added = 0;
 
 export async function remember(all: Answered[]) {
 	const values = new Map(
-		all.map(({ question, answer, until }) => {
+		all.map(({ question, answer, until, from: { textId = null, lessonId = null } = {} }) => {
 			const key = keyOf(question);
-			return [key, { key, courseId: question.courseId, answer, expiresAt: until ?? null }] as const;
+			const { courseId } = question;
+			return [key, { key, courseId, textId, lessonId, answer, expiresAt: until ?? null }] as const;
 		})
 	);
 	try {
@@ -62,14 +65,20 @@ export async function remember(all: Answered[]) {
 				.values(rest.slice(0, AT_ONCE))
 				.onConflictDoUpdate({
 					target: answers.key,
-					set: { answer: sql`excluded.answer`, expiresAt: sql`excluded.expires_at`, usedAt: sql`now()` }
+					set: {
+						answer: sql`excluded.answer`,
+						textId: sql`excluded.text_id`,
+						lessonId: sql`excluded.lesson_id`,
+						expiresAt: sql`excluded.expires_at`,
+						usedAt: sql`now()`
+					}
 				});
 		added += values.size;
 		if (added < TIDY_AFTER) return;
 		added = 0;
 		await tidyAnswers();
 	} catch (error) {
-		// The course may be gone. An answer is worth more than keeping it.
+		// What it is about may be gone. An answer is worth more than keeping it.
 		console.error(describeError(error));
 	}
 }
@@ -112,19 +121,18 @@ type Kept = Pick<ClaudeAnswer, 'text' | 'data' | 'sources'>;
 
 /**
  * Asks Claude, unless the very same has been asked for this course before. `isGood` says whether an
- * answer is one, as a failure is never kept. `asked` is the question by itself, if the prompt also
- * has what makes no other question of it, such as earlier answers.
+ * answer is one, as a failure is never kept.
  */
 export function askOnce(
 	courseId: string,
 	request: ClaudeRequest,
 	isGood: (answer: Kept) => boolean,
-	asked = request.prompt
+	from?: Origin
 ): Promise<Kept> {
-	const { task, model, effort, thinks, system, schema, web, files = [], onText } = request;
+	const { task, model, effort, thinks, system, prompt, schema, web, files = [], onText } = request;
 	const pictures = files.map(({ type, data }) => [type, sha256(data)]);
 	const question = {
-		about: [task, model, effort, thinks, system, asked, schema, Boolean(web), pictures],
+		about: [task, model, effort, thinks, system, prompt, schema, Boolean(web), pictures],
 		courseId
 	};
 	return inTurn([question], async () => {
@@ -133,10 +141,10 @@ export function askOnce(
 			onText?.(known.text);
 			return known;
 		}
-		const { text, data, sources } = await askClaude(request);
+		const { text, data, sources, hasSearched } = await askClaude(request);
 		const answer = { text, data, sources };
-		const until = sources.length ? new Date(Date.now() + LOOKED_UP_KEPT) : undefined;
-		if (isGood(answer)) await remember([{ question, answer, until }]);
+		const until = hasSearched ? new Date(Date.now() + LOOKED_UP_KEPT) : undefined;
+		if (isGood(answer)) await remember([{ question, answer, until, from }]);
 		return answer;
 	});
 }

@@ -8,7 +8,7 @@ import { rememberSaid, type Learner } from '../learner.ts';
 import { getCorrectionSettings } from '../users.ts';
 import { NotHeard, writeDown } from '../voice/hearing.ts';
 import { isStill, lessonOfTake, setMispronounced } from './lessons.ts';
-import { lessonJob, sendMessage, startLesson } from './teacher.ts';
+import { answerGreeting, lessonJob, sendMessage } from './teacher.ts';
 
 export const WAIT = 'Wait for the teacher first.';
 
@@ -35,7 +35,7 @@ export const say = (learner: Learner, lessonId: string | null, take: Take) =>
 						if (wrong.length) await setMispronounced(messageId, text, wrong);
 					}
 				: undefined;
-		if (!lessonId) return startLesson(courseId, text, { takeId, alongside });
+		if (!lessonId) return answerGreeting(learner, text, { takeId, alongside });
 		if (!(await sendMessage(lessonId, text, { takeId, alongside }))) throw new NotHeard(WAIT);
 		return lessonId;
 	});

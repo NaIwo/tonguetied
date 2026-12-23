@@ -1,12 +1,64 @@
+import { fail, redirect } from '@sveltejs/kit';
+import { ABOUT_MAX } from '#lib/exercises/types.ts';
+import { getConnection } from '#lib/server/claude-login.ts';
+import { currentJob } from '#lib/server/jobs.ts';
 import { explainedIn } from '#lib/server/learner.ts';
-import { listLessons } from '#lib/server/teacher/lessons.ts';
+import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
+import { unitFor } from '#lib/server/path.ts';
+import { readForm } from '#lib/server/request.ts';
+import { dropIdea, getOpening, listLessons } from '#lib/server/teacher/lessons.ts';
+import {
+	beginLesson,
+	ensureOpening,
+	listOpenLessons,
+	openingJob,
+	startLesson
+} from '#lib/server/teacher/teacher.ts';
 import { requireLearner } from '#lib/server/user.ts';
-import type { PageServerLoad } from './$types';
+import { field } from '#lib/validation.ts';
+import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const learner = await requireLearner(locals);
+	const { courseId } = learner;
+	if ((await getConnection()).state === 'connected') await ensureOpening(learner);
+	const job = currentJob(openingJob(courseId));
+	const [unit, lessons, open, opening] = await Promise.all([
+		unitFor(learner),
+		listLessons(courseId),
+		listOpenLessons(courseId),
+		job ? null : getOpening(courseId)
+	]);
+	const last = open.find(({ isAnswered }) => isAnswered);
 	return {
-		lessons: await listLessons(learner.courseId),
+		open: last ? { href: `/lessons/${last.id}`, title: last.title, detail: '' } : null,
+		unit: unit && { id: unit.id, title: unit.title },
+		job,
+		/** The first idea is the unit, which has a button of its own. */
+		ideas: opening?.ideas.slice(unit ? 1 : 0) ?? [],
+		earlier: lessons
+			.filter(({ id }) => id !== last?.id)
+			.map(({ id, title, unit, usedAt }) => ({ id, title, about: unit, at: usedAt })),
 		explainedIn: explainedIn(learner).code
 	};
+};
+
+export const actions: Actions = {
+	/** The lesson of a unit, in which the teacher speaks first, or one about anything else. */
+	start: async ({ request, locals }) => {
+		const learner = await requireLearner(locals);
+		const { courseId, userId } = learner;
+		const data = await readForm(request);
+		const asked = field(data, 'unit');
+		const idea = field(data, 'idea');
+		const about = asked ? '' : (idea || field(data, 'about')).replace(/\s+/g, ' ').trim();
+		if (!about)
+			redirect(303, `/lessons/${await beginLesson(learner, await unitFor(learner, asked))}`);
+		if ([...about].length > ABOUT_MAX)
+			return fail(400, { about, aboutError: `Use at most ${ABOUT_MAX} characters.` });
+		if (!claudeLimit.hit(userId)) return fail(429, { about, error: TOO_MANY_REQUESTS });
+		const id = await startLesson(courseId, about);
+		if (idea) await dropIdea(courseId, idea);
+		redirect(303, `/lessons/${id}`);
+	}
 };

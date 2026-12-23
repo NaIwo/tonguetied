@@ -9,7 +9,7 @@ const PHONES = {
 const VOICE_PORT = 3100;
 const NATURAL_PORT = 3101;
 const AZURE_PORT = 3102;
-/** Each phone has a server of its own, as one address can only sign up so many times. */
+/** Each phone has a server of its own. */
 const phones = Object.entries(PHONES).map(([name, device], index) => ({
 	name,
 	device,
@@ -52,6 +52,7 @@ export default defineConfig({
 			env: {
 				PORT: String(port),
 				ORIGIN: `http://localhost:${port}`,
+				ADDRESS_HEADER: 'x-address',
 				CLAUDE_BIN: '/app/src/test/fake-claude.ts',
 				VOICE_URL: `http://localhost:${VOICE_PORT}`,
 				ELEVENLABS_URL: `http://127.0.0.1:${NATURAL_PORT}`,

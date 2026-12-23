@@ -87,6 +87,7 @@ async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
 	const { learner, round, request, asker, plan } = await describe(clip);
 	const { isUp } = await getVoice(learner.userId);
 	let prepared = 0;
+	let reported = '';
 	// Without a wish there is nothing to look up.
 	const web = learner.searchesWeb && Boolean(clip.about);
 	const { text, sources } = await askClaude({
@@ -100,12 +101,16 @@ async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
 		web,
 		onSearch: () => {
 			prepared = 0;
+			reported = '';
 			report({ title: '', situation: '', lines: [], isSearching: true });
 		},
 		onText: (written) => {
 			const finished = written.slice(0, written.lastIndexOf('\n') + 1);
 			const { title, situation, lines } = readScript(finished, asker);
-			if (lines.length === prepared) return;
+			// The title and the situation come first, and there is a while to wait for the rest.
+			const news = `${title} ${situation} ${lines.length}`;
+			if (news === reported) return;
+			reported = news;
 			const more = lines.slice(prepared).map((line) => spokenOf(line, learner.learning.code));
 			prepareSounds(learner.userId, more).catch((error) => console.error(describeError(error)));
 			prepared = lines.length;

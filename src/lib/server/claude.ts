@@ -2,6 +2,8 @@
 // It is only used to write text: every tool is off, except that a request may let it search the web.
 // It starts in an empty directory with an environment that contains none of the app's secrets.
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { readdir, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -17,6 +19,8 @@ export type ClaudeFile = { type: string; data: Uint8Array };
 export type ClaudeRequest = {
 	/** Whom it is for, so that one person cannot keep everybody else waiting. */
 	user: string;
+	/** Ids of what else it belongs to, to end it with that. See `endClaude`. */
+	belongsTo?: string[];
 	/** What it is for, such as "lesson", to see what costs how much. */
 	task: string;
 	model: string;
@@ -54,8 +58,9 @@ export type ClaudeAnswer = {
 	text: string;
 	data: unknown;
 	session: string;
-	/** Addresses of what it has looked up, if it has. */
+	/** Addresses of what it has looked up, as far as there are any to show. */
 	sources: string[];
+	hasSearched: boolean;
 };
 
 export type ClaudeFailure =
@@ -123,26 +128,28 @@ let refusedAt = 0;
 export const claudeRefused = () => Date.now() - refusedAt < 60_000;
 export const forgetRefusal = () => void (refusedAt = 0);
 
-const waiting: { user: string; start: () => void }[] = [];
+type Turn = { request: ClaudeRequest; start: () => void; drop: (error: ClaudeError) => void };
+const waiting: Turn[] = [];
 /** The user of every running process. */
 const active: string[] = [];
 
 /** Starts whoever has the fewest processes running, and among equals who came first. */
 function startNext() {
 	if (active.length >= MAX_PROCESSES) return;
-	const share = ({ user }: { user: string }) => active.filter((other) => other === user).length;
+	const share = ({ request }: Turn) => active.filter((user) => user === request.user).length;
 	const fewest = Math.min(...waiting.map(share));
 	if (fewest >= MAX_PER_USER) return;
 	const [turn] = waiting.splice(waiting.findIndex((turn) => share(turn) === fewest), 1);
 	if (!turn) return;
-	active.push(turn.user);
+	active.push(turn.request.user);
 	turn.start();
 	startNext();
 }
 
-async function takeTurn(user: string) {
-	await new Promise<void>((start) => {
-		waiting.push({ user, start });
+async function takeTurn(request: ClaudeRequest) {
+	const { user } = request;
+	await new Promise<void>((start, drop) => {
+		waiting.push({ request, start, drop });
 		startNext();
 	});
 	return () => {
@@ -150,6 +157,39 @@ async function takeTurn(user: string) {
 		startNext();
 	};
 }
+
+/** What is being written, and the session it may leave behind. */
+const writing = new Map<ReturnType<typeof spawn>, { request: ClaudeRequest; session?: string }>();
+/** Ids of users and other things that are gone. */
+const ended = new Set<string>();
+const isOf = ({ user, belongsTo = [] }: ClaudeRequest, id: string) =>
+	user === id || belongsTo.includes(id);
+const wasEnded = () => new ClaudeError('failed', 'What it was for is being deleted');
+
+/**
+ * Ends what Claude does for a user, or for something else by its id, and starts nothing for it any
+ * more. Waits until it has ended, and returns the sessions that may be left.
+ */
+export async function endClaude(id: string) {
+	ended.add(id);
+	for (const turn of waiting.filter(({ request }) => isOf(request, id))) {
+		waiting.splice(waiting.indexOf(turn), 1);
+		turn.drop(wasEnded());
+	}
+	const theirs = [...writing].filter(([, { request }]) => isOf(request, id));
+	await Promise.all(
+		theirs.map(async ([child]) => {
+			const isOver = child.exitCode !== null || child.signalCode !== null || !child.pid;
+			const over = isOver ? null : once(child, 'exit');
+			child.kill('SIGKILL');
+			await over;
+		})
+	);
+	return theirs.flatMap(([, { session }]) => session ?? []);
+}
+
+/** For when it was not deleted after all. */
+export const allowClaude = (id: string) => void ended.delete(id);
 
 function environment() {
 	const env: Record<string, string> = {
@@ -168,7 +208,7 @@ function environment() {
 /** Nobody continues it, now or later. */
 const isSingle = ({ once, schema }: ClaudeRequest) => Boolean(once || schema);
 
-function options(request: ClaudeRequest) {
+function options(request: ClaudeRequest, newSession: string | undefined) {
 	const { model, effort, system, files, session, schema, web } = request;
 	const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
 	if (files) args.push('--input-format', 'stream-json');
@@ -179,6 +219,7 @@ function options(request: ClaudeRequest) {
 	if (isSingle(request)) args.push('--no-session-persistence');
 	if (schema) args.push('--json-schema', JSON.stringify(schema));
 	if (session) args.push('--resume', session);
+	else if (newSession) args.push('--session-id', newSession);
 	return args;
 }
 
@@ -195,8 +236,11 @@ function input({ prompt, files }: ClaudeRequest) {
 }
 
 export async function askClaude(request: ClaudeRequest): Promise<ClaudeAnswer> {
-	const done = await takeTurn(request.user);
+	const isOver = () => [...ended].some((id) => isOf(request, id));
+	if (isOver()) throw wasEnded();
+	const done = await takeTurn(request);
 	try {
+		if (isOver()) throw wasEnded();
 		return await run(request);
 	} finally {
 		done();
@@ -243,12 +287,15 @@ export function startClaude(args: string[], env: Record<string, string> = {}) {
 }
 
 async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
-	const child = startClaude(options(request), {
+	// Known from the start, as its file is there before the answer is.
+	const newSession = request.session || isSingle(request) ? undefined : randomUUID();
+	const child = startClaude(options(request, newSession), {
 		// A lesson keeps what it has read for an hour, at twice the price, because people take their time
 		// to answer. Where nobody goes on, that would be paid for nothing.
 		...(isSingle(request) && { DISABLE_PROMPT_CACHING: '1' }),
 		...(request.thinks === false && { MAX_THINKING_TOKENS: '0' })
 	});
+	writing.set(child, { request, session: request.session ?? newSession });
 	const timer = setTimeout(() => child.kill('SIGKILL'), request.timeout ?? TIMEOUT);
 
 	let errors = '';
@@ -265,6 +312,7 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 	const soFar: Usage[] = [];
 	let isTracked = false;
 	const searches: unknown[] = [];
+	let hasSearched = false;
 	try {
 		let text = '';
 		let failure: ClaudeFailure | undefined;
@@ -276,11 +324,15 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 					text = '';
 					soFar.push(event.event.message?.usage ?? {});
 				} else if (event.event?.usage) soFar.push({ ...soFar.pop(), ...event.event.usage });
-				if (event.event?.content_block?.name === 'WebSearch') request.onSearch?.();
+				if (event.event?.content_block?.name === 'WebSearch') {
+					hasSearched = true;
+					request.onSearch?.();
+				}
 				if (event.event?.delta?.type !== 'text_delta') continue;
 				text += event.event.delta.text;
 				request.onText?.(text);
 			} else if (event?.type === 'user') {
+				hasSearched = true;
 				searches.push(event.tool_use_result);
 			} else if (event?.type === 'assistant' && event.error) {
 				failure = FAILURES[event.error] ?? 'failed';
@@ -293,7 +345,8 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 						text: event.result ?? '',
 						data: event.structured_output,
 						session: event.session_id,
-						sources: sourcesOf(searches, event.result ?? '')
+						sources: sourcesOf(searches, event.result ?? ''),
+						hasSearched
 					};
 			}
 		}
@@ -305,6 +358,7 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 		throw new ClaudeError(failure ?? 'failed', errors.trim() || ending);
 	} finally {
 		clearTimeout(timer);
+		writing.delete(child);
 		// It took too long, or the app is stopping.
 		if (!isTracked && soFar.length) track(request, addUp(soFar));
 	}

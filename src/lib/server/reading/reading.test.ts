@@ -6,7 +6,7 @@ import { trackUsage } from '../claude.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import { currentJob, jobFinished, lastFailure } from '../jobs.ts';
 import { currentLearner, describeLearner, type Learner } from '../learner.ts';
-import { courses, texts, type TextRequest } from '../schema.ts';
+import { answers, courses, texts, type TextRequest } from '../schema.ts';
 import {
 	createUser,
 	setLearningLanguage,
@@ -233,15 +233,22 @@ it('asks nothing again that was asked before: a passage, a question, an easier t
 			expect((await listNotes(page.id)).every(({ answer }) => answer)).toBe(true);
 			return id;
 		};
-		await about(['', 'why?', 'why?']);
+		await about(['', 'why?']);
 		expect(calls).toBe(2);
-		const id = await about(['why?', '']);
+		const id = await about(['', 'why?']);
 		expect(calls).toBe(2);
-		await about(['who?']);
-		expect(calls).toBe(3);
-		const easier = [await write({ easier: id }), await write({ easier: id })];
+		// What was said before belongs to the question.
+		await about(['who?', 'why?']);
 		expect(calls).toBe(4);
+		// Once more, as they want to read something else.
+		await about(['', '']);
+		expect(calls).toBe(5);
+		const easier = [await write({ easier: id }), await write({ easier: id })];
+		expect(calls).toBe(6);
 		expect(await getPage(easier[1]!, 1)).toMatchObject({ body: (await getPage(easier[0]!, 1))!.body });
+		// With the texts go the answers that have something of them.
+		for (const { id } of await listTexts(sam.courseId)) await deleteText(sam.courseId, id);
+		expect(await db.$count(answers, eq(answers.courseId, sam.courseId))).toBe(0);
 	} finally {
 		trackUsage(() => {});
 	}
@@ -292,6 +299,16 @@ it('has photos copied, in their order', async () => {
 	expect(await bring(['1.png', Buffer.concat([PNG, Buffer.alloc(6 * 1024 * 1024)])])).toEqual({
 		problem: 'A photo is too big. Make it smaller than 5 MB.'
 	});
+});
+
+it('keeps nothing of a photo that was copied once the text is deleted', async () => {
+	const [photo] = [await importFiles(sam, [{ name: 'a.png', data: PNG }], () => true)];
+	if (!('id' in photo)) throw new Error('not imported');
+	await jobFinished(textJob(photo.id));
+	const copies = () => db.$count(answers, eq(answers.courseId, sam.courseId));
+	expect(await copies()).toBe(1);
+	await deleteText(sam.courseId, photo.id);
+	expect(await copies()).toBe(0);
 });
 
 it('says when there is nothing to read on a photo', async () => {

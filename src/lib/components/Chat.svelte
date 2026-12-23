@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A conversation: a bar that stays at the top, the messages, and a field that stays at the bottom.
 	import type { ComponentProps, Snippet } from 'svelte';
+	import { trail } from '#lib/trail.svelte.ts';
 	import type { TeacherStyle } from '#lib/teacher-styles.ts';
 	import Composer from './Composer.svelte';
 	import Face from './Face.svelte';
@@ -21,6 +22,8 @@
 	let { title, titleLang, back, character, actions, above, children, ...composer }: Props =
 		$props();
 
+	const way = $derived(trail.last ?? back);
+
 	/** Keeps the messages where they were when a longer text makes the field grow over them. */
 	function makeRoom(footer: HTMLElement) {
 		let height = footer.offsetHeight;
@@ -36,7 +39,7 @@
 
 <div class="bar">
 	<div class="column">
-		<a class="round" href={back.href} aria-label={back.name}><Icon name="back" /></a>
+		<a class="round" href={way.href} aria-label={way.name}><Icon name="back" /></a>
 		<div class="face"><Face {character} talking={composer.busy} /></div>
 		<h1 tabindex="-1" lang={titleLang} dir="auto">{title}</h1>
 		{@render actions?.()}

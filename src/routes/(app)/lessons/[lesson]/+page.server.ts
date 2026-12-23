@@ -29,6 +29,7 @@ import {
 } from '#lib/server/teacher/teacher.ts';
 import { WAIT } from '#lib/server/teacher/talk.ts';
 import { requireUser } from '#lib/server/user.ts';
+import { nextStep } from '#lib/server/ways.ts';
 import { findSaved, isId, type NewWord } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
 import { field, MESSAGE_MAX, textError } from '#lib/validation.ts';
@@ -59,6 +60,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		lessonId: lesson.id,
 		title: titleOf(lesson),
 		summary,
+		next: summary ? await nextStep(learner, 'lesson') : null,
 		/** How much of the summary is not in the vocabulary yet. */
 		toSave: toRemember.filter((term) => !saved.has(term)).length,
 		extras: Object.fromEntries(
@@ -93,8 +95,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 };
 
 async function save(courseId: string, words: NewWord[]) {
-	const saved = await saveFound(await learnerOfCourse(courseId), words);
-	return saved === null ? fail(429, { saveError: TOO_MANY_REQUESTS }) : { saved };
+	return { saved: await saveFound(await learnerOfCourse(courseId), words) };
 }
 
 export const actions: Actions = {

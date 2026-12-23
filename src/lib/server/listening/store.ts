@@ -1,5 +1,5 @@
 // What a learner has to listen to. The exercises about it are a round, see practice/rounds.ts.
-import { and, count, desc, eq, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, lt, max, ne, or } from 'drizzle-orm';
 import type { Exercise } from '../../exercises/types.ts';
 import type { ClipForm } from '../../listening.ts';
 import { db } from '../db.ts';
@@ -15,7 +15,9 @@ export const listClips = (courseId: string) =>
 	db
 		.select({
 			...{ id: clips.id, title: clips.title, form: clips.form, createdAt: clips.createdAt },
-			...{ total: count(exercises.id), answered: count(exercises.answeredAt) }
+			unit: clips.unit,
+			...{ total: count(exercises.id), answered: count(exercises.answeredAt) },
+			answeredAt: max(exercises.answeredAt)
 		})
 		.from(clips)
 		.leftJoin(rounds, eq(rounds.clipId, clips.id))
@@ -23,6 +25,10 @@ export const listClips = (courseId: string) =>
 		.where(eq(clips.courseId, courseId))
 		.groupBy(clips.id)
 		.orderBy(desc(clips.id));
+
+/** The latest of these, while there is something left to do in it. */
+export const unfinishedClip = (clips: Awaited<ReturnType<typeof listClips>>) =>
+	clips.slice(0, 1).find(({ title, answered, total }) => title && answered < total) ?? null;
 
 export async function findClip(courseId: string, id: string): Promise<Clip | null> {
 	if (!isId(id)) return null;

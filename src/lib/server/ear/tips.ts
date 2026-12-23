@@ -1,4 +1,4 @@
-// How to make a sound that was off. Claude explains it when somebody asks, once in a course.
+// How to make a sound that was off. Claude explains it when somebody asks, for each word once in a course.
 import type { HeardSound } from '../../pronunciation.ts';
 import { askOnce } from '../answers.ts';
 import type { ClaudeRequest } from '../claude.ts';
@@ -39,8 +39,6 @@ export async function tipFor(learner: Learner, { word, sounds }: Pick<HardWord, 
 		system: prompt(learner),
 		prompt: lines.filter(Boolean).join('\n')
 	};
-	// It is about the sound, whatever the word.
-	const asked = sound ? `${sound.expected} > ${sound.heard}` : word;
-	const { text } = await askOnce(learner.courseId, request, ({ text }) => Boolean(text.trim()), asked);
+	const { text } = await askOnce(learner.courseId, request, ({ text }) => Boolean(text.trim()));
 	return text.trim().slice(0, TIP_MAX).toWellFormed();
 }

@@ -1,9 +1,9 @@
 // Asking the flashcards: which one is next, what an answer does, and taking it back.
-import { and, asc, desc, eq, gte, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lt, ne, or, sql } from 'drizzle-orm';
 import { db } from '../db.ts';
 import type { Clock } from '../day.ts';
 import { cards, reviews, users, words, type CardBefore } from '../schema.ts';
-import type { Rating } from '../../words.ts';
+import { DIRECTIONS, type Direction, type Rating } from '../../words.ts';
 import { answers, luckOf } from './schedule.ts';
 import { isId, type Card, type Word } from './store.ts';
 
@@ -31,6 +31,12 @@ export async function getLimits(userId: string): Promise<Limits> {
 	return limits;
 }
 
+/** What new words are asked for. */
+export async function directionsOf(userId: string): Promise<readonly Direction[]> {
+	const { cardDirection } = await getLimits(userId);
+	return cardDirection ? [cardDirection] : DIRECTIONS;
+}
+
 export type Queue = {
 	card: Card | null;
 	word: Word | null;
@@ -38,6 +44,8 @@ export type Queue = {
 	left: { new: number; learning: number; review: number };
 	/** New cards over the limit of the day. */
 	moreNew: number;
+	/** How many of the new ones have no meaning yet, so that they cannot be asked. */
+	unwritten: number;
 	/** When the next card of today comes, if none is ready. */
 	nextAt: Date | null;
 };
@@ -57,9 +65,10 @@ export async function getQueue(
 	const open = and(
 		eq(words.courseId, courseId),
 		eq(words.known, false),
-		ne(words.meaning, ''),
+		or(ne(words.meaning, ''), words.draft),
 		eq(cards.suspended, false)
 	);
+	const isWritten = sql<boolean>`${words.meaning} <> ''`;
 
 	const [answeredToday, waiting, fresh] = await Promise.all([
 		db
@@ -69,14 +78,17 @@ export async function getQueue(
 			.innerJoin(words, eq(words.id, cards.wordId))
 			.where(and(eq(words.courseId, courseId), gte(reviews.at, today))),
 		db
-			.select({ id: cards.id, wordId: cards.wordId, state: cards.state, due: cards.due })
+			.select({
+				...{ id: cards.id, wordId: cards.wordId, state: cards.state, due: cards.due },
+				isWritten
+			})
 			.from(cards)
 			.innerJoin(words, eq(words.id, cards.wordId))
 			.where(and(open, ne(cards.state, 'new'), lt(cards.due, tomorrow)))
 			// The order within a day is by chance, but stays the same.
 			.orderBy(asc(cards.due), sql`md5(${cards.id}::text || ${today.toISOString()})`),
 		db
-			.select({ id: cards.id, wordId: cards.wordId })
+			.select({ id: cards.id, wordId: cards.wordId, isWritten })
 			.from(cards)
 			.innerJoin(words, eq(words.id, cards.wordId))
 			.where(and(open, eq(cards.state, 'new')))
@@ -109,16 +121,18 @@ export async function getQueue(
 	const newLeft = Math.min(limits.newPerDay + extra - doneOf('new'), reviewsLeft - due.length);
 	const allowed = newCards.slice(0, Math.max(0, newLeft));
 
+	const written = allowed.filter((card) => card.isWritten);
+
 	const ready = learning.filter((card) => card.due <= now);
 	const soon = learning.filter((card) => card.due.getTime() <= now.getTime() + LEARN_AHEAD);
 	// New cards are spread evenly among the reviews.
 	const newIsNext =
-		allowed.length > 0 &&
+		written.length > 0 &&
 		(!due.length || doneOf('new') * due.length <= doneOf('review') * allowed.length);
 	const next =
-		[...learning, ...due, ...allowed].find(({ id }) => id === first) ??
+		[...learning, ...due, ...written].find(({ id }) => id === first) ??
 		ready[0] ??
-		(newIsNext ? allowed[0] : due[0]) ??
+		(newIsNext ? written[0] : due[0]) ??
 		soon[0];
 
 	const [row] = next
@@ -133,6 +147,7 @@ export async function getQueue(
 		word: row?.word ?? null,
 		left: { new: allowed.length, learning: learning.length, review: due.length },
 		moreNew: newCards.length - allowed.length,
+		unwritten: allowed.length - written.length,
 		nextAt: row ? null : (learning[0]?.due ?? null)
 	};
 }
