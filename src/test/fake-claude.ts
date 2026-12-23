@@ -166,6 +166,57 @@ function writeGlosses() {
 	});
 	write([...lines, 'unicornio | el unicornio | unicorn\n', 'half a li']);
 }
+/** A short script, and one exercise of every kind that is asked for. */
+function writeClip() {
+	if (options.model === 'nothing') return write(['There is nothing to say.']);
+	const line = (n: number, who: string, text: string, spoken?: string) =>
+		`${JSON.stringify({ n, who, text, ...(spoken && { spoken }), meaning: `meaning of line ${n}` })}\n`;
+	const about = prompt.split('[What it should be about, in their words]\n')[1]?.split('\n')[0];
+	const isAnother = prompt.includes('[What they have just heard]');
+	const exercises: Record<string, object> = {
+		question: {
+			question: 'What does Ana want?',
+			right: 'A table',
+			wrong: [['A menu', 'She has one'], ['The bill', 'She has only arrived']],
+			line: 2,
+			can: 1
+		},
+		details: { details: [['Time', 3, ['9', 'nueve']], ['People', 2, ['4', 'cuatro']]] },
+		missing: { missing: 4, words: ['mesa', 'ventana'], decoys: ['misa', 'mesas'] },
+		spot: { spot: 5, shown: 'Perfecto, y mi hermano viene más pronto.' },
+		dictation: { dictation: 6, also: [] },
+		reply: {
+			reply: 7,
+			situation: 'You are Ana.',
+			right: 'Sí, gracias.',
+			wrong: [['A las ocho.', 'It is at nine'], ['Soy Luis.', 'Luis is the waiter']],
+			why: 'He asks whether that is all.',
+			can: 1
+		}
+	};
+	const asked = (prompt.split('[Exercises]\n')[1] ?? '').split('\n')[0] ?? '';
+	const parts = [
+		`${JSON.stringify({
+			plot: 'x',
+			title: isAnother ? 'Otra mesa' : 'Una mesa',
+			situation: about ? `About ${about}` : 'Somebody calls a restaurant.',
+			form: 'conversation',
+			speakers: [{ name: 'Luis', voice: 'man' }, { name: 'Ana', voice: 'woman' }]
+		})}\n`,
+		line(1, 'Luis', 'Restaurante Sol, buenas tardes.'),
+		line(2, 'Ana', 'Hola, quería una mesa para 4.', 'Hola, quería una mesa para cuatro.'),
+		line(3, 'Luis', 'Muy bien. ¿A las 9?', 'Muy bien. ¿A las nueve?'),
+		line(4, 'Ana', 'Sí, y una mesa cerca de la ventana.'),
+		line(5, 'Ana', 'Perfecto, y mi hermano viene más tarde.'),
+		line(6, 'Luis', 'Claro, no hay ningún problema.'),
+		line(7, 'Luis', '¿Algo más, señora?'),
+		'not a line\n',
+		...Object.entries(exercises).flatMap(([kind, exercise]) =>
+			asked.includes(`× ${kind}`) ? [`${JSON.stringify(exercise)}\n`] : []
+		)
+	];
+	write(parts);
+}
 if (options.model === 'no-reviews' && schema.includes('"summary"')) process.exit(3);
 if (schema.includes('"greeting"')) {
 	const opening = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };
@@ -184,6 +235,8 @@ if (schema.includes('"greeting"')) {
 } else if (schema.includes('"topics"')) {
 	const topics = ['At the market', 'Climbing'];
 	print({ type: 'result', is_error: false, result: '', structured_output: { topics } });
+} else if (system.includes('You write something to listen to')) {
+	writeClip();
 } else if (system.includes('One JSON object') || system.includes('one JSON object')) {
 	writeWords();
 } else if (schema.includes('"ideas"')) {

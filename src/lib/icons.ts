@@ -15,6 +15,10 @@ export const ICONS = {
 	search: 'M10.5 4.5a6 6 0 1 1 0 12 6 6 0 0 1 0-12ZM15 15l5 5',
 	filter: 'M4 7h16M7 12h10m-7 5h4',
 	open: 'M10 5H5v14h14v-5M14 4h6v6m0-6-9 9',
+	play: 'M8 5.5v13l10.5-6.5Z',
+	pause: 'M8.5 5.5v13m7-13v13',
+	previous: 'M18 6v12l-8.5-6ZM6 6v12',
+	following: 'M6 6v12l8.5-6ZM18 6v12',
 	undo: 'M9 5 4.5 9.5 9 14M5 9.5h9a5 5 0 0 1 0 10h-3'
 } as const;
 export type IconName = keyof typeof ICONS;
