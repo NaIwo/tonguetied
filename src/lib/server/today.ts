@@ -23,6 +23,8 @@ export type Unfinished = {
 	/** A round of things to say. */
 	isAloud?: boolean;
 	usedAt: Date;
+	/** Its unit is over, so it can wait. */
+	isOver: boolean;
 };
 
 const DAY = 24 * 60 * 60_000;
@@ -35,8 +37,15 @@ export const placeIn = (done: number, total: number) =>
 
 const describe = (...parts: string[]) => parts.filter(Boolean).join(', ');
 
-/** What somebody can go on with: the latest of each kind, and of those the latest first. */
-export async function listUnfinished(learner: Learner, now = Date.now()): Promise<Unfinished[]> {
+/**
+ * What somebody can go on with: the latest of each kind, and of those the latest first. What belongs to
+ * a unit that is over comes after the rest.
+ */
+export async function listUnfinished(
+	learner: Learner,
+	isOver: (unit: string) => boolean = () => false,
+	now = Date.now()
+): Promise<Unfinished[]> {
 	const { courseId, learning } = learner;
 	const since = new Date(now - FORGOTTEN_AFTER);
 	const [lessons, round, clips, text] = await Promise.all([
@@ -48,7 +57,7 @@ export async function listUnfinished(learner: Learner, now = Date.now()): Promis
 	const lesson = lessons.find(({ isAnswered }) => isAnswered);
 	const unitTitle = findUnit(lesson?.unit ?? null)?.title ?? '';
 	const clip = unfinishedClip(clips);
-	const all: (Unfinished | null | undefined)[] = [
+	const all: (Omit<Unfinished, 'isOver'> | null | undefined)[] = [
 		lesson && {
 			...{ way: 'lesson', unit: lesson.unit, usedAt: lesson.usedAt },
 			...{ href: `/lessons/${lesson.id}`, icon: 'lessons', title: lesson.title },
@@ -77,5 +86,6 @@ export async function listUnfinished(learner: Learner, now = Date.now()): Promis
 	return all
 		.filter((one) => one != null)
 		.filter(({ usedAt }) => usedAt > since)
-		.sort((a, b) => b.usedAt.getTime() - a.usedAt.getTime());
+		.map((one) => ({ ...one, isOver: one.unit !== null && isOver(one.unit) }))
+		.sort((a, b) => Number(a.isOver) - Number(b.isOver) || b.usedAt.getTime() - a.usedAt.getTime());
 }

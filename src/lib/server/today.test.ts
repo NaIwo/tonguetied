@@ -35,7 +35,7 @@ beforeEach(async () => {
 });
 
 const shown = async (now?: number) =>
-	(await listUnfinished(sam, now)).map(({ icon, title, detail }) => [icon, title, detail].join(': '));
+	(await listUnfinished(sam, undefined, now)).map(({ icon, title, detail }) => [icon, title, detail].join(': '));
 
 /** A round of which one is answered. */
 async function begin(clipId?: string) {
@@ -88,6 +88,15 @@ it('goes on with the text they had open last, not with the one they got last', a
 	expect((await unfinishedText(sam.courseId, new Date(0)))?.id).toBe(story);
 });
 
+it('puts what is for a unit that is over after the rest', async () => {
+	await write('El gato', 3);
+	await begin();
+	const order = async (isOver?: (unit: string) => boolean) =>
+		(await listUnfinished(sam, isOver)).map(({ way, isOver }) => [way, isOver]);
+	expect(await order()).toEqual([['practice', false], ['reading', false]]);
+	expect(await order((unit) => unit === 'about-me')).toEqual([['reading', false], ['practice', true]]);
+});
+
 it('lets go of what nobody comes back to', async () => {
 	await write('El gato', 1);
 	await begin();
@@ -98,14 +107,19 @@ it('lets go of what nobody comes back to', async () => {
 });
 
 it('has one thing to press first: reviews, what to say again, what is open, the unit', () => {
+	const open = { isOver: false };
 	const nothing = { toReview: 0, hasReviewed: false, aloud: null, unfinished: [], nextLevel: null };
-	expect(firstOf({ ...nothing, toReview: 3, aloud: 1, unfinished: [1], nextLevel: 'A2' })).toBe('review');
+	expect(firstOf({ ...nothing, toReview: 3, aloud: 1, unfinished: [open], nextLevel: 'A2' })).toBe('review');
 	// The rest of a pile can wait.
 	const some = { ...nothing, toReview: 171, hasReviewed: true };
-	expect(firstOf({ ...some, unfinished: [1] })).toBe('unfinished');
+	expect(firstOf({ ...some, unfinished: [open] })).toBe('unfinished');
 	expect(firstOf(some)).toBe('unit');
-	expect(firstOf({ ...nothing, aloud: 1, unfinished: [1] })).toBe('aloud');
-	expect(firstOf({ ...nothing, unfinished: [1], nextLevel: 'A2' })).toBe('unfinished');
+	expect(firstOf({ ...nothing, aloud: 1, unfinished: [open] })).toBe('aloud');
+	expect(firstOf({ ...nothing, unfinished: [open], nextLevel: 'A2' })).toBe('unfinished');
+	// Nobody is sent back into a unit that is over.
+	const over = { isOver: true };
+	expect(firstOf({ ...nothing, unfinished: [over] })).toBe('unit');
+	expect(firstOf({ ...nothing, unfinished: [open, over] })).toBe('unfinished');
 	expect(firstOf({ ...nothing, nextLevel: 'A2' })).toBe('level');
 	expect(firstOf(nothing)).toBe('unit');
 });
