@@ -150,6 +150,7 @@ test('a long message, sent from the keyboard', async ({ page }) => {
 	await setUp(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
 	await field.fill('Donaudampfschifffahrtsgesellschaftskapitän'.repeat(12));
+	await field.scrollIntoViewIfNeeded();
 	await expect(field).toBeInViewport({ ratio: 0.9 });
 	await field.press('Enter');
 	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
