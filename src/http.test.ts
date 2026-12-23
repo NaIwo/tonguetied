@@ -275,7 +275,7 @@ const valueOf = (html: string, name: string) =>
 
 it('teaches words to a browser without JavaScript', async () => {
 	const browser = await setUp();
-	expect((await browser.get('/words')).html).toContain('Pick a topic');
+	expect((await browser.get('/words')).html).toContain('No words yet');
 	expect((await browser.post('/words/new?/propose', { topic: '', count: '2' })).status).toBe(400);
 	expect((await browser.post('/words/new?/propose', { topic: 'food', count: '51' })).status).toBe(400);
 	expect((await browser.post('/words/new?/propose', { topic: 'food', count: '3' })).status).toBe(200);

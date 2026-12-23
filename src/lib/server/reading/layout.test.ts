@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import * as layout from './layout.ts';
 import { cleanText, pagesOf, readWritten, splitTitle } from './layout.ts';
 
+/** In milliseconds. Not the time on the clock, as other programs may keep the computer busy. */
+const cpuTime = () => process.cpuUsage().user / 1000;
+
 const cleanBody = (text: string, language = 'es') => layout.cleanBody(text, language);
 
 describe('cleaning a text', () => {
@@ -74,10 +77,10 @@ la calle.`;
 	});
 
 	it('is quick with anything', () => {
-		const started = performance.now();
+		const started = cpuTime();
 		for (const text of ['\n', ' ', 'a\n', '- ', '#', '*', 'A:', '-\n', 'a-\n', '\u0301\u0316'])
 			splitTitle(readWritten(cleanBody(text.repeat(300_000))).body);
-		expect(performance.now() - started).toBeLessThan(5000);
+		expect(cpuTime() - started).toBeLessThan(5000);
 	});
 });
 
