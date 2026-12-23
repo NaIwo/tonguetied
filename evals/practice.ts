@@ -7,6 +7,7 @@ import { askClaude, trackUsage } from '../src/lib/server/claude.ts';
 import { closeDb, db, migrate } from '../src/lib/server/db.ts';
 import { jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
 import { currentLearner } from '../src/lib/server/learner.ts';
+import { findUnit } from '../src/lib/path.ts';
 import { chooseUnit } from '../src/lib/server/path.ts';
 import { describeExercise } from '../src/lib/server/practice/prompts.ts';
 import { findRound, roundJob, YOUR_MISTAKES } from '../src/lib/server/practice/rounds.ts';
@@ -114,7 +115,8 @@ async function tryOut({ name, native, learning, level, mode, ...given }: Case) {
 		const learner = await currentLearner(user.id);
 		if (!learner) throw new Error('No learner');
 		const { courseId } = learner;
-		if (given.unit) await chooseUnit(courseId, given.unit);
+		const unit = findUnit(given.unit ?? null);
+		if (unit) await chooseUnit(courseId, unit);
 		for (const mistake of given.mistakes ?? []) await db.insert(mistakes).values({ courseId, ...mistake });
 		const id = await newRound(learner, { about: given.about ?? '', kind: given.kind ?? null, mode });
 		const round = await findRound(courseId, id);

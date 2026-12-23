@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../src/lib/server/db.ts';
 import { currentLearner, saveSkills } from '../src/lib/server/learner.ts';
+import { findUnit } from '../src/lib/path.ts';
 import { chooseUnit, recordEvidence, setFollowPath } from '../src/lib/server/path.ts';
 import { mistakes, users } from '../src/lib/server/schema.ts';
 import {
@@ -33,13 +34,13 @@ export async function enroll(persona: Persona, username: string) {
 	await saveSkills(learner.courseId, persona.skills ?? []);
 	for (const mistake of persona.mistakes ?? [])
 		await db.insert(mistakes).values({ courseId: learner.courseId, ...mistake });
-	const { unit: unitId } = persona;
-	if (unitId) {
-		await chooseUnit(learner.courseId, unitId);
+	const unit = findUnit(persona.unit ?? null);
+	if (unit) {
+		await chooseUnit(learner.courseId, unit);
 		for (const hours of [50, 25])
 			await recordEvidence(
 				learner.courseId,
-				(persona.shown ?? []).map((can) => ({ unit: unitId, can, how: 'produced', right: true })),
+				(persona.shown ?? []).map((can) => ({ unit: unit.id, can, how: 'produced', right: true })),
 				Date.now() - hours * HOUR
 			);
 	}

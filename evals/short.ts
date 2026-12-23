@@ -12,8 +12,9 @@ import type { NoteKind } from '../src/lib/reading.ts';
 import { askClaude, trackUsage } from '../src/lib/server/claude.ts';
 import { closeDb, db, migrate } from '../src/lib/server/db.ts';
 import { jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
+import { findUnit } from '../src/lib/path.ts';
 import { currentLearner, describeLearner, saveSkills, type Learner } from '../src/lib/server/learner.ts';
-import { chooseUnit, describePath, getPath, setFollowPath } from '../src/lib/server/path.ts';
+import { chooseUnit, getPath, pathFor, setFollowPath } from '../src/lib/server/path.ts';
 import {
 	addNote,
 	addText,
@@ -457,7 +458,8 @@ async function newLearner(username: string, one: Case) {
 	const learner = await currentLearner(user.id);
 	if (!learner) throw new Error('No learner');
 	const { courseId } = learner;
-	if (one.unit) await chooseUnit(courseId, one.unit);
+	const unit = findUnit(one.unit ?? null);
+	if (unit) await chooseUnit(courseId, unit);
 	await saveSkills(courseId, one.skills ?? []);
 	for (const mistake of one.mistakes ?? []) await db.insert(mistakes).values({ courseId, ...mistake });
 	return learner;
@@ -485,7 +487,7 @@ async function write(label: string) {
 			await db.delete(users).where(eq(users.username, username));
 			try {
 				const learner = await newLearner(username, one);
-				const about = [await describeLearner(learner), await describePath(learner)].join('\n\n');
+				const about = [await describeLearner(learner), (await pathFor(learner)).text].join('\n\n');
 				const { times = 1, write: writeOne } = kindOf(kind);
 				const runs = [];
 				let asked = '';

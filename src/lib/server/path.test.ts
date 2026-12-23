@@ -6,8 +6,6 @@ import { currentLearner } from './learner.ts';
 import {
 	chooseUnit,
 	getPath,
-	getWork,
-	nextWays,
 	pathFor,
 	recordEvidence,
 	setFollowPath,
@@ -15,6 +13,8 @@ import {
 	type Evidence
 } from './path.ts';
 import { canDos, clips, courses, lessons, messages, rounds, texts } from './schema.ts';
+import { listOpenLessons } from './teacher/teacher.ts';
+import { getDone, mainWay, nextIn } from './ways.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -99,7 +99,7 @@ it('does not take picking for being able to say it', async () => {
 
 it('leaves the choice to the learner', async () => {
 	const learner = await newLearner('path-choice');
-	await chooseUnit(learner.courseId, 'at-the-cafe');
+	await chooseUnit(learner.courseId, findUnit('at-the-cafe')!);
 	expect((await getPath(learner)).unit).toBe(findUnit('at-the-cafe'));
 	// On from there, and what was left out comes at the end.
 	await setUnitState(learner.courseId, 'at-the-cafe', 'claimed');
@@ -110,9 +110,9 @@ it('leaves the choice to the learner', async () => {
 	await setUnitState(learner.courseId, 'numbers', 'skipped');
 	expect((await getPath(learner)).unit).toBeNull();
 	expect((await pathFor(learner)).guidance).toBe('none');
-	await chooseUnit(learner.courseId, 'first-words');
+	await chooseUnit(learner.courseId, findUnit('first-words')!);
 	expect(await getPath(learner)).toMatchObject({ unit: { id: 'first-words' }, next: [] });
-	await chooseUnit(learner.courseId, 'trips');
+	await chooseUnit(learner.courseId, findUnit('trips')!);
 	expect((await getPath(learner)).unit?.id).toBe('trips');
 
 	// Another level starts from its beginning, the same one goes on.
@@ -159,44 +159,113 @@ it('forgets what was prepared only when the unit changes', async () => {
 	await prepare();
 	await setFollowPath(userId, false);
 	expect(await left()).toBe(0);
+	// Then it was not for a unit.
+	await prepare();
+	await setUnitState(courseId, 'numbers', 'claimed');
+	expect(await left()).toBe(3);
 });
 
 it('knows what has been done in a unit', async () => {
 	const { courseId } = await newLearner('path-work');
 	const unit = 'first-words';
 	const nothing = { lesson: null, practice: null, listening: null, reading: null };
+	const say = (lessonId: string, createdAt = new Date()) =>
+		db.insert(messages).values({ lessonId, author: 'learner', text: 'Hola', createdAt }).returning();
 	await db.insert(lessons).values({ courseId });
 	await db.insert(texts).values([{ courseId, unit }, { courseId, title: 'Without a unit' }]);
 	await db.insert(rounds).values({ courseId, unit, mode: 'type' });
-	expect(await getWork(courseId, unit)).toEqual({ done: nothing, openLesson: null });
+	expect(await nextIn(courseId, unit)).toEqual({ main: 'lesson', openLesson: null });
+
+	// Begun by the teacher and not answered: there to go on with, but nothing they have done.
+	const [lesson] = await db.insert(lessons).values({ courseId, unit }).returning();
+	expect(await getDone(courseId, unit)).toEqual(nothing);
+	expect(await nextIn(courseId, unit)).toEqual({ main: 'lesson', openLesson: lesson!.id });
 
 	const at = new Date('2026-01-02');
-	const [lesson] = await db.insert(lessons).values({ courseId, unit }).returning();
-	const [message] = await db
-		.insert(messages)
-		.values({ lessonId: lesson!.id, author: 'learner', text: 'Hola' })
-		.returning();
+	const [message] = await say(lesson!.id);
 	const [clip] = await db.insert(clips).values({ courseId, unit, form: 'message' }).returning();
 	await db.insert(rounds).values({ courseId, clipId: clip!.id, mode: 'type', finishedAt: at });
 	await db.insert(texts).values({ courseId, unit, title: 'El gato' });
-	const { done, openLesson } = await getWork(courseId, unit);
+	const done = await getDone(courseId, unit);
 	expect(done).toMatchObject({ practice: null, listening: at, reading: expect.any(Date) });
-	expect(openLesson).toBe(lesson!.id);
+	expect(done.lesson).toEqual(expect.any(Date));
+	expect((await nextIn(courseId, unit)).openLesson).toBe(lesson!.id);
+
 	await db.update(lessons).set({ reviewedUpTo: message!.id }).where(eq(lessons.id, lesson!.id));
-	expect((await getWork(courseId, unit)).openLesson).toBeNull();
+	expect(await nextIn(courseId, unit)).toEqual({ main: 'practice', openLesson: null });
+	// One that was left will be reviewed soon, and is closed then.
+	const [left] = await db.insert(lessons).values({ courseId, unit }).returning();
+	await say(left!.id, new Date(Date.now() - DAY));
+	expect((await nextIn(courseId, unit)).openLesson).toBeNull();
+	expect((await listOpenLessons(courseId)).map(({ isAnswered }) => isAnswered)).toEqual([false]);
 });
 
 it('leads through a unit, and then has them talk and practise in turns', () => {
 	const [first, second, third, fourth] = [1, 2, 3, 4].map((day) => new Date(day * DAY));
 	const none = { lesson: null, practice: null, listening: null, reading: null };
-	expect(nextWays(none)).toEqual(['lesson', 'practice', 'listening', 'reading']);
-	expect(nextWays({ ...none, lesson: first! })[0]).toBe('practice');
-	expect(nextWays({ ...none, lesson: first!, practice: second! })[0]).toBe('listening');
-	expect(nextWays({ ...none, practice: first!, reading: second! })[0]).toBe('lesson');
-	const all = { lesson: first!, practice: second!, listening: third!, reading: fourth! };
-	expect(nextWays(all)).toEqual(['lesson', 'practice', 'listening', 'reading']);
-	expect(nextWays({ ...all, lesson: new Date() })).toEqual(['practice', 'listening', 'reading', 'lesson']);
-	expect(nextWays({ ...all, listening: new Date(0), lesson: fourth! })[0]).toBe('practice');
+	expect(mainWay(none, true)).toBe('lesson');
+	expect(mainWay({ ...none, lesson: first! }, true)).toBe('practice');
+	expect(mainWay({ ...none, lesson: first!, practice: second! }, true)).toBe('listening');
+	expect(mainWay({ ...none, lesson: first!, practice: second! }, false)).toBe('reading');
+	const all = { lesson: first!, practice: second!, listening: null, reading: fourth! };
+	expect(mainWay(all, false)).toBe('lesson');
+	expect(mainWay({ ...all, listening: third! }, true)).toBe('lesson');
+	expect(mainWay({ ...all, lesson: fourth! }, false)).toBe('practice');
+});
+
+it('takes understanding for enough where that is the point', async () => {
+	const about = /^Can (understand|follow|notice|spot|read|recognise|separate)\b/;
+	for (const { id, can, understanding = [] } of UNITS)
+		expect([id, ...understanding]).toEqual([
+			id,
+			...can.flatMap((one, place) => (about.test(one) ? [place] : []))
+		]);
+
+	const learner = await newLearner('path-understands');
+	const now = Date.now();
+	for (const day of [1, 0])
+		await recordEvidence(
+			learner.courseId,
+			[0, 1].map((can) => ({ unit: 'buying-food', can, how: 'understood', right: true })),
+			now - day * DAY
+		);
+	expect((await getPath(learner)).progress).toEqual(new Map([['buying-food', [1]]]));
+});
+
+it('counts occasions from the last one that counted', async () => {
+	const learner = await newLearner('path-occasions');
+	const start = Date.now() - DAY;
+	const minutes = async (minute: number, right = true) => {
+		await recordEvidence(learner.courseId, [{ ...wrote(0), right }], start + minute * 60_000);
+		const [row] = await db.select().from(canDos).where(eq(canDos.courseId, learner.courseId));
+		return row?.occasions;
+	};
+	// Something wrong or too early in between does not push the next occasion away.
+	expect([await minutes(0, false), await minutes(1), await minutes(15)]).toEqual([0, 1, 1]);
+	expect([await minutes(18, false), await minutes(25)]).toEqual([1, 2]);
+	// A lesson can be reviewed after what they did later.
+	expect(await minutes(-60)).toBe(3);
+	expect(await minutes(30)).toBe(3);
+});
+
+it('has a unit that is done shown all over again', async () => {
+	const learner = await newLearner('path-again');
+	const all = [wrote(0), wrote(1), wrote(2)];
+	await recordEvidence(learner.courseId, all, Date.now() - DAY);
+	await recordEvidence(learner.courseId, all);
+	expect((await getPath(learner)).unit?.id).toBe('about-me');
+	await chooseUnit(learner.courseId, findUnit('first-words')!);
+	expect(await getPath(learner)).toMatchObject({ unit: { id: 'first-words' }, shown: [] });
+	await recordEvidence(learner.courseId, [{ ...wrote(0), right: false }]);
+	await recordEvidence(learner.courseId, [wrote(1)]);
+	expect((await getPath(learner)).unit?.id).toBe('first-words');
+
+	// What they have shown so far of one they skipped is kept.
+	await recordEvidence(learner.courseId, [{ ...wrote(1), unit: 'numbers' }], Date.now() - DAY);
+	await recordEvidence(learner.courseId, [{ ...wrote(1), unit: 'numbers' }]);
+	await setUnitState(learner.courseId, 'numbers', 'skipped');
+	await chooseUnit(learner.courseId, findUnit('numbers')!);
+	expect((await getPath(learner)).shown).toEqual([1]);
 });
 
 it('talks to the learner about what they can do', () => {

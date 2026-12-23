@@ -12,12 +12,14 @@
 		language: { code: string; rtl: boolean };
 		/** What came back from a failed attempt to send. */
 		failed?: { text: string; error: string } | null;
+		/** Whether writing is what the page is for. */
+		focused?: boolean;
 	};
-	let { action, busy, language, failed }: Props = $props();
+	let { action, busy, language, failed, focused = true }: Props = $props();
 
 	function setUp(field: HTMLTextAreaElement) {
 		// On a phone this would open the keyboard over the conversation.
-		if (matchMedia('(pointer: fine)').matches) field.focus({ preventScroll: true });
+		if (focused && matchMedia('(pointer: fine)').matches) field.focus({ preventScroll: true });
 	}
 
 	function skipEmpty(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
