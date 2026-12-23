@@ -2,6 +2,7 @@
 // the code that the person gets there. There is one Claude account for the whole app, so there is
 // also only one attempt at a time.
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { claudeRefused, forgetRefusal, startClaude } from './claude.ts';
 
 const ADDRESS_WAIT = 20_000;
@@ -11,6 +12,8 @@ const ATTEMPT_LASTS = 15 * 60_000;
 const OUTPUT_MAX = 20_000;
 
 type Attempt = {
+	/** Tells the page of this attempt from one that was left open in another tab. */
+	id: string;
 	child: ChildProcessWithoutNullStreams;
 	address: string;
 	/** What it has printed since it was last asked something. Never logged: it has the address. */
@@ -25,26 +28,46 @@ export type Connection =
 	| { state: 'connected' | 'refused'; token: boolean }
 	| { state: 'signed-out'; token: false };
 
+const CHECK_LASTS = 30_000;
+let check: { isSignedIn: Promise<boolean>; at: number } | null = null;
+/** What the last check found, for when one fails, such as on a computer that is too busy. */
+let wasSignedIn = true;
+
 /** Whether Claude Code has an account to use, as far as it can tell without trying. */
 export async function getConnection(): Promise<Connection> {
 	const token = Boolean(process.env.CLAUDE_CODE_OAUTH_TOKEN);
-	if (claudeRefused()) return { state: 'refused', token };
+	// Many pages ask, and every answer takes a process.
+	if (!check || Date.now() - check.at > CHECK_LASTS)
+		check = { isSignedIn: checkAccount(), at: Date.now() };
+	if (!(await check.isSignedIn)) return { state: 'signed-out', token: false };
+	return { state: claudeRefused() ? 'refused' : 'connected', token };
+}
+
+export function forgetConnection() {
+	check = null;
+	wasSignedIn = true;
+}
+
+async function checkAccount() {
 	const child = startClaude(['auth', 'status']);
 	child.stdin.end();
 	let output = '';
 	child.stdout.on('data', (chunk) => (output = (output + chunk).slice(-OUTPUT_MAX)));
 	const timer = setTimeout(() => child.kill('SIGKILL'), ADDRESS_WAIT);
-	await new Promise<void>((resolve) => {
-		child.on('error', () => resolve());
-		child.on('close', () => resolve());
+	const isMissing = await new Promise<boolean>((resolve) => {
+		child.on('error', () => resolve(true));
+		child.on('close', () => resolve(false));
 	});
 	clearTimeout(timer);
-	const isSignedIn = /"loggedIn":\s*true/.test(output);
-	return isSignedIn ? { state: 'connected', token } : { state: 'signed-out', token: false };
+	if (isMissing) return false;
+	const found = /"loggedIn":\s*(true|false)/.exec(output)?.[1];
+	if (found) wasSignedIn = found === 'true';
+	return wasSignedIn;
 }
 
 /** Where to sign in, while an attempt is going on. */
-export const loginAddress = () => attempt?.address || null;
+export const getAttempt = () =>
+	attempt?.address ? { id: attempt.id, address: attempt.address } : null;
 
 function readAddress(output: string) {
 	const found = /https:\/\/\S+/.exec(output)?.[0];
@@ -76,7 +99,7 @@ export function cancelLogin() {
 export async function startLogin() {
 	cancelLogin();
 	const child = startClaude(['auth', 'login', '--claudeai']);
-	const current: Attempt = { child, address: '', output: '', exit: null, changed: () => {} };
+	const current: Attempt = { id: randomUUID(), child, address: '', output: '', exit: null, changed: () => {} };
 	attempt = current;
 	const read = (chunk: Buffer) => {
 		current.output = (current.output + chunk.toString()).slice(-OUTPUT_MAX);
@@ -106,19 +129,26 @@ export async function startLogin() {
 }
 
 /** Hands over the code. Returns what is wrong with it, or null when Claude is connected. */
-export async function finishLogin(code: string) {
+export async function finishLogin(id: string, code: string) {
 	const current = attempt;
 	if (!current) return 'That took too long. Start again.';
+	if (current.id !== id) return 'That page was out of date. Use the button here to get a new code.';
 	const isIncomplete = () => /doesn.t look like/i.test(current.output);
 	current.output = '';
 	current.child.stdin.write(`${code}\n`);
 	await until(current, isIncomplete, CODE_WAIT);
 	if (current.exit === 0) {
 		forgetRefusal();
+		forgetConnection();
 		return null;
 	}
 	if (current.exit === null && isIncomplete())
 		return 'That is not the whole code. Copy all of it, with the # in the middle.';
+	const isOver = current.exit !== null;
+	const why = current.output.replaceAll(code, '…').replace(/https?:\/\/\S+/g, '…');
+	console.error(`Claude sign-in: ${isOver ? `exit ${current.exit}` : 'no answer'}: ${why.trim().slice(-300)}`);
 	if (attempt === current) cancelLogin();
-	return 'Claude did not accept that code. Start again to get a new one.';
+	return isOver
+		? 'That did not work. Start again to get a new code.'
+		: 'Claude did not answer. Start again.';
 }

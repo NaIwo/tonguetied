@@ -10,9 +10,8 @@
 	<p class="error" role="alert">{reason}</p>
 	{#if reason === CLAUDE_SIGNED_OUT}
 		<a class="button quiet" href="/settings/claude">Connect Claude</a>
-	{:else}
-		{@render children?.()}
 	{/if}
+	{@render children?.()}
 </div>
 
 <style>

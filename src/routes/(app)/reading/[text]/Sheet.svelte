@@ -202,7 +202,7 @@
 						name="question"
 						aria-label="Your question about it"
 						placeholder="Ask about it"
-						value={failed?.question ?? ''}
+						value={failed?.question}
 						maxlength={QUESTION_MAX}
 						autocomplete="off"
 						enterkeyhint="send"

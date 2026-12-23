@@ -19,16 +19,17 @@
 <Page title="Claude" back={{ href: '/settings', name: 'Settings' }} narrow>
 	<section class="panel" aria-label="Account">
 		{#if form?.problem}<p class="error" role="alert">{form.problem}</p>{/if}
-		{#if data.address && !form?.problem}
+		{#if data.attempt && !form?.problem}
 			<ol>
 				<li>
-					<a class="button" href={data.address} target="_blank" rel="noreferrer">
+					<a class="button" href={data.attempt.address} target="_blank" rel="noreferrer">
 						Open claude.ai <Icon name="open" />
 					</a>
 				</li>
 				<li>
 					<Form action="?/code">
 						{#snippet children(pending)}
+							<input type="hidden" name="attempt" value={data.attempt?.id} />
 							<Field
 								name="code"
 								label="Code from that page"

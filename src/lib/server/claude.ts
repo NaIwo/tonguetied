@@ -103,10 +103,11 @@ const FAILURES: Record<string, ClaudeFailure> = {
 const running = new Set<ReturnType<typeof spawn>>();
 let stopping = false;
 
-/** The account did not work the last time, although Claude Code thinks that it is signed in. */
-let refused = false;
-export const claudeRefused = () => refused;
-export const forgetRefusal = () => void (refused = false);
+/** When the account did not work, although Claude Code may think that it is signed in. */
+let refusedAt = 0;
+/** Only for a while, as it may work again without anybody telling the app. */
+export const claudeRefused = () => Date.now() - refusedAt < 60_000;
+export const forgetRefusal = () => void (refusedAt = 0);
 
 const waiting: { user: string; start: () => void }[] = [];
 /** The user of every running process. */
@@ -245,10 +246,10 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 			}
 		}
 		const ending = await closed;
-		if (answer) refused = false;
+		if (answer) forgetRefusal();
 		if (answer && (!request.schema || answer.data)) return answer;
 		if (/No conversation found/.test(errors)) failure = 'unknown-session';
-		if (failure === 'signed-out') refused = true;
+		if (failure === 'signed-out') refusedAt = Date.now();
 		throw new ClaudeError(failure ?? 'failed', errors.trim() || ending);
 	} finally {
 		clearTimeout(timer);

@@ -22,8 +22,8 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const learner = await requireLearner(locals);
 	const { courseId, userId } = learner;
 	const key = openingJob(courseId);
-	const isConnected = (await getConnection()).state === 'connected';
-	if (isConnected) await ensureOpening(learner);
+	const { state } = await getConnection();
+	if (state === 'connected') await ensureOpening(learner);
 	const job = currentJob(key);
 	const [opening, lessons, texts, words, queue] = await Promise.all([
 		getOpening(courseId),
@@ -38,7 +38,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		level: learner.level,
 		explainedIn: explainedIn(learner).code,
 		character: learner.teacherStyle,
-		isConnected,
+		isConnected: state !== 'signed-out',
 		job,
 		opening: job ? null : opening,
 		failure: lastFailure(key),

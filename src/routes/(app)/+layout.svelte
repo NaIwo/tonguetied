@@ -48,7 +48,10 @@
 			{@render place('/settings', 'Settings', 'settings')}
 		</nav>
 	{:else}
-		<header><Logo /></header>
+		<header>
+			<Logo />
+			<form method="POST" action="/settings?/logout"><button class="link">Log out</button></form>
+		</header>
 	{/if}
 	<div class="page">{@render children()}</div>
 </div>
@@ -70,6 +73,9 @@
 	}
 
 	header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
 		padding: 1rem var(--gutter) 0;
 	}
 
