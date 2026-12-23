@@ -209,7 +209,8 @@ export const canDos = pgTable(
 		pause: smallint().notNull().default(0),
 		/** When it is worth coming back to. Null until it is shown. */
 		due: timestamp({ withTimezone: true }),
-		updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow()
+		/** When it last counted as an occasion. */
+		countedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(table) => [primaryKey({ columns: [table.courseId, table.unit, table.can] })]
 );

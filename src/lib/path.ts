@@ -9,6 +9,8 @@ export type Unit = {
 	title: string;
 	/** What people can do after it. Saved by its place in the list, so the order never changes. */
 	can: string[];
+	/** The places of what is about understanding, so that understanding it is enough. */
+	understanding?: number[];
 	/** The grammar it brings in, for each language that can be learned. */
 	grammar: Record<string, string>;
 };
@@ -176,6 +178,7 @@ export const UNITS: Unit[] = [
 			'Can understand prices',
 			'Can say how much they need'
 		],
+		understanding: [1],
 		grammar: {
 			en: 'some / any; how much / how many',
 			es: 'cuánto; un kilo de; mucho / poco; lo / la as phrases',
@@ -193,6 +196,7 @@ export const UNITS: Unit[] = [
 			'Can ask the way',
 			'Can follow simple directions'
 		],
+		understanding: [2],
 		grammar: {
 			en: 'there is / are; next to, opposite; imperative',
 			es: 'hay / está; ser / estar for places; a la derecha',
@@ -210,6 +214,7 @@ export const UNITS: Unit[] = [
 			'Can buy a ticket',
 			'Can understand simple announcements and signs'
 		],
+		understanding: [2],
 		grammar: {
 			en: 'go / take / by; from … to; have to as a phrase',
 			es: 'ir a / en; tomar, coger by region; de … a',
@@ -380,6 +385,7 @@ export const UNITS: Unit[] = [
 			'Can understand simple advice',
 			'Can ask for something at a pharmacy'
 		],
+		understanding: [1],
 		grammar: {
 			en: 'should; have got; have a headache',
 			es: 'doler; tener que; tú and usted commands',
@@ -686,6 +692,7 @@ export const UNITS: Unit[] = [
 			'Can say what surprised them in it',
 			'Can separate facts from opinions'
 		],
+		understanding: [2],
 		grammar: {
 			en: 'passive in several tenses; participle clauses, first ones',
 			es: 'se passive; ser + participle in reading; numbers and dates',
@@ -788,6 +795,7 @@ export const UNITS: Unit[] = [
 			'Can describe causes and effects',
 			'Can propose and defend a solution'
 		],
+		understanding: [0],
 		grammar: {
 			en: 'causatives; as a result of; articles with general nouns',
 			es: 'subjunctive after impersonal phrases; por lo que, de ahí que',
@@ -890,6 +898,7 @@ export const UNITS: Unit[] = [
 			'Can use common idioms and fillers',
 			'Can joke and tease without offending'
 		],
+		understanding: [0],
 		grammar: {
 			en: 'phrasal verbs; ellipsis; would for past habits; emphatic do',
 			es: 'se with accidental events; idioms; diminutives; fillers',
@@ -924,6 +933,7 @@ export const UNITS: Unit[] = [
 			'Can explain what a text implies',
 			'Can say things indirectly themselves'
 		],
+		understanding: [0],
 		grammar: {
 			en: 'stance adverbs; understatement; intonation; would-be',
 			es: 'mood for shades: indicative or subjunctive by choice; irony markers',
@@ -941,6 +951,7 @@ export const UNITS: Unit[] = [
 			'Can rewrite a text for another reader',
 			'Can spot a word that does not fit'
 		],
+		understanding: [2],
 		grammar: {
 			en: 'Latinate or phrasal verb; contraction; nominalisation',
 			es: 'usted / vos / vosotros awareness; formal and everyday pairs; future subjunctive in legal reading',
@@ -1009,6 +1020,7 @@ export const UNITS: Unit[] = [
 			'Can explain the same thing to a newcomer',
 			'Can read a professional text without help'
 		],
+		understanding: [2],
 		grammar: {
 			en: 'compound nouns; defining and classifying; word formation',
 			es: 'term building; prefixes and suffixes; relational adjectives',
@@ -1026,6 +1038,7 @@ export const UNITS: Unit[] = [
 			'Can play with viewpoint and time',
 			'Can read modern fiction for pleasure'
 		],
+		understanding: [2],
 		grammar: {
 			en: 'historic present; participle clauses; vivid verbs',
 			es: 'narrative imperfect; past tenses for viewpoint; free indirect speech',
@@ -1060,6 +1073,7 @@ export const UNITS: Unit[] = [
 			'Can use humour that fits the company',
 			'Can recognise a quotation or an allusion'
 		],
+		understanding: [2],
 		grammar: {
 			en: 'ambiguity; idiom twisting; allusion',
 			es: 'double meanings; twisted sayings; regional humour',
@@ -1077,6 +1091,7 @@ export const UNITS: Unit[] = [
 			'Can discuss how a style works',
 			'Can imitate a style'
 		],
+		understanding: [0],
 		grammar: {
 			en: 'older and poetic syntax; inversion; archaic forms in reading',
 			es: 'literary past forms: -ra as pluperfect; hyperbaton',
@@ -1094,6 +1109,7 @@ export const UNITS: Unit[] = [
 			'Can recognise older and regional forms',
 			'Can explain differences to others'
 		],
+		understanding: [0, 1],
 		grammar: {
 			en: 'major varieties: vocabulary, grammar, accents',
 			es: 'voseo; Peninsular and American usage; local vocabulary',

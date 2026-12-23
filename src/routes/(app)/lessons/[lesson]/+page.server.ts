@@ -11,7 +11,7 @@ import {
 	removeAside,
 	startAside
 } from '#lib/server/teacher/asides.ts';
-import { findLesson, listMessages, needsReview } from '#lib/server/teacher/lessons.ts';
+import { findLesson, listMessages, needsReview, titleOf } from '#lib/server/teacher/lessons.ts';
 import {
 	lessonJob,
 	sendMessage,
@@ -47,7 +47,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const saved = await findSaved(learner, [...phrases.values(), toRemember].flat());
 	return {
 		lessonId: lesson.id,
-		title: lesson.title ?? 'New lesson',
+		title: titleOf(lesson),
 		summary,
 		/** How much of the summary is not in the vocabulary yet. */
 		toSave: toRemember.filter((term) => !saved.has(term)).length,

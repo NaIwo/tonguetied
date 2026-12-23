@@ -1,21 +1,11 @@
 // Where a learner is on the path in path.ts. Every way of learning reports here what they have
 // shown they can do, and asks here what comes next.
-import { and, desc, eq, exists, gt, isNotNull, isNull, max, ne, or } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Level } from '../levels.ts';
-import { findUnit, UNITS, unitsOf, type Unit } from '../path.ts';
+import { findUnit, unitsOf, type Unit } from '../path.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
-import {
-	canDos,
-	clips,
-	courses,
-	lessons,
-	messages,
-	rounds,
-	texts,
-	unitStates,
-	users
-} from './schema.ts';
+import { canDos, courses, unitStates, users } from './schema.ts';
 
 export type UnitState = (typeof unitStates.$inferSelect)['state'];
 type CanDo = typeof canDos.$inferSelect;
@@ -71,22 +61,27 @@ const NOTHING_PREPARED = { opening: null, topics: null, textIdeas: null };
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** Changes something about the path. What was prepared for one unit is of no use for the next. */
+/**
+ * Changes something about the path. What was prepared for one unit is of no use for the next, unless
+ * they go their own way anyway.
+ */
 const change = (courseId: string, work: (tx: Transaction) => Promise<unknown>) =>
 	db.transaction(async (tx) => {
 		const current = async () => {
 			// One after the other, so that two devices do not count the same thing apart.
 			const [course] = await tx
-				.select({ level: courses.level, unit: courses.unit })
+				.select({ level: courses.level, unit: courses.unit, isFollowed: users.followPath })
 				.from(courses)
+				.innerJoin(users, eq(users.id, courses.userId))
 				.where(eq(courses.id, courseId))
-				.for('update');
+				.for('update', { of: courses });
+			if (!course?.isFollowed) return null;
 			const over = await tx
 				.select({ unit: unitStates.unit })
 				.from(unitStates)
 				.where(eq(unitStates.courseId, courseId));
 			const isOver = (id: string) => over.some(({ unit }) => unit === id);
-			return course && openUnits(course.level, course.unit, isOver)[0];
+			return openUnits(course.level, course.unit, isOver)[0];
 		};
 		const before = await current();
 		await work(tx);
@@ -94,12 +89,17 @@ const change = (courseId: string, work: (tx: Transaction) => Promise<unknown>) =
 			await tx.update(courses).set(NOTHING_PREPARED).where(eq(courses.id, courseId));
 	});
 
-/** The only way in. A unit is done once everything in it is shown. */
+/**
+ * The only way in. A unit is done once everything in it is shown. `now` is when they did it, which
+ * may be a while ago.
+ */
 export async function recordEvidence(courseId: string, evidence: Evidence[], now = Date.now()) {
 	await change(courseId, async (tx) => {
-		for (const { unit: id, can, how, right, helped } of evidence) {
+		for (const { unit: id, can, how: did, right, helped } of evidence) {
 			const unit = findUnit(id);
 			if (!unit?.can[can]) continue;
+			// Where understanding is the point, there is nothing more to it.
+			const how = did === 'understood' && unit.understanding?.includes(can) ? 'produced' : did;
 			const rows = await tx
 				.select()
 				.from(canDos)
@@ -107,12 +107,13 @@ export async function recordEvidence(courseId: string, evidence: Evidence[], now
 			const before = rows.find((row) => row.can === can);
 			const strength = STRENGTH[how] * (helped ? 0.5 : 1);
 			const score = Math.max(0, (before?.score ?? 0) + (right ? strength : -strength / 2));
-			const isApart = !before || now - before.updatedAt.getTime() > APART;
+			const countedAt = before?.occasions ? before.countedAt.getTime() : null;
+			const counts = right && (countedAt === null || Math.abs(now - countedAt) > APART);
 			const after = {
 				score: Math.min(score, 2 * ENOUGH),
-				occasions: (before?.occasions ?? 0) + (right && isApart ? 1 : 0),
+				occasions: (before?.occasions ?? 0) + (counts ? 1 : 0),
 				produced: (before?.produced ?? false) || (right && how === 'produced' && !helped),
-				updatedAt: new Date(now)
+				countedAt: new Date(counts ? Math.max(now, countedAt ?? 0) : (countedAt ?? now))
 			};
 			const next = isShown(after) || before?.due ? comeBack(before, right, now) : { pause: 0, due: null };
 			await tx
@@ -122,32 +123,36 @@ export async function recordEvidence(courseId: string, evidence: Evidence[], now
 					target: [canDos.courseId, canDos.unit, canDos.can],
 					set: { ...after, ...next }
 				});
-			const shown = new Set(rows.filter(isShown).map((row) => row.can));
-			if (isShown(after)) shown.add(can);
-			if (shown.size === unit.can.length)
+			const others = rows.filter((row) => row.can !== can && isShown(row));
+			if (isShown(after) && others.length === unit.can.length - 1)
 				await tx.insert(unitStates).values({ courseId, unit: id, state: 'done' }).onConflictDoNothing();
 		}
 	});
 }
 
-/** Null opens the unit again. */
-export const setUnitState = (courseId: string, unit: string, state: UnitState | null) =>
+/** Closes a unit. `chooseUnit` opens it again. */
+export const setUnitState = (courseId: string, unit: string, state: UnitState) =>
 	change(courseId, (tx) =>
-		state
-			? tx
-					.insert(unitStates)
-					.values({ courseId, unit, state })
-					.onConflictDoUpdate({
-						target: [unitStates.courseId, unitStates.unit],
-						set: { state, at: new Date() }
-					})
-			: tx.delete(unitStates).where(stateOf(courseId, unit))
+		tx
+			.insert(unitStates)
+			.values({ courseId, unit, state })
+			.onConflictDoUpdate({
+				target: [unitStates.courseId, unitStates.unit],
+				set: { state, at: new Date() }
+			})
 	);
 
-/** The unit to go on from, even if it was over. */
-export const chooseUnit = (courseId: string, unit: string) =>
+/** The unit to go on from, even if it was over. One that is done has to be shown again then. */
+export const chooseUnit = (courseId: string, { id: unit, can }: Unit) =>
 	change(courseId, async (tx) => {
-		await tx.delete(unitStates).where(stateOf(courseId, unit));
+		const theirs = and(eq(canDos.courseId, courseId), eq(canDos.unit, unit));
+		const [closed] = await tx
+			.delete(unitStates)
+			.where(and(eq(unitStates.courseId, courseId), eq(unitStates.unit, unit)))
+			.returning();
+		const shown = (await tx.select().from(canDos).where(theirs)).filter(isShown);
+		if (closed?.state === 'done' || shown.length === can.length)
+			await tx.delete(canDos).where(theirs);
 		await tx.update(courses).set({ unit }).where(eq(courses.id, courseId));
 	});
 
@@ -157,9 +162,6 @@ export const setFollowPath = (userId: string, followPath: boolean) =>
 		await tx.update(users).set({ followPath }).where(eq(users.id, userId));
 		await tx.update(courses).set(NOTHING_PREPARED).where(eq(courses.userId, userId));
 	});
-
-const stateOf = (courseId: string, unit: string) =>
-	and(eq(unitStates.courseId, courseId), eq(unitStates.unit, unit));
 
 export type Path = {
 	/** Null when everything of the level is over. */
@@ -237,75 +239,6 @@ export async function pathFor(learner: Learner) {
 	return { unit, guidance, text };
 }
 
-export const describePath = async (learner: Learner) => (await pathFor(learner)).text;
-
 /** Whether what was written for a unit still fits, as they may have gone on in the meantime. */
 export const isStillOn = async (learner: Learner, unit: Unit | null) =>
 	(await pathFor(learner)).unit?.id === unit?.id;
-
-export const unitsBefore = (unit: Unit) => UNITS.slice(0, UNITS.indexOf(unit));
-
-/** The ways into a unit, in the order in which they build on each other. */
-const WAYS = ['lesson', 'practice', 'listening', 'reading'] as const;
-export type Way = (typeof WAYS)[number];
-type Done = Record<Way, Date | null>;
-
-/** What to do next in a unit: first what is new, then talking and practising in turns. */
-export function nextWays(done: Done): Way[] {
-	const age = (way: Way) => done[way]?.getTime() ?? 0;
-	const ways = [...WAYS].sort((a, b) => age(a) - age(b));
-	if (!WAYS.every((way) => done[way])) return ways;
-	// Only what they say and write themselves shows that they can.
-	const main = age('lesson') <= age('practice') ? 'lesson' : 'practice';
-	return [main, ...ways.filter((way) => way !== main)];
-}
-
-/** When each way into a unit was last taken, and the lesson that is not finished yet. */
-export async function getWork(courseId: string, unit: string) {
-	const [talks, [practice], [listening], [reading]] = await Promise.all([
-		db
-			.select({
-				id: lessons.id,
-				at: lessons.createdAt,
-				isOpen: exists(
-					db
-						.select({ id: messages.id })
-						.from(messages)
-						.where(
-							and(
-								eq(messages.lessonId, lessons.id),
-								eq(messages.author, 'learner'),
-								or(isNull(lessons.reviewedUpTo), gt(messages.id, lessons.reviewedUpTo))
-							)
-						)
-				).mapWith(Boolean)
-			})
-			.from(lessons)
-			.where(and(eq(lessons.courseId, courseId), eq(lessons.unit, unit)))
-			.orderBy(desc(lessons.id))
-			.limit(1),
-		db
-			.select({ at: max(rounds.finishedAt) })
-			.from(rounds)
-			.where(and(eq(rounds.courseId, courseId), eq(rounds.unit, unit), isNull(rounds.clipId))),
-		db
-			.select({ at: max(rounds.finishedAt) })
-			.from(rounds)
-			.innerJoin(clips, eq(clips.id, rounds.clipId))
-			.where(and(eq(clips.courseId, courseId), eq(clips.unit, unit), isNotNull(rounds.finishedAt))),
-		db
-			.select({ at: max(texts.createdAt) })
-			.from(texts)
-			.where(and(eq(texts.courseId, courseId), eq(texts.unit, unit), ne(texts.title, '')))
-	]);
-	const [lesson] = talks;
-	return {
-		done: {
-			lesson: lesson?.at ?? null,
-			practice: practice?.at ?? null,
-			listening: listening?.at ?? null,
-			reading: reading?.at ?? null
-		} satisfies Done,
-		openLesson: lesson?.isOpen ? lesson.id : null
-	};
-}

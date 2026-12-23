@@ -3,13 +3,17 @@
 	import CanDos from '#lib/components/CanDos.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import UnitWay from '#lib/components/UnitWay.svelte';
 	import { LEVEL_NAMES, LEVELS } from '#lib/levels.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const STATES = { current: 'Now', done: 'Done', claimed: 'Known', skipped: 'Skipped' };
+	/** The level on the page stays the same after a form, without JavaScript too. */
+	const here = $derived(`?level=${data.level}`);
 </script>
 
 <svelte:head>
@@ -17,11 +21,25 @@
 </svelte:head>
 
 <Page title="Path" back={{ href: '/today', name: 'Today' }} narrow>
+	{#snippet actions()}
+		{#if data.isFollowed}
+			<Menu>
+				<Form action="{here}&/follow">
+					{#snippet children()}
+						<button class="item" name="follow" value="off">Turn the path off</button>
+					{/snippet}
+				</Form>
+			</Menu>
+		{/if}
+	{/snippet}
+
 	{#if !data.isFollowed}
 		<section class="panel off">
 			<p>The path is off.</p>
-			<Form action="?/follow">
-				{#snippet children()}<button class="button">Follow it</button>{/snippet}
+			<Form action="{here}&/follow">
+				{#snippet children()}
+					<button class="button" name="follow" value="on" data-next>Follow it</button>
+				{/snippet}
 			</Form>
 		</section>
 	{/if}
@@ -33,23 +51,24 @@
 				aria-label="{level} {LEVEL_NAMES[level]}"
 				aria-current={level === data.level ? 'page' : undefined}
 				data-sveltekit-replacestate
-				data-sveltekit-noscroll>{level}</a
+				data-sveltekit-reset="false">{level}</a
 			>
 		{/each}
 	</nav>
 
-	{#if data.next}
+	{#if data.nextLevel}
 		<section class="panel off">
 			<p>Nothing is left in {data.level}.</p>
 			<Form action="?/next">
-				{#snippet children()}<button class="button">Go on to {data.next}</button>{/snippet}
+				{#snippet children()}
+					<button class="button" name="level" value={data.nextLevel}>Go on to {data.nextLevel}</button>
+				{/snippet}
 			</Form>
 		</section>
 	{/if}
 
 	<ol class="rows">
-		{#each data.units as { id, title, can, grammar, state }, index (id)}
-			{const shown = $derived(can.filter(({ isShown }) => isShown).length)}
+		{#each data.units as { id, title, can, state }, index (id)}
 			<li>
 				<!-- Only at first, so that what was tapped stays in view, with the way back. -->
 				<details name="unit" open={untrack(() => state === 'current')}>
@@ -58,25 +77,27 @@
 						<h2>{title}</h2>
 						<small class={state}>
 							{#if state === 'done' || state === 'claimed'}<Icon name="check" />{/if}
-							{state ? STATES[state] : shown ? `${shown} of ${can.length}` : ''}
+							{state ? STATES[state] : ''}
 						</small>
 						<span class="arrow"><Icon name="next" /></span>
 					</summary>
 					<section aria-label={title}>
 						<CanDos {can} />
-						<p class="muted">{grammar}</p>
+						{#if state === 'current' && data.next}
+							<UnitWay way={data.next.main} unit={id} openLesson={data.next.openLesson} main />
+						{/if}
 						<Form>
 							{#snippet children()}
 								<input type="hidden" name="unit" value={id} />
 								<div class="buttons">
 									{#if state !== 'current'}
-										<button class="button" formaction="?/start">Start here</button>
+										<button class="button" formaction="?/start" data-next={state || undefined}>
+											Start here
+										</button>
 									{/if}
-									{#if state && state !== 'current'}
-										<button class="button quiet" formaction="?/open" data-next>Open again</button>
-									{:else}
-										<button class="button quiet" formaction="?/know" data-next>I know this</button>
-										<button class="button quiet" formaction="?/skip">Skip</button>
+									{#if !state || state === 'current'}
+										<button class="button quiet" formaction="{here}&/know">I know this</button>
+										<button class="button quiet" formaction="{here}&/skip">Skip</button>
 									{/if}
 								</div>
 							{/snippet}
@@ -183,12 +204,15 @@
 		padding: 0.2rem clamp(1.1rem, 4vw, 1.5rem) 1.4rem;
 	}
 
-	details > section > p {
-		font-size: 1rem;
-	}
 
 	.buttons {
 		gap: 0.6rem;
+	}
+
+	@media (min-width: 40rem) {
+		details > section > :global(:is(.button, form:not(:has(.buttons)))) {
+			justify-self: start;
+		}
 	}
 
 	@media (max-width: 39.99rem) {

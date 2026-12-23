@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, exists, gt, inArray, isNull, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gt, inArray, isNull, max, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db.ts';
 import { courses, lessons, messages, mistakes, type Opening } from '../schema.ts';
 import type { Correction } from '../../corrections.ts';
+import { findUnit } from '../../path.ts';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -10,8 +11,16 @@ export type Message = Pick<typeof messages.$inferSelect, 'id' | 'author' | 'text
 	corrections: Correction[];
 };
 
+/** What to call a lesson. The teacher gives it a title once it is about something. */
+export const titleOf = ({ title, unit }: Pick<Lesson, 'title' | 'unit'>) =>
+	title ?? findUnit(unit)?.title ?? 'New lesson';
+
 /** Starts a lesson with the opening that is ready, if there is one, and uses it up. */
-export const createLesson = (courseId: string, unit: string | null = null): Promise<Lesson> =>
+export const createLesson = (
+	courseId: string,
+	unit: string | null = null,
+	isGreeted = true
+): Promise<Lesson> =>
 	db.transaction(async (tx) => {
 		const [course] = await tx
 			.select({ opening: courses.opening })
@@ -20,7 +29,7 @@ export const createLesson = (courseId: string, unit: string | null = null): Prom
 			.for('update');
 		const [lesson] = await tx.insert(lessons).values({ courseId, unit }).returning();
 		if (!lesson) throw new Error('The lesson was not saved');
-		if (course?.opening) {
+		if (course?.opening && isGreeted) {
 			const { greeting } = course.opening;
 			await tx.insert(messages).values({ lessonId: lesson.id, author: 'teacher', text: greeting });
 			await tx.update(courses).set({ opening: null }).where(eq(courses.id, courseId));
@@ -67,12 +76,12 @@ export async function findLesson(userId: string, id: string): Promise<Lesson | n
 }
 
 /** Most recently used first. */
-export const listLessons = (courseId: string) =>
-	db
+export async function listLessons(courseId: string) {
+	const rows = await db
 		.select({
 			id: lessons.id,
-			title: sql<string>`coalesce(${lessons.title}, 'New lesson')`,
-			isFinished: sql<boolean>`${lessons.summary} is not null`,
+			title: lessons.title,
+			unit: lessons.unit,
 			usedAt: sql<Date>`coalesce(max(${messages.createdAt}), ${lessons.createdAt})`
 				.mapWith(lessons.createdAt)
 				.as('used_at')
@@ -82,6 +91,8 @@ export const listLessons = (courseId: string) =>
 		.where(eq(lessons.courseId, courseId))
 		.groupBy(lessons.id)
 		.orderBy(desc(sql`used_at`));
+	return rows.map((row) => ({ id: row.id, title: titleOf(row), usedAt: row.usedAt }));
+}
 
 export async function listMessages(lessonId: string): Promise<Message[]> {
 	const rows = await db
@@ -145,13 +156,51 @@ export const needsReview = (lesson: Pick<Lesson, 'reviewedUpTo'>, conversation: 
 			author === 'learner' && (!lesson.reviewedUpTo || id > lesson.reviewedUpTo)
 	);
 
+export async function lastAnswerAt(lessonId: string) {
+	const [row] = await db
+		.select({ at: max(messages.createdAt) })
+		.from(messages)
+		.where(and(eq(messages.lessonId, lessonId), eq(messages.author, 'learner')));
+	return row?.at ?? null;
+}
+
+const messageThat = (...conditions: (SQL | undefined)[]) =>
+	db
+		.select({ id: messages.id })
+		.from(messages)
+		.where(and(eq(messages.lessonId, lessons.id), ...conditions));
+const byLearner = eq(messages.author, 'learner');
+const isUnreviewed = or(isNull(lessons.reviewedUpTo), gt(messages.id, lessons.reviewedUpTo));
+
+/** Lessons to go on with, the latest first: written in since `since`, or not answered at all. */
+export async function listLessonsSince(courseId: string, since: Date) {
+	const isAnswered = exists(messageThat(byLearner));
+	const rows = await db
+		.select({
+			id: lessons.id,
+			title: lessons.title,
+			unit: lessons.unit,
+			isAnswered: isAnswered.mapWith(Boolean)
+		})
+		.from(lessons)
+		.where(
+			and(
+				eq(lessons.courseId, courseId),
+				or(
+					notExists(messageThat(byLearner)),
+					and(
+						exists(messageThat(byLearner, isUnreviewed)),
+						exists(messageThat(gt(messages.createdAt, since)))
+					)
+				)
+			)
+		)
+		.orderBy(desc(lessons.id));
+	return rows.map((row) => ({ ...row, title: titleOf(row) }));
+}
+
 /** Unreviewed lessons in which nobody has written since `before`, oldest first, a few at a time. */
 export async function listAbandonedLessons(courseId: string, before: Date) {
-	const messageThat = (...conditions: (SQL | undefined)[]) =>
-		db
-			.select({ id: messages.id })
-			.from(messages)
-			.where(and(eq(messages.lessonId, lessons.id), ...conditions));
 	const rows = await db
 		.select({ id: lessons.id })
 		.from(lessons)
@@ -159,12 +208,7 @@ export async function listAbandonedLessons(courseId: string, before: Date) {
 			and(
 				eq(lessons.courseId, courseId),
 				notExists(messageThat(gt(messages.createdAt, before))),
-				exists(
-					messageThat(
-						eq(messages.author, 'learner'),
-						or(isNull(lessons.reviewedUpTo), gt(messages.id, lessons.reviewedUpTo))
-					)
-				)
+				exists(messageThat(byLearner, isUnreviewed))
 			)
 		)
 		.orderBy(asc(lessons.id))
