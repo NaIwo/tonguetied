@@ -8,6 +8,8 @@ export type Spoken = {
 	language: string;
 	/** A woman if left out. */
 	voice?: Voice;
+	/** Where its sound is, if it is not to be known what it says. The text is empty then. */
+	address?: string;
 };
 
 /** The languages the voices in `voice/` can speak well enough. */
@@ -37,8 +39,8 @@ export function speakable(text: string) {
 }
 
 /** Where the sound of a line is. */
-export const addressOf = ({ text, language, voice = 'woman' }: Spoken) =>
-	`/voice/${language}/${voice}?${new URLSearchParams({ text })}`;
+export const addressOf = ({ text, language, voice = 'woman', address }: Spoken) =>
+	address ?? `/voice/${language}/${voice}?${new URLSearchParams({ text })}`;
 
 /** Long enough to sound like one thought, short enough not to wait long for the first one. */
 const LINE_LENGTH = 220;

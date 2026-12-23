@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { readAnswer } from '#lib/exercises/check.ts';
+import type { Exercise } from '#lib/exercises/types.ts';
 import type { ClipKind } from '#lib/listening.ts';
 import { ClaudeError, explainFailure } from '#lib/server/claude.ts';
 import { currentJob, lastFailure, onlyOnce } from '#lib/server/jobs.ts';
@@ -12,8 +13,8 @@ import {
 	roundOf,
 	type Clip
 } from '#lib/server/listening/store.ts';
-import { askForClip, clipJob, startClip } from '#lib/server/listening/writer.ts';
-import { answerExercise, readRound } from '#lib/server/practice/rounds.ts';
+import { askForClip, clipJob, startClip, unseen } from '#lib/server/listening/writer.ts';
+import { answerExercise, exercisesOf, readRound, type Round, type Shown } from '#lib/server/practice/rounds.ts';
 import { judgeAnswer } from '#lib/server/practice/writer.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
@@ -28,6 +29,27 @@ async function requireClip(locals: App.Locals, id: string) {
 	const clip = await findClip(learner.courseId, id);
 	if (!clip) error(404);
 	return { learner, clip };
+}
+
+/** The exercise a form is about. */
+async function requireExercise(round: Round | null, data: FormData) {
+	const number = Number(field(data, 'number'));
+	const isThere = round && (await readRound(round)).some((one) => one.number === number);
+	if (!isThere) error(404);
+	return { round, number };
+}
+
+/** Which lines can be read: those of the exercises that are done, unless another one asks about them. */
+async function seenIn(round: Round, shown: Shown[]) {
+	const places = (one: Exercise | undefined) => {
+		if (one?.kind === 'details') return one.fields.map(({ line }) => line);
+		return one && 'line' in one && one.line !== undefined ? [one.line] : [];
+	};
+	const contents = await exercisesOf(round.id);
+	const isDone = (index: number) => Boolean(shown[index]?.result);
+	const asked = contents.flatMap((one, index) => (isDone(index) ? [] : places(one)));
+	const done = contents.flatMap((one, index) => (isDone(index) ? places(one) : []));
+	return new Set(done.filter((line) => !asked.includes(line)));
 }
 
 /** The words of every line that can be saved, each once. */
@@ -50,17 +72,25 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const round = await roundOf(clip.id);
 	const exercises = round && clip.lines.length ? await readRound(round) : [];
 	const open = exercises.filter(({ result }) => !result);
-	const { id, title, situation, about, lines } = clip;
+	/** Whether what is said can be read: when nothing has to be answered by ear any more. */
+	const isOpen = open.every(({ helped }) => helped);
+	const seen = round && !isOpen ? await seenIn(round, exercises) : null;
+	const hidden = seen && unseen(clip.lines, learner.learning.code);
+	const lines = hidden
+		? clip.lines.map((line, index) => (seen.has(index) ? line : hidden[index]!))
+		: clip.lines;
+	const { id, title, situation, about } = clip;
+	const wanted = Number(url.searchParams.get('n'));
+	const isThere = exercises.some(({ number }) => number === wanted);
 	return {
 		...{ id, title, situation, about, lines, exercises },
 		mode: round?.mode ?? 'choose',
 		wantsExercises: Boolean(round),
 		/** The one that was asked for, or the first one that is left. */
-		number: Number(url.searchParams.get('n')) || (open[0]?.number ?? null),
-		/** Whether what is said can be read: when nothing has to be answered by ear any more. */
-		isOpen: open.every(({ helped }) => helped),
+		number: isThere ? wanted : (open[0]?.number ?? null),
+		isOpen,
 		wantsTranscript: url.searchParams.has('transcript'),
-		words: await wordsIn(learner, clip),
+		words: isOpen ? await wordsIn(learner, clip) : [],
 		writing: lines.length ? null : writing,
 		failure: lines.length ? null : lastFailure(clipJob(id)),
 		learning: learner.learning,
@@ -83,10 +113,8 @@ export const actions: Actions = {
 
 	answer: async ({ request, locals, params }) => {
 		const { clip } = await requireClip(locals, params.clip);
-		const round = await roundOf(clip.id);
-		if (!round) error(404);
 		const data = await readForm(request);
-		const number = Number(field(data, 'number'));
+		const { round, number } = await requireExercise(await roundOf(clip.id), data);
 		const answer = data.has('skip') ? '' : readAnswer(data);
 		if (!answer.trim() && !data.has('skip')) return fail(400, { number, answerError: 'Nothing yet.' });
 		await answerExercise(round, number, answer, data.has('helped'));
@@ -96,9 +124,8 @@ export const actions: Actions = {
 	/** "Mine is right too." */
 	dispute: async ({ request, locals, params }) => {
 		const { learner, clip } = await requireClip(locals, params.clip);
-		const round = await roundOf(clip.id);
-		if (!round) error(404);
-		const number = Number(field(await readForm(request), 'number'));
+		const data = await readForm(request);
+		const { round, number } = await requireExercise(await roundOf(clip.id), data);
 		if (!claudeLimit.hit(learner.userId)) return fail(429, { number, answerError: TOO_MANY_REQUESTS });
 		try {
 			const heard = clip.lines.map(({ speaker, text }) => `${speaker}: ${text}`).join('\n');

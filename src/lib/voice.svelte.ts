@@ -129,7 +129,7 @@ class Player {
 		this.state = 'waiting';
 		this.#isStandIn = false;
 		const people = new Set(this.lines.map(({ voice }) => voice ?? 'woman')).size;
-		const hasStandIn = people === 1 && this.#own.includes(line.language);
+		const hasStandIn = people === 1 && line.text !== '' && this.#own.includes(line.language);
 		// What the server knew when the page was loaded may be old.
 		const isWorthIt = !hasStandIn || (this.#isUp && Date.now() > this.#restUntil);
 		if (!SPOKEN_LANGUAGES.includes(line.language) || !isWorthIt)

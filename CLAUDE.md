@@ -37,6 +37,10 @@ when it starts.
   shown, or when they say so (`/path`), and then what was prepared for it is dropped. `server/ways.ts`
   decides what Today offers first. Prompts that have ideas take `pathFor`, which is empty for people
   who do not follow the path. Nothing is ever locked, and no level changes by itself.
+- `clean-up.ts` drops what nobody can use any more, at the start and once a day; `delete.ts` is for what
+  people delete themselves. Everything of theirs hangs on `users` or `courses` with a cascade.
+- Change settings through `changeSettings` (`learner.ts`): it drops what was prepared with the old ones,
+  and nothing when all stays the same. Put what makes something new and costs something into `onlyOnce`.
 - What has to be chosen before the first lesson is in `src/lib/choices.ts`. `requireLearner` sends
   people there, one question at a time, and the same pages are in the settings.
 - `learner.ts` holds what the app knows about a person: level, interests, skills, mistakes. Every
@@ -70,7 +74,8 @@ when it starts.
 - `listening/` has recordings with exercises, played while the rest is still being written. `plan.ts` says
   how long and how many, `script.ts` reads the answer, drops what does not hold together and makes up for
   missing exercises from the script. Keep what is asked for before the first line simple: Claude would
-  think for a minute first.
+  think for a minute first. What is said goes to the browser only once it may be read; until then lines are
+  heard by number.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
