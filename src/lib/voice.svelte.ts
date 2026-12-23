@@ -254,7 +254,7 @@ class Player {
 	}
 	/** Only where several people talk does it matter that the voice is a woman's. */
 	#addressOf(line: Spoken) {
-		const isAnybody = (line.voice ?? 'woman') === 'woman' && this.#people === 1;
+		const isAnybody = !line.as && (line.voice ?? 'woman') === 'woman' && this.#people === 1;
 		return addressOf(isAnybody ? { ...line, voice: this.#narrator } : line, this.#tag);
 	}
 
