@@ -76,7 +76,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		failure: lastFailure(key),
 		exercises,
 		isOver,
-		next: isOver ? await nextStep(learner, 'practice') : null,
+		next: isOver ? await nextStep(learner, 'practice', round.unit) : null,
 		words: offered.map((term) => ({ term, isSaved: saved.has(term) })),
 		languages: {
 			learning: learning.code,

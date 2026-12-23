@@ -60,7 +60,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		lessonId: lesson.id,
 		title: titleOf(lesson),
 		summary,
-		next: summary ? await nextStep(learner, 'lesson') : null,
+		next: summary ? await nextStep(learner, 'lesson', lesson.unit) : null,
 		/** How much of the summary is not in the vocabulary yet. */
 		toSave: toRemember.filter((term) => !saved.has(term)).length,
 		extras: Object.fromEntries(

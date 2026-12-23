@@ -3,16 +3,39 @@
 	// there is to do here. Today for those who are on no unit.
 	import type { Snippet } from 'svelte';
 	import type { Step } from '#lib/server/ways.ts';
+	import Icon from './Icon.svelte';
 	import UnitWay from './UnitWay.svelte';
 
 	let { next, children }: { next: Step | null; children?: Snippet } = $props();
 </script>
 
+{#if next?.turn}
+	<p class="muted">
+		{#if next.turn.done}
+			<span><Icon name="check" /><span class="visually-hidden">Done:</span> {next.turn.done}</span>
+		{/if}
+		<span>Next: {next.turn.next}</span>
+	</p>
+{/if}
 <div class="buttons">
 	{#if next}
-		<UnitWay {...next} main />
+		<UnitWay way={next.way} unit={next.unit} openLesson={next.openLesson} main />
 	{:else}
 		<a class="button" href="/today">Today</a>
 	{/if}
 	{@render children?.()}
 </div>
+
+<style>
+	p,
+	p > span {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.2rem 1rem;
+	}
+
+	p > span {
+		gap: 0.35rem;
+	}
+</style>

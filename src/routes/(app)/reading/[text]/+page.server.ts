@@ -95,7 +95,7 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 		canBeEasier: isEasierPossible(learner, text, pages),
 		isPlain: Boolean(cookies.get(PLAIN)),
 		isFinished: Boolean(text.finishedAt),
-		next: text.finishedAt && number === pages ? await nextStep(learner, 'reading') : null,
+		next: text.finishedAt && number === pages ? await nextStep(learner, 'reading', text.unit) : null,
 		/** Another one like it, unless they have brought it themselves. */
 		more: text.request && {
 			about: 'about' in text.request ? text.request.about : '',

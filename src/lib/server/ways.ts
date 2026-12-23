@@ -1,5 +1,6 @@
 // The ways into a unit of the path: what somebody has done in it, and what to do next.
 import { and, eq, exists, isNotNull, isNull, max } from 'drizzle-orm';
+import { findUnit } from '../path.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
 import { getPath } from './path.ts';
@@ -83,12 +84,28 @@ export async function nextIn(courseId: string, unit: string, last: Way[] = []): 
 	return { main: mainWay(done, listens), openLesson };
 }
 
-export type Step = { unit: string; way: Way; openLesson: string | null };
+export type Step = {
+	unit: string;
+	way: Way;
+	openLesson: string | null;
+	/** Only when it belongs to another unit than what is over: that one, if it is done, and this one. */
+	turn: { done: string | null; next: string } | null;
+};
 
-/** What to go on with in their unit when something is over. Null for those without one. */
-export async function nextStep(learner: Learner, just?: Way): Promise<Step | null> {
-	const unit = learner.followPath ? (await getPath(learner)).unit : null;
+/**
+ * What to go on with in their unit when something is over: `just`, which was for the unit `of`. Null
+ * for those without a unit.
+ */
+export async function nextStep(
+	learner: Learner,
+	just?: Way,
+	of: string | null = null
+): Promise<Step | null> {
+	if (!learner.followPath) return null;
+	const { unit, states } = await getPath(learner);
 	if (!unit) return null;
+	const before = of === unit.id ? null : findUnit(of);
+	const done = before && states.get(before.id) === 'done' ? before.title : null;
 	const { main, openLesson } = await nextIn(learner.courseId, unit.id, just && [just]);
-	return { unit: unit.id, way: main, openLesson };
+	return { unit: unit.id, way: main, openLesson, turn: before && { done, next: unit.title } };
 }

@@ -207,7 +207,7 @@ it('knows what has been done in a unit', async () => {
 
 it('leads on from what is over', async () => {
 	const learner = await newLearner('path-leads');
-	const step = { unit: 'first-words', openLesson: null };
+	const step = { unit: 'first-words', openLesson: null, turn: null };
 	expect(await nextStep(learner)).toEqual({ ...step, way: 'lesson' });
 	expect(await nextStep(learner, 'lesson')).toEqual({ ...step, way: 'practice' });
 	expect(await nextStep(learner, 'practice')).toEqual({ ...step, way: 'lesson' });
@@ -218,6 +218,17 @@ it('leads on from what is over', async () => {
 		.returning();
 	expect(await nextStep(learner, 'reading')).toEqual({ ...step, way: 'lesson', openLesson: lesson!.id });
 	expect(await nextStep({ ...learner, followPath: false })).toBeNull();
+
+	// What is over was for a unit that is over, too.
+	expect((await nextStep(learner, 'practice', 'first-words'))?.turn).toBeNull();
+	await setUnitState(learner.courseId, 'first-words', 'done');
+	expect(await nextStep(learner, 'practice', 'first-words')).toMatchObject({
+		unit: 'about-me',
+		turn: { done: 'First words', next: 'About me' }
+	});
+	expect((await nextStep(learner, 'practice'))?.turn).toBeNull();
+	await setUnitState(learner.courseId, 'first-words', 'skipped');
+	expect((await nextStep(learner, 'practice', 'first-words'))?.turn).toEqual({ done: null, next: 'About me' });
 });
 
 it('tells what has gone well once from what is sure', async () => {

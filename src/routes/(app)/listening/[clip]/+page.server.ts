@@ -88,7 +88,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		/** The one that was asked for, or the first one that is left. */
 		number: isThere ? wanted : (open[0]?.number ?? null),
 		isOpen,
-		next: lines.length ? await nextStep(learner, 'listening') : null,
+		next: lines.length ? await nextStep(learner, 'listening', clip.unit) : null,
 		wantsTranscript: url.searchParams.has('transcript'),
 		words: isOpen ? await wordsIn(learner, clip) : [],
 		writing: lines.length ? null : writing,
