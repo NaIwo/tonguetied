@@ -35,6 +35,8 @@
 
 	/** With a key that can be read. */
 	const natural = $derived(data.natural?.isLost ? null : data.natural);
+	/** What went wrong since the page was loaded comes with the layout, and leaves alone what is picked. */
+	const problem = $derived(natural && (data.voice.problem ?? natural.problem));
 	/** As picked, before it is saved. */
 	let quality = $derived<Quality | undefined>(natural?.quality);
 	let cast = $derived<Partial<Record<Voice, string>>>(
@@ -101,6 +103,9 @@
 						onpick={(picked) => (quality = picked as Quality)}
 					/>
 				{/if}
+				{#if problem && quality !== 'off'}
+					<p class="error" role="alert">{PROBLEMS[problem]} This computer reads for now.</p>
+				{/if}
 				<p class="sample">
 					<span {lang} dir="auto">{sample}</span>
 					{#if !natural || quality === 'off'}<Speak text={sample} language={lang} />{/if}
@@ -163,9 +168,6 @@
 	<section class="panel" aria-labelledby="key-title">
 		<h2 id="key-title">ElevenLabs</h2>
 		{#if natural}
-			{#if natural.problem}
-				<p class="error">{PROBLEMS[natural.problem]} This computer reads for now.</p>
-			{/if}
 			{#if natural.balance}
 				{const { left, of, renewsAt } = $derived(natural.balance)}
 				<p>
@@ -176,7 +178,7 @@
 			{:else if natural.voices}
 				<p>Your key does not say how many credits are left.</p>
 			{/if}
-			<details open={Boolean(form?.keyError) || natural.problem === 'key'}>
+			<details open={Boolean(form?.keyError) || problem === 'key'}>
 				<summary class="link">Use another key</summary>
 				<div class="more">
 					{@render advice()}

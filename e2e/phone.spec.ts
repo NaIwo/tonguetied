@@ -581,8 +581,11 @@ test('voices of ElevenLabs', async ({ page }) => {
 	await expectComfortable(page);
 	await connect('sk_test_no_credits_', 'Replace');
 	await expect(page.getByLabel('Key', { exact: true })).toHaveValue('');
+	// Why it cannot be heard is said at once, and what was picked stays.
+	await page.getByLabel('Woman', { exact: true }).selectOption('Lucía');
 	await page.getByRole('button', { name: 'Listen: Man, Pablo' }).tap();
 	await expect(page.getByText(/credits for your key are used up/)).toBeVisible();
+	await expect(page.getByLabel('Woman', { exact: true })).toHaveValue('Lucia0000000000');
 	await page.goto('/words');
 	const notice = page.getByRole('status').filter({ hasText: 'used up' });
 	await expect(notice).toBeVisible();

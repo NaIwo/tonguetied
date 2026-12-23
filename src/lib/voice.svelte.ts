@@ -24,8 +24,8 @@ class Player {
 	#isUp = $state(false);
 	/** Which voices these are, see `addressOf`. */
 	#tag = '';
-	/** Called whenever something has been heard. */
-	onheard = () => {};
+	/** Called whenever a sound of the app has come, or has not. */
+	onanswer = () => {};
 	/** Languages the browser has voices for. Empty on the server and without JavaScript. */
 	#own = $state.raw<string[]>([]);
 
@@ -147,7 +147,7 @@ class Player {
 			if (turn !== this.#turn) return;
 			this.state = 'playing';
 			this.#prepare(index + 1);
-			this.onheard();
+			this.onanswer();
 		};
 		audio.onwaiting = () => {
 			if (turn === this.#turn && this.state === 'playing') this.state = 'waiting';
@@ -155,7 +155,9 @@ class Player {
 		audio.onended = () => this.#goOn(turn);
 		audio.onerror = () => {
 			if (turn !== this.#turn) return;
-			this.#restUntil = Date.now() + REST;
+			this.onanswer();
+			// One voice that cannot be tried out says nothing about the others.
+			if (!line.as) this.#restUntil = Date.now() + REST;
 			if (hasStandIn) this.#standIn(line, turn);
 			else this.#fail();
 		};

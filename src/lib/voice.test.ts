@@ -182,7 +182,7 @@ it('asks for the voices it was told about', () => {
 	player.play([es('uno')]);
 	expect(parameter('v')).toBeNull();
 	player.setUp({ speed: 100, isUp: true, tag: 'abc' });
-	const heard = vi.spyOn(player, 'onheard');
+	const heard = vi.spyOn(player, 'onanswer');
 	player.play([{ ...es('uno'), as: 'Lucia' }]);
 	expect(['v', 'as'].map(parameter)).toEqual(['abc', 'Lucia']);
 	expect(heard).not.toHaveBeenCalled();
@@ -191,9 +191,17 @@ it('asks for the voices it was told about', () => {
 });
 
 it('has nobody stand in for a voice that is being tried out', () => {
+	// Nothing is left of what went wrong before.
+	vi.advanceTimersByTime(60_001);
 	setUp({ voices: ['es-ES'] });
 	player.play([{ ...es('uno'), as: 'Lucia' }]);
+	const answered = vi.spyOn(player, 'onanswer');
 	FakeAudio.last.onerror?.();
 	expect(player.state).toBe('failed');
+	expect(answered).toHaveBeenCalledOnce();
 	expect(said).toEqual([]);
+	// The others are not given up for it.
+	player.play([es('dos')]);
+	expect(FakeAudio.last.src).toContain('dos');
+	expect(player.state).toBe('waiting');
 });
