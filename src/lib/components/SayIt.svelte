@@ -7,6 +7,12 @@
 
 	let { text, language, meaning, model }: ToSay = $props();
 
+	function open({ currentTarget }: MouseEvent & { currentTarget: HTMLElement }) {
+		// Safari does not do it by itself, and then the focus would have nowhere to go back to.
+		currentTarget.focus();
+		say.open = { text, language, ...(meaning && { meaning }), ...(model && { model }) };
+	}
+
 	/** There is nothing to press without JavaScript. */
 	let isAlive = $state(false);
 	$effect(() => {
@@ -20,7 +26,7 @@
 		class="round"
 		aria-haspopup="dialog"
 		aria-label="Say it: {text.length > 60 ? `${text.slice(0, 60)}…` : text}"
-		onclick={() => (say.open = { text, language, ...(meaning && { meaning }), ...(model && { model }) })}
+		onclick={open}
 	>
 		<Icon name="microphone" />
 	</button>
