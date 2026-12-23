@@ -441,3 +441,15 @@ test('listening to something and answering', async ({ page }) => {
 	await page.getByRole('button', { name: 'Another one about this' }).tap();
 	await expect(page.getByRole('heading', { name: 'Otra mesa' })).toBeVisible();
 });
+
+test('listening while the rest is written', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/listening');
+	await page.getByLabel('What about?').fill('slowly');
+	await page.getByRole('button', { name: 'Make it' }).tap();
+	const player = page.getByRole('region', { name: 'Player' });
+	await expect(player.getByText('1 / 3…')).toBeVisible();
+	await expect(page.getByText('The exercises come in a moment.')).toBeVisible();
+	await expectComfortable(page);
+	await expect(page.getByText('What does Ana want?')).toBeVisible();
+});

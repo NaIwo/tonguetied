@@ -32,8 +32,8 @@
 		lines.map(({ text, spoken, voice }): Spoken => ({ text: spoken || text, language: lang, voice }))
 	);
 	$effect(() => {
-		const isComplete = data.lines.length > 0;
-		untrack(() => tape.fill(spoken, isComplete));
+		const [written, isComplete] = [spoken, data.lines.length > 0];
+		untrack(() => tape.fill(written, isComplete));
 	});
 	$effect(() => tape.follow());
 

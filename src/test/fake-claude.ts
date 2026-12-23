@@ -105,9 +105,13 @@ if (options.resume === '00000000-0000-4000-8000-000000000000') {
 
 const schema = options['json-schema'] ?? '';
 const system = options['system-prompt'] ?? '';
-const write = (parts: string[]) => {
+/** Can stop for some seconds after a number of parts. */
+const write = (parts: string[], breakAfter = Infinity) => {
 	print({ type: 'stream_event', event: { type: 'message_start' } });
-	for (const part of parts) say(part);
+	for (const [index, part] of parts.entries()) {
+		if (index === breakAfter) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);
+		say(part);
+	}
 	print({ type: 'result', is_error: false, result: parts.join('') });
 };
 
@@ -216,7 +220,7 @@ function writeClip() {
 			asked.includes(`× ${kind}`) ? [`${JSON.stringify(exercise)}\n`] : []
 		)
 	];
-	write(parts);
+	write(parts, about === 'slowly' ? 4 : undefined);
 }
 if (options.model === 'no-reviews' && schema.includes('"summary"')) process.exit(3);
 if (schema.includes('"greeting"')) {
