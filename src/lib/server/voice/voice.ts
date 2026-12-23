@@ -21,9 +21,10 @@ const sounds = new SoundCache();
 const keyOf = ({ text, language, voice = 'woman' }: Spoken) =>
 	createHash('sha256').update(JSON.stringify([MODEL, language, voice, text])).digest('hex');
 
-const keeper = (key: string, isPaid: boolean) => (sound: Buffer) =>
+/** What somebody has paid for goes with their account. */
+const keeper = (key: string, userId?: string) => (sound: Buffer) =>
 	sounds
-		.write(key, sound, isPaid)
+		.write(key, sound, userId)
 		.catch((error) => console.error(`Sounds cannot be kept: ${describeError(error)}`));
 
 /** `busy` when this person has asked for too much, `silent` when nobody can read it now. */
@@ -51,7 +52,7 @@ export async function soundOf(userId: string, line: Spoken, mayBuy = true): Prom
 		if (mayBuy) {
 			if (!voiceLimit.hit(userId)) return 'busy';
 			isCounted = true;
-			const sound = await buy(offer, keeper(offer.key, true));
+			const sound = await buy(offer, keeper(offer.key, userId));
 			if (sound) return { key: offer.key, sound, isStandIn: false };
 		}
 	}
@@ -69,7 +70,7 @@ export async function soundOf(userId: string, line: Spoken, mayBuy = true): Prom
 	const late = new Promise<Unheard>((resolve) => {
 		timer = setTimeout(resolve, PATIENCE, 'silent');
 	});
-	return Promise.race([readNow(userId, { key, line, tappedAt }, keeper(key, false)).then(heard), late])
+	return Promise.race([readNow(userId, { key, line, tappedAt }, keeper(key)).then(heard), late])
 		.catch((error): Unheard => {
 			console.error(`Nothing to hear: ${describeError(error)}`);
 			return 'silent';
@@ -85,7 +86,7 @@ export async function prepareSounds(userId: string, lines: Spoken[]) {
 	for (const { text, ...rest } of lines) {
 		const line = { ...rest, text: speakable(text) };
 		const key = keyOf(line);
-		if (line.text && !(await sounds.has(key))) readLater({ key, line }, keeper(key, false));
+		if (line.text && !(await sounds.has(key))) readLater({ key, line }, keeper(key));
 	}
 }
 
@@ -97,7 +98,7 @@ export async function getVoice(userId: string) {
 	return {
 		isUp: isUp || isNatural,
 		isNatural,
-		tag: natural && isNatural ? tagOf(natural) : TAG,
+		tag: natural && isNatural ? tagOf(natural, userId) : TAG,
 		/** What they have not been told yet. */
 		problem: natural && natural.quality !== 'off' && !natural.isTold ? natural.problem : null
 	};

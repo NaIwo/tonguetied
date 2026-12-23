@@ -36,7 +36,7 @@ afterAll(async () => {
 beforeEach(async () => {
 	vi.stubEnv('ELEVENLABS_URL', natural.url);
 	vi.stubEnv('VOICE_URL', local.url);
-	vi.stubEnv('TONGUETIED_SECRET', 'only for tests');
+	vi.stubEnv('TONGUETIED_SECRET', 'only for tests, and long enough to count');
 	natural.said.length = natural.asked.length = local.heard.length = 0;
 	natural.voices = VOICES;
 	natural.until = Promise.resolve();
@@ -94,7 +94,7 @@ describe('a key', () => {
 
 	it('has to be entered again when the secret of the server has changed', async () => {
 		const ola = await somebody(GOOD_KEY);
-		vi.stubEnv('TONGUETIED_SECRET', 'another');
+		vi.stubEnv('TONGUETIED_SECRET', 'another one, also long enough to count');
 		expect(await getNatural(ola)).toMatchObject({ key: null });
 		expect(await getVoice(ola)).toMatchObject({ isNatural: false, problem: null });
 		expect(await hear(ola, 'Hola')).toBe('woman: Hola');
@@ -121,7 +121,7 @@ describe('a key', () => {
 		expect((await getNatural(ola))?.monthLimit).toBe(7);
 		await hear(ola, 'Hola');
 		await db.delete(users).where(eq(users.id, ola));
-		for (const table of [apiKeys, naturalVoices, purchases])
+		for (const table of [apiKeys, naturalVoices, purchases, sounds])
 			expect(await db.$count(table, eq(table.userId, ola))).toBe(0);
 	});
 });
@@ -139,7 +139,7 @@ describe('reading with a key', () => {
 		expect(await spentThisMonth(ola)).toBe(11 * 80);
 		await hear(ola, 'Buenos días', { voice: 'man' });
 		expect(natural.said).toHaveLength(2);
-		expect(await db.$count(sounds, eq(sounds.isPaid, true))).toBe(2);
+		expect(await db.$count(sounds, eq(sounds.userId, ola))).toBe(2);
 	});
 
 	it('never costs anybody else anything', async () => {
@@ -151,6 +151,18 @@ describe('reading with a key', () => {
 		expect(await hear(jan, 'Hola')).toBe('woman: Hola');
 		expect(await getVoice(jan)).toMatchObject({ isNatural: false });
 		expect(await spentThisMonth(jan)).toBe(0);
+	});
+
+	it('does not tell others what somebody has had read', async () => {
+		const [ola, jan] = [await somebody(GOOD_KEY), await somebody(GOOD_KEY)];
+		await hear(ola, 'Tengo miedo');
+		expect(await soundOf(jan, line('Tengo miedo', { as: 'Lucia0000000000' }), false)).toBe('silent');
+	});
+
+	it('only reads with voices of the account', async () => {
+		const ola = await somebody(GOOD_KEY);
+		expect(await hear(ola, 'Hola', { as: 'Nobody00000000' })).toBe('silent');
+		expect(natural.said).toEqual([]);
 	});
 
 	it('uses the cheaper model, or none', async () => {

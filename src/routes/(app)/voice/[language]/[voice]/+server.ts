@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { VOICES } from '#lib/listening.ts';
 import { isVoiceId } from '#lib/server/elevenlabs.ts';
 import { answerWith } from '#lib/server/voice/answer.ts';
+import { isOwnTag } from '#lib/server/voice/natural.ts';
 import { requireUser } from '#lib/server/user.ts';
 import { speakable, SPEECH_MAX, SPOKEN_LANGUAGES } from '#lib/speech.ts';
 import type { RequestHandler } from './$types';
@@ -21,5 +22,7 @@ export const GET: RequestHandler = async ({ params, url, request, locals }) => {
 
 	const line = { text, language: params.language, voice, ...(as && { as, purpose: 'trial' as const }) };
 	const caching = `private, max-age=${KEEP}, immutable`;
-	return answerWith(line, requireUser(locals).id, request, caching);
+	const userId = requireUser(locals).id;
+	const isKnown = isOwnTag(url.searchParams.get('v') ?? '', userId);
+	return answerWith(line, { userId, request, isKnown, caching });
 };

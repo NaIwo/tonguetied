@@ -618,12 +618,12 @@ export const sounds = pgTable(
 		key: text().primaryKey(),
 		sound: bytes().notNull(),
 		size: integer().notNull(),
-		/** Somebody has paid for it, so it goes last. */
-		isPaid: boolean().notNull().default(false),
+		/** Who has paid for it, if anybody. Then it is theirs alone, and goes last. */
+		userId: uuid().references(() => users.id, { onDelete: 'cascade' }),
 		/** Right to about a day. */
 		usedAt: timestamp({ withTimezone: true }).notNull().defaultNow()
 	},
-	(table) => [index().on(table.usedAt)]
+	(table) => [index().on(table.usedAt), index().on(table.userId)]
 );
 
 /** Keys of people for services they pay for. Encrypted, see secrets.ts. */

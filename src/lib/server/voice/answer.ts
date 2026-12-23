@@ -3,11 +3,20 @@ import type { Spoken } from '#lib/speech.ts';
 import { partOf } from './range.ts';
 import { soundOf } from './voice.ts';
 
+type Asked = {
+	userId: string;
+	request: Request;
+	/** Whether the address holds something that only a page of theirs can know. */
+	isKnown: boolean;
+	caching: string;
+};
+
 /** Answers with the sound of a line. What has not been read before counts towards a limit, see limits.ts. */
-export async function answerWith(line: Spoken, userId: string, request: Request, caching: string) {
+export async function answerWith(line: Spoken, { userId, request, isKnown, caching }: Asked) {
 	// A link on another page must not make anybody pay. Browsers say where they were asked, unless
-	// the connection is not encrypted; then the cookie at least does not come from everywhere.
-	const mayBuy = (request.headers.get('sec-fetch-site') ?? 'same-origin') === 'same-origin';
+	// the connection is not encrypted.
+	const site = request.headers.get('sec-fetch-site');
+	const mayBuy = site ? site === 'same-origin' : isKnown;
 	const heard = await soundOf(userId, line, mayBuy);
 	if (heard === 'busy') error(429, 'Too Many Requests');
 	if (heard === 'silent') error(503, 'Service Unavailable');

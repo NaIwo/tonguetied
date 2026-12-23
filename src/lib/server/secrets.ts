@@ -1,6 +1,6 @@
 // Encrypts what people entrust to the app, such as a key for ElevenLabs. The key for that is not in
 // the database, so that a copy of the database alone gives nothing away.
-import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { linkSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { describeError } from './log.ts';
 
@@ -11,6 +11,8 @@ const VERSION = 1;
 const NONCE = 12;
 const TAG = 16;
 const LENGTH = 32;
+/** Whoever has a copy of the database can try out short ones. */
+const SECRET_MIN = 32;
 
 /** The one that is made up at the first start. Never replaced: it may be the wrong volume. */
 function fromFile(path: string) {
@@ -44,6 +46,8 @@ function masterKey() {
 	const from = secret ? `secret:${secret}` : `file:${path ?? ''}`;
 	if (known?.from === from) return known.key;
 	if (!secret && !path) throw new Error('Neither TONGUETIED_SECRET nor SECRET_FILE is set');
+	if (secret && secret.length < SECRET_MIN)
+		throw new Error(`TONGUETIED_SECRET needs at least ${SECRET_MIN} characters`);
 	const key = secret ? scryptSync(secret, 'tonguetied', LENGTH) : fromFile(path as string);
 	known = { from, key };
 	return key;
@@ -61,6 +65,19 @@ export function canKeepSecrets() {
 }
 
 const describe = ({ userId, purpose }: Place) => Buffer.from(JSON.stringify([VERSION, userId, purpose]));
+
+/** Something only the pages of this person can know, and which tells nothing. */
+export const stampOf = (place: Place) =>
+	createHmac('sha256', masterKey()).update('stamp').update(describe(place)).digest('base64url').slice(0, 22);
+
+export function isStamp(text: string, place: Place) {
+	try {
+		const [given, right] = [Buffer.from(text), Buffer.from(stampOf(place))];
+		return given.length === right.length && timingSafeEqual(given, right);
+	} catch {
+		return false;
+	}
+}
 
 export function seal(secret: string, place: Place) {
 	const nonce = randomBytes(NONCE);

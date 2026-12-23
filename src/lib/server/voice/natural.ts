@@ -15,7 +15,7 @@ import {
 } from '../elevenlabs.ts';
 import { describeError } from '../log.ts';
 import { apiKeys, naturalVoices } from '../schema.ts';
-import { seal, unseal } from '../secrets.ts';
+import { isStamp, seal, stampOf, unseal } from '../secrets.ts';
 import { castFor } from './cast.ts';
 import { giveBack, reserve } from './costs.ts';
 import { asSound } from './sound.ts';
@@ -55,8 +55,13 @@ export const modelOf = ({ key, quality, problem }: Natural) =>
 	key && quality !== 'off' && !isLasting(problem) ? MODELS[quality] : null;
 
 /** Other voices must not have the address of these, as browsers keep sounds for long. */
-export const tagOf = (natural: Natural) =>
-	createHash('sha256').update(JSON.stringify([modelOf(natural), natural.casts])).digest('hex').slice(0, 8);
+export function tagOf(natural: Natural, userId: string) {
+	const voices = createHash('sha256').update(JSON.stringify([modelOf(natural), natural.casts])).digest('hex');
+	return `${voices.slice(0, 8)}.${stampOf(placeOf(userId))}`;
+}
+
+/** Whether a tag comes from a page of theirs, even if they have chosen other voices since. */
+export const isOwnTag = (tag: string, userId: string) => isStamp(tag.split('.')[1] ?? '', placeOf(userId));
 
 /** What somebody does not have to be asked again. Only ever for a while. */
 class Memory<Value> {
@@ -210,7 +215,7 @@ async function findCast(userId: string, natural: Natural, language: string) {
 
 export type Offer = {
 	userId: string;
-	/** Of the sound. The same for everybody who has it read by the same voice. */
+	/** Of the sound. Of this person alone, or others could find out what they have had read. */
 	key: string;
 	/** Whether something is known to have gone wrong since the last time. */
 	hadProblem: boolean;
@@ -234,7 +239,9 @@ export async function offerFor(
 	if (!cast && !as) return 'unknown';
 	const id = as ?? cast?.[voice]?.id;
 	if (!id) return null;
-	const key = createHash('sha256').update(JSON.stringify([PROVIDER, model, language, id, text])).digest('hex');
+	if (as && !(await getAccount(userId, natural))?.voices.some((one) => one.id === as)) return 'unknown';
+	const parts = [PROVIDER, userId, model, language, id, text];
+	const key = createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 	const speech = { text, language, voice: id, model };
 	return { userId, key, hadProblem: natural.problem !== null, secret: natural.key, speech, purpose };
 }
