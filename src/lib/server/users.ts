@@ -32,6 +32,16 @@ export async function authenticate(username: string, password: string): Promise<
 	return (await verifyPassword(user?.passwordHash, password)) && user ? user : null;
 }
 
+/** The person with the first account: whoever has set up the app. */
+export async function getOwner() {
+	const [owner] = await db
+		.select({ id: users.id, name: users.name })
+		.from(users)
+		.orderBy(users.id)
+		.limit(1);
+	return owner ?? null;
+}
+
 export const renameUser = (id: string, name: string) =>
 	db.update(users).set({ name }).where(eq(users.id, id));
 

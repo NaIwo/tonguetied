@@ -65,6 +65,9 @@ export function currentJob(key: string) {
 /** Why the latest job with this key failed, until the next one starts. */
 export const lastFailure = (key: string) => failures.get(key)?.reason ?? null;
 
+/** What failed can start by itself again, as the reason is gone. */
+export const forgetFailures = () => failures.clear();
+
 const PAUSE = 60_000;
 /** For what starts by itself when a page is opened: not again at once, but not never either. */
 export const hasJustFailed = (key: string) => Date.now() - (failures.get(key)?.at ?? 0) < PAUSE;

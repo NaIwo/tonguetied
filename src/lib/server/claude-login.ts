@@ -1,0 +1,124 @@
+// Signs Claude Code in from a page of the app. `claude auth login` prints an address, and waits for
+// the code that the person gets there. There is one Claude account for the whole app, so there is
+// also only one attempt at a time.
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { claudeRefused, forgetRefusal, startClaude } from './claude.ts';
+
+const ADDRESS_WAIT = 20_000;
+const CODE_WAIT = 45_000;
+/** How long somebody can take to sign in on the other page. */
+const ATTEMPT_LASTS = 15 * 60_000;
+const OUTPUT_MAX = 20_000;
+
+type Attempt = {
+	child: ChildProcessWithoutNullStreams;
+	address: string;
+	/** What it has printed since it was last asked something. Never logged: it has the address. */
+	output: string;
+	exit: number | null;
+	changed: () => void;
+};
+let attempt: Attempt | null = null;
+
+export type Connection =
+	/** `token`: with the one in the environment, which goes before any other sign-in. */
+	| { state: 'connected' | 'refused'; token: boolean }
+	| { state: 'signed-out'; token: false };
+
+/** Whether Claude Code has an account to use, as far as it can tell without trying. */
+export async function getConnection(): Promise<Connection> {
+	const token = Boolean(process.env.CLAUDE_CODE_OAUTH_TOKEN);
+	if (claudeRefused()) return { state: 'refused', token };
+	const child = startClaude(['auth', 'status']);
+	child.stdin.end();
+	let output = '';
+	child.stdout.on('data', (chunk) => (output = (output + chunk).slice(-OUTPUT_MAX)));
+	const timer = setTimeout(() => child.kill('SIGKILL'), ADDRESS_WAIT);
+	await new Promise<void>((resolve) => {
+		child.on('error', () => resolve());
+		child.on('close', () => resolve());
+	});
+	clearTimeout(timer);
+	const isSignedIn = /"loggedIn":\s*true/.test(output);
+	return isSignedIn ? { state: 'connected', token } : { state: 'signed-out', token: false };
+}
+
+/** Where to sign in, while an attempt is going on. */
+export const loginAddress = () => attempt?.address || null;
+
+function readAddress(output: string) {
+	const found = /https:\/\/\S+/.exec(output)?.[0];
+	if (!found || !URL.canParse(found)) return null;
+	const { hostname, href } = new URL(found);
+	return /(^|\.)(claude\.ai|claude\.com|anthropic\.com)$/.test(hostname) ? href : null;
+}
+
+/** Waits until `ready` says so after something was printed or the process has ended. */
+async function until(current: Attempt, ready: () => boolean, wait: number) {
+	const ends = Date.now() + wait;
+	while (!ready() && current.exit === null && Date.now() < ends) {
+		await new Promise<void>((resolve) => {
+			const timer = setTimeout(resolve, ends - Date.now());
+			current.changed = () => {
+				clearTimeout(timer);
+				resolve();
+			};
+		});
+	}
+}
+
+export function cancelLogin() {
+	attempt?.child.kill('SIGKILL');
+	attempt = null;
+}
+
+/** Starts an attempt in place of any other. Returns whether there is an address to go to. */
+export async function startLogin() {
+	cancelLogin();
+	const child = startClaude(['auth', 'login', '--claudeai']);
+	const current: Attempt = { child, address: '', output: '', exit: null, changed: () => {} };
+	attempt = current;
+	const read = (chunk: Buffer) => {
+		current.output = (current.output + chunk.toString()).slice(-OUTPUT_MAX);
+		current.changed();
+	};
+	child.stdout.on('data', read);
+	child.stderr.on('data', read);
+	child.stdin.on('error', () => {});
+	const timer = setTimeout(() => child.kill('SIGKILL'), ATTEMPT_LASTS);
+	const end = (code: number | null) => {
+		clearTimeout(timer);
+		current.exit ??= code ?? 1;
+		current.changed();
+	};
+	child.on('error', () => end(1));
+	child.on('close', (code) => {
+		end(code);
+		if (attempt === current) attempt = null;
+	});
+
+	// The address may come in pieces, so it is only read once its line has ended.
+	const address = () => readAddress(/https:\/\/\S+(?=\s)/.exec(current.output)?.[0] ?? '');
+	await until(current, () => Boolean(address()), ADDRESS_WAIT);
+	current.address = address() ?? '';
+	if (!current.address && attempt === current) cancelLogin();
+	return Boolean(current.address);
+}
+
+/** Hands over the code. Returns what is wrong with it, or null when Claude is connected. */
+export async function finishLogin(code: string) {
+	const current = attempt;
+	if (!current) return 'That took too long. Start again.';
+	const isIncomplete = () => /doesn.t look like/i.test(current.output);
+	current.output = '';
+	current.child.stdin.write(`${code}\n`);
+	await until(current, isIncomplete, CODE_WAIT);
+	if (current.exit === 0) {
+		forgetRefusal();
+		return null;
+	}
+	if (current.exit === null && isIncomplete())
+		return 'That is not the whole code. Copy all of it, with the # in the middle.';
+	if (attempt === current) cancelLogin();
+	return 'Claude did not accept that code. Start again to get a new one.';
+}

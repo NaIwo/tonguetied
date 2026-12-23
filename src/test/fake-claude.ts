@@ -1,8 +1,41 @@
 #!/usr/bin/env node
 // Stands in for Claude Code in tests: same options, same output, no account needed.
 import { randomUUID } from 'node:crypto';
+import { existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
+
+if (process.argv[2] === 'auth') await signIn(process.argv[3]);
+
+/** Signed in, unless it is told to keep its sign-in in a folder where there is none yet. */
+async function signIn(command?: string) {
+	const folder = process.env.CLAUDE_CONFIG_DIR ?? '';
+	const file = join(folder, 'signed-in');
+	if (command === 'status') {
+		const loggedIn = !folder.includes('sign-in-test') || existsSync(file);
+		console.log(JSON.stringify({ loggedIn }, null, 2));
+		process.exit(loggedIn ? 0 : 1);
+	}
+	console.log("Opening browser to sign in…\nIf the browser didn't open, visit:");
+	process.stdout.write('https://claude.ai/oauth/');
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	process.stdout.write('authorize?state=x\nPaste code here if prompted > ');
+	for await (const code of createInterface({ input: process.stdin })) {
+		if (!code.includes('#')) {
+			console.log("That doesn't look like the full code. Copy all of it, including the #.");
+			continue;
+		}
+		if (code !== 'good#code') {
+			console.error("Couldn't log in: That code wasn't accepted.");
+			process.exit(1);
+		}
+		writeFileSync(file, '');
+		process.exit(0);
+	}
+	process.exit(1);
+}
 
 const { values } = parseArgs({
 	strict: false,

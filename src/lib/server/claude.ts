@@ -2,10 +2,11 @@
 // It is only used to write text: every tool is off, and it starts in an empty directory with an
 // environment that contains none of the app's secrets.
 import { spawn } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { CLAUDE_SIGNED_OUT } from '../failures.ts';
 import { describeError } from './log.ts';
 
 /** A picture or a PDF. */
@@ -58,7 +59,7 @@ export function explainFailure(error: unknown) {
 	console.error(`Claude: ${error.failure}: ${error.message}`);
 	switch (error.failure) {
 		case 'signed-out':
-			return 'Claude Code is not signed in. Run: docker compose exec app claude auth login';
+			return CLAUDE_SIGNED_OUT;
 		case 'usage-limit':
 			return 'The Claude usage limit has been reached. Try again later.';
 		case 'unknown-model':
@@ -92,6 +93,11 @@ const FAILURES: Record<string, ClaudeFailure> = {
 
 const running = new Set<ReturnType<typeof spawn>>();
 let stopping = false;
+
+/** The account did not work the last time, although Claude Code thinks that it is signed in. */
+let refused = false;
+export const claudeRefused = () => refused;
+export const forgetRefusal = () => void (refused = false);
 
 const waiting: { user: string; start: () => void }[] = [];
 /** The user of every running process. */
@@ -168,17 +174,24 @@ export async function askClaude(request: ClaudeRequest): Promise<ClaudeAnswer> {
 	}
 }
 
-async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
-	const cwd = join(tmpdir(), 'tonguetied-claude');
-	await mkdir(cwd, { recursive: true });
-	// Right before the start, with nothing to wait for in between, or stopClaude() would miss it.
+/** Runs Claude Code in an empty directory, until it ends or the app does. */
+export function startClaude(args: string[]) {
 	if (stopping) throw new ClaudeError('failed', 'The app is stopping');
-	const child = spawn(process.env.CLAUDE_BIN || 'claude', options(request), {
+	const cwd = join(tmpdir(), 'tonguetied-claude');
+	mkdirSync(cwd, { recursive: true });
+	const child = spawn(process.env.CLAUDE_BIN || 'claude', args, {
 		cwd,
 		env: environment(),
 		stdio: ['pipe', 'pipe', 'pipe']
 	});
 	running.add(child);
+	child.on('error', () => running.delete(child));
+	child.on('close', () => running.delete(child));
+	return child;
+}
+
+async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
+	const child = startClaude(options(request));
 	const timer = setTimeout(() => child.kill('SIGKILL'), request.timeout ?? TIMEOUT);
 
 	let errors = '';
@@ -215,12 +228,13 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 			}
 		}
 		const ending = await closed;
+		if (answer) refused = false;
 		if (answer && (!request.schema || answer.data)) return answer;
 		if (/No conversation found/.test(errors)) failure = 'unknown-session';
+		if (failure === 'signed-out') refused = true;
 		throw new ClaudeError(failure ?? 'failed', errors.trim() || ending);
 	} finally {
 		clearTimeout(timer);
-		running.delete(child);
 	}
 }
 
