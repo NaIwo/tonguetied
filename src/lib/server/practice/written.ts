@@ -56,6 +56,10 @@ const texts = (value: unknown, max = TEXT_MAX) =>
 const entries = (value: unknown): unknown[][] =>
 	Array.isArray(value) ? value.filter((one) => Array.isArray(one)) : [];
 
+const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
+/** What can be compared: there are words in it. */
+const answers = (value: unknown, max = TEXT_MAX) => texts(value, max).filter(hasWord);
+
 /** Without those that are the same but for a capital or a full stop. */
 const distinct = (items: string[], language: string) =>
 	items.filter((item, index) => items.findIndex((one) => isSame(one, item, language)) === index);
@@ -67,12 +71,16 @@ function withGap(value: unknown) {
 	return sentence.match(GAP)?.length === 1 ? sentence.replace(GAP, '___') : null;
 }
 
-/** "¿Quiere un café, por favor?" as tiles. */
+/** "¿Quiere un café, por favor?" as tiles. Not "8:30" in two of them, nor a dash as one. */
 const tilesOf = (sentence: string) =>
-	sentence
-		.replace(/[.,!?¿¡;:…«»"“”„]+/g, ' ')
-		.trim()
-		.split(/\s+/);
+	sentence.split(' ').flatMap((word) => {
+		const tile = word.replace(/^[^\p{L}\p{N}'’]+|[^\p{L}\p{N}'’]+$/gu, '');
+		return hasWord(tile) ? [tile] : [];
+	});
+
+/** Whether one has the other in it, word by word. */
+const includes = (whole: string, part: string, language: string) =>
+	` ${wordsOf(whole, language).join(' ')} `.includes(` ${wordsOf(part, language).join(' ')} `);
 
 const isMadeOf = (words: string[], tiles: string[]) => {
 	const left = tiles.map((tile) => tile.toLowerCase());
@@ -93,14 +101,15 @@ const READERS: Partial<
 > = {
 	gap(from, base, mode, language) {
 		const sentence = withGap(from.sentence);
-		const accepted = distinct(texts(from.right, WORD_MAX), language);
+		const accepted = distinct(answers(from.right, WORD_MAX), language);
 		const [best] = accepted;
 		const same = (one: string) => (other: string) => isSame(one, other, language);
-		const wrong = distinct(texts(from.wrong, WORD_MAX), language)
+		const wrong = distinct(answers(from.wrong, WORD_MAX), language)
 			.filter((option) => !accepted.some(same(option)))
 			.slice(0, 3);
 		const cue = text(from.cue, WORD_MAX).replace(/^\((.*)\)$/, '$1');
-		if (!sentence || !best || !wrong.length || accepted.some(same(cue))) return null;
+		const isGivenAway = accepted.some((one) => includes(cue, one, language));
+		if (!sentence || !best || !wrong.length || isGivenAway) return null;
 		const [before = '', after = ''] = sentence.split('___');
 		return {
 			...{ kind: 'gap', ...base, before, after, cue, accepted },
@@ -111,8 +120,8 @@ const READERS: Partial<
 
 	build(from, base, _mode, language) {
 		const meaning = text(from.meaning);
-		const [best = [], ...others] = texts(from.right).map(tilesOf);
-		const extra = texts(from.extra, WORD_MAX).filter((word) => !word.includes(' '));
+		const [best = [], ...others] = answers(from.right).map(tilesOf);
+		const extra = answers(from.extra, WORD_MAX).filter((word) => !word.includes(' '));
 		const unneeded = distinct(extra, language)
 			.filter((word) => !best.some((tile) => isSame(tile, word, language)))
 			.slice(0, 2);
@@ -132,11 +141,16 @@ const READERS: Partial<
 			return line.text ? [line] : [];
 		});
 		const right = text(from.right);
-		const wrong = entries(from.wrong).flatMap(([reply, why]): Option[] => {
+		const all = entries(from.wrong).flatMap(([reply, why]): Option[] => {
 			const option = { text: text(reply), wrong: text(why) };
-			return option.text && option.wrong && !isSame(option.text, right, language) ? [option] : [];
+			return hasWord(option.text) && option.wrong ? [option] : [];
 		});
-		if (!situation || !lines.length || !right || wrong.length < 2) return null;
+		const wrong = all.filter(
+			({ text }, index) =>
+				!isSame(text, right, language) &&
+				all.findIndex((other) => isSame(other.text, text, language)) === index
+		);
+		if (!situation || !lines.length || !hasWord(right) || wrong.length < 2) return null;
 		const options = shuffled([{ text: right, wrong: '' }, ...wrong.slice(0, 3)]);
 		return { kind: 'reply', ...base, situation, lines, options };
 	},
@@ -146,11 +160,11 @@ const READERS: Partial<
 		const wrongWord = text(from.wrong, WORD_MAX);
 		const places = words.flatMap((word, index) => (isSame(word, wrongWord, language) ? [index] : []));
 		const [wrong] = places;
-		const accepted = distinct(texts(from.right, WORD_MAX), language);
+		const accepted = distinct(answers(from.right, WORD_MAX), language);
 		const [best] = accepted;
 		const isOther = (word: string) =>
 			!isSame(word, wrongWord, language) && !accepted.some((one) => isSame(one, word, language));
-		const others = distinct(texts(from.others, WORD_MAX), language).filter(isOther).slice(0, 2);
+		const others = distinct(answers(from.others, WORD_MAX), language).filter(isOther).slice(0, 2);
 		if (words.length < 3 || wrong === undefined || places.length > 1 || !best || best.includes(' '))
 			return null;
 		if (accepted.some((one) => isSame(one, wrongWord, language))) return null;
@@ -165,7 +179,7 @@ const READERS: Partial<
 	change(from, base, mode, language) {
 		const source = text(from.source);
 		const instruction = text(from.instruction);
-		const accepted = distinct(texts(from.right), language);
+		const accepted = distinct(answers(from.right), language);
 		const [best] = accepted;
 		if (!source || !instruction || !best) return null;
 		// "Come?" for "Come." is a change that the check cannot see.
@@ -184,13 +198,11 @@ const READERS: Partial<
 
 	say(from, base, mode, language) {
 		const [meaning, situation] = [text(from.meaning), text(from.situation)];
-		const accepted = distinct(texts(from.right), language);
+		const accepted = distinct(answers(from.right), language);
 		const [best] = accepted;
 		if (!meaning || !best) return null;
 		const given = text(from.use, WORD_MAX);
-		const has = (sentence: string) =>
-			` ${wordsOf(sentence, language).join(' ')} `.includes(` ${wordsOf(given, language).join(' ')} `);
-		const use = given && accepted.every(has) ? given : '';
+		const use = hasWord(given) && accepted.every((one) => includes(one, given, language)) ? given : '';
 		return {
 			...{ kind: 'say', ...base, meaning, situation, use },
 			...asTiles(mode, 'say', tilesOf(best), []),
@@ -199,10 +211,10 @@ const READERS: Partial<
 	},
 
 	guess(from, base, mode, language) {
-		const accepted = distinct(texts(from.right, WORD_MAX), language);
+		const accepted = distinct(answers(from.right, WORD_MAX), language);
 		const [best] = accepted;
 		const clues = texts(from.clues).slice(0, 4);
-		const wrong = distinct(texts(from.wrong, WORD_MAX), language)
+		const wrong = distinct(answers(from.wrong, WORD_MAX), language)
 			.filter((option) => !accepted.some((one) => isSame(one, option, language)))
 			.slice(0, 3);
 		if (!best || clues.length < 2) return null;
@@ -215,7 +227,7 @@ const READERS: Partial<
 	},
 
 	pair(from, base, _mode, language) {
-		const [one = '', other = ''] = texts(from.words, WORD_MAX);
+		const [one = '', other = ''] = answers(from.words, WORD_MAX);
 		const sentences = entries(from.sentences).flatMap(([sentence, word]) => {
 			const text = withGap(sentence);
 			return text && (word === 0 || word === 1) ? [{ text, word } as const] : [];

@@ -35,6 +35,8 @@ type Base = {
 	why: string;
 	/** Made from a flashcard. Another word there is wrong, but no mistake in the language. */
 	fromCard?: true;
+	/** From an earlier round, so they have seen the answer. */
+	seen?: true;
 	/** It went wrong a moment ago and comes back. */
 	again?: true;
 	/** What Claude said about an answer the learner thought was right too. */
@@ -163,6 +165,8 @@ export type Missing = Base & {
 	gaps: number[];
 	/** Shown when they are picked. */
 	options: string[];
+	/** What else is right in each gap. */
+	also?: string[][];
 };
 
 /** A line written down with other words than were said: tap them. */

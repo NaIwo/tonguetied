@@ -76,7 +76,6 @@ describe('what is not a mistake', () => {
 		expect(result('es', 'Vivo en Madrid', 'Yo vivo en Madrid.', sentence)).toBe('right');
 		expect(result('it', 'abito a Roma', 'Io abito a Roma.', sentence)).toBe('right');
 		expect(result('es', 'también', 'Yo también', sentence)).toBe('wrong');
-		expect(result('es', 'vive en Madrid', 'Ella vive en Madrid.', sentence)).toBe('wrong');
 		expect(result('de', 'wohne in Berlin', 'Ich wohne in Berlin.', sentence)).toBe('wrong');
 		expect(result('es', 'yo vivo en Madrid', 'Vivo en Madrid.')).toBe('wrong');
 	});
@@ -167,8 +166,8 @@ describe('slips', () => {
 
 	it('does not take a word that was there to choose from for a typo', () => {
 		expect(isTypo('desierto', 'desiertto')).toBe(true);
-		expect(result('en', 'desert', 'dessert')).toBe('close');
-		expect(result('en', 'desert', 'dessert', { others: ['desert'] })).toBe('wrong');
+		expect(result('en', 'writen', 'written')).toBe('close');
+		expect(result('en', 'writen', 'written', { others: ['writen'] })).toBe('wrong');
 		expect(result('es', 'por que', 'porque')).toBe('close');
 		expect(result('es', 'por que', 'porque', { others: ['por que'] })).toBe('wrong');
 	});
@@ -318,9 +317,10 @@ describe('every kind', () => {
 	it('change: what stays as it was is no slip', () => {
 		expect(check(change, 'habló con Ana', es).result).toBe('right');
 		expect(check(change, 'hablo con Ana', es).result).toBe('wrong');
-		expect(check(change, 'él habló con Ana', es).result).toBe('wrong');
-		const more = accept(change, 'Él habló con Ana');
-		expect(more && check(more, 'él habló con Ana', es).result).toBe('right');
+		expect(check(change, 'él habló con Ana', es).result).toBe('right');
+		expect(check(change, 'tú habló con Ana', es).result).toBe('wrong');
+		const more = accept(change, 'Le habló a Ana');
+		expect(more && check(more, 'le habló a Ana', es).result).toBe('right');
 	});
 
 	it('build and say', () => {

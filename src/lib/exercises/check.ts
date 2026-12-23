@@ -61,8 +61,14 @@ function checkPick(options: Option[], answer: string): Checked {
 }
 
 /** Whether the word at this place of what they have written down is the one that was meant. */
-const partFor = (given: string | undefined, right: string, rules: Rules, others: string[] = []) =>
-	compare(given ?? '', [right], rules, { others: others.filter((other) => other !== right) });
+const partFor = (given: string | undefined, right: string[], rules: Rules, others: string[]) =>
+	compare(given ?? '', right, rules, { others: others.filter((other) => !right.includes(other)) });
+
+/** What is put together from tiles has no typing mistakes. */
+function isFromTiles(answer: string, tiles: string[]) {
+	const there = new Set(tiles.map((tile) => tile.toLowerCase()));
+	return answer.split(/\s+/).every((word) => there.has(word.toLowerCase()));
+}
 
 /** A word put together from its letters is right or it is not. */
 function spelled(answer: string, right: string): Part {
@@ -86,7 +92,7 @@ function partsOf(exercise: Exercise, answer: string, rules: Rules): Part[] {
 		}
 		case 'build':
 			if (exercise.isWord) return [spelled(answer, exercise.accepted[0] ?? '')];
-			return [compare(answer, exercise.accepted, rules)];
+			return [compare(answer, exercise.accepted, rules, { isExact: true })];
 		case 'fix': {
 			const { words, wrong, options, accepted } = exercise;
 			const [first, second] = lines(answer);
@@ -109,7 +115,8 @@ function partsOf(exercise: Exercise, answer: string, rules: Rules): Part[] {
 			const meant = new Set(exercise.accepted.flatMap((one) => wordsOf(one, language)));
 			const given = exercise.kind === 'change' ? `${exercise.source} ${name}` : name;
 			const others = wordsOf(given, language).filter((word) => !meant.has(word));
-			return [compare(answer, exercise.accepted, rules, { others, isSentence: true })];
+			const isExact = isFromTiles(answer, exercise.tiles);
+			return [compare(answer, exercise.accepted, rules, { others, isSentence: true, isExact })];
 		}
 		case 'guess': {
 			const others = exercise.options.filter((option) => !isRight(option));
@@ -118,16 +125,17 @@ function partsOf(exercise: Exercise, answer: string, rules: Rules): Part[] {
 		case 'pair': {
 			const given = lines(answer);
 			return exercise.sentences.map(({ word }, index) =>
-				partFor(given[index], exercise.words[word], rules, exercise.words)
+				partFor(given[index], [exercise.words[word]], rules, exercise.words)
 			);
 		}
 		case 'dictation':
 			return [compare(answer, exercise.accepted, rules)];
 		case 'missing': {
 			const given = lines(answer);
-			return exercise.gaps.map((gap, index) =>
-				partFor(given[index], CORE.exec(exercise.words[gap] ?? '')?.[0] ?? '', rules, exercise.options)
-			);
+			return exercise.gaps.map((gap, index) => {
+				const right = CORE.exec(exercise.words[gap] ?? '')?.[0] ?? '';
+				return partFor(given[index], [right, ...(exercise.also?.[index] ?? [])], rules, exercise.options);
+			});
 		}
 		case 'spot': {
 			const { words, changed, said } = exercise;
@@ -198,6 +206,21 @@ export function accept<E extends Exercise>(exercise: E, answer: string): E | nul
 		case 'guess':
 		case 'dictation':
 			return { ...exercise, accepted: [...exercise.accepted, answer.trim()] };
+		case 'missing': {
+			const given = lines(answer).slice(0, exercise.gaps.length);
+			if (given.length < exercise.gaps.length || given.some(isEmpty)) return null;
+			const also = given.map((word, index) => [...(exercise.also?.[index] ?? []), word]);
+			return { ...exercise, also };
+		}
+		case 'details': {
+			const given = lines(answer);
+			if (exercise.fields.some((_, index) => isEmpty(given[index] ?? ''))) return null;
+			const fields = exercise.fields.map((field, index) => ({
+				...field,
+				accepted: [...field.accepted, given[index] ?? '']
+			}));
+			return { ...exercise, fields };
+		}
 		default:
 			return null;
 	}
