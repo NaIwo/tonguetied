@@ -321,6 +321,39 @@ it('goes on when other lines take the place of these, and only then', () => {
 	expect(asked()).toBe('tres');
 });
 
+it('has not come to the end when somebody leaves in the middle of the last line', () => {
+	vi.advanceTimersByTime(60_001);
+	setUp();
+	const tape = new Tape();
+	tape.onend = vi.fn();
+	tape.change([es('uno'), es('dos')]);
+	const leave = () => {
+		tape.follow();
+		player.stop();
+		tape.follow();
+	};
+	tape.from(1);
+	FakeAudio.last.begin();
+	leave();
+	tape.from(1);
+	FakeAudio.last.begin();
+	tape.follow();
+	tape.pause();
+	leave();
+	expect(tape.onend).not.toHaveBeenCalled();
+	expect(tape).toMatchObject({ state: 'idle', at: 1 });
+
+	// Nor when it is still to come, as another one has ended before.
+	tape.from(1);
+	tape.follow();
+	FakeAudio.last.end();
+	tape.follow();
+	expect(tape.onend).toHaveBeenCalledOnce();
+	tape.from(1);
+	leave();
+	expect(tape.onend).toHaveBeenCalledOnce();
+});
+
 it('has not come to the end when something else is heard', () => {
 	vi.advanceTimersByTime(60_001);
 	setUp();

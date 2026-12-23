@@ -78,8 +78,8 @@ export class Tape {
 			this.#wasOn = false;
 		} else if (this.#wasOn && player.state === 'idle') {
 			this.#wasOn = false;
-			// Only the end of the last line leaves it like this.
-			if (this.at < this.length - 1) return;
+			// Whoever leaves the page in the middle of the last line has not come to the end.
+			if (!player.hasEnded) return;
 			if (!this.#isComplete) this.#isAhead = true;
 			else {
 				this.at = 0;

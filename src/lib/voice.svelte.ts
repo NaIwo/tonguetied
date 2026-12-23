@@ -21,6 +21,8 @@ class Player {
 	/** The line that is playing, paused or waited for; -1 if there is none. */
 	index = $state(-1);
 	state = $state<PlayerState>('idle');
+	/** Whether the last line was heard to its end, and nobody has stopped it before. */
+	hasEnded = false;
 	#speed = $state(100);
 	/** The one in the settings. */
 	#saved = 100;
@@ -137,6 +139,12 @@ class Player {
 		this.lines = [];
 		this.index = -1;
 		this.state = 'idle';
+		this.hasEnded = false;
+	}
+
+	#end() {
+		this.stop();
+		this.hasEnded = true;
 	}
 
 	/** Stops the sound and whatever was going to happen next. */
@@ -151,7 +159,7 @@ class Player {
 
 	#start(index: number) {
 		const line = this.lines[index];
-		if (!line) return this.stop();
+		if (!line) return this.#end();
 		const turn = ++this.#turn;
 		this.index = index;
 		this.state = 'waiting';
@@ -209,7 +217,7 @@ class Player {
 
 	#goOn(turn: number) {
 		if (turn !== this.#turn) return;
-		if (this.index + 1 >= this.lines.length) return this.stop();
+		if (this.index + 1 >= this.lines.length) return this.#end();
 		const pause = this.lines[this.index + 1]?.isJoined ? PAUSE : BREATH;
 		this.#timer = setTimeout(() => this.#start(this.index + 1), (pause * 100) / this.#speed);
 	}

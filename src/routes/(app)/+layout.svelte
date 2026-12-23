@@ -33,9 +33,11 @@
 
 	$effect(() => player.setUp(data.voice));
 	$effect(() => player.watchBrowser());
-	// Whether the built-in voice had to read instead shows only afterwards.
+	const isNatural = $derived(data.voice.isNatural);
+	// Whether the built-in voice had to read instead shows only afterwards. Everything that is saved
+	// meanwhile brings `data.voice` again, which must not put this off for good.
 	$effect(() => {
-		if (!data.voice.isNatural) return;
+		if (!isNatural) return;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		player.onanswer = () => {
 			clearTimeout(timer);
