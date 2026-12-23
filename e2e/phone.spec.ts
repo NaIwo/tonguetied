@@ -506,6 +506,10 @@ test('listening while the rest is written', async ({ page }) => {
 	await page.getByRole('button', { name: 'Make it' }).tap();
 	const player = page.getByRole('region', { name: 'Player' });
 	await expect(player.getByText('1 / 3…')).toBeVisible();
+	// The address of a line does not tell what it says.
+	const sound = page.waitForResponse((response) => /\/sound\/\d+$/.test(response.url()));
+	await player.getByRole('button', { name: 'Play' }).tap();
+	expect((await sound).ok()).toBe(true);
 	await expect(page.getByText('The exercises come in a moment.')).toBeVisible();
 	await expectComfortable(page);
 	await expect(page.getByText('What does Ana want?')).toBeVisible();

@@ -114,7 +114,7 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const lesson = '/lessons/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const clip = '/listening/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path'])
+	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
 	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design', '/listening', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, '/settings/practice', '/settings/path', '/path?/start', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
@@ -650,7 +650,6 @@ it('practises', async () => {
 	expect((await browser.post(`${round}?/more`, {})).location).toMatch(/^\/practice\//);
 });
 
-// Last, because it takes the server away.
 it('has something to listen to, with exercises', async () => {
 	const browser = await setUp();
 	expect((await browser.get('/listening')).html).toContain('First words');
@@ -664,15 +663,30 @@ it('has something to listen to, with exercises', async () => {
 	const asked = await browser.get(clip);
 	expect(asked.html).toContain('About a &lt;b>table&lt;/b>');
 	expect(asked.html).toContain('1 of 6');
-	// Every line can be heard without a script, but not read, even when somebody knows the address.
-	expect(asked.html).toContain('<audio controls');
-	const visible = async (path: string) => (await browser.get(path)).html.split('<script')[0];
-	expect(await visible(clip)).not.toContain('meaning of line');
-	expect(await visible(`${clip}?transcript`)).not.toContain('meaning of line');
+	// Every line can be heard, also without a script, but what it says is nowhere in the page.
+	expect(asked.html).toContain(`<audio controls="" preload="none" src="${clip}/sound/6"`);
+	const isSaid = /meaning of line|Restaurante Sol|cerca de la ventana|cuatro|¿Algo más/;
+	for (const path of [clip, `${clip}?n=3`, `${clip}?n=99`, `${clip}?transcript`])
+		expect((await browser.get(path)).html).not.toMatch(isSaid);
+	const sound = await browser.get(`${clip}/sound/1`);
+	expect(sound.status).toBe(200);
+	expect(sound.html).toContain('woman: Hola, quería una mesa para cuatro.');
+	expect(sound.headers.get('cache-control')).toBe('private, no-cache');
+	for (const line of ['7', '-1', '1.5', 'x', '99999999999'])
+		expect((await browser.get(`${clip}/sound/${line}`)).status).toBe(404);
+	const other = await setUp();
+	expect((await other.get(`${clip}/sound/1`)).status).toBe(404);
 
 	const answer = (fields: Record<string, string>) => browser.post(`${clip}?/answer`, fields);
 	expect((await answer({ number: '1' })).status).toBe(400);
-	expect((await answer({ number: '1', answer: 'A table' })).html).toContain('Right');
+	for (const number of ['', 'NaN', '1.5', '0', '-1', '7', '99999', '9e99']) {
+		expect((await answer({ number, answer: 'A table' })).status).toBe(404);
+		expect((await browser.post(`${clip}?/dispute`, { number })).status).toBe(404);
+	}
+	// Line 2 is right, but the next exercise asks how many people it says.
+	const first = (await answer({ number: '1', answer: 'A table' })).html;
+	expect(first).toContain('Right');
+	expect(first).not.toMatch(isSaid);
 	expect((await answer({ number: '2', answer0: 'nueve', answer1: '5' })).html).toContain('Not quite');
 	const skipped = (await answer({ number: '3', skip: '1' })).html;
 	expect(skipped).toContain('data-next');
@@ -684,7 +698,7 @@ it('has something to listen to, with exercises', async () => {
 
 	const read = await browser.post(`${clip}?/transcript`, {});
 	expect(read).toMatchObject({ status: 303, location: `${clip}?transcript` });
-	const transcript = await visible(read.location ?? '');
+	const transcript = (await browser.get(read.location ?? '')).html;
 	expect(transcript).toContain('Restaurante Sol, buenas tardes.');
 	expect(transcript).toContain('meaning of line 7');
 	expect((await browser.post(`${clip}?/save`, { term: '', line: '1' })).status).toBe(400);
@@ -699,6 +713,7 @@ it('has something to listen to, with exercises', async () => {
 	expect((await browser.get(clip)).status).toBe(404);
 });
 
+// Last, because it takes the server away.
 it('shuts down cleanly, even in the middle of a lesson', async () => {
 	const browser = await setUp();
 	await browser.post('/settings/claude?/models', { teacher: 'slow', helper: 'sonnet' });
