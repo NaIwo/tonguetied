@@ -78,10 +78,15 @@ const LAYOUT = `Look:
 - two`;
 
 const USAGE = { input_tokens: 3, cache_creation_input_tokens: 5, cache_read_input_tokens: 7, output_tokens: 11 };
-const print = (event: { type: string; [key: string]: unknown }) =>
-	console.log(
-		JSON.stringify({ ...event, ...(event.type === 'result' && { usage: USAGE }), session_id: session })
-	);
+/** With what a search has taken, which is not in the other one. */
+const MODELS = {
+	opus: { inputTokens: 103, cacheCreationInputTokens: 5, cacheReadInputTokens: 7, outputTokens: 31 }
+};
+let hasSearched = false;
+const print = (event: { type: string; [key: string]: unknown }) => {
+	const used = { usage: USAGE, ...(hasSearched && { model_usage_since_last_result: MODELS }) };
+	console.log(JSON.stringify({ ...event, ...(event.type === 'result' && used), session_id: session }));
+};
 const say = (part: string) =>
 	print({
 		type: 'stream_event',
@@ -272,6 +277,7 @@ function writeExercises() {
 }
 /** Looks something up before the answer, if it may. */
 async function search() {
+	hasSearched = true;
 	const start = (content_block: object) =>
 		print({ type: 'stream_event', event: { type: 'content_block_start', content_block } });
 	print({ type: 'stream_event', event: { type: 'message_start' } });

@@ -286,7 +286,7 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 				failure = FAILURES[event.error] ?? 'failed';
 			} else if (event?.type === 'result') {
 				isTracked = Boolean(event.usage);
-				if (event.usage) track(request, addUp([event.usage]));
+				if (event.usage) track(request, addUp(usagesIn(event)));
 				if (event.is_error) errors = event.errors?.join(' ') || event.result || errors;
 				else
 					answer = {
@@ -316,6 +316,24 @@ type Usage = {
 	cache_creation_input_tokens?: number;
 	cache_read_input_tokens?: number;
 	output_tokens?: number;
+};
+
+/** Of each model since the last answer, which counts what a search takes. The plain sum does not. */
+function usagesIn(result: { usage: Usage; model_usage_since_last_result?: Record<string, ModelUsage> }): Usage[] {
+	const models = Object.values(result.model_usage_since_last_result ?? {});
+	if (!models.length) return [result.usage];
+	return models.map((model) => ({
+		input_tokens: model.inputTokens,
+		cache_creation_input_tokens: model.cacheCreationInputTokens,
+		cache_read_input_tokens: model.cacheReadInputTokens,
+		output_tokens: model.outputTokens
+	}));
+}
+type ModelUsage = {
+	inputTokens?: number;
+	cacheCreationInputTokens?: number;
+	cacheReadInputTokens?: number;
+	outputTokens?: number;
 };
 
 function addUp(messages: Usage[]): ClaudeUsage {
