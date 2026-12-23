@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { finish } from './sound.ts';
+import { finish, join, partsOf } from './sound.ts';
 
 const RATE = 1000;
 /** Silence, then so many samples of a tone, then silence. */
@@ -30,4 +30,18 @@ it('never makes it too loud for a file', () => {
 it('says so when nothing was said', () => {
 	expect(finish(new Float32Array(2000), RATE)).toBeNull();
 	expect(finish(new Float32Array(), RATE)).toBeNull();
+});
+
+it('reads very short sentences one by one, and the others together', () => {
+	expect(partsOf('Sí. No. Vale. Gracias.', 'es')).toEqual(['Sí.', 'No.', 'Vale.', 'Gracias.']);
+	const long = 'El tren sale a las siete. Llegamos tarde otra vez.';
+	expect(partsOf(long, 'es')).toEqual([long]);
+	expect(partsOf(`${long} ¿Qué? ${long}`, 'es')).toEqual([long, '¿Qué?', long]);
+	expect(partsOf('la manzana', 'es')).toEqual(['la manzana']);
+	expect(partsOf('… Hola. !', 'es').join(' ')).toContain('Hola.');
+	expect(partsOf('…', 'es')).toEqual([]);
+});
+
+it('puts sounds one after another', () => {
+	expect([...join([Float32Array.of(1, 2), Float32Array.of(3)])]).toEqual([1, 2, 3]);
 });

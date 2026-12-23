@@ -5,15 +5,18 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { availableParallelism } from 'node:os';
 import { buffer } from 'node:stream/consumers';
 import sherpa from 'sherpa-onnx-node';
-import { finish } from './sound.ts';
+import { finish, join, partsOf } from './sound.ts';
 
 const MODEL = process.env.MODEL ?? '/model';
-/** More steps sound better and take longer. */
+/** Fewer are understood less well, more take longer and are not understood any better. */
 const STEPS = 8;
 /** More do little but wait for each other, and take the computer away from everything else. */
 const THREADS = availableParallelism() > 2 ? 2 : 1;
-/** The places of the voices in the model. */
-const VOICES: Record<string, number> = { woman: 0, man: 8, 'other-woman': 3, 'other-man': 6 };
+/**
+ * The places of the voices in the model: women are 0 to 4, men 5 to 9. These four are easy to tell
+ * apart, and of all ten a speech recogniser understood them best.
+ */
+const VOICES: Record<string, number> = { woman: 2, man: 8, 'other-woman': 1, 'other-man': 6 };
 const LANGUAGES = ['en', 'es', 'de', 'fr', 'it'];
 const TEXT_MAX = 1000;
 const WAITING_MAX = 20;
@@ -38,19 +41,26 @@ const tts = await sherpa.OfflineTts.createAsync({
 type Request = { language: string; sid: number; text: string };
 
 async function speak({ language, sid, text }: Request) {
-	const { samples, sampleRate } = await tts.generateAsync({
-		text,
-		enableExternalBuffer: false,
-		generationConfig: new sherpa.GenerationConfig({
-			sid,
-			speed: 1,
-			numSteps: STEPS,
-			extra: { lang: language }
-		})
-	});
-	const sound = finish(samples, sampleRate);
-	if (!sound) throw new Error('Nothing was said');
-	return toMp3(sound, sampleRate);
+	const sounds: Float32Array[] = [];
+	let rate = 0;
+	for (const part of partsOf(text, language)) {
+		const { samples, sampleRate } = await tts.generateAsync({
+			text: part,
+			enableExternalBuffer: false,
+			generationConfig: new sherpa.GenerationConfig({
+				sid,
+				speed: 1,
+				numSteps: STEPS,
+				extra: { lang: language }
+			})
+		});
+		rate = sampleRate;
+		const sound = finish(samples, sampleRate);
+		// Between two of them, a breath.
+		if (sound) sounds.push(...(sounds.length ? [new Float32Array(sampleRate * 0.1)] : []), sound);
+	}
+	if (!sounds.length) throw new Error('Nothing was said');
+	return toMp3(join(sounds), rate);
 }
 
 /** 64 kbit/s is plenty for one voice. */
