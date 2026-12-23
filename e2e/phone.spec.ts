@@ -687,9 +687,9 @@ async function startListening(page: Page) {
 
 /** A tap that comes too soon after the answer still means the button that was there. */
 async function goOn(page: Page) {
-	await expect(page.locator('[data-next]')).toBeVisible();
+	await expect(page.locator('a[data-main]')).toBeVisible();
 	await page.waitForTimeout(500);
-	await page.locator('[data-next]').tap();
+	await page.locator('a[data-main]').tap();
 }
 
 /** Whether something can be seen and tapped in the middle, and nothing lies over it. */
@@ -706,7 +706,7 @@ test('listening to something and answering', async ({ page }) => {
 	await typeAnswers(page);
 	await startListening(page);
 	const go = (name: string) => page.getByRole('button', { name, exact: true }).tap();
-	const next = page.locator('[data-next]');
+	const next = page.locator('a[data-main]');
 	/** What came of it is in sight, and so is the way on. */
 	const isAnswered = async (verdict: string) => {
 		const said = page.getByRole('status').getByText(verdict);
@@ -824,7 +824,7 @@ test('two quick taps on the button', async ({ page }) => {
 	const verdict = page.getByRole('status').getByText(/^(Right|Not quite)(, but.*)?$/);
 	await page.locator('[data-main]').evaluate((button: HTMLElement) => {
 		new MutationObserver((_, observer) => {
-			const next = document.querySelector<HTMLElement>('[data-next]');
+			const next = document.querySelector<HTMLElement>('a[data-main]');
 			if (!next) return;
 			observer.disconnect();
 			next.click();
@@ -834,7 +834,7 @@ test('two quick taps on the button', async ({ page }) => {
 	await expect(verdict).toBeVisible();
 	await page.waitForTimeout(500);
 	await expect(verdict).toBeVisible();
-	await page.locator('[data-next]').tap();
+	await page.locator('a[data-main]').tap();
 	await expect(verdict).toHaveCount(0);
 });
 
@@ -1052,8 +1052,9 @@ test('saying a word and its example', async ({ page }) => {
 	await expect(sheet).toBeVisible();
 	await expectComfortable(page);
 	await sayIt(page);
-	await expect(sheet.locator('mark')).toHaveText('está');
-	await expect(sheet.getByText('sounded like [θ], not [s]')).toBeVisible();
+	await expect(sheet.locator('.said mark')).toHaveText('está');
+	await expect(sheet.locator('li mark')).toHaveText('s');
+	await expect(sheet.getByText('está: s was off')).toBeVisible();
 	await expectComfortable(page);
 	await sheet.getByRole('button', { name: 'How do I say it?' }).tap();
 	await expect(sheet.getByText('Roll your tongue in está.')).toBeVisible();
@@ -1168,6 +1169,11 @@ test('exercises with the keyboard', async ({ page }) => {
 		await page.keyboard.press('2');
 		await page.keyboard.press('Enter');
 		await expect(verdict).toBeVisible();
+		// What was pressed is gone, and the next Tab goes on from there.
+		await expect(page.locator('.verdict')).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(page.locator('.verdict').getByRole('button')).toBeFocused();
+		await page.locator('.verdict').focus();
 		await page.waitForTimeout(500);
 		await page.keyboard.press('Enter');
 		await expect(verdict).toHaveCount(0);
@@ -1209,6 +1215,7 @@ test('a whole day', async ({ page }) => {
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Finish' }).tap();
 	await expect(heading('To remember')).toBeVisible();
+	await expect(page.locator('.composer')).toHaveClass(/quiet/);
 	await leadsTo('Practice');
 
 	// It comes back by itself, and leads on to what is next in the unit.

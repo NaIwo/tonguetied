@@ -161,15 +161,15 @@ export async function addLearnerMessage(lessonId: string, text: string, takeId: 
 	return message.id;
 }
 
-/** The lesson in which somebody has sent this recording already. */
-export async function lessonOfTake(userId: string, takeId: string) {
+/** The lesson in which this recording is a message already, and whose it is. */
+export async function lessonOfTake(takeId: string) {
 	const [row] = await db
-		.select({ id: messages.lessonId })
+		.select({ id: messages.lessonId, userId: courses.userId })
 		.from(messages)
 		.innerJoin(lessons, eq(lessons.id, messages.lessonId))
 		.innerJoin(courses, eq(courses.id, lessons.courseId))
-		.where(and(eq(messages.takeId, takeId), eq(courses.userId, userId)));
-	return row?.id ?? null;
+		.where(eq(messages.takeId, takeId));
+	return row ?? null;
 }
 
 /** Whether a message still says this. It may have been put right, or deleted. */
