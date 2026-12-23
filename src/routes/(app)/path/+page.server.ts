@@ -1,10 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { isLevel, nextLevel } from '#lib/levels.ts';
-import { findUnit, toLearner, unitsOf, type Unit } from '#lib/path.ts';
+import { findUnit, type Unit } from '#lib/path.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
 import { changeSettings, type Learner } from '#lib/server/learner.ts';
-import { chooseUnit, getPath, setFollowPath, setUnitState, stateOf } from '#lib/server/path.ts';
+import { chooseUnit, getPath, setFollowPath, setUnitState } from '#lib/server/path.ts';
 import { readForm } from '#lib/server/request.ts';
+import { levelsOf, listTraces, stopsOf } from '#lib/server/road.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { setLevel } from '#lib/server/users.ts';
 import { nextIn } from '#lib/server/ways.ts';
@@ -13,26 +14,31 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const learner = await requireLearner(locals);
-	const { unit: current, states, progress, begunIn } = await getPath(learner);
+	const { courseId, followPath } = learner;
+	const path = await getPath(learner);
+	const current = followPath ? path.unit : null;
 	const asked = url.searchParams.get('level') ?? '';
 	const level = isLevel(asked) ? asked : (current?.level ?? learner.level);
-	const isConnected = (await getConnection()).state !== 'signed-out';
+	const stops = stopsOf(path, learner, level);
+	const isHere = current?.level === level;
+	const [traces, next, { state }] = await Promise.all([
+		listTraces(courseId, stops.map(({ id }) => id)),
+		isHere ? nextIn(courseId, current.id) : null,
+		getConnection()
+	]);
 	return {
-		isFollowed: learner.followPath,
+		isFollowed: followPath,
+		isConnected: state !== 'signed-out',
+		character: learner.teacherStyle,
+		learning: learner.learning.code,
 		level,
+		levels: levelsOf(path),
 		/** Offered once nothing of their own level is left. */
-		nextLevel: current || level !== learner.level ? null : nextLevel(learner.level),
+		nextLevel: path.unit || level !== learner.level ? null : nextLevel(learner.level),
+		current: isHere ? current.id : null,
 		/** What to press first in the current unit. */
-		next: learner.followPath && current && isConnected ? await nextIn(learner.courseId, current.id) : null,
-		units: unitsOf(level).map(({ id, title, can }) => ({
-			id,
-			title,
-			can: can.map((text, index) => ({
-				text: toLearner(text),
-				state: stateOf(index, progress.get(id), begunIn.get(id))
-			})),
-			state: learner.followPath && id === current?.id ? ('current' as const) : (states.get(id) ?? null)
-		}))
+		next,
+		stops: stops.map((stop) => ({ ...stop, traces: traces.get(stop.id) ?? [] }))
 	};
 };
 

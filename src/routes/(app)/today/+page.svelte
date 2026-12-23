@@ -12,6 +12,7 @@
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import RoadPiece from '#lib/components/RoadPiece.svelte';
 	import UnitWay from '#lib/components/UnitWay.svelte';
 	import { talk } from '#lib/talk.svelte.ts';
 	import { firstOf } from '#lib/today.ts';
@@ -20,7 +21,7 @@
 	let { data, form }: PageProps = $props();
 
 	/** Always in this order, so that a thumb finds them. */
-	const WAYS = ['practice', 'listening', 'reading'] as const;
+	const WAYS = ['lesson', 'practice', 'listening', 'reading'] as const;
 
 	const { unit, unfinished, toReview, open } = $derived(data);
 	const first = $derived(firstOf(data));
@@ -41,15 +42,23 @@
 	<ul class="ways">
 		{#each WAYS as way (way)}
 			<li>
-				<UnitWay {way} unit={unit?.id ?? null} quiet={first !== 'unit' || next !== way} />
+				<UnitWay
+					{way}
+					unit={unit?.id ?? null}
+					openLesson={unit?.openLesson}
+					quiet={!isWayFirst || next !== way}
+				/>
 			</li>
 		{/each}
 	</ul>
 {/snippet}
 
+{#snippet face()}<Face character={data.character} talking={isWriting} />{/snippet}
+
 {#snippet teacher()}
-	<div class="teacher">
-		<Face character={data.character} talking={isWriting} />
+	<div class={{ teacher: !unit }}>
+		<!-- With a unit, the teacher stands there on the road. -->
+		{#if !unit}{@render face()}{/if}
 		<div class={['greeting', { waiting: hasWaited }]}>
 			{#if open}
 				<small lang={data.explainedIn}>{open.title}</small>
@@ -157,21 +166,22 @@
 		aria-label={unit ? undefined : 'Something new'}
 	>
 		{#if unit}
-			<a class="where" href="/path">
+			<div class="road">
+				<RoadPiece stops={data.stops} href="/path#now">{@render face()}</RoadPiece>
+			</div>
+			<div class="where">
 				<h2 id="unit-title">{unit.title}</h2>
-				<small>Path{unit.level ? ` ${unit.level},` : ''} {unit.place} of {unit.of}</small>
-				<Icon name="next" />
-			</a>
+				{#if unit.level}<small>{unit.level}</small>{/if}
+			</div>
 			<CanDos can={unit.can} />
 		{/if}
 
 		{#if !data.isConnected}
-			<div class="teacher">
-				<Face character={data.character} />
+			<div class={{ teacher: !unit }}>
+				{#if !unit}{@render face()}{/if}
 				<p class="greeting">
-					The cat has my tongue. {data.owner
-						? `Ask ${data.owner} to connect Claude.`
-						: 'Connect Claude and I can talk.'}
+					Claude is not connected.
+					{#if data.owner}Only {data.owner} can connect it.{/if}
 				</p>
 			</div>
 			{#if !data.owner}
@@ -192,7 +202,31 @@
 		{/if}
 	</section>
 
-	<a class="link lessons" href="/lessons">Lessons</a>
+	<ul class="rows">
+		<li>
+			<a href="/progress">
+				<Icon name="progress" />
+				<span class="what">Progress</span>
+				<small class="numbers">
+					{#if data.numbers.words}
+						<span>{data.numbers.words} {data.numbers.words === 1 ? 'word' : 'words'} known</span>
+					{/if}
+					{#if data.numbers.can?.shown}
+						<span>{data.numbers.can.shown} of {data.numbers.can.of} skills</span>
+					{/if}
+				</small>
+				<span class="arrow"><Icon name="next" /></span>
+			</a>
+		</li>
+		{#if !unit}
+			<li class="on-phone">
+				<a href="/path"><Icon name="path" /><span class="what">Path</span><span class="arrow"><Icon name="next" /></span></a>
+			</li>
+		{/if}
+		<li class="on-phone">
+			<a href="/lessons"><Icon name="lessons" /><span class="what">Lessons</span><span class="arrow"><Icon name="next" /></span></a>
+		</li>
+	</ul>
 </Page>
 
 <style>
@@ -221,31 +255,35 @@
 		color: var(--line);
 	}
 
+	/* From one edge of the panel to the other. */
+	.road {
+		margin: calc(-1 * clamp(1.1rem, 4vw, 1.75rem)) calc(-1 * clamp(1.1rem, 4vw, 1.75rem)) -0.7rem;
+		border-radius: 2rem 2rem 0 0;
+		overflow: hidden;
+	}
+
 	.where {
 		display: flex;
-		align-items: center;
+		align-items: baseline;
+		justify-content: space-between;
 		gap: 0.5rem;
-		min-height: 2.75rem;
-		margin-block: -0.4rem;
-		text-decoration: none;
 	}
 
 	.where h2 {
-		flex: 1;
-		font-size: 1.5rem;
+		font-size: 1.6rem;
 	}
 
-	.where small {
-		white-space: nowrap;
+	/* The name stays in one piece next to them. */
+	.what:has(+ .numbers) {
+		min-width: min(5.2rem, 30vw);
 	}
 
-	.where :global(svg) {
-		margin-inline-end: -0.35rem;
-		color: var(--line);
-	}
-
-	.where:hover :global(svg) {
-		color: var(--text);
+	.numbers {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		margin-inline: -0.5rem;
+		text-align: end;
+		line-height: 1.35;
 	}
 
 	.teacher {
@@ -277,28 +315,28 @@
 
 	.ways {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 0.5rem;
 	}
 
 	.ways :global(.button) {
 		width: 100%;
-		flex-direction: column;
-		gap: 0.3rem;
 		height: 100%;
 		padding: 0.7rem 0.3rem;
 		border-radius: var(--bubble);
 		font-size: 1rem;
 	}
 
-	.lessons {
-		justify-self: start;
+	@media (min-width: 40rem) {
+		.ways {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
 	}
 
 	@media (min-width: 64rem) {
 		/* The menu has them. */
 		.settings,
-		.lessons {
+		.on-phone {
 			display: none;
 		}
 	}
