@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { CardDesign } from '../card-designs.ts';
 import { usernameKey } from '../validation.ts';
 import { db } from './db.ts';
@@ -60,12 +60,15 @@ export async function setNativeLanguage(id: string, code: string) {
 	return true;
 }
 
-/** Every language has a level of its own. */
+/** Every language has a level of its own. On another one, the path starts from its first open unit. */
 export const setLevel = (userId: string, language: string, level: Level) =>
 	db
 		.insert(courses)
 		.values({ userId, language, level })
-		.onConflictDoUpdate({ target: [courses.userId, courses.language], set: { level } });
+		.onConflictDoUpdate({
+			target: [courses.userId, courses.language],
+			set: { level, unit: sql`case when ${courses.level} = excluded.level then ${courses.unit} end` }
+		});
 
 export const setInterests = (id: string, interests: string) =>
 	db.update(users).set({ interests }).where(eq(users.id, id));
@@ -98,7 +101,8 @@ export async function getSettings(id: string) {
 			interests: users.interests,
 			teacherStyle: users.teacherStyle,
 			teacherModel: users.teacherModel,
-			helperModel: users.helperModel
+			helperModel: users.helperModel,
+			followPath: users.followPath
 		})
 		.from(users)
 		.leftJoin(
