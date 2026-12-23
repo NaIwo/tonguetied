@@ -93,6 +93,7 @@
 	}
 
 	.small h1 {
+		flex-basis: 4rem;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

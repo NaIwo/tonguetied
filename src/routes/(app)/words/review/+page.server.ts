@@ -38,13 +38,16 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const limits = await getLimits(userId);
 	const extra = extraIn(url);
 	const until = untilIn(url);
+	const first = url.searchParams.get('card');
 	const { card, word, unwritten, done, ...queue } = await getQueue(courseId, limits, clock, {
 		extra,
 		until: until || Infinity,
-		first: url.searchParams.get('card') ?? ''
+		first: first ?? ''
 	});
-	// Counted from where they are when they come in.
-	if (card && !until) redirect(303, reviewUrl(url, { until: done + SET }));
+	// Counted from where they are when they come in, and anew after midnight or when they have taken
+	// back an answer from before that.
+	if (card && (!until || until > done + SET))
+		redirect(303, reviewUrl(url, { until: done + SET, card: first }));
 	const last = await lastAnswer(courseId, clock);
 	const after =
 		card && answers(card, clock, limits.retention / 100, luckOf(card.id, card.reps));
