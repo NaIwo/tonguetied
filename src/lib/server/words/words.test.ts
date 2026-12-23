@@ -1,11 +1,13 @@
 // The vocabulary with a real database and a stand-in for Claude Code.
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { trackUsage } from '../claude.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import { clockIn } from '../day.ts';
 import { jobFinished, lastFailure } from '../jobs.ts';
 import { claudeLimit } from '../limits.ts';
 import { currentLearner, describeLearner, type Learner } from '../learner.ts';
+import { addText } from '../reading/store.ts';
 import { cards, courses, reviews, users, words } from '../schema.ts';
 import {
 	createUser,
@@ -23,6 +25,7 @@ import {
 	editWord,
 	findWord,
 	listDrafts,
+	listRelatives,
 	listWords,
 	makeCards,
 	mergeWords,
@@ -38,6 +41,7 @@ import {
 	ensureTopics,
 	getProposal,
 	proposalJob,
+	saveFound,
 	startCompletion,
 	startProposal,
 	topicsJob
@@ -300,6 +304,12 @@ it('links look-alikes among thousands of words, a few for each', async () => {
 	expect(links.length).toBeLessThanOrEqual(6);
 }, 20_000);
 
+it('does not link a word with ever more others', async () => {
+	const [first = ''] = await add('libro');
+	for (const letter of 'abcdefgh') await add(`libro${letter}`);
+	expect((await read(first)).links).toHaveLength(6);
+});
+
 describe('words from Claude', () => {
 	const propose = async (topic: string, count: number) => {
 		startProposal(sam.courseId, topic, count);
@@ -433,6 +443,54 @@ describe('words from Claude', () => {
 		expect(await terms()).toEqual(['la manzana']);
 		await add({ term: 'manzanas', draft: true });
 		expect(await listDrafts(sam.courseId, 9)).toEqual([]);
+	});
+
+	it('asks once for words that are saved one after another', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			const asked = vi.fn();
+			trackUsage(asked);
+			for (const term of ['manzanas', 'casas']) {
+				expect(await saveFound(sam, [{ term }])).toBe(1);
+				vi.advanceTimersByTime(6000);
+			}
+			expect(await listDrafts(sam.courseId, 9)).toHaveLength(2);
+			vi.advanceTimersByTime(6000);
+			vi.useRealTimers();
+			await jobFinished(completionJob(sam.courseId));
+			expect(await terms()).toEqual(['la casa', 'la manzana']);
+			expect(asked).toHaveBeenCalledOnce();
+
+			// Whoever looks at their words does not have to wait.
+			await saveFound(sam, [{ term: 'signos' }]);
+			await ensureCompletion(sam);
+			await jobFinished(completionJob(sam.courseId));
+			expect(await listDrafts(sam.courseId, 9)).toEqual([]);
+		} finally {
+			vi.useRealTimers();
+			trackUsage(() => {});
+		}
+	});
+
+	it('shows Claude only the words that may be related', async () => {
+		const text = { textId: await addText(sam.courseId) };
+		await add(
+			{ term: 'el hombro', meaning: 'ramię', topic: 'Ciało' },
+			{ term: 'la comida', meaning: 'jedzenie', topic: 'Kuchnia' },
+			{ term: 'devorar', meaning: 'pożerać, jeść', topic: 'Kuchnia' },
+			{ term: 'el tren', meaning: 'pociąg', topic: 'Podróże', ...text },
+			{ term: 'la estación', meaning: 'dworzec', topic: 'Podróże' },
+			{ term: 'el gato', meaning: 'kot', topic: 'Zwierzęta' }
+		);
+		const drafts = await add(
+			{ term: 'el hombre', draft: true },
+			{ term: 'comer', meaning: 'jeść', draft: true },
+			{ term: 'el billete', draft: true, ...text }
+		);
+		const all = await listRelatives(sam, drafts, 20);
+		expect(all.slice(0, 3)).toEqual(['el hombro', 'la comida', 'devorar']);
+		expect(all.slice(3).sort()).toEqual(['el tren', 'la estación']);
+		expect(await listRelatives(sam, drafts, 1)).toEqual(['el hombro']);
 	});
 
 	it('goes on with saved words after a failure only when asked', async () => {

@@ -63,6 +63,7 @@ const files = parts.flatMap(({ type, source }) =>
 	source ? [`${type} ${source.media_type} ${Buffer.from(source.data, 'base64').toString('latin1', 0, 4)}`] : []
 );
 const session = options.resume ?? randomUUID();
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const LAYOUT = `Look:
 
@@ -95,8 +96,14 @@ function fail(error: string, details: string) {
 if (options.model === 'no-such-model') fail('model_not_found', 'There is an issue with the model');
 if (options.model === 'signed-out') fail('authentication_failed', 'Not logged in');
 if (options.model === 'crash') process.exit(3);
-if (options.model === 'half-a-second') await new Promise((resolve) => setTimeout(resolve, 500));
-if (options.model === 'slow') await new Promise((resolve) => setTimeout(resolve, 60_000));
+if (options.model === 'half-a-second') await wait(500);
+if (options.model === 'slow') await wait(60_000);
+// Starts to answer, and does not get far.
+if (options.model === 'endless') {
+	print({ type: 'stream_event', event: { type: 'message_start', message: { usage: { ...USAGE, output_tokens: 1 } } } });
+	say('Well');
+	await wait(60_000);
+}
 if (options.resume === '00000000-0000-4000-8000-000000000000') {
 	const errors = [`No conversation found with session ID: ${options.resume}`];
 	print({ type: 'result', subtype: 'error_during_execution', is_error: true, errors });
@@ -156,20 +163,26 @@ function writeWords() {
 			.map((term) => word(term))
 	]);
 }
-/** Explains the words it knows, in an order that is a little wrong, and one that is not there. */
+/** What it knows, in an order that is a little wrong. */
+const GLOSSES: Record<string, string> = {
+	'se dio cuenta': 'darse cuenta | noticed',
+	gato: 'el gato | cat',
+	mira: 'mirar | to look | he looks',
+	casas: 'la casa | house | plural'
+};
+/** Explains the words it knows, and one that is not there. */
 function writeGlosses() {
-	const known: Record<string, string> = {
-		cuenta: 'darse cuenta | noticed',
-		gato: 'el gato | cat',
-		mira: 'mirar | to look | he looks',
-		casas: 'la casa | house | plural'
-	};
 	const body = prompt.split('[The text]\n')[1] ?? '';
-	const lines = Object.entries(known).flatMap(([word, rest]) => {
-		const whole = word === 'cuenta' ? 'se dio cuenta' : word;
-		return body.includes(whole) ? [`${whole} | ${rest}\n`] : [];
-	});
+	const lines = Object.entries(GLOSSES).flatMap(([text, rest]) =>
+		body.includes(text) ? [`${text} | ${rest}\n`] : []
+	);
 	write([...lines, 'unicornio | el unicornio | unicorn\n', 'half a li']);
+}
+function lookUp() {
+	const word = prompt.split('[The word]\n')[1]?.split('\n')[0] ?? '';
+	const text = Object.keys(GLOSSES).find((one) => one.split(' ').includes(word));
+	if (text) write([`${text} | ${GLOSSES[text]}`]);
+	else write([word === 'Ana' ? 'It is a name.' : `${word} | base ${word} | meaning of ${word} | `]);
 }
 /** A short script, and one exercise of every kind that is asked for. */
 function writeClip() {
@@ -311,8 +324,7 @@ if (schema.includes('"greeting"')) {
 } else if (system.includes('taps words they do not know')) {
 	writeGlosses();
 } else if (system.includes('has tapped a word')) {
-	const word = prompt.split('[The word]\n')[1]?.split('\n')[0] ?? '';
-	write([word === 'Ana' ? 'It is a name.' : `${word} | base ${word} | meaning of ${word} | `]);
+	lookUp();
 } else if (system.includes('read a text in')) {
 	const kind = /They want ([a-z ]+)|They ask/.exec(system)?.[1] ?? 'question';
 	write([`**${kind}** `, prompt.includes('[debug]') ? prompt : '> **mira bien** look well']);
@@ -327,6 +339,7 @@ if (schema.includes('"greeting"')) {
 		prompt,
 		args: process.argv.slice(2),
 		env: Object.keys(process.env),
+		caching: process.env.DISABLE_PROMPT_CACHING ? 'off' : 'on',
 		cwd: process.cwd()
 	};
 	const reply = prompt.includes('[debug]')

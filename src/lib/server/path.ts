@@ -1,6 +1,6 @@
 // Where a learner is on the path in path.ts. Every way of learning reports here what they have
 // shown they can do, and asks here what comes next.
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import type { Level } from '../levels.ts';
 import { findUnit, unitsOf, type Unit } from '../path.ts';
 import { db } from './db.ts';
@@ -164,7 +164,12 @@ export const chooseUnit = (courseId: string, { id: unit, can }: Unit) =>
 /** Whether the path decides what comes next, in every language they learn. */
 export const setFollowPath = (userId: string, followPath: boolean) =>
 	db.transaction(async (tx) => {
-		await tx.update(users).set({ followPath }).where(eq(users.id, userId));
+		const [changed] = await tx
+			.update(users)
+			.set({ followPath })
+			.where(and(eq(users.id, userId), ne(users.followPath, followPath)))
+			.returning({ id: users.id });
+		if (!changed) return;
 		await tx.update(courses).set(NOTHING_PREPARED).where(eq(courses.userId, userId));
 	});
 

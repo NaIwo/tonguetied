@@ -3,7 +3,7 @@ import { readAnswer } from '#lib/exercises/check.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
 import type { ClipKind } from '#lib/listening.ts';
 import { ClaudeError, explainFailure } from '#lib/server/claude.ts';
-import { currentJob, lastFailure } from '#lib/server/jobs.ts';
+import { currentJob, lastFailure, onlyOnce } from '#lib/server/jobs.ts';
 import { explainedIn, type Learner } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import {
@@ -152,12 +152,14 @@ export const actions: Actions = {
 		if (!clip.lines.length) return;
 		if (!claudeLimit.hit(learner.userId)) return fail(429, { clipError: TOO_MANY_REQUESTS });
 		const round = await roundOf(clip.id);
-		const id = await askForClip(learner, {
-			about: clip.about || clip.title,
-			form: null,
-			unit: clip.unit,
-			kind: round ? (round.kind as ClipKind | null) : 'none'
-		});
+		const id = await onlyOnce(`clip after ${clip.id}`, () =>
+			askForClip(learner, {
+				about: clip.about || clip.title,
+				form: null,
+				unit: clip.unit,
+				kind: round ? (round.kind as ClipKind | null) : 'none'
+			})
+		);
 		redirect(303, `/listening/${id}`);
 	},
 

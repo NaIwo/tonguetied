@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { askClaude, type ClaudeRequest } from './claude.ts';
+import { askClaude, trackUsage, type ClaudeRequest, type ClaudeUsage } from './claude.ts';
 
 const ask = (request: Partial<ClaudeRequest> = {}) =>
 	askClaude({ user: 'sam', task: 'test', model: 'opus', effort: 'low', system: 'Teach.', prompt: 'Hola', ...request });
@@ -35,6 +35,21 @@ it('does not let one person keep the others waiting', async () => {
 it('returns data that follows a schema', async () => {
 	const { data } = await ask({ schema: { properties: { greeting: {} } } });
 	expect(data).toHaveProperty('greeting');
+});
+
+it('only pays for a cache where somebody goes on', async () => {
+	expect((await ask({ prompt: '[debug]' })).text).toContain('"caching":"on"');
+	expect((await ask({ prompt: '[debug]', once: true })).text).toContain('"caching":"off"');
+});
+
+it('counts what an answer has cost that was cut off', async () => {
+	const seen: ClaudeUsage[] = [];
+	trackUsage((_, usage) => seen.push(usage));
+	await expect(ask({ model: 'endless', timeout: 1500 })).rejects.toMatchObject({ failure: 'failed' });
+	expect(seen).toEqual([{ input: 3, cacheWrites: 5, cacheReads: 7, output: 1 }]);
+	await ask();
+	expect(seen).toHaveLength(2);
+	trackUsage(() => {});
 });
 
 it('keeps tools, the project and secrets out of reach', async () => {

@@ -1,7 +1,6 @@
 import { fail } from '@sveltejs/kit';
-import { forgetIdeas } from '#lib/server/learner.ts';
+import { changeSettings } from '#lib/server/learner.ts';
 import { readForm } from '#lib/server/request.ts';
-import { forgetInstructions } from '#lib/server/teacher/lessons.ts';
 import { requireUser } from '#lib/server/user.ts';
 import { getSettings, renameUser, setInterests } from '#lib/server/users.ts';
 import { field, INTERESTS_MAX, nameError, normalizeName } from '#lib/validation.ts';
@@ -22,10 +21,10 @@ export const actions: Actions = {
 		if (nameProblem || interestsProblem)
 			return fail(400, { name, interests, nameProblem, interestsProblem });
 		const { id } = requireUser(locals);
-		await renameUser(id, name);
-		await setInterests(id, interests);
-		await forgetInstructions(id);
-		await forgetIdeas(id);
+		await changeSettings(id, async () => {
+			await renameUser(id, name);
+			await setInterests(id, interests);
+		});
 		return { saved: true };
 	}
 };

@@ -16,7 +16,7 @@
 	{#snippet actions()}<a class="button" href="/reading/new">New text</a>{/snippet}
 
 	<!-- Opening a text has its words explained, so it must not happen on the way of the mouse. -->
-	<ul class="texts" data-sveltekit-preload-data="false">
+	<ul class="texts">
 		{#each data.texts as { id, title, opening, position, pages, createdAt } (id)}
 			<li>
 				<a href="/reading/{id}">

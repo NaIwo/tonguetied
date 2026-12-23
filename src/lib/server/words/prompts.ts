@@ -99,7 +99,7 @@ export function completionRequest(
 ) {
 	return [
 		list('Their topics', given.topics),
-		list('Words they have', given.has),
+		given.has.length && list('Some of the words they have', given.has),
 		`[Saved]\n${drafts
 			.map(({ term, meaning, context }, index) =>
 				[
@@ -111,7 +111,9 @@ export function completionRequest(
 					.join(', ')
 			)
 			.join('\n')}`
-	].join('\n\n');
+	]
+		.filter(Boolean)
+		.join('\n\n');
 }
 
 /** Which topics, by how much the path decides. */

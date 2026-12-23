@@ -164,6 +164,11 @@
 		pointer-events: none;
 	}
 
+	/* Room for a thumb, without pushing the lines apart. */
+	.notice a {
+		padding-block: 0.75rem;
+	}
+
 	.notice form {
 		flex: none;
 	}

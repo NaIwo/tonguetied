@@ -119,9 +119,9 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const lesson = '/lessons/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const clip = '/listening/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path'])
+	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path', '/settings/account', '/settings/language/delete'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design', '/listening', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, '/settings/practice', '/settings/listening?/connect', '/settings/listening?/save', '/settings/listening?/remove', '/settings/path', '/path?/start', '/path?/next'])
+	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design', '/listening', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, '/settings/practice', '/settings/listening?/connect', '/settings/listening?/save', '/settings/listening?/remove', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -491,6 +491,11 @@ it('reads a text without JavaScript', async () => {
 	const text = written.location ?? '';
 	await settles(browser, text, 'Words on this page');
 	expect((await browser.get('/reading')).html).toContain('El gato');
+	// Nothing is explained before somebody asks for it.
+	expect((await browser.get(text)).html).not.toContain('darse cuenta');
+	expect((await browser.post(`${text}?/words`, { page: '1' })).status).toBe(200);
+	await settles(browser, text, 'darse cuenta');
+	expect((await browser.get(text)).html).not.toContain('?/words');
 	const save = { page: '1', start: '3', term: 'el gato', meaning: 'cat' };
 	expect((await browser.post(`${text}?/save`, save)).status).toBe(200);
 	expect((await browser.get(text)).html).toContain('>Saved<');
@@ -520,7 +525,7 @@ it('reads a text without JavaScript', async () => {
 	const stranger = await setUp();
 	expect((await stranger.get(text)).status).toBe(404);
 	expect((await stranger.get(`${text}/events?of=1`)).status).toBe(404);
-	for (const action of ['save', 'note', 'look', 'easier', 'again', 'removeNote', 'noteAgain'])
+	for (const action of ['save', 'note', 'look', 'words', 'easier', 'again', 'removeNote', 'noteAgain'])
 		expect((await stranger.post(`${text}?/${action}`, save)).status).toBe(404);
 	await stranger.post(`${text}?/delete`, {});
 	expect((await browser.get(text)).status).toBe(200);
@@ -795,6 +800,40 @@ it('has something to listen to, with exercises', async () => {
 
 	expect((await browser.post(`${clip}?/delete`, {})).location).toBe('/listening');
 	expect((await browser.get(clip)).status).toBe(404);
+});
+
+it('deletes a lesson, a language and an account, each only for its owner', async () => {
+	const browser = await setUp();
+	const other = await setUp();
+	const lesson = await startLesson(browser);
+	expect((await other.post(`${lesson}?/delete`, {})).status).toBe(404);
+	await settles(browser, lesson, 'there');
+	expect((await browser.get(lesson)).html).toContain('Delete for good');
+	expect((await browser.post(`${lesson}?/delete`, {})).location).toBe('/lessons');
+	expect((await browser.get(lesson)).status).toBe(404);
+
+	expect((await browser.get('/settings/language')).html).toContain('Delete Spanish');
+	const deleted = await browser.post('/settings/language/delete', { language: 'es' });
+	expect(deleted.location).toBe('/settings/language');
+	expect((await browser.get('/today')).location).toBe('/settings/language');
+	expect((await other.get('/today')).status).toBe(200);
+
+	expect((await other.post('/settings/account', { password: '' })).html).toContain('Enter your password.');
+	const wrong = await other.post('/settings/account', { password: 'not my password' });
+	expect(wrong.status).toBe(400);
+	expect(wrong.html).toContain('This is not your password.');
+	expect((await other.post('/settings/account', { password: PASSWORD })).location).toBe('/');
+	expect(other.cookie).toBe('tonguetied_session=');
+	expect((await other.get('/today')).location).toBe('/login');
+
+	expect((await browser.get('/settings/account')).status).toBe(200);
+});
+
+it('keeps the first account while there are others', async () => {
+	const owner = new Browser();
+	await owner.post('/login', { username: 'person1', password: PASSWORD });
+	expect((await owner.get('/settings/account')).html).toContain('This is the first account.');
+	expect((await owner.post('/settings/account', { password: PASSWORD })).status).toBe(409);
 });
 
 // Last, because it takes the server away.

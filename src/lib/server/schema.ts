@@ -539,10 +539,10 @@ export const reviews = pgTable(
 		interval: integer().notNull(),
 		/** How long the answer took, in milliseconds. */
 		took: integer().notNull().default(0),
-		/** For taking the answer back. Null for reviews from Anki. */
+		/** For taking the answer back, on the same day. Null after that and for reviews from Anki. */
 		before: jsonb().$type<CardBefore>()
 	},
-	(table) => [unique().on(table.cardId, table.at)]
+	(table) => [unique().on(table.cardId, table.at), index().on(table.at)]
 );
 
 /** An Anki package that was uploaded and waits for the learner to say what to do with it. */

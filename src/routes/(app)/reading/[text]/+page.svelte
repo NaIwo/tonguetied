@@ -33,6 +33,10 @@
 	let liveGlosses = $state<Gloss[] | null>(null);
 	let liveNote = $state<NoteSoFar | null>(null);
 
+	/** Started by a tap here, so that the page does not know of it yet. */
+	let started = $state<{ id: string } | null>(null);
+	const glossing = $derived(page?.glossing ?? started);
+
 	/** Words that were asked for one by one, until the page is loaded again. */
 	let lookedUp = $state<Gloss[]>([]);
 	const glossary = $derived(
@@ -95,7 +99,10 @@
 			const result = deserialize(await response.text());
 			// Its place says nothing on another page.
 			if (page?.body !== on) return;
-			if (result.type === 'success') lookedUp.push(result.data?.gloss as Gloss);
+			if (result.type === 'success') {
+				lookedUp.push(result.data?.gloss as Gloss);
+				started = (result.data?.glossing as typeof started) ?? null;
+			}
 			problem =
 				result.type === 'success'
 					? ''
@@ -183,7 +190,9 @@
 	$effect(() => {
 		void page?.glosses;
 		untrack(() => {
-			if (!page?.glossing) lookedUp = [];
+			if (page?.glossing) return;
+			lookedUp = [];
+			started = null;
 		});
 	});
 
@@ -192,8 +201,17 @@
 		data.title || liveText?.title || (data.writing?.kind === 'copy' ? 'Copying the text…' : 'Writing…')
 	);
 	const words = $derived(
-		[...new Map(page?.glosses.map((gloss) => [gloss.base.toLowerCase(), gloss])).values()]
+		[
+			...new Map(
+				[...(page?.glosses ?? []), ...(liveGlosses ?? [])].map((one) => [one.base.toLowerCase(), one])
+			).values()
+		]
 	);
+	/** Opens by itself for whoever has asked for them. */
+	let areWordsOpen = $state(untrack(() => Boolean(form?.words)));
+	$effect(() => {
+		if (form?.words) areWordsOpen = true;
+	});
 	const failedNote = $derived(
 		form?.quote === undefined
 			? null
@@ -221,7 +239,7 @@
 />
 {#if page}
 	<JobWatcher
-		job={page.glossing}
+		job={glossing}
 		refresh={false}
 		url="{events}?of={page.number}"
 		onprogress={(progress: Gloss[] | null) => (liveGlosses = progress)}
@@ -297,7 +315,7 @@
 		/>
 
 		{#if page.pages > 1}
-			<!-- Every page has its words explained, so none is loaded before it is asked for. -->
+			<!-- The page that was loaded last is the one to go on with, so none is loaded ahead. -->
 			<nav aria-label="Pages" data-sveltekit-preload-data="false">
 				{#if page.number > 1}
 					<a class="button quiet" href="/reading/{data.id}?page={page.number - 1}" rel="prev">Back</a>
@@ -311,13 +329,24 @@
 
 		{#if form?.textError}<p class="error" role="alert">{form.textError}</p>{/if}
 		<div class="more">
-			{#if page.glossing}
-				<noscript><a class="link" href="/reading/{data.id}?page={page.number}">Show the words</a></noscript>
-			{/if}
 			{#if form?.saveError && !marked}<p class="error" role="alert">{form.saveError}</p>{/if}
-			{#if words.length}
-				<details>
-					<summary class="button quiet">Words on this page</summary>
+			{#if !page.isExplained && !glossing}
+				<Form action={to('words')}>
+					{#snippet children(pending)}
+						<input type="hidden" name="page" value={page.number} />
+						<button class="button quiet ask">{pending ? 'Starting…' : 'Words on this page'}</button>
+					{/snippet}
+				</Form>
+				{#if form?.wordsError ?? page.glossFailure}
+					<p class="error" role="alert">{form?.wordsError ?? page.glossFailure}</p>
+				{/if}
+			{:else if words.length || glossing}
+				<details bind:open={areWordsOpen}>
+					<summary class="button quiet" data-next>Words on this page</summary>
+					{#if glossing}
+						<p class="muted">Looking them up…</p>
+						<noscript><a class="link" href="/reading/{data.id}?page={page.number}">Show the words</a></noscript>
+					{/if}
 					<ul class="rows">
 						{#each words as { base, meaning, start } (base)}
 							<li>
@@ -484,6 +513,10 @@
 
 	.more:not(:has(*)) {
 		display: none;
+	}
+
+	.ask {
+		justify-self: start;
 	}
 
 	details[open] > .button {

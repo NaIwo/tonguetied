@@ -74,10 +74,10 @@
 {/snippet}
 
 {#snippet advice()}
-	<p>
-		<a href="https://elevenlabs.io/app/developers/api-keys" target="_blank" rel="noreferrer">Make a key</a>
-		with a credit limit and access to Text to Speech, Speech to Text, Voices and User only.
-	</p>
+	<p>Give it a credit limit, and access only to Text to Speech, Speech to Text, Voices and User.</p>
+	<a class="link" href="https://elevenlabs.io/app/developers/api-keys" target="_blank" rel="noreferrer">
+		Make a key
+	</a>
 {/snippet}
 
 <Page title="Voice" back={{ href: '/settings', name: 'Settings' }} narrow>
@@ -134,10 +134,10 @@
 							{/each}
 						</div>
 					{:else if natural.voices}
-						<p>
-							There are no voices in your account.
-							<a href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noreferrer">Add some</a>
-						</p>
+						<p>There are no voices in your account.</p>
+						<a class="link" href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noreferrer">
+							Add some
+						</a>
 					{:else}
 						<p>ElevenLabs does not answer, so its voices cannot be changed now.</p>
 					{/if}
@@ -243,7 +243,8 @@
 		padding-block: 0.4rem 0.75rem;
 	}
 
-	.button {
+	.button,
+	.link {
 		justify-self: start;
 	}
 
