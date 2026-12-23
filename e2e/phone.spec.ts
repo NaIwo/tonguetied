@@ -31,6 +31,8 @@ async function expectComfortable(page: Page) {
 }
 
 async function signUp(page: Page) {
+	// One address can only sign up so many times.
+	await page.setExtraHTTPHeaders({ 'x-address': `10.0.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}` });
 	await page.goto('/signup');
 	await expectComfortable(page);
 	await page.getByLabel('Username').fill(`p${Math.random().toString(36).slice(2, 12)}`);
