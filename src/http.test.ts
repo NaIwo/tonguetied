@@ -100,9 +100,9 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const stranger = new Browser();
 	const signIn = { status: 303, location: '/login' };
 	const lesson = '/lessons/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words'])
+	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words', '/path', '/settings/path'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design'])
+	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design', '/settings/path', '/path?/start', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -174,7 +174,7 @@ it('lets only the first account connect Claude', async () => {
 it('teaches a lesson to a browser without JavaScript', async () => {
 	const browser = await setUp();
 	expect((await browser.get('/today')).html).toContain('http-equiv="refresh"');
-	await settles(browser, '/today', 'Telling the time</button>');
+	await settles(browser, '/today', 'value="Telling the time"');
 	const lesson = await startLesson(browser);
 	await settles(browser, lesson, 'Hola</strong> &lt;b>there&lt;/b>');
 
@@ -189,6 +189,53 @@ it('teaches a lesson to a browser without JavaScript', async () => {
 	expect((await browser.get('/lessons')).html).toContain('A lesson</span>');
 	expect((await browser.get('/settings/you')).html).toContain('climbing');
 });
+
+it('goes along the path, and only as far as somebody wants', async () => {
+	const browser = await setUp();
+	const today = async () => (await browser.get('/today')).html;
+	const act = (action: string, unit: string) => browser.post(`/path?/${action}`, { unit });
+	await settles(browser, '/today', 'Food</button>');
+	expect(await today()).toContain('Say hello and goodbye');
+	expect(await today()).toContain('Start the lesson');
+	expect((await browser.get('/words/new?unit=first-words')).html).toContain('value="First words"');
+	expect((await browser.get('/reading/new')).html).toContain('On your path: First words');
+
+	// What they do in a unit decides what is next. A lesson about something else does not count.
+	await settles(browser, await startLesson(browser, 'Food'), 'Hola');
+	expect(await today()).toContain('Start the lesson');
+	const lesson = await startLesson(browser, 'Hola');
+	await settles(browser, lesson, 'there&lt;');
+	expect(await today()).toContain('Go on with the lesson');
+	await browser.post(`${lesson}?/finish`, {});
+	await vi.waitFor(async () => expect(await today()).toMatch(/class="button[^"]*" href="\/practice"/), 20_000);
+	const text = await browser.post('/reading/new?/write', { about: '', unit: 'first-words' });
+	await settles(browser, text.location ?? '', 'El gato');
+
+	expect((await act('know', 'first-words')).status).toBe(200);
+	expect(await today()).toContain('About me');
+	expect(await act('start', 'at-the-cafe')).toMatchObject({ status: 303, location: '/today' });
+	expect(await today()).toContain('At the café');
+	expect((await act('skip', 'at-the-cafe')).html).toContain('Skipped');
+	expect(await today()).toContain('Family and friends');
+	expect((await act('open', 'at-the-cafe')).html).not.toContain('Skipped');
+	expect((await act('start', 'no-such-unit')).status).toBe(400);
+	expect((await browser.get('/path?level=C2')).html).toContain('Your own voice');
+	expect((await browser.get('/path?level=x')).html).toContain('Family and friends');
+
+	expect((await browser.post('/settings/path', { follow: 'maybe' })).status).toBe(400);
+	expect((await browser.post('/settings/path', { follow: 'off' })).status).toBe(200);
+	expect(await today()).not.toContain('Family and friends');
+	expect((await browser.get('/path')).html).toContain('The path is off.');
+	await act('start', 'clothes');
+	expect(await today()).toContain('Buying clothes');
+
+	const units = [...(await browser.get('/path')).html.matchAll(/name="unit" value="([\w-]+)"/g)];
+	expect(units).toHaveLength(16);
+	for (const [, unit = ''] of units) await act('skip', unit);
+	expect(await today()).toContain('Go on to A2');
+	expect(await browser.post('/path?/next', {})).toMatchObject({ location: '/today' });
+	expect(await today()).toContain('Small talk');
+}, 60_000);
 
 it('shows a lesson whatever the teacher writes', async () => {
 	const browser = await setUp();
@@ -275,7 +322,7 @@ const valueOf = (html: string, name: string) =>
 
 it('teaches words to a browser without JavaScript', async () => {
 	const browser = await setUp();
-	expect((await browser.get('/words')).html).toContain('Pick a topic');
+	expect((await browser.get('/words')).html).toContain('No words yet');
 	expect((await browser.post('/words/new?/propose', { topic: '', count: '2' })).status).toBe(400);
 	expect((await browser.post('/words/new?/propose', { topic: 'food', count: '51' })).status).toBe(400);
 	expect((await browser.post('/words/new?/propose', { topic: 'food', count: '3' })).status).toBe(200);
