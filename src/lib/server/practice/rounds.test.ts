@@ -1,0 +1,243 @@
+import { and, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Exercise } from '../../exercises/types.ts';
+import { closeDb, db, migrate } from '../db.ts';
+import { currentLearner, listOpenMistakes, type Learner } from '../learner.ts';
+import { canDos, exercises, mistakes, rounds, users } from '../schema.ts';
+import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from '../users.ts';
+import {
+	addExercises,
+	answerExercise,
+	createRound,
+	findDisputed,
+	findRound,
+	finishRound,
+	giveHint,
+	readRound,
+	recentExercises,
+	repeatRound,
+	settleDispute,
+	titleOf,
+	unfinishedRound,
+	YOUR_MISTAKES,
+	type NewRound,
+	type Round
+} from './rounds.ts';
+
+const DAY = 24 * 60 * 60_000;
+let sam: Learner;
+
+const gap = (right: string, target: Partial<Exercise['target']> = {}): Exercise => ({
+	kind: 'gap',
+	target: { name: 'ser', ...target },
+	why: 'Because it is.',
+	before: 'Yo ',
+	after: ' de Polonia.',
+	meaning: 'I am from Poland.',
+	cue: '(ser)',
+	options: ['es', right, 'eres'],
+	accepted: [right]
+});
+
+async function newRound(contents: Exercise[], round: Partial<NewRound> = {}): Promise<Round> {
+	const id = await createRound(sam.courseId, { mode: 'type', unit: 'about-me', ...round });
+	await addExercises(id, contents);
+	const found = await findRound(sam.courseId, id);
+	if (!found) throw new Error('no such round');
+	return found;
+}
+const results = async (round: Round) => (await readRound(round)).map(({ result }) => result);
+const isFinished = async ({ id }: Round) => Boolean((await findRound(sam.courseId, id))?.finishedAt);
+const progress = () => db.select().from(canDos).where(eq(canDos.courseId, sam.courseId));
+
+beforeAll(migrate);
+beforeEach(async () => {
+	await db.delete(users);
+	const user = await createUser('Sam', 'good-password');
+	if (!user) throw new Error('username taken');
+	await setLearningLanguage(user.id, 'es');
+	await setNativeLanguage(user.id, 'pl');
+	await setLevel(user.id, 'es', 'A1');
+	const learner = await currentLearner(user.id);
+	if (!learner) throw new Error('settings are not filled in');
+	sam = learner;
+});
+afterAll(closeDb);
+
+describe('a round', () => {
+	it('gives the answers away only once there is one', async () => {
+		const round = await newRound([gap('soy'), gap('soy')]);
+		await answerExercise(round, 1, 'Soy');
+		const [first, second] = await readRound(round);
+		expect(first).toMatchObject({ result: 'right', answer: 'Soy', exercise: { accepted: ['soy'] } });
+		expect(JSON.stringify(second)).not.toContain('soy');
+		expect(second).toMatchObject({ result: null, hint: null, canHelp: true });
+		await giveHint(round, 2);
+		expect((await readRound(round))[1]).toMatchObject({ helped: true, hint: 's…' });
+	});
+
+	it('takes one answer to each, and is over with the last one', async () => {
+		const round = await newRound([gap('soy'), gap('soy')]);
+		const both = await Promise.all([1, 1].map((number) => answerExercise(round, number, 'soy')));
+		expect(both.filter(Boolean)).toHaveLength(1);
+		expect(await answerExercise(round, 7, 'soy')).toBeNull();
+		expect(await isFinished(round)).toBe(false);
+		await answerExercise(round, 2, 'soy');
+		expect(await isFinished(round)).toBe(true);
+	});
+
+	it('brings back once what went wrong', async () => {
+		const round = await newRound([gap('soy')]);
+		await answerExercise(round, 1, 'es');
+		expect(await results(round)).toEqual(['wrong', null]);
+		expect(await isFinished(round)).toBe(false);
+		// Written in the meantime.
+		await addExercises(round.id, [gap('soy')]);
+		await answerExercise(round, 2, 'es');
+		await answerExercise(round, 3, 'soy');
+		expect(await results(round)).toEqual(['wrong', 'wrong', 'right']);
+		expect(await isFinished(round)).toBe(true);
+	});
+
+	it('belongs to one course', async () => {
+		const round = await newRound([gap('soy')]);
+		const eve = await createUser('Eve', 'good-password');
+		await setLevel(eve!.id, 'es', 'A1');
+		await setLearningLanguage(eve!.id, 'es');
+		await setNativeLanguage(eve!.id, 'pl');
+		const { courseId } = (await currentLearner(eve!.id))!;
+		expect(await findRound(courseId, round.id)).toBeNull();
+		expect(await findRound(sam.courseId, 'x')).toBeNull();
+	});
+
+	it('can be gone on with, until there is a newer one', async () => {
+		expect(await unfinishedRound(sam.courseId)).toBeNull();
+		const round = await newRound([gap('soy'), gap('soy')]);
+		await answerExercise(round, 1, 'soy');
+		expect(await unfinishedRound(sam.courseId)).toEqual({ id: round.id, title: 'About me', done: 1, total: 2 });
+		const other = await newRound([gap('soy')]);
+		await answerExercise(other, 1, 'soy');
+		expect(await unfinishedRound(sam.courseId)).toBeNull();
+	});
+
+	it('can be done again with what went wrong', async () => {
+		const round = await newRound([gap('soy'), gap('eres')]);
+		await answerExercise(round, 1, 'soy');
+		expect(await repeatRound(round)).toBeNull();
+		await answerExercise(round, 2, 'es');
+		const again = await findRound(sam.courseId, (await repeatRound(round)) ?? '');
+		expect(again).toMatchObject({ unit: 'about-me', mode: 'type' });
+		expect(await results(again!)).toEqual([null]);
+		await answerExercise(again!, 1, 'es');
+		// It comes back there as well.
+		expect(await results(again!)).toEqual(['wrong', null]);
+		expect(await recentExercises(sam.courseId, 10)).toHaveLength(3);
+	});
+
+	it('is named after what it is about', () => {
+		expect(titleOf({ about: 'Food', unit: 'about-me', kind: 'gap' })).toBe('Food');
+		expect(titleOf({ about: '', unit: 'about-me', kind: 'gap' })).toBe('About me');
+		expect(titleOf({ about: '', unit: null, kind: 'gap' })).toBe('Fill the gap');
+		expect(titleOf({ about: '', unit: null, kind: null })).toBe('Practice');
+		expect(titleOf({ about: YOUR_MISTAKES, unit: null, kind: null })).toBe('Your mistakes');
+	});
+
+	it('is not over while it is empty of answers', async () => {
+		const round = await newRound([gap('soy')]);
+		await finishRound(round.id);
+		expect(await isFinished(round)).toBe(false);
+	});
+});
+
+describe('what it says about the learner', () => {
+	it('tells what they wrote from what they picked, and from what they had help with', async () => {
+		await answerExercise(await newRound([gap('soy', { can: 0 })]), 1, 'soy');
+		expect(await progress()).toMatchObject([{ unit: 'about-me', can: 0, score: 1, produced: true }]);
+		await answerExercise(await newRound([gap('soy', { can: 1 })], { mode: 'choose' }), 1, 'soy');
+		const helped = await newRound([gap('soy', { can: 2 })]);
+		await giveHint(helped, 1);
+		await answerExercise(helped, 1, 'soy');
+		const [, picked, withHelp] = (await progress()).toSorted((a, b) => a.can - b.can);
+		expect(picked).toMatchObject({ produced: false });
+		expect(picked?.score).toBeCloseTo(0.4);
+		expect(withHelp).toMatchObject({ score: 0.5, produced: false });
+	});
+
+	it('knows which unit it is from', async () => {
+		await answerExercise(await newRound([gap('soy', { can: 0, unit: 'first-words' })]), 1, 'soy');
+		await answerExercise(await newRound([gap('soy', { can: 0 })], { unit: null }), 1, 'soy');
+		expect((await progress()).map(({ unit }) => unit)).toEqual(['first-words']);
+	});
+
+	it('remembers a mistake, but no slip and no empty answer', async () => {
+		const round = await newRound([gap('soy'), gap('soy'), { ...gap('Polonia') }]);
+		await answerExercise(round, 1, 'es');
+		await answerExercise(round, 2, '');
+		await answerExercise(round, 3, 'Poloniia');
+		expect(await listOpenMistakes(sam.courseId)).toMatchObject([
+			{ wrong: 'Yo es de Polonia.', right: 'Yo soy de Polonia.', why: 'Because it is.' }
+		]);
+	});
+
+	it('closes a mistake after two days of getting it right', async () => {
+		const [mistake] = await db
+			.insert(mistakes)
+			.values({ courseId: sam.courseId, wrong: 'yo es', right: 'yo soy', why: '' })
+			.returning();
+		const its = { mistakes: [mistake!.id] };
+		const open = async () => (await listOpenMistakes(sam.courseId)).length;
+		const round = await newRound([1, 2, 3, 4].map(() => gap('soy', its)));
+		const daysAgo = (number: number, days: number) =>
+			db
+				.update(exercises)
+				.set({ answeredAt: new Date(Date.now() - days * DAY) })
+				.where(and(eq(exercises.roundId, round.id), eq(exercises.number, number)));
+		await answerExercise(round, 1, 'soy');
+		await answerExercise(round, 2, 'soy');
+		expect(await open()).toBe(1);
+		await daysAgo(1, 3);
+		await giveHint(round, 3);
+		await answerExercise(round, 3, 'soy');
+		expect(await open()).toBe(1);
+		await answerExercise(round, 4, 'soy');
+		expect(await open()).toBe(0);
+	});
+});
+
+describe('an answer that may be right after all', () => {
+	it('counts as right when it is', async () => {
+		const round = await newRound([gap('soy', { can: 0 })]);
+		await answerExercise(round, 1, 'vengo');
+		expect((await readRound(round))[0]).toMatchObject({ result: 'wrong', canDispute: true });
+		expect(await findDisputed(round, 1)).toMatchObject({ answer: 'vengo' });
+		await settleDispute(round, 1, { isRight: true, why: 'Both work.' });
+		expect(await readRound(round)).toMatchObject([
+			{ result: 'right', exercise: { accepted: ['soy', 'vengo'], verdict: 'Both work.' } }
+		]);
+		expect(await listOpenMistakes(sam.courseId)).toEqual([]);
+		expect((await progress())[0]).toMatchObject({ produced: true, score: 1 });
+		expect(await isFinished(round)).toBe(true);
+		expect(await findDisputed(round, 1)).toBeNull();
+	});
+
+	it('stays wrong otherwise, and is not asked about again', async () => {
+		const round = await newRound([gap('soy')]);
+		await answerExercise(round, 1, 'es');
+		await settleDispute(round, 1, { isRight: false, why: 'That is he or she.' });
+		const [first, second] = await readRound(round);
+		expect(first).toMatchObject({
+			result: 'wrong',
+			canDispute: false,
+			exercise: { verdict: 'That is he or she.' }
+		});
+		expect(second?.result).toBeNull();
+		expect(await findDisputed(round, 1)).toBeNull();
+	});
+});
+
+it('goes with the course', async () => {
+	const round = await newRound([gap('soy')]);
+	await db.delete(users);
+	expect(await db.select().from(rounds).where(eq(rounds.id, round.id))).toEqual([]);
+	await addExercises(round.id, [gap('soy')]);
+});

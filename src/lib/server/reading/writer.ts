@@ -1,12 +1,14 @@
 // Has Claude write texts, copy them out of files and explain what is in them. Like in teacher.ts,
 // everything that takes long runs as a job.
 import { eq } from 'drizzle-orm';
+import { findUnit } from '../../path.ts';
 import type { Gloss } from '../../reading.ts';
 import { askClaude, ClaudeError, explainFailure, type ClaudeFile } from '../claude.ts';
 import { db } from '../db.ts';
 import { currentJob, hasJustFailed, startJob } from '../jobs.ts';
 import { describeLearner, learnerOfCourse, type Learner } from '../learner.ts';
 import { claudeLimit } from '../limits.ts';
+import { describeUnit, isStillOn, pathFor } from '../path.ts';
 import { courses, notes } from '../schema.ts';
 import { readGloss, readGlosses } from './glosses.ts';
 import { cleanText, readWritten, splitTitle } from './layout.ts';
@@ -56,7 +58,12 @@ const reportTo = (report: (progress: TextSoFar) => void) => (text: string) =>
 	report(readWritten(text));
 
 /** Writes a text that has been asked for. */
-export const startWriting = ({ id, courseId, request }: Pick<Text, 'id' | 'courseId' | 'request'>) =>
+export const startWriting = ({
+	id,
+	courseId,
+	request,
+	unit: unitId
+}: Pick<Text, 'id' | 'courseId' | 'request'> & Partial<Pick<Text, 'unit'>>) =>
 	startJob<TextSoFar>(
 		textJob(id),
 		'write',
@@ -74,11 +81,18 @@ export const startWriting = ({ id, courseId, request }: Pick<Text, 'id' | 'cours
 				const { text } = await askClaude({ ...ask, system, prompt, onText, timeout: LONG });
 				return save(id, learner, text);
 			}
+			const unit = findUnit(unitId ?? null);
 			const { text } = await askClaude({
 				...ask,
 				effort: 'medium',
-				system: writerPrompt(learner, request.length),
-				prompt: `[About the learner]\n${await describeLearner(learner)}\n\n[What they want to read]\n${request.about || 'Nothing in particular.'}`,
+				system: writerPrompt(learner, request.length, Boolean(unit)),
+				prompt: [
+					`[About the learner]\n${await describeLearner(learner)}`,
+					unit && `[The unit they are on]\n${describeUnit(unit, learner.learning.code)}`,
+					`[What they want to read]\n${request.about || 'Nothing in particular.'}`
+				]
+					.filter(Boolean)
+					.join('\n\n'),
 				onText
 			});
 			await save(id, learner, text);
@@ -245,17 +259,23 @@ export async function ensureIdeas(learner: Learner) {
 		key,
 		'ideas',
 		async () => {
+			const { unit, guidance, text: path } = await pathFor(learner);
 			const { data } = await askClaude({
 				...helper(learner),
+				// They are few and short, and the better model has far better ones.
+				model: learner.teacherModel,
 				task: 'text-ideas',
-				system: ideasPrompt(learner),
-				prompt: await describeLearner(learner),
+				system: ideasPrompt(learner, guidance),
+				prompt: [await describeLearner(learner), path].filter(Boolean).join('\n\n'),
 				schema: IDEAS_SCHEMA
 			});
 			const ideas = (data as { ideas: string[] }).ideas
 				.map((idea) => idea.replace(/\s+/g, ' ').trim())
 				.filter((idea) => idea && idea.length <= IDEA_MAX);
-			await setIdeas(courseId, [...new Set(ideas)].slice(0, IDEAS));
+			// As a failure, or the open page would ask again at once, over and over.
+			if (!ideas.length) throw new ClaudeError('failed', 'There were no ideas');
+			// If not, the page asks again.
+			if (await isStillOn(learner, unit)) await setIdeas(courseId, [...new Set(ideas)].slice(0, IDEAS));
 		},
 		explainFailure
 	);

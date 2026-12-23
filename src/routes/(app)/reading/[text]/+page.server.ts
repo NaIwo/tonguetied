@@ -268,7 +268,7 @@ export const actions: Actions = {
 		if (!isEasierPossible(learner, text, await countPages(text.id))) return;
 		if (!claudeLimit.hit(userId)) return fail(429, { textError: TOO_MANY_REQUESTS });
 		const request = { easier: text.id };
-		const id = await addText(courseId, request);
+		const id = await addText(courseId, request, text.unit);
 		startWriting({ id, courseId, request });
 		redirect(303, `/reading/${id}`);
 	},

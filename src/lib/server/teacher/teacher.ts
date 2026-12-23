@@ -13,6 +13,8 @@ import {
 	type Learner,
 	type Skill
 } from '../learner.ts';
+import { findUnit } from '../../path.ts';
+import { describeUnit, getPath, isStillOn, listCanDos, pathFor, recordEvidence } from '../path.ts';
 import { claudeLimit } from '../limits.ts';
 import type { Opening } from '../schema.ts';
 import {
@@ -25,10 +27,12 @@ import {
 	needsReview,
 	saveOpening,
 	saveReview,
+	type Lesson,
 	type Message
 } from './lessons.ts';
 import { openingPrompt, reviewPrompt, teacherPrompt } from './prompts.ts';
 import { parseReply, type Reply } from './reply.ts';
+import { saidThemselves } from './shown.ts';
 
 const ABANDONED_AFTER = 30 * 60_000;
 
@@ -61,6 +65,14 @@ export async function sendMessage(lessonId: string, text: string) {
 	return started;
 }
 
+/** What the lesson is for, if it is for a unit of the path. */
+async function describeGoal(learner: Learner, lesson: Lesson) {
+	const unit = findUnit(lesson.unit);
+	if (!unit) return '';
+	const { progress } = await getPath(learner);
+	return describeUnit(unit, learner.learning.code, progress.get(unit.id));
+}
+
 /** Answers whatever the learner has written since the teacher's last message. */
 export const startReply = (lessonId: string, before?: () => Promise<void>) =>
 	startJob<Reply>(
@@ -81,7 +93,7 @@ export const startReply = (lessonId: string, before?: () => Promise<void>) =>
 				task: 'lesson',
 				model: learner.teacherModel,
 				effort: 'low',
-				system: teacherPrompt(learner, await describeLearner(learner)),
+				system: teacherPrompt(learner, await describeLearner(learner), await describeGoal(learner, lesson)),
 				prompt: news,
 				session: lesson.claudeSession,
 				onText: (text) => report(parseReply(text))
@@ -117,7 +129,7 @@ const object = (properties: Record<string, object>) => ({
 });
 const text = { type: 'string' };
 const listOf = (items: object) => ({ type: 'array', items });
-const REVIEW_SCHEMA = object({
+const REVIEW = {
 	skills: listOf(
 		object({
 			name: text,
@@ -131,6 +143,11 @@ const REVIEW_SCHEMA = object({
 	fixed: listOf({ type: 'integer' }),
 	summary: text,
 	next: text
+};
+const REVIEW_SCHEMA = object(REVIEW);
+const REVIEW_WITH_UNIT_SCHEMA = object({
+	...REVIEW,
+	shown: listOf(object({ can: { type: 'integer' }, words: text }))
 });
 const OPENING_SCHEMA = object({ greeting: text, ideas: listOf(text) });
 
@@ -151,14 +168,21 @@ async function review(lessonId: string) {
 	const learner = await learnerOfCourse(lesson.courseId);
 	// Getting it right minutes after the correction proves little, so what is new here stays open.
 	const openMistakes = await listOpenMistakes(learner.courseId, conversation[start]?.id);
+	const unit = findUnit(lesson.unit) ?? (await pathFor(learner)).unit;
 	const { data } = await askClaude({
 		user: learner.userId,
 		task: 'review',
 		model: learner.helperModel,
-		effort: 'medium',
-		system: reviewPrompt(learner),
-		prompt: [`[Records so far]\n\n${await describeLearner(learner, openMistakes)}`, ...parts].filter(Boolean).join('\n\n'),
-		schema: REVIEW_SCHEMA
+		effort: 'low',
+		system: reviewPrompt(learner, Boolean(unit)),
+		prompt: [
+			`[Records so far]\n\n${await describeLearner(learner, openMistakes)}`,
+			unit && `[Can-dos]\n${listCanDos(unit)}`,
+			...parts
+		]
+			.filter(Boolean)
+			.join('\n\n'),
+		schema: unit ? REVIEW_WITH_UNIT_SCHEMA : REVIEW_SCHEMA
 	});
 	const result = data as {
 		skills: Skill[];
@@ -167,6 +191,8 @@ async function review(lessonId: string) {
 		gender: 'masculine' | 'feminine' | 'unknown';
 		/** Numbers from the list of mistakes to come back to. */
 		fixed: number[];
+		/** Numbers of can-dos, and what they wrote. */
+		shown?: { can: number; words: string }[];
 		summary: string;
 		next: string;
 	};
@@ -177,6 +203,17 @@ async function review(lessonId: string) {
 		const mistake = openMistakes[number - 1];
 		if (mistake) await markFixed(mistake);
 	}
+	const shown = (result.shown ?? []).filter(({ words }) =>
+		saidThemselves(words, conversation, start)
+	);
+	if (unit && shown.length)
+		await recordEvidence(
+			learner.courseId,
+			[...new Set(shown.map(({ can }) => can))].map((number) => ({
+				...{ unit: unit.id, can: number - 1 },
+				...{ how: 'produced', right: true }
+			}))
+		);
 	await saveReview(lessonId, {
 		summary: result.summary.slice(0, 1000),
 		next: result.next.slice(0, 300),
@@ -186,17 +223,19 @@ async function review(lessonId: string) {
 
 async function prepareOpening(courseId: string) {
 	const learner = await learnerOfCourse(courseId);
+	const { unit, guidance, text: path } = await pathFor(learner);
 	const { data } = await askClaude({
 		user: learner.userId,
 		task: 'opening',
 		model: learner.helperModel,
-		effort: 'medium',
-		system: openingPrompt(learner),
-		prompt: await describeLearner(learner),
+		effort: 'low',
+		system: openingPrompt(learner, guidance),
+		prompt: [await describeLearner(learner), path].filter(Boolean).join('\n\n'),
 		schema: OPENING_SCHEMA
 	});
 	// If not, the next visit asks again.
-	if (await isCurrent(learner)) await saveOpening(courseId, data as Opening);
+	if ((await isCurrent(learner)) && (await isStillOn(learner, unit)))
+		await saveOpening(courseId, data as Opening);
 }
 
 /** Reviews a lesson and, with what it showed, prepares the next one. */

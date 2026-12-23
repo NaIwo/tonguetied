@@ -360,7 +360,10 @@ export const clips = pgTable(
 			.references(() => courses.id, { onDelete: 'cascade' }),
 		/** Empty while it is being written. It has no lines then either. */
 		title: text().notNull().default(''),
-		form: clipForm().notNull(),
+		/** Null until it is written, when they left it open. */
+		form: clipForm(),
+		/** Who talks to whom and where, in the language of explanations. */
+		situation: text().notNull().default(''),
 		/** What the learner asked for. Empty when they left it open. */
 		about: text().notNull().default(''),
 		unit: text(),

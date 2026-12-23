@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { CardDesign } from '../card-designs.ts';
 import type { Speed } from '../speech.ts';
 import { usernameKey } from '../validation.ts';
@@ -61,12 +61,15 @@ export async function setNativeLanguage(id: string, code: string) {
 	return true;
 }
 
-/** Every language has a level of its own. */
+/** Every language has a level of its own. On another one, the path starts from its first open unit. */
 export const setLevel = (userId: string, language: string, level: Level) =>
 	db
 		.insert(courses)
 		.values({ userId, language, level })
-		.onConflictDoUpdate({ target: [courses.userId, courses.language], set: { level } });
+		.onConflictDoUpdate({
+			target: [courses.userId, courses.language],
+			set: { level, unit: sql`case when ${courses.level} = excluded.level then ${courses.unit} end` }
+		});
 
 export const setInterests = (id: string, interests: string) =>
 	db.update(users).set({ interests }).where(eq(users.id, id));
@@ -90,6 +93,28 @@ export type WordSettings = Pick<
 export const setWordSettings = (id: string, settings: WordSettings) =>
 	db.update(users).set(settings).where(eq(users.id, id));
 
+export type PracticeSettings = Pick<
+	typeof users.$inferSelect,
+	'answerMode' | 'strictAccents' | 'roundLength' | 'unwantedKinds'
+>;
+
+export async function getPracticeSettings(id: string): Promise<PracticeSettings> {
+	const [settings] = await db
+		.select({
+			answerMode: users.answerMode,
+			strictAccents: users.strictAccents,
+			roundLength: users.roundLength,
+			unwantedKinds: users.unwantedKinds
+		})
+		.from(users)
+		.where(eq(users.id, id));
+	if (!settings) throw new Error('This user does not exist');
+	return settings;
+}
+
+export const setPracticeSettings = (id: string, settings: Partial<PracticeSettings>) =>
+	db.update(users).set(settings).where(eq(users.id, id));
+
 export const setCardDesign = (id: string, cardDesign: CardDesign) =>
 	db.update(users).set({ cardDesign }).where(eq(users.id, id));
 
@@ -107,7 +132,8 @@ export async function getSettings(id: string) {
 			interests: users.interests,
 			teacherStyle: users.teacherStyle,
 			teacherModel: users.teacherModel,
-			helperModel: users.helperModel
+			helperModel: users.helperModel,
+			followPath: users.followPath
 		})
 		.from(users)
 		.leftJoin(

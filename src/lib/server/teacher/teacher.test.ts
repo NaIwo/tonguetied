@@ -12,7 +12,8 @@ import {
 	saveSkills,
 	type Learner
 } from '../learner.ts';
-import { lessons, messages, users } from '../schema.ts';
+import { getPath, setFollowPath, setUnitState } from '../path.ts';
+import { canDos, lessons, messages, users } from '../schema.ts';
 import {
 	createUser,
 	setInterests,
@@ -291,6 +292,19 @@ it('updates a skill instead of adding it again', async () => {
 	expect(await listSkills(courseId)).toEqual([{ name: 'Past tense', mastery: 'known', note: 'b' }]);
 });
 
+it('tells a teacher the latest skills to work on, and a review all of them', async () => {
+	const learner = await newLearner();
+	const skills = Array.from({ length: 20 }, (_, index) => `Skill ${index}`);
+	await saveSkills(
+		learner.courseId,
+		skills.map((name) => ({ name, mastery: 'weak', note: 'a' }))
+	);
+	const count = (text: string) => text.match(/- Skill/g)?.length;
+	expect(count(await describeLearner(learner))).toBe(12);
+	expect(await describeLearner(learner)).toContain('Skill 19');
+	expect(count(await describeLearner(learner, []))).toBe(20);
+});
+
 it('adds only new interests, and only while there is room', async () => {
 	const { userId } = await newLearner();
 	const learn = async (interests: string[], wrongInterests: string[] = []) => {
@@ -370,4 +384,49 @@ it('answers questions on the side without the lesson knowing', async () => {
 	expect(await listAsides(lesson)).toHaveLength(2);
 	await removeAside(lesson, aside!.id);
 	expect(await listAsides(lesson)).toHaveLength(1);
+});
+
+it('teaches for a unit and notes what they have shown in it', async () => {
+	const learner = await newLearner('Unit');
+	const { id } = await createLesson(learner.courseId, 'about-me');
+	await send(id, '[debug] hola y adiós');
+	const { args } = JSON.parse((await listMessages(id)).at(-1)!.text);
+	expect(args.join('\n')).toContain('# What this lesson is for\n\nAbout me (A1)\n1. Can say their name');
+	const finish = async (lesson: string) => {
+		startReview(lesson, learner.courseId);
+		await jobFinished(lessonJob(lesson));
+		await jobFinished(openingJob(learner.courseId));
+	};
+	await finish(id);
+	const shown = () =>
+		db
+			.select({ unit: canDos.unit, can: canDos.can, produced: canDos.produced })
+			.from(canDos)
+			.where(eq(canDos.courseId, learner.courseId));
+	expect(await shown()).toEqual([{ unit: 'about-me', can: 0, produced: true }]);
+
+	// About something else, it can still show something about the unit they are on.
+	const other = await newLesson(learner, '[debug] hola y adiós');
+	expect((await listMessages(other)).at(-1)?.text).not.toContain('What this lesson is for');
+	await finish(other);
+	expect(await shown()).toHaveLength(2);
+	expect((await getLesson(other)).summary).toContain('[Can-dos]\n1. Can say hello and goodbye');
+
+	await setFollowPath(learner.userId, false);
+	const free = await newLesson(learner, '[debug] hola y adiós');
+	await finish(free);
+	expect((await getLesson(free)).summary).not.toContain('[Can-dos]');
+});
+
+it('writes an opening again when the unit has changed in the meantime', async () => {
+	const learner = await newLearner('Turn');
+	await setModels(learner.userId, 'opus', 'half-a-second');
+	await ensureOpening(learner);
+	await new Promise((resolve) => setTimeout(resolve, 250));
+	await setUnitState(learner.courseId, 'first-words', 'claimed');
+	await jobFinished(openingJob(learner.courseId));
+	expect((await getPath(learner)).unit?.id).toBe('about-me');
+	expect(await getOpening(learner.courseId)).toBeNull();
+	await greet(learner);
+	expect(await getOpening(learner.courseId)).not.toBeNull();
 });

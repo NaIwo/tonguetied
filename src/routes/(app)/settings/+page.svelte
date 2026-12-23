@@ -18,7 +18,9 @@
 			['level', CHOICE_NAMES.level, settings.level && `${settings.level} ${LEVEL_NAMES[settings.level]}`]
 		],
 		[
+			['path', 'Follow the path', settings.followPath ? 'On' : 'Off'],
 			['teacher', 'Teacher', TEACHER_STYLE_NAMES[settings.teacherStyle].title],
+			['practice', 'Practice', ''],
 			['words', 'Flashcards', ''],
 			['listening', 'Listening', speedName(data.voice.speed)],
 			['claude', 'Claude', data.isConnected ? 'Connected' : 'Not connected']

@@ -7,7 +7,9 @@ import { db } from '../db.ts';
 import { currentJob, hasJustFailed, startJob } from '../jobs.ts';
 import { describeLearner, learnerOfCourse, type Learner } from '../learner.ts';
 import { claudeLimit } from '../limits.ts';
+import { describeUnit, isStillOn, pathFor } from '../path.ts';
 import { courses, lessons, messages, words, type Proposal, type WordDraft } from '../schema.ts';
+import type { Unit } from '../../path.ts';
 import { TOPIC_MAX, type Direction } from '../../words.ts';
 import { readWords } from './drafts.ts';
 import { wordKey } from './keys.ts';
@@ -64,6 +66,7 @@ async function propose(
 	learner: Learner,
 	topic: string,
 	count: number,
+	unit: Unit | null,
 	report: (progress: WordsSoFar) => void
 ) {
 	const { courseId, learning } = learner;
@@ -112,7 +115,8 @@ async function propose(
 				uses,
 				rejected: [...rejected, ...chosen.map(({ term }) => term)],
 				topics,
-				about
+				about,
+				unit: unit ? describeUnit(unit, learning.code) : ''
 			}),
 			onText: (written) => {
 				const finished = written.slice(0, written.lastIndexOf('\n') + 1);
@@ -132,14 +136,20 @@ async function propose(
 	return chosen;
 }
 
-export const startProposal = (courseId: string, topic: string, count: number) =>
+/** With a unit, the words are the ones it needs. */
+export const startProposal = (
+	courseId: string,
+	topic: string,
+	count: number,
+	unit: Unit | null = null
+) =>
 	startJob<WordsSoFar>(
 		proposalJob(courseId),
 		'propose',
 		async (report) => {
 			report({ topic, count, words: [] });
 			const learner = await learnerOfCourse(courseId);
-			const words = await propose(learner, topic, count, report);
+			const words = await propose(learner, topic, count, unit, report);
 			await saveProposal(courseId, { id: randomUUID(), topic, words });
 		},
 		explainFailure
@@ -272,18 +282,28 @@ export async function ensureTopics(learner: Learner) {
 		'topics',
 		async () => {
 			const taken = await listTopics(courseId);
+			const { unit, guidance, text: path } = await pathFor(learner);
 			const { data } = await askClaude({
 				user: userId,
 				task: 'word-topics',
 				model: learner.helperModel,
 				effort: 'low',
-				system: topicsPrompt(learner),
-				prompt: `${await describeLearner(learner)}\n\nTopics they have learned from:\n${taken.map((topic) => `- ${topic}`).join('\n') || '- none yet'}`,
+				system: topicsPrompt(learner, guidance),
+				prompt: [
+					await describeLearner(learner),
+					path,
+					`Topics they have learned from:\n${taken.map((topic) => `- ${topic}`).join('\n') || '- none yet'}`
+				]
+					.filter(Boolean)
+					.join('\n\n'),
 				schema: TOPICS_SCHEMA
 			});
 			const ideas = (data as { topics: string[] }).topics
 				.map((topic) => topic.replace(/\s+/g, ' ').trim())
 				.filter((topic) => topic && topic.length <= TOPIC_MAX);
+			if (!ideas.length) throw new ClaudeError('failed', 'There were no topics');
+			// If not, the page asks again.
+			if (!(await isStillOn(learner, unit))) return;
 			await db
 				.update(courses)
 				.set({ topics: [...new Set(ideas)].slice(0, 6) })

@@ -11,14 +11,14 @@ export type Message = Pick<typeof messages.$inferSelect, 'id' | 'author' | 'text
 };
 
 /** Starts a lesson with the opening that is ready, if there is one, and uses it up. */
-export const createLesson = (courseId: string): Promise<Lesson> =>
+export const createLesson = (courseId: string, unit: string | null = null): Promise<Lesson> =>
 	db.transaction(async (tx) => {
 		const [course] = await tx
 			.select({ opening: courses.opening })
 			.from(courses)
 			.where(eq(courses.id, courseId))
 			.for('update');
-		const [lesson] = await tx.insert(lessons).values({ courseId }).returning();
+		const [lesson] = await tx.insert(lessons).values({ courseId, unit }).returning();
 		if (!lesson) throw new Error('The lesson was not saved');
 		if (course?.opening) {
 			const { greeting } = course.opening;
@@ -72,6 +72,7 @@ export const listLessons = (courseId: string) =>
 		.select({
 			id: lessons.id,
 			title: sql<string>`coalesce(${lessons.title}, 'New lesson')`,
+			isFinished: sql<boolean>`${lessons.summary} is not null`,
 			usedAt: sql<Date>`coalesce(max(${messages.createdAt}), ${lessons.createdAt})`
 				.mapWith(lessons.createdAt)
 				.as('used_at')

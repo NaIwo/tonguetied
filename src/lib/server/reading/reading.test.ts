@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { makePdf } from '../../../test/pdf.ts';
 import { closeDb, db, migrate } from '../db.ts';
-import { jobFinished, lastFailure } from '../jobs.ts';
+import { currentJob, jobFinished, lastFailure } from '../jobs.ts';
 import { currentLearner, describeLearner, type Learner } from '../learner.ts';
 import { courses, texts, type TextRequest } from '../schema.ts';
 import {
@@ -51,8 +51,8 @@ async function newLearner(username: string): Promise<Learner> {
 	return (await currentLearner(user.id))!;
 }
 
-const useHelper = async (model: string) => {
-	await setModels(sam.userId, 'opus', model);
+const useHelper = async (model: string, teacher = 'opus') => {
+	await setModels(sam.userId, teacher, model);
 	sam = (await currentLearner(sam.userId))!;
 };
 
@@ -294,6 +294,15 @@ it('has ideas ready until they are used up', async () => {
 	await dropIdea(sam.courseId, 'A lost key');
 	const [course] = await db.select().from(courses).where(eq(courses.id, sam.courseId));
 	expect(course?.textIdeas).toBeNull();
+});
+
+it('does not ask again at once when there are no ideas in the answer', async () => {
+	await useHelper('sonnet', 'no-ideas');
+	await ensureIdeas(sam);
+	await jobFinished(ideasJob(sam.courseId));
+	expect(await getIdeas(sam.courseId)).toBeNull();
+	await ensureIdeas(sam);
+	expect(currentJob(ideasJob(sam.courseId))).toBeNull();
 });
 
 it('keeps texts away from others', async () => {

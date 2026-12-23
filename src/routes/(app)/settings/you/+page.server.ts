@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { forgetIdeas } from '#lib/server/learner.ts';
 import { readForm } from '#lib/server/request.ts';
 import { forgetInstructions } from '#lib/server/teacher/lessons.ts';
 import { requireUser } from '#lib/server/user.ts';
@@ -24,6 +25,7 @@ export const actions: Actions = {
 		await renameUser(id, name);
 		await setInterests(id, interests);
 		await forgetInstructions(id);
+		await forgetIdeas(id);
 		return { saved: true };
 	}
 };

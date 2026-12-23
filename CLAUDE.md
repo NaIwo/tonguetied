@@ -26,8 +26,16 @@ when it starts.
 - `src/lib/server/claude.ts` runs Claude Code and `jobs.ts` runs anything slow in the background.
   Neither knows about lessons. `claude-login.ts` signs Claude Code in from `/settings/claude`; only
   the first account may do it, as everybody uses the same Claude.
-- The places of the app are in `src/lib/modes.ts`: Today, Lessons, Reading, Words, and Settings. Today
-  (`/today`) is home and only shows what to do next; what belongs to a place stays under its address.
+- The places of the app are in `src/lib/modes.ts`: Today, Lessons, Practice, Listening, Reading,
+  Words and Settings. Those with `onlyWide` are not among the five at the bottom of a phone; Today
+  links to them. Today (`/today`) is home and only shows what to do next; what belongs to a place
+  stays under its address.
+- `src/lib/path.ts` is the learning path: units of can-dos for every level. `server/path.ts` knows
+  where somebody is on it and is the only way in. Lessons, texts, rounds and clips carry the `unit`
+  they were made for; what somebody has shown goes to `recordEvidence`. A unit is over once all of it is
+  shown, or when they say so (`/path`), and then what was prepared for it is dropped. `getWork` and
+  `nextWays` decide what Today offers first. Prompts that have ideas take `pathFor`, which is empty
+  for people who do not follow the path. Nothing is ever locked, and no level changes by itself.
 - What has to be chosen before the first lesson is in `src/lib/choices.ts`. `requireLearner` sends
   people there, one question at a time, and the same pages are in the settings.
 - `learner.ts` holds what the app knows about a person: level, interests, skills, mistakes. Every
@@ -53,9 +61,15 @@ when it starts.
   of the app, `Speak.svelte` the button for a text. Speed is a matter of playing, never of a second sound.
   Change `MODEL` in `server/voice/voice.ts` with anything that changes how lines sound.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
+- `src/lib/exercises/` says what an exercise is and whether an answer is right (`check.ts`, `compare.ts`),
+  without Claude and the same in the browser and on the server. `practice/` has rounds of them:
+  `rounds.ts` is the only way to the tables, `writer.ts` has Claude write them, `written.ts` drops what
+  does not add up, and `own.ts` makes the first few from words and mistakes, so that nobody has to
+  wait. `components/exercises/` shows one exercise, whatever its kind and wherever it is.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
-- `evals/` tries out the prompts: simulated learners take lessons and another Claude judges them.
-  Run it after changing a prompt.
+- `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
+  them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
+  and `listening.ts` judge exercises. Run the one that fits after changing a prompt.
 - Tests use `src/test/fake-claude.ts` in place of Claude Code and `src/test/fake-voice.ts` in place of the
   voices.
 

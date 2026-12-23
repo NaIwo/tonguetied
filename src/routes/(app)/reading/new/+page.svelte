@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Ideas from '#lib/components/Ideas.svelte';
@@ -32,7 +32,7 @@
 		if (form?.importError && chosen) chosen.value = '';
 	});
 	/** For files that were chosen before this script had loaded. */
-	const sendEarly = (input: HTMLInputElement) => void send(input);
+	const sendEarly = (input: HTMLInputElement) => untrack(() => void send(input));
 </script>
 
 <svelte:head>
@@ -60,6 +60,17 @@
 						maxlength={ABOUT_MAX}
 						required={false}
 					/>
+					{#if data.unit}
+						<label class="check">
+							<input
+								type="checkbox"
+								name="unit"
+								value={data.unit.id}
+								checked={form?.about === undefined || Boolean(form.unit)}
+							/>
+							On your path: {data.unit.title}
+						</label>
+					{/if}
 					<Segments
 						name="length"
 						label="Length"

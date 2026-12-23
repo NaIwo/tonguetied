@@ -1,5 +1,5 @@
 // What the app knows about a person learning a language. Shared by every way of learning.
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { INTERESTS_MAX } from '../validation.ts';
 import type { Level } from '../levels.ts';
@@ -131,13 +131,27 @@ export async function savePerson(userId: string, { wrongInterests, interests, ge
 	});
 }
 
+/** Has ideas for words and texts made again, as the old ones were for somebody a little different. */
+export const forgetIdeas = (userId: string) =>
+	db.update(courses).set({ topics: null, textIdeas: null }).where(eq(courses.userId, userId));
+
 /** A mistake to come back to. The same one made several times is listed once. */
-export type OpenMistake = { ids: string[]; wrong: string; right: string; why: string };
+export type OpenMistake = {
+	ids: string[];
+	wrong: string;
+	right: string;
+	why: string;
+	/** Not from an exercise. */
+	isFromLesson: boolean;
+};
 
 /** Mistakes the learner has not put right yet, latest first; optionally only from before a message. */
 export async function listOpenMistakes(courseId: string, beforeMessage?: string): Promise<OpenMistake[]> {
 	const rows = await db
-		.select({ id: mistakes.id, wrong: mistakes.wrong, right: mistakes.right, why: mistakes.why })
+		.select({
+			...{ id: mistakes.id, wrong: mistakes.wrong, right: mistakes.right, why: mistakes.why },
+			isFromLesson: sql<boolean>`${mistakes.messageId} is not null`
+		})
 		.from(mistakes)
 		.where(
 			and(
@@ -154,8 +168,10 @@ export async function listOpenMistakes(courseId: string, beforeMessage?: string)
 	for (const { id, ...mistake } of rows) {
 		const key = `${mistake.wrong}\n${mistake.right}`.toLowerCase();
 		const same = distinct.get(key);
-		if (same) same.ids.push(id);
-		else distinct.set(key, { ids: [id], ...mistake });
+		if (same) {
+			same.ids.push(id);
+			same.isFromLesson ||= mistake.isFromLesson;
+		} else distinct.set(key, { ids: [id], ...mistake });
 	}
 	return [...distinct.values()].slice(0, 15);
 }
@@ -172,8 +188,13 @@ function howLongAgo(date: Date) {
 }
 
 const PLANS = 3;
+/** What to work on, latest first. Every one of them is read, and paid for, in every lesson. */
+const SKILLS_TO_WORK_ON = 12;
 
-/** Everything Claude should know about the learner, as plain text for a prompt. */
+/**
+ * What Claude should know about the learner, as plain text for a prompt. A review passes the mistakes
+ * it is about, and gets more of the skills, as it has to use the names they have.
+ */
 export async function describeLearner(learner: Learner, openMistakes?: OpenMistake[]) {
 	const { courseId, name, level, learning, native, interests } = learner;
 	const [known, recentLessons, toFix, words, read] = await Promise.all([
@@ -194,7 +215,9 @@ export async function describeLearner(learner: Learner, openMistakes?: OpenMista
 			.limit(10)
 	]);
 	const skillsThatAre = (mastery: Skill['mastery']) =>
-		known.filter((skill) => skill.mastery === mastery).slice(0, 40);
+		known
+			.filter((skill) => skill.mastery === mastery)
+			.slice(0, openMistakes || mastery === 'known' ? 40 : SKILLS_TO_WORK_ON);
 	const list = (title: string, items: string[]) =>
 		`${title}:\n${items.map((item) => `- ${item}`).join('\n') || '- nothing yet'}`;
 

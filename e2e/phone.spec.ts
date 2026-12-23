@@ -59,11 +59,12 @@ test('the first pages', async ({ page }) => {
 test('a whole lesson', async ({ page }) => {
 	await setUp(page);
 	await expectComfortable(page);
+	const start = page.getByRole('button', { name: 'Start the lesson' });
+	await expect(start).toBeInViewport({ ratio: 1 });
 	const field = page.getByRole('textbox', { name: 'Your message' });
-	await expect(field).toBeInViewport({ ratio: 0.9 });
 	await expect(field).not.toBeFocused();
 
-	await page.getByRole('button', { name: 'Telling the time' }).tap();
+	await start.tap();
 	await expect(page.getByRole('heading', { name: 'A lesson' })).toBeVisible();
 	const teacher = page.getByText('Hola <b>there</b>');
 	for (let answers = 2; answers <= 6; answers++) {
@@ -87,6 +88,41 @@ test('a whole lesson', async ({ page }) => {
 	await expectComfortable(page);
 	await page.getByRole('link', { name: 'A lesson' }).tap();
 	await expect(summary).toBeInViewport();
+});
+
+test('the path', async ({ page }) => {
+	await setUp(page);
+	await page.getByRole('link', { name: /^First words/ }).tap();
+	await expect(page.getByRole('heading', { name: 'Path' })).toBeVisible();
+	await expectComfortable(page);
+	const unit = page.locator('details', { hasText: 'First words' });
+	await expect(unit).toHaveAttribute('open');
+	await unit.getByRole('button', { name: 'I know this' }).tap();
+	await expect(unit.getByText('Known')).toBeVisible();
+	await expectComfortable(page);
+	const other = page.locator('details', { hasText: 'At the café' });
+	await other.locator('summary').tap();
+	await other.getByRole('button', { name: 'Start here' }).tap();
+	await expect(page.getByRole('heading', { name: 'At the café' })).toBeVisible();
+	await expectComfortable(page);
+	await page.goto('/settings/path');
+	await expectComfortable(page);
+});
+
+test('a page that stays where it is while the teacher is writing', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/claude');
+	await page.getByLabel('Lessons').fill('half-a-second');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved')).toBeVisible();
+	await page.goto('/path');
+	await page.getByRole('button', { name: 'Skip' }).tap();
+	await expect(page.getByText('Skipped')).toBeVisible();
+	await page.goto('/today');
+	const cards = page.getByRole('link', { name: 'Pick your first words' });
+	const before = await cards.boundingBox();
+	await expect(page.getByText('Hola, what shall we do?')).toBeVisible();
+	expect((await cards.boundingBox())?.y).toBe(before?.y);
 });
 
 test('a connection that breaks while the teacher is writing', async ({ page }) => {
@@ -117,6 +153,7 @@ test('a long message, sent from the keyboard', async ({ page }) => {
 	await setUp(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
 	await field.fill('Donaudampfschifffahrtsgesellschaftskapitän'.repeat(12));
+	await field.scrollIntoViewIfNeeded();
 	await expect(field).toBeInViewport({ ratio: 0.9 });
 	await field.press('Enter');
 	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
@@ -395,6 +432,75 @@ test('reading with the keyboard', async ({ page }) => {
 	await expect(reachable).toBeFocused();
 });
 
+test('listening to something and answering', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/listening');
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Listen', exact: true }).tap();
+	await expect(page.getByRole('heading', { name: 'Una mesa' })).toBeVisible();
+	const go = (name: string) => page.getByRole('button', { name, exact: true }).tap();
+	const next = page.locator('[data-next]');
+	/** What came of it is in sight, and so is the way on. */
+	const isAnswered = async (verdict: string) => {
+		const said = page.getByRole('status').getByText(verdict);
+		await expect(said).toBeInViewport();
+		// The buttons and the player must not lie over it.
+		const isOnTop = (element: Element) => {
+			const { x, y, height } = element.getBoundingClientRect();
+			return document.elementFromPoint(x + 5, y + height / 2) === element;
+		};
+		await expect.poll(() => said.evaluate(isOnTop)).toBe(true);
+		await expect(next).toBeInViewport({ ratio: 0.9 });
+		await expectComfortable(page);
+	};
+
+	await page.getByRole('radio', { name: 'A table' }).tap();
+	await go('Check');
+	await isAnswered('Right');
+	await next.tap();
+	await page.getByLabel('Time').fill('9');
+	await page.getByLabel('People').fill('4');
+	await expectComfortable(page);
+	await go('Check');
+	await isAnswered('Right');
+	await next.tap();
+	const bank = page.getByRole('group', { name: 'Words' });
+	await bank.getByRole('button', { name: 'mesas' }).tap();
+	await page.getByRole('button', { name: 'Word 1: mesas' }).tap();
+	await bank.getByRole('button', { name: 'mesa', exact: true }).tap();
+	await bank.getByRole('button', { name: 'ventana' }).tap();
+	await expectComfortable(page);
+	await go('Check');
+	await isAnswered('Right');
+	await next.tap();
+	await page.getByLabel('What you hear').fill('claro no hay problema');
+	await go('Check');
+	await isAnswered('Not quite');
+	await next.tap();
+	await go('I don’t know');
+	await expect(next).toHaveText('Done');
+	await next.tap();
+	await expect(page.getByRole('heading', { name: 'Went wrong' })).toBeVisible();
+	await expect(page.getByText('Restaurante Sol, buenas tardes.')).toBeVisible();
+	await page.getByLabel('Meaning and words').first().tap();
+	await expect(page.getByText('meaning of line 1')).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Another one about this' }).tap();
+	await expect(page.getByRole('heading', { name: 'Otra mesa' })).toBeVisible();
+});
+
+test('listening while the rest is written', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/listening');
+	await page.getByLabel('What about?').fill('slowly');
+	await page.getByRole('button', { name: 'Make it' }).tap();
+	const player = page.getByRole('region', { name: 'Player' });
+	await expect(player.getByText('1 / 3…')).toBeVisible();
+	await expect(page.getByText('The exercises come in a moment.')).toBeVisible();
+	await expectComfortable(page);
+	await expect(page.getByText('What does Ana want?')).toBeVisible();
+});
+
 test('listening', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/settings/listening');
@@ -413,4 +519,59 @@ test('listening', async ({ page }) => {
 	await page.getByRole('button', { name: 'Save' }).tap();
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	await expect(page.getByRole('radio', { name: '0.8×' })).toBeChecked();
+});
+
+test('a round of exercises', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/practice');
+	await expectComfortable(page);
+	await page.getByRole('radio', { name: 'Type' }).check();
+	await page.getByRole('button', { name: 'Start' }).tap();
+	const main = page.locator('[data-main]');
+	const field = page.getByRole('textbox').first();
+	const isOver = page.getByRole('heading', { name: 'To look at again' });
+	for (let answers = 0; answers < 20; answers++) {
+		await expect(main.or(isOver).first()).toBeVisible();
+		if (await isOver.isVisible()) break;
+		await expect(main).toBeInViewport({ ratio: 1 });
+		await expectComfortable(page);
+		if (await field.isVisible()) {
+			await field.fill('mal');
+			await page.getByRole('button', { name: 'á', exact: true }).tap();
+			await expect(field).toHaveValue('malá');
+		} else await page.locator('[data-key]').first().tap();
+		const { y = 0 } = (await main.boundingBox()) ?? {};
+		await main.tap();
+		const next = page.getByRole('link', { name: /Next|Finish/ });
+		await expect(next).toBeInViewport({ ratio: 1 });
+		// The thumb stays where it is.
+		expect(Math.abs(((await next.boundingBox())?.y ?? 0) - y)).toBeLessThan(4);
+		await expect(page.getByText(/^(Not quite|Right)$/).last()).toBeInViewport();
+		await expectComfortable(page);
+		await next.tap();
+	}
+	await expect(isOver).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'la palabra' }).tap();
+	await expect(page.getByRole('button', { name: 'la palabra saved' })).toBeVisible();
+	await page.getByRole('button', { name: 'These again' }).tap();
+	await expect(main).toBeVisible();
+	await page.goto('/settings/practice');
+	await expectComfortable(page);
+});
+
+test('exercises with the keyboard', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/practice');
+	await page.getByRole('button', { name: 'Fill the gap' }).press('Enter');
+	const verdict = page.getByText(/^(Not quite|Right)$/).last();
+	for (const place of [1, 2]) {
+		await expect(page.getByLabel(`${place} of`)).toBeVisible();
+		await page.keyboard.press('2');
+		await page.keyboard.press('Enter');
+		await expect(verdict).toBeVisible();
+		await page.keyboard.press('Enter');
+		await expect(verdict).toHaveCount(0);
+		await expect(page.getByRole('heading', { name: 'Fill the gap' })).toBeFocused();
+	}
 });
