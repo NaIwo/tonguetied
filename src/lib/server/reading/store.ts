@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, gt, isNull, ne, sql, type SQL } from 'drizzl
 import type { Gloss, NoteKind } from '../../reading.ts';
 import { db } from '../db.ts';
 import { notes, textPages, texts, type TextRequest } from '../schema.ts';
+import { takeCues } from '../tones.ts';
 import { chunks, isId, type Course } from '../words/store.ts';
 import { pagesOf } from './layout.ts';
 
@@ -90,19 +91,28 @@ export async function addText(
 	return text.id;
 }
 
+type Words = {
+	title: string;
+	body: string;
+	sources?: string[];
+	/** Whether there are cues for a voice in it. Brackets that people bring stay. */
+	hasCues?: boolean;
+};
+
 /** Gives a text its words. Does nothing if it has some, or was deleted in the meantime. */
 export const fillText = (
 	id: string,
 	{ learning }: Course,
-	{ title, body, sources }: { title: string; body: string; sources?: string[] }
+	{ title, body, sources, hasCues = false }: Words
 ) =>
 	db.transaction(async (tx) => {
 		const [text] = await tx.select({ id: texts.id }).from(texts).where(eq(texts.id, id)).for('update');
 		if (!text || (await tx.$count(textPages, eq(textPages.textId, id)))) return;
 		await tx.update(texts).set({ title: title || 'Text', sources }).where(eq(texts.id, id));
-		const pages = pagesOf(body, learning.code).map((body, index) => ({
-			...{ textId: id, number: index + 1, body }
-		}));
+		const pages = pagesOf(body, learning.code).map((page, index) => {
+			const { text: body, cues: tones } = hasCues ? takeCues(page) : { text: page, cues: [] };
+			return { textId: id, number: index + 1, body, tones };
+		});
 		for (const part of chunks(pages)) await tx.insert(textPages).values(part);
 	});
 

@@ -206,8 +206,9 @@ function lookUp() {
 /** A short script, and one exercise of every kind that is asked for. */
 function writeClip() {
 	if (options.model === 'nothing') return write(['There is nothing to say.']);
+	const tones: Record<number, string> = system.includes('"tone"') ? { 3: 'surprised', 5: '♪ music' } : {};
 	const line = (n: number, who: string, text: string, spoken?: string) =>
-		`${JSON.stringify({ n, who, text, ...(spoken && { spoken }), meaning: `meaning of line ${n}` })}\n`;
+		`${JSON.stringify({ n, who, text, tone: tones[n], ...(spoken && { spoken }), meaning: `meaning of line ${n}` })}\n`;
 	const about = prompt.split('[What it should be about, in their words]\n')[1]?.split('\n')[0];
 	const isAnother = prompt.includes('[What they have just heard]');
 	const exercises: Record<string, object> = {
@@ -359,7 +360,8 @@ if (schema.includes('"greeting"')) {
 		? 'the story so far'
 		: prompt.split('[What they want to read]\n')[1]?.split('\n')[0];
 	const long = prompt.includes('[long]') ? Array(12).fill(`\n\n${'Llueve mucho. '.repeat(30)}`) : [];
-	write(['# El gato', `\n\nEl gato mira. Ana se dio cuenta.\n\nPide: ${asked}`, ...long]);
+	const acted = system.includes('cue in square brackets') ? ['\n\n[sur', 'prised] —¿Otro gato? Aquí ya hay dos —dice Ana.'] : [];
+	write(['# El gato', `\n\nEl gato mira. Ana se dio cuenta.\n\nPide: ${asked}`, ...acted, ...long]);
 } else if (system.includes('You rewrite a text')) {
 	write(['# Más fácil\n\n', prompt.includes('El gato mira') ? 'Un gato.' : 'Nada.']);
 } else if (system.includes('You copy the text out')) {
@@ -403,5 +405,6 @@ if (schema.includes('"greeting"')) {
 			: prompt.includes('[layout]')
 				? LAYOUT
 				: '**Hola** <b>there</b>';
-	write([title, mistakes, `<reply>${reply}</reply>`]);
+	const tone = prompt.includes('<tone>') ? '<tone>amused</tone>\n' : '';
+	write([title, mistakes, tone, `<reply>${reply}</reply>`]);
 }

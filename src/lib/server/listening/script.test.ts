@@ -47,6 +47,13 @@ describe('a script', () => {
 		expect(lines[1]).toMatchObject({ voice: 'woman', spoken: 'Hola, quería una mesa para cuatro.' });
 	});
 
+	it('says how a line is said, if a voice could do that', () => {
+		const tones = ['Annoyed', '[sighs]', 'he slams the door loudly', 7, ''];
+		const { lines } = read([HEAD, ...LINES.slice(0, 5).map((line, index) => ({ ...line, tone: tones[index] }))]);
+		expect(lines.map(({ tone }) => tone)).toEqual(['annoyed', 'sighs', undefined, undefined, undefined]);
+		expect(JSON.stringify(lines.map(({ text }) => text))).not.toMatch(/annoyed|sighs/i);
+	});
+
 	it('gives two women different voices', () => {
 		const speakers = [
 			{ name: 'Eva', voice: 'woman' },

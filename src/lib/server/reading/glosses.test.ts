@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { takeCues } from '../tones.ts';
 import { Glossary, paragraphsOf, sentenceAt, speakersIn, toldAt, toldIn } from '../../reading.ts';
 import { readGloss, readGlosses } from './glosses.ts';
 
@@ -155,6 +156,36 @@ describe('a page that is read aloud', () => {
 		expect(from('Luis')).toBe(2);
 		expect(from('buena')).toBe(3);
 		expect(toldAt(told(body), body.length)).toBe(3);
+	});
+	it('has each cue where it belongs, with all they say there', () => {
+		const act = (written: string) => {
+			const { text, cues } = takeCues(written);
+			const lines = toldIn(paragraphsOf(text, 'es'), speakersIn(text), 'es', cues);
+			for (const { start, text: line } of lines) expect(text.slice(start, start + line.length)).toBe(line);
+			return lines.map(({ text, tone = '', toneAt = 0 }) => [text, tone, toneAt]);
+		};
+		expect(act('Marta mira la puerta. Luego dice: [annoyed] «¡Basta ya! No quiero más gatos.» El gato se va a casa.')).toEqual([
+			['Marta mira la puerta.', '', 0],
+			['Luego dice: «¡Basta ya! No quiero más gatos.»', 'annoyed', 11],
+			['El gato se va a casa.', '', 0]
+		]);
+		expect(act('[sad] —No lo sé todavía. Mañana te llamo —dice Ana. Luego se va a casa.')).toEqual([
+			['—No lo sé todavía. Mañana te llamo —dice Ana.', 'sad', 0],
+			['Luego se va a casa.', '', 0]
+		]);
+		expect(act('Ana: [dryly] Muchas gracias por todo. Hasta mañana entonces.\nLuis: De nada, señora.\nAna: Es muy buena.')).toEqual([
+			['Muchas gracias por todo. Hasta mañana entonces.', 'dryly', 0],
+			['De nada, señora.', '', 0],
+			['Es muy buena.', '', 0]
+		]);
+		// Told, so it is over with the sentence. At the end there is nothing to say any more.
+		expect(act('[relieved] El tren llega por fin. Ana sube la primera. [sighs]')).toEqual([
+			['El tren llega por fin.', 'relieved', 0],
+			['Ana sube la primera.', '', 0]
+		]);
+		const long = act(`[sad] «${'No quiero ir a la escuela hoy. '.repeat(30)}»`);
+		expect(long.length).toBeGreaterThan(3);
+		expect(long.filter(([, tone]) => tone)).toHaveLength(1);
 	});
 	it('has one voice when nobody talks', () => {
 		expect(told('El gato mira por la ventana.')).toMatchObject([{ speaker: '', voice: 'woman' }]);

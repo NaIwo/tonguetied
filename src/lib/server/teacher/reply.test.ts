@@ -31,6 +31,15 @@ it('shows an answer without the tag once it is finished', () => {
 	expect(parseReply('Hola', true).text).toBe('Hola');
 });
 
+it('knows how it begins, and never shows that', () => {
+	const acted = whole.replace('<reply>', '<tone>[Amused]</tone>\n<reply>');
+	expect(parseReply(acted)).toEqual({ ...parseReply(whole), tone: 'amused' });
+	for (let end = 0; end <= acted.length; end++)
+		expect(parseReply(acted.slice(0, end)).text).not.toMatch(/tone|mused/);
+	expect(parseReply('<tone>amused</tone>\nHola', true)).toMatchObject({ tone: 'amused', text: 'Hola' });
+	expect(parseReply(whole.replace('<reply>', '<tone>♪</tone><reply>'))).toEqual(parseReply(whole));
+});
+
 it('ignores corrections it cannot use', () => {
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 	expect(parseReply('<mistakes>[oops</mistakes><reply>Hola</reply>', true)).toMatchObject({ corrections: [], text: 'Hola' });

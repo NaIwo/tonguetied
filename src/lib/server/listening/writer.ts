@@ -10,6 +10,7 @@ import { describeError } from '../log.ts';
 import { describeUnit, getPath } from '../path.ts';
 import { createRound } from '../practice/rounds.ts';
 import { getPracticeSettings } from '../users.ts';
+import { takesTones } from '../voice/natural.ts';
 import { getVoice, prepareSounds } from '../voice/voice.ts';
 import { wordsInProgress } from '../words/reviews.ts';
 import { planFor } from './plan.ts';
@@ -48,9 +49,10 @@ const WORDS = 8;
 const INTERESTS = 1 / 3;
 
 /** What a voice reads. */
-export const spokenOf = ({ text, spoken, voice }: Line, language: string): Spoken => ({
+export const spokenOf = ({ text, spoken, voice, tone }: Line, language: string): Spoken => ({
 	text: spoken || text,
-	...{ language, voice, purpose: 'recording' }
+	...{ language, voice, purpose: 'recording' },
+	...(tone && { tone })
 });
 
 /** What to ask Claude for. */
@@ -96,7 +98,7 @@ async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
 		model: learner.helperModel,
 		effort: 'low',
 		once: true,
-		system: clipPrompt(learner, web),
+		system: clipPrompt(learner, web, await takesTones(learner.userId)),
 		prompt: request,
 		web,
 		onSearch: () => {

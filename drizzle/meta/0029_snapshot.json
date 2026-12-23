@@ -1,5 +1,5 @@
 {
-  "id": "e1733cb9-2749-4884-85eb-386a964b3534",
+  "id": "43ca8e60-5c56-44ce-b6c0-e5fbb29edf93",
   "prevId": "829ded83-c3f8-4f2b-9f3f-408814dec3c2",
   "version": "7",
   "dialect": "postgresql",
@@ -907,12 +907,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
-        },
-        "like": {
-          "name": "like",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "times": {
           "name": "times",
@@ -2236,6 +2230,13 @@
         },
         "glosses": {
           "name": "glosses",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "tones": {
+          "name": "tones",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,

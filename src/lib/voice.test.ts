@@ -191,6 +191,16 @@ it('does not have the browser read a conversation', () => {
 	expect(player.state).toBe('waiting');
 });
 
+it('tells only voices that can act how something is said', () => {
+	const tone = () => new URL(FakeAudio.last.src, 'http://x').searchParams.get('tone');
+	setUp();
+	player.play([{ ...es('uno'), tone: 'annoyed' }]);
+	expect(tone()).toBeNull();
+	player.setUp({ speed: 100, isUp: true, isNatural: true });
+	player.play([{ ...es('uno'), tone: 'annoyed' }]);
+	expect(tone()).toBe('annoyed');
+});
+
 it('knows what can be read', () => {
 	setUp({ voices: ['pl-PL', 'es-ES'] });
 	expect(['es', 'fr', 'pl', 'ja'].map((language) => player.can(language))).toEqual([true, true, true, false]);

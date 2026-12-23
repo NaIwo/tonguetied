@@ -4,7 +4,7 @@ import { isVoiceId } from '#lib/server/elevenlabs.ts';
 import { answerWith } from '#lib/server/voice/answer.ts';
 import { isOwnTag } from '#lib/server/voice/natural.ts';
 import { requireUser } from '#lib/server/user.ts';
-import { NATURAL_LANGUAGES, speakable, SPEECH_MAX } from '#lib/speech.ts';
+import { isTone, NATURAL_LANGUAGES, speakable, SPEECH_MAX } from '#lib/speech.ts';
 import type { RequestHandler } from './$types';
 
 /** In seconds. The same address always sounds the same, until the voices themselves change. */
@@ -23,7 +23,17 @@ export const GET: RequestHandler = async ({ params, url, request, locals }) => {
 	const by = url.searchParams.get('by') ?? undefined;
 	if (by !== undefined && !NATURAL_LANGUAGES.includes(by)) error(400, 'Bad Request');
 
-	const line = { text, language: params.language, voice, ...(by && { by }), ...(as && { as, purpose: 'trial' as const }) };
+	const tone = url.searchParams.get('tone') ?? undefined;
+	const at = url.searchParams.get('at') ?? '0';
+	if (tone !== undefined && !isTone(tone)) error(400, 'Bad Request');
+	if (!/^\d{1,3}$/.test(at) || Number(at) >= text.length) error(400, 'Bad Request');
+
+	const line = {
+		...{ text, language: params.language, voice },
+		...(by && { by }),
+		...(tone && { tone, toneAt: Number(at) }),
+		...(as && { as, purpose: 'trial' as const })
+	};
 	const caching = `private, max-age=${KEEP}, immutable`;
 	const userId = requireUser(locals).id;
 	const isKnown = isOwnTag(url.searchParams.get('v') ?? '', userId);

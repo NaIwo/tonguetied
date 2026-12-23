@@ -61,11 +61,14 @@
 
 	/** The reply as it is read aloud, for those who talk. */
 	let answer = $state.raw<Tape | null>(null);
+	/** How it begins. Only the voice gets to know, and only while the reply is new. */
+	let tone = $state('');
 	const reply = $derived(replying ? data.job?.id : undefined);
 	$effect(() => {
 		if (!reply) return;
 		// Nobody wants to hear the end of an answer to something else.
 		untrack(() => answer?.stop());
+		tone = '';
 		const tape = untrack(() => talk.isOn) ? new Tape() : null;
 		tape?.expect();
 		answer = tape;
@@ -73,7 +76,7 @@
 	const last = $derived(data.messages.findLast(({ author }) => author === 'teacher'));
 	const written = $derived(replying ? live?.text : last?.text);
 	$effect(() => {
-		const lines = aloud(written ?? '', lang, data.lessonLanguage).filter(({ language }) => player.can(language));
+		const lines = aloud(written ?? '', lang, data.lessonLanguage, tone).filter(({ language }) => player.can(language));
 		const isComplete = !replying;
 		untrack(() => answer?.fill(isComplete ? lines : lines.slice(0, -1), isComplete));
 	});
@@ -138,7 +141,10 @@
 <JobWatcher
 	job={data.job}
 	url="/lessons/{data.lessonId}/events"
-	onprogress={(progress: ReplySoFar | null) => (live = progress)}
+	onprogress={(progress: ReplySoFar | null) => {
+		live = progress;
+		if (progress?.tone) tone = progress.tone;
+	}}
 />
 
 <JobWatcher

@@ -3,6 +3,7 @@
 import { shuffled } from '../../exercises/ask.ts';
 import type { Exercise, Option, Target } from '../../exercises/types.ts';
 import { CLIP_FORMS, type ClipForm, type Line, type Voice } from '../../listening.ts';
+import { toneIn } from '../tones.ts';
 import { ORDER, type Kind, type Plan } from './plan.ts';
 
 export type Script = {
@@ -261,10 +262,12 @@ export function readScript(written: string, asker: Asker): Script {
 			const spoken = spokenOnly(text(data.spoken));
 			known.numbers.push(Number(data.n));
 			const meaning = text(data.meaning);
+			const tone = toneIn(text(data.tone));
 			script.lines.push({
 				...{ speaker, voice: voices.get(speaker) ?? 'woman', text: said },
 				// Either is now and then only the line again.
-				...{ spoken: spoken === said ? '' : spoken, meaning: meaning === said ? '' : meaning }
+				...{ spoken: spoken === said ? '' : spoken, meaning: meaning === said ? '' : meaning },
+				...(tone && { tone })
 			});
 		} else if (script.lines.length) {
 			script.isTold = true;
