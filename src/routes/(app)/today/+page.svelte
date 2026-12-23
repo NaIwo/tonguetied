@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import CanDos from '#lib/components/CanDos.svelte';
 	import Due from '#lib/components/Due.svelte';
@@ -24,6 +25,11 @@
 	const openLesson = $derived(unit?.openLesson ?? null);
 	/** It is how the lesson begins, so it is only there when that comes next. */
 	const isGreeting = $derived(main === 'lesson' && !openLesson);
+	/** Then the room for it stays, or all below it would jump. */
+	let hasWaited = $state(Boolean(untrack(() => data.job)));
+	$effect(() => {
+		if (data.job) hasWaited = true;
+	});
 	const others = $derived(WAYS.filter((way) => way !== main));
 </script>
 
@@ -116,7 +122,7 @@
 			{#if isGreeting}
 				<div class="teacher">
 					<Face character={data.character} talking={Boolean(data.job)} />
-					<div class={['greeting', { waiting: data.job }]}>
+					<div class={['greeting', { waiting: hasWaited }]}>
 						{#if data.job}
 							<Bubble author="teacher" typing />
 						{:else if data.greeting}
@@ -154,7 +160,7 @@
 		{/if}
 	</section>
 
-	<a class="lessons" href="/lessons">Lessons</a>
+	<a class="link lessons" href="/lessons">Lessons</a>
 </Page>
 
 <style>
