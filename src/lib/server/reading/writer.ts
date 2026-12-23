@@ -86,7 +86,7 @@ export const startWriting = ({
 			const learner = await learnerOfCourse(courseId);
 			if (!request) return;
 			const { userId, teacherModel: model } = learner;
-			const ask = { user: userId, task: 'text', model, effort: 'low', once: true } as const;
+			const ask = { user: userId, belongsTo: [courseId], task: 'text', model, effort: 'low', once: true } as const;
 			const hasCues = await takesTones(userId);
 			const show = reportTo(report);
 			const onText = hasCues ? (text: string) => show(withoutCues(text)) : show;
@@ -172,6 +172,7 @@ export const startCopying = (id: string, courseId: string, files: ClaudeFile[], 
 			try {
 				const request: ClaudeRequest = {
 					user: learner.userId,
+					belongsTo: [courseId],
 					task: 'copy',
 					model: learner.helperModel,
 					effort: 'low',
@@ -196,8 +197,8 @@ export const startCopying = (id: string, courseId: string, files: ClaudeFile[], 
 		explain
 	);
 
-const helper = ({ userId, helperModel }: Learner) =>
-	({ user: userId, model: helperModel, effort: 'low', once: true }) as const;
+const helper = ({ userId, courseId, helperModel }: Learner) =>
+	({ user: userId, belongsTo: [courseId], model: helperModel, effort: 'low', once: true }) as const;
 
 /** The same page may come again, as when a text is imported twice. */
 const pageOf = (learner: Learner, { body }: TextPage): Question => ({
@@ -315,6 +316,7 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 			const web = learner.searchesWeb && kind === 'question';
 			const request: ClaudeRequest = {
 				user: learner.userId,
+				belongsTo: [learner.courseId],
 				task: 'note',
 				model: learner.teacherModel,
 				effort: 'low',

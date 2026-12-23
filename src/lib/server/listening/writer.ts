@@ -94,6 +94,7 @@ async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
 	const web = learner.searchesWeb && Boolean(clip.about);
 	const { text, sources } = await askClaude({
 		user: learner.userId,
+		belongsTo: [learner.courseId],
 		task: 'listening',
 		model: learner.helperModel,
 		effort: 'low',

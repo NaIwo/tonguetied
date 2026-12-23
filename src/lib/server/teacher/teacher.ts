@@ -396,6 +396,7 @@ async function prepareOpening(courseId: string) {
 	const { unit, guidance, text: path } = await pathFor(learner);
 	const { data } = await askClaude({
 		user: learner.userId,
+		belongsTo: [courseId],
 		task: 'opening',
 		model: learner.helperModel,
 		effort: 'low',
