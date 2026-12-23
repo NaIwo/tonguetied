@@ -77,11 +77,6 @@
 		background: var(--separator);
 	}
 
-	.list :global(.item.danger) {
-		background: var(--accent);
-		color: var(--on-accent);
-	}
-
 	.list :global(form) {
 		display: contents;
 	}

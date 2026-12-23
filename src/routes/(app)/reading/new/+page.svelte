@@ -60,11 +60,6 @@
 						maxlength={ABOUT_MAX}
 						required={false}
 					/>
-					{#if data.ideas?.length}
-						<Ideas ideas={data.ideas} name="idea" lang={data.explainedIn} />
-					{:else if data.ideasJob}
-						<p class="muted">Thinking of ideas…</p>
-					{/if}
 					<Segments
 						name="length"
 						label="Length"
@@ -73,6 +68,11 @@
 						value={form?.length ?? 'medium'}
 					/>
 					<button class="button go">{pending ? 'Starting…' : 'Write it'}</button>
+					{#if data.ideas?.length}
+						<Ideas ideas={data.ideas} name="idea" lang={data.explainedIn} />
+					{:else if data.ideasJob}
+						<p class="muted">Thinking of ideas…</p>
+					{/if}
 				{/snippet}
 			</Form>
 		</section>

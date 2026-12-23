@@ -2,8 +2,8 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import {
 	cancelLogin,
 	finishLogin,
+	getAttempt,
 	getConnection,
-	loginAddress,
 	startLogin
 } from '#lib/server/claude-login.ts';
 import { forgetFailures } from '#lib/server/jobs.ts';
@@ -25,7 +25,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		connection,
 		isOwner,
 		owner: owner?.name ?? '',
-		address: isOwner ? loginAddress() : null,
+		attempt: isOwner ? getAttempt() : null,
 		settings
 	};
 };
@@ -45,10 +45,11 @@ export const actions: Actions = {
 
 	code: async ({ request, locals }) => {
 		await requireOwner(locals);
-		const code = field(await readForm(request), 'code').replace(/\s+/g, '');
+		const data = await readForm(request);
+		const code = field(data, 'code').replace(/\s+/g, '');
 		if (!code || code.length > CODE_MAX) return fail(400, { codeError: 'Paste the code.' });
-		const problem = await finishLogin(code);
-		if (problem) return fail(400, loginAddress() ? { codeError: problem } : { problem });
+		const problem = await finishLogin(field(data, 'attempt'), code);
+		if (problem) return fail(400, getAttempt() ? { codeError: problem } : { problem });
 		// The teacher and the rest can go on.
 		forgetFailures();
 		redirect(303, '/today');

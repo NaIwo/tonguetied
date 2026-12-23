@@ -176,7 +176,7 @@
 				{#if data.nothing}<p class="error" role="alert">There was nothing to export.</p>{/if}
 				<div class="buttons">
 					<button class="button">Download</button>
-					<a class="button quiet" href="/settings/words">Card design</a>
+					<a class="button quiet" href="/settings/words?from=anki">Flashcards</a>
 				</div>
 			</form>
 		{:else}
