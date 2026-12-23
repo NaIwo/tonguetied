@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressOf, aloud, linesOf, speakable, SPEECH_MAX } from './speech.ts';
+import { addressOf, aloud, linesOf, sentencesIn, speakable, SPEECH_MAX } from './speech.ts';
 
 describe('speakable', () => {
 	it('leaves out what is only for the eye', () => {
@@ -93,5 +93,38 @@ describe('aloud', () => {
 				expect(whole.slice(0, soFar.length)).toEqual(soFar);
 			}
 		}
+	});
+});
+
+describe('the sentences of a text', () => {
+	const of = (text: string) => sentencesIn(text, 'es').map(({ text }) => text);
+
+	it('know where they begin', () => {
+		const text = 'Lucía está en la pared.  Tiene las manos blancas.';
+		expect(sentencesIn(text, 'es')).toEqual([
+			{ start: 0, text: 'Lucía está en la pared.' },
+			{ start: text.indexOf('Tiene'), text: 'Tiene las manos blancas.' }
+		]);
+	});
+	it('are not too short to be heard', () => {
+		expect(of('Lucía no mira abajo. Nunca. Tiene miedo a las alturas.')).toEqual([
+			'Lucía no mira abajo.',
+			'Nunca. Tiene miedo a las alturas.'
+		]);
+		expect(of('Lucía no mira abajo. Nunca.')).toEqual(['Lucía no mira abajo. Nunca.']);
+		expect(of('No.')).toEqual(['No.']);
+	});
+	it('leave out what nobody can say', () => {
+		expect(of(' … ')).toEqual([]);
+		expect(of('')).toEqual([]);
+	});
+	it('are cut when no voice could take them, and nothing is lost', () => {
+		const text = 'palabra '.repeat(200).trim();
+		const parts = sentencesIn(text, 'es');
+		for (const { text: part, start } of parts) {
+			expect(part.length).toBeLessThanOrEqual(SPEECH_MAX);
+			expect(text.slice(start, start + part.length)).toBe(part);
+		}
+		expect(parts.map(({ text: part }) => part).join(' ')).toBe(text);
 	});
 });

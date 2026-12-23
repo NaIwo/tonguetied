@@ -290,3 +290,49 @@ it('reads what is still being written, and stops for good when told to', () => {
 	live.toggle();
 	expect(asked()).toBe('uno');
 });
+
+it('goes on when other lines take the place of these, and only then', () => {
+	vi.advanceTimersByTime(60_001);
+	setUp();
+	const tape = new Tape();
+	tape.onend = vi.fn(() => tape.expect());
+	tape.change([es('uno'), es('dos')]);
+	expect(player.state).toBe('idle');
+
+	tape.from(1);
+	expect(asked()).toBe('dos');
+	FakeAudio.last.begin();
+	tape.follow();
+	FakeAudio.last.end();
+	tape.follow();
+	expect(tape.onend).toHaveBeenCalledOnce();
+	expect(tape).toMatchObject({ state: 'waiting', at: -1 });
+	tape.change([es('tres'), es('cuatro')]);
+	expect(tape).toMatchObject({ isOn: true, at: 0, length: 2 });
+	expect(asked()).toBe('tres');
+
+	FakeAudio.last.begin();
+	tape.follow();
+	tape.pause();
+	tape.pause();
+	expect(tape.state).toBe('paused');
+	tape.change([es('cinco')]);
+	expect(tape).toMatchObject({ state: 'idle', at: 0 });
+	expect(asked()).toBe('tres');
+});
+
+it('has not come to the end when something else is heard', () => {
+	vi.advanceTimersByTime(60_001);
+	setUp();
+	const tape = new Tape();
+	tape.onend = vi.fn();
+	tape.change([es('uno')]);
+	tape.toggle();
+	FakeAudio.last.begin();
+	tape.follow();
+	player.play([es('otra cosa')]);
+	tape.follow();
+	player.stop();
+	tape.follow();
+	expect(tape.onend).not.toHaveBeenCalled();
+});

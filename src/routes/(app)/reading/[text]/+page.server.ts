@@ -8,6 +8,7 @@ import {
 	QUESTION_MAX,
 	QUOTE_MAX,
 	sentenceAt,
+	speakersIn,
 	type NoteKind
 } from '#lib/reading.ts';
 import { ClaudeError, explainFailure } from '#lib/server/claude.ts';
@@ -21,6 +22,7 @@ import {
 	deleteText,
 	findText,
 	finishText,
+	getBody,
 	getPage,
 	listNotes,
 	removeNote,
@@ -81,7 +83,7 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 	if (!page) {
 		const canRetry = Boolean(text.request);
 		const failure = lastFailure(textJob(text.id));
-		return { ...about, writing, failure, canRetry, canBeEasier: false, isFinished: false, next: null, more: null, page: null };
+		return { ...about, writing, failure, canRetry, canBeEasier: false, isFinished: false, next: null, more: null, speakers: [], page: null };
 	}
 	// The address has to say which page it is, for going back and for another tab. After a form
 	// without JavaScript it does not, and must stay as it is.
@@ -101,6 +103,8 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 			about: 'about' in text.request ? text.request.about : '',
 			unit: text.unit ?? ''
 		},
+		/** Everybody who speaks, so that they sound the same on every page. In a book only on this one. */
+		speakers: speakersIn(pages > 1 && pages <= EASIER_MAX ? await getBody(text.id) : page.body),
 		page: { ...(await describePage(learner, page)), pages }
 	};
 };

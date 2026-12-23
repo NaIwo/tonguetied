@@ -16,6 +16,9 @@ export class Tape {
 	/** Whether the whole of it was playing a moment ago. */
 	#wasOn = false;
 
+	/** Called when the last line is over, unless somebody has stopped it before. */
+	onend = () => {};
+
 	length = $state(0);
 	/** The line that is on, or was last; it goes on from here. */
 	at = $state(0);
@@ -41,6 +44,16 @@ export class Tape {
 		else if (isComplete) this.#isAhead = false;
 	}
 
+	/** Other lines take the place of these, as on the next page. Whoever is listening goes on there. */
+	change(lines: Spoken[]) {
+		const goesOn = this.isOn;
+		this.stop();
+		this.#isComplete = true;
+		this.#lines.splice(0, Infinity, ...lines.map((line) => this.#voiced(line)));
+		this.length = this.#lines.length;
+		if (goesOn && this.length) this.#play(0);
+	}
+
 	/** Begins by itself, as soon as there is a line. Only after a tap that has made a sound. */
 	expect() {
 		this.at = -1;
@@ -60,20 +73,26 @@ export class Tape {
 			if (player.index !== this.at) this.#startedAt = Date.now();
 			this.at = player.index;
 			this.#wasOn = true;
+		} else if (this.#wasOn && player.lines.length) {
+			// Something else is heard now.
+			this.#wasOn = false;
 		} else if (this.#wasOn && player.state === 'idle') {
 			this.#wasOn = false;
 			// Only the end of the last line leaves it like this.
 			if (this.at < this.length - 1) return;
-			if (this.#isComplete) this.at = 0;
-			else this.#isAhead = true;
+			if (!this.#isComplete) this.#isAhead = true;
+			else {
+				this.at = 0;
+				this.onend();
+			}
 		}
 	}
 
 	/** The browser has one voice, so two people sound the same. */
-	useStandIn() {
+	useStandIn(begins = true) {
 		this.#isStandIn = true;
 		this.#lines.splice(0, Infinity, ...this.#lines.map((line) => this.#voiced(line)));
-		this.#play(this.at);
+		if (begins) this.#play(this.at);
 	}
 	#voiced(line: Spoken): Spoken {
 		return this.#isStandIn ? { ...line, voice: 'woman' } : line;
@@ -87,10 +106,19 @@ export class Tape {
 	}
 
 	toggle() {
-		if (this.#isAhead) this.#isAhead = false;
-		else if (this.isOn) player.pause();
+		if (this.#isAhead) {
+			this.#isAhead = false;
+			this.at = Math.max(0, this.at);
+		} else if (this.isOn) player.pause();
 		else if (this.state === 'paused') player.resume();
 		else this.#play(this.at);
+	}
+	/** From a line to the end. */
+	from(index: number) {
+		if (this.#lines[index]) this.#play(index);
+	}
+	pause() {
+		if (this.isOn) this.toggle();
 	}
 	back() {
 		const isNew = Date.now() - this.#startedAt < JUST_STARTED || !this.isOn;

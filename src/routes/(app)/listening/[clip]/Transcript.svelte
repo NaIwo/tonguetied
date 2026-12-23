@@ -3,6 +3,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Phrases from '#lib/components/Phrases.svelte';
 	import SayIt from '#lib/components/SayIt.svelte';
+	import { bringIntoView, noticeScrolling } from '#lib/in-view.ts';
 	import type { Line } from '#lib/listening.ts';
 	import { sidesOf } from '#lib/speakers.ts';
 	import type { Tape } from '#lib/tape.svelte.ts';
@@ -21,9 +22,17 @@
 	const speakers = $derived(lines.map(({ speaker }) => speaker));
 	const isAlone = $derived(new Set(speakers).size < 2);
 	const sides = $derived(sidesOf(speakers));
+
+	let list = $state<HTMLElement>();
+	$effect(noticeScrolling);
+	$effect(() => {
+		const line = tape.isOn && list?.children[tape.at];
+		if (line) bringIntoView([line]);
+	});
 </script>
 
-<ol class={{ alone: isAlone }}>
+<!-- As in a text that is read aloud: the rest steps back for the line one hears. -->
+<ol class={{ alone: isAlone, told: tape.isOn }} bind:this={list}>
 	{#each lines as { speaker, text, meaning }, index (index)}
 		{const isNow = $derived(tape.current === index)}
 		{const isFirst = $derived(speaker !== lines[index - 1]?.speaker)}
@@ -111,7 +120,10 @@
 
 	li .now {
 		background: var(--raised);
-		box-shadow: inset 0.25rem 0 var(--accent);
+	}
+
+	.told .said:not(.now) .line {
+		color: var(--muted);
 	}
 
 	summary {
