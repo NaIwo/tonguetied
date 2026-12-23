@@ -92,6 +92,8 @@
 						<div lang={data.explainedIn}>
 							<Markdown text={data.opening.greeting} boldLang={data.learning.code} />
 						</div>
+					{:else if !data.failure}
+						<strong lang={data.learning.code}>{data.learning.greeting}</strong>
 					{/if}
 				</div>
 				<p class="visually-hidden" role="status">{data.job ? 'The teacher is writing' : ''}</p>

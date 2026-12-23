@@ -89,7 +89,7 @@
 
 	h1 {
 		display: -webkit-box;
-		flex: 1 1 5.5rem;
+		flex: 1 1 5rem;
 		min-width: 0;
 		overflow: hidden;
 		-webkit-box-orient: vertical;
@@ -101,6 +101,17 @@
 	.face {
 		flex: none;
 		width: 2.1rem;
+	}
+
+	/* On a small phone the title needs the room, or the buttons would go to a second line. */
+	@media (max-width: 23rem) {
+		.face {
+			display: none;
+		}
+	}
+
+	.bar :global(.menu) {
+		margin-inline: auto -0.6rem;
 	}
 
 	main {
