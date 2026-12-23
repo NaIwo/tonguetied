@@ -7,6 +7,7 @@
 	import Logo from '#lib/components/Logo.svelte';
 	import { FULL_SCREEN, MODES } from '#lib/modes.ts';
 	import { PROBLEMS } from '#lib/natural.ts';
+	import { trail } from '#lib/trail.svelte.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { LayoutProps } from './$types';
 
@@ -19,7 +20,7 @@
 	const place = $derived(MODES.find(({ href }) => isInside(href)));
 	const isFullScreen = $derived(FULL_SCREEN.some((path) => page.route.id === `/(app)${path}`));
 
-	// So that a day of flashcards starts and ends where the learner is, see server/day.ts.
+	// So that a day of reviews starts and ends where the learner is, see server/day.ts.
 	$effect(() => {
 		const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
 		document.cookie = `tz=${zone}; path=/; max-age=31536000; samesite=lax`;
@@ -46,7 +47,8 @@
 		if (from?.url.pathname !== to?.url.pathname) player.stop();
 	});
 	// The voices take longer to start than the app.
-	afterNavigate(({ type }) => {
+	afterNavigate(({ type, from, to }) => {
+		if (to) trail.follow(from?.url ?? null, to.url);
 		if (type !== 'enter' && !data.voice.isUp) void invalidate('app:voice');
 	});
 

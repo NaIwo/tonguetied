@@ -1,11 +1,15 @@
 <script lang="ts">
 	// A page: its title, the way back when it is below another one, and what can be done here.
 	import type { Snippet } from 'svelte';
+	import { page } from '$app/state';
+	import { MODES } from '#lib/modes.ts';
+	import { trail } from '#lib/trail.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	type Props = {
 		title: string;
 		titleLang?: string;
+		/** The page above it. The arrow goes there unless they have come from somewhere else. */
 		back?: { href: string; name: string };
 		actions?: Snippet;
 		/** For something that is read or filled in from top to bottom. */
@@ -19,12 +23,20 @@
 		children: Snippet;
 	};
 	let { title, titleLang, back, actions, narrow, centered, filled, small, children }: Props = $props();
+
+	const way = $derived(back && (trail.last ?? back));
+	/** A phone has these places not in its menu but on Today. */
+	const isOffMenu = $derived(
+		MODES.some(({ href, onlyWide }) => onlyWide && href === page.url.pathname)
+	);
 </script>
 
 <main class={{ narrow, centered, filled, small }}>
 	<div class="top">
-		{#if back}
-			<a class="round" href={back.href} aria-label={back.name}><Icon name="back" /></a>
+		{#if way}
+			<a class="round" href={way.href} aria-label={way.name}><Icon name="back" /></a>
+		{:else if isOffMenu}
+			<a class="round on-phone" href="/today" aria-label="Today"><Icon name="back" /></a>
 		{/if}
 		<h1 tabindex="-1" lang={titleLang} dir="auto">{title}</h1>
 		{#if actions}<div class="actions">{@render actions()}</div>{/if}
@@ -109,6 +121,10 @@
 	}
 
 	@media (min-width: 64rem) {
+		.on-phone {
+			display: none;
+		}
+
 		.top {
 			min-height: 5.5rem;
 			padding-top: 1.5rem;
