@@ -1,16 +1,28 @@
 <script lang="ts">
+	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Save from '#lib/components/Save.svelte';
 	import Segments from '#lib/components/Segments.svelte';
 	import Speak from '#lib/components/Speak.svelte';
+	import { VOICES, type Voice } from '#lib/listening.ts';
+	import {
+		dollars,
+		LIMIT_MAX,
+		PROBLEMS,
+		QUALITIES,
+		QUALITY_NAMES,
+		ROLE_NAMES,
+		type Quality
+	} from '#lib/natural.ts';
 	import { SPEEDS, speedName } from '#lib/speech.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	/** Something to try the speed on. */
+	/** Something to try the speed and the voices on. */
 	const SAMPLES: Record<string, string> = {
 		en: 'Take the second street on the left and go straight on.',
 		es: 'Toma la segunda calle a la izquierda y sigue todo recto.',
@@ -20,37 +32,189 @@
 	};
 	const lang = $derived(data.learning.code);
 	const sample = $derived(SAMPLES[lang] ?? data.learning.greeting);
+
+	/** With a key that can be read. */
+	const natural = $derived(data.natural?.isLost ? null : data.natural);
+	/** As picked, before it is saved. */
+	let quality = $derived<Quality | undefined>(natural?.quality);
+	let cast = $derived<Partial<Record<Voice, string>>>(
+		Object.fromEntries(Object.entries(natural?.cast ?? {}).map(([role, { id }]) => [role, id]))
+	);
+
+	const voices = $derived(natural?.voices ?? []);
+	const groups = $derived(
+		[
+			{ name: 'Women', voices: voices.filter(({ gender }) => gender === 'female') },
+			{ name: 'Men', voices: voices.filter(({ gender }) => gender === 'male') },
+			{ name: 'Others', voices: voices.filter(({ gender }) => !gender) }
+		].filter(({ voices }) => voices.length)
+	);
+	const day = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 </script>
 
 <svelte:head>
 	<title>Listening – Tonguetied</title>
 </svelte:head>
 
-<Page title="Listening" back={{ href: '/settings', name: 'Settings' }} narrow>
-	<Form>
+{#snippet keyForm(label: string)}
+	<Form action="?/connect" reset>
 		{#snippet children(pending)}
-			{#if form?.problem}<p class="error" role="alert">{form.problem}</p>{/if}
-			<Segments
-				name="speed"
-				label="Speed"
-				options={SPEEDS.map((speed) => [String(speed), speedName(speed)])}
-				value={String(data.speed)}
-				onpick={(speed) => (player.speed = Number(speed))}
+			<Field
+				name="key"
+				type="password"
+				label="Key"
+				error={form?.keyError}
+				autocomplete="off"
+				autocapitalize="none"
+				spellcheck="false"
 			/>
-			<p class="panel sample">
-				<span {lang} dir="auto">{sample}</span>
-				<Speak text={sample} language={lang} />
-			</p>
-			<Save label="Save" {pending} saved={form?.saved} />
+			<button class="button">{pending ? 'Checking…' : label}</button>
 		{/snippet}
 	</Form>
-	<p class="muted">
-		{#if data.voice.isUp}
-			The voices are made by a machine on this server.
-		{:else}
-			The voices of this server are not running. Until they are, your browser reads aloud if it can.
-		{/if}
+{/snippet}
+
+{#snippet advice()}
+	<p>
+		<a href="https://elevenlabs.io/app/developers/api-keys" target="_blank" rel="noreferrer">Make a key</a>
+		with a credit limit and access to Text to Speech, Speech to Text, Voices and User only.
 	</p>
+{/snippet}
+
+<Page title="Listening" back={{ href: '/settings', name: 'Settings' }} narrow>
+	<section class="panel" aria-label="Voices">
+		<Form action="?/save">
+			{#snippet children(pending)}
+				{#if form?.problem}<p class="error" role="alert">{form.problem}</p>{/if}
+				<Segments
+					name="speed"
+					label="Speed"
+					options={SPEEDS.map((speed) => [String(speed), speedName(speed)])}
+					value={String(data.speed)}
+					onpick={(speed) => (player.speed = Number(speed))}
+				/>
+				{#if natural}
+					<Segments
+						name="quality"
+						label="Voices"
+						options={QUALITIES.map((one) => [one, QUALITY_NAMES[one]])}
+						value={natural.quality}
+						onpick={(picked) => (quality = picked as Quality)}
+					/>
+				{/if}
+				<p class="sample">
+					<span {lang} dir="auto">{sample}</span>
+					{#if !natural || quality === 'off'}<Speak text={sample} language={lang} />{/if}
+				</p>
+				{#if natural && quality !== 'off'}
+					{#if natural.voices?.length}
+						<div class="cast">
+							{#each VOICES as role (role)}
+								{const chosen = $derived(voices.find(({ id }) => id === cast[role]))}
+								<label for="{role}-voice">{ROLE_NAMES[role]}</label>
+								<select
+									id="{role}-voice"
+									name={role}
+									value={cast[role] ?? ''}
+									onchange={({ currentTarget }) => (cast = { ...cast, [role]: currentTarget.value })}
+								>
+									{#each groups as { name, voices } (name)}
+										<optgroup label={name}>
+											{#each voices as { id, name } (id)}<option value={id}>{name}</option>{/each}
+										</optgroup>
+									{/each}
+									<option value="">This computer</option>
+								</select>
+								{#if chosen}
+									<Speak
+										text={sample}
+										language={lang}
+										as={{ id: chosen.id, name: `${ROLE_NAMES[role]}, ${chosen.name}` }}
+									/>
+								{:else}<span></span>{/if}
+							{/each}
+						</div>
+					{:else if natural.voices}
+						<p>
+							There are no voices in your account.
+							<a href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noreferrer">Add some</a>
+						</p>
+					{:else}
+						<p>ElevenLabs does not answer, so its voices cannot be changed now.</p>
+					{/if}
+				{/if}
+				{#if natural}
+					<Field
+						name="limit"
+						type="number"
+						label="Limit in dollars a month"
+						hint="About {dollars(natural.spent)} so far. At the limit, this computer reads."
+						error={form?.limitError}
+						value={natural.monthLimit}
+						min="1"
+						max={LIMIT_MAX}
+						inputmode="numeric"
+					/>
+				{/if}
+				<Save label="Save" {pending} saved={form?.saved} />
+			{/snippet}
+		</Form>
+	</section>
+
+	<section class="panel" aria-labelledby="key-title">
+		<h2 id="key-title">ElevenLabs</h2>
+		{#if natural}
+			{#if natural.problem}
+				<p class="error">{PROBLEMS[natural.problem]} This computer reads for now.</p>
+			{/if}
+			{#if natural.balance}
+				{const { left, of, renewsAt } = $derived(natural.balance)}
+				<p>
+					{left.toLocaleString('en')} of {of.toLocaleString('en')} credits left{renewsAt
+						? ` until ${day.format(renewsAt)}`
+						: ''}
+				</p>
+			{:else if natural.voices}
+				<p>Your key does not say how many credits are left.</p>
+			{/if}
+			<details open={Boolean(form?.keyError) || natural.problem === 'key'}>
+				<summary class="link">Use another key</summary>
+				<div class="more">
+					{@render advice()}
+					{@render keyForm('Replace')}
+				</div>
+			</details>
+			<details>
+				<summary class="link">Remove the key</summary>
+				<div class="more">
+					<Form action="?/remove">
+						{#snippet children()}<button class="button danger">Remove for good</button>{/snippet}
+					</Form>
+				</div>
+			</details>
+		{:else}
+			{#if data.natural}
+				<p class="error">The key cannot be read any more. Enter it again.</p>
+			{:else}
+				<p>More natural voices, with a key of your own.</p>
+			{/if}
+			{@render advice()}
+			{@render keyForm('Connect')}
+		{/if}
+		<p class="muted">
+			What is read aloud goes to ElevenLabs, and so will what you say. Only for adults. Only enter a key
+			where you trust whoever runs the server.
+		</p>
+	</section>
+
+	{#if !data.voice.isNatural}
+		<p class="muted">
+			{#if data.voice.isUp}
+				The voices are made by a machine on this server.
+			{:else}
+				The voices of this server are not running. Until they are, your browser reads aloud if it can.
+			{/if}
+		</p>
+	{/if}
 </Page>
 
 <style>
@@ -59,5 +223,39 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 1rem;
+		min-height: 2.75rem;
+	}
+
+	.cast {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) 2.75rem;
+		align-items: center;
+		gap: 0.6rem 0.75rem;
+	}
+
+	.cast label {
+		font-weight: 650;
+	}
+
+	.more {
+		display: grid;
+		gap: 1.1rem;
+		padding-block: 0.4rem 0.75rem;
+	}
+
+	.button {
+		justify-self: start;
+	}
+
+	/* The name above, as there is no room beside it. */
+	@media (max-width: 30rem) {
+		.cast {
+			grid-template-columns: minmax(0, 1fr) 2.75rem;
+		}
+
+		.cast label {
+			grid-column: 1 / -1;
+			margin-bottom: -0.3rem;
+		}
 	}
 </style>

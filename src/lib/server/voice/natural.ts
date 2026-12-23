@@ -77,6 +77,10 @@ class Memory<Value> {
 	}
 }
 
+/** What ElevenLabs says is no mistake of the app, so where it came up does not matter. */
+export const log = (error: unknown) =>
+	console.error(error instanceof ElevenLabsError ? error.message : describeError(error));
+
 const SECOND = 1000;
 /** For so long nothing is asked for after it did not work, or every tap would wait in vain. */
 const RESTS: Partial<Record<ElevenLabsError['failure'], number>> = {
@@ -129,7 +133,7 @@ export async function getAccount(userId: string, { key }: Natural): Promise<Acco
 		accounts.set(userId, account, 60 * SECOND);
 		return account;
 	} catch (error) {
-		console.error(describeError(error));
+		log(error);
 		if (error instanceof ElevenLabsError) {
 			resting.set(userId, true, RESTS[error.failure] ?? 60 * SECOND);
 			if (error.failure === 'key') await note(userId, 'key');
@@ -267,7 +271,7 @@ async function pay({ userId, key, secret, speech, purpose, hadProblem }: Offer, 
 		}
 	} catch (error) {
 		// Better not to buy anything than to lose count.
-		console.error(describeError(error));
+		log(error);
 		return null;
 	}
 	try {
@@ -278,7 +282,7 @@ async function pay({ userId, key, secret, speech, purpose, hadProblem }: Offer, 
 			await db.update(naturalVoices).set({ problem: null, isTold: true }).where(eq(naturalVoices.userId, userId));
 		return sound;
 	} catch (error) {
-		console.error(describeError(error));
+		log(error);
 		if (!(error instanceof ElevenLabsError)) {
 			// Paid for, and nothing to hear. It would be the same again.
 			resting.set(`${userId}:${key}`, true, 60 * 60 * SECOND);

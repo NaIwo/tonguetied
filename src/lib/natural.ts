@@ -27,15 +27,16 @@ export type Purpose = (typeof PURPOSES)[number];
 /** Why this computer reads although there is a key. Each is said once. */
 export const PROBLEMS = {
 	limit: 'Your limit for this month is reached.',
-	credits: 'Your ElevenLabs account has no credits left.',
-	key: 'ElevenLabs no longer accepts your key.',
-	permission: 'Your ElevenLabs key may not read aloud.',
-	refused: 'ElevenLabs does not let your plan use this voice.'
+	credits: 'The ElevenLabs credits for your key are used up.',
+	key: 'ElevenLabs does not accept your key any more.',
+	permission: 'Your ElevenLabs key lacks the permission “Text to Speech”.',
+	refused: 'ElevenLabs refuses the voice you have chosen.'
 };
 export type Problem = keyof typeof PROBLEMS;
 
 /** In whole dollars a month. */
 export const LIMIT_MAX = 1000;
+export const isLimit = (value: number) => Number.isInteger(value) && value >= 1 && value <= LIMIT_MAX;
 
 /** What it costs, in millionths of a dollar, for people. */
 export const dollars = (millionths: number) =>

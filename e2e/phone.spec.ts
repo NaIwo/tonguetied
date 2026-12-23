@@ -531,6 +531,45 @@ test('listening', async ({ page }) => {
 	await expect(page.getByRole('radio', { name: '0.8×' })).toBeChecked();
 });
 
+test('voices of ElevenLabs', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/listening');
+	const connect = async (key: string, button: string) => {
+		await page.getByLabel('Key', { exact: true }).fill(key);
+		await page.getByRole('button', { name: button }).tap();
+	};
+	await connect('sk_test_unknown_key', 'Connect');
+	await expect(page.getByText('ElevenLabs does not know this key.')).toBeVisible();
+	await connect('sk_test_0123456789abcdef', 'Connect');
+	await page.getByLabel('Woman', { exact: true }).selectOption('Marta');
+	await expectComfortable(page);
+	const sound = page.waitForRequest(/\/voice\/es\/woman\?.*as=Marta/);
+	await page.getByRole('button', { name: 'Listen: Woman, Marta' }).tap();
+	await sound;
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await expect(page.getByLabel('Woman', { exact: true })).toHaveValue('Marta0000000000');
+
+	await page.getByText('Use another key').tap();
+	await expectComfortable(page);
+	await connect('sk_test_no_credits_', 'Replace');
+	await expect(page.getByLabel('Key', { exact: true })).toHaveValue('');
+	await page.getByRole('button', { name: 'Listen: Man, Pablo' }).tap();
+	await expect(page.getByText(/credits for your key are used up/)).toBeVisible();
+	await page.goto('/words');
+	const notice = page.getByRole('status').filter({ hasText: 'used up' });
+	await expect(notice).toBeVisible();
+	await expectComfortable(page);
+	await notice.getByRole('button', { name: 'Close' }).tap();
+	await expect(page.getByText(/used up/)).toHaveCount(0);
+	await expect(page).toHaveURL(/\/words$/);
+
+	await page.goto('/settings/listening');
+	await page.getByText('Remove the key').tap();
+	await page.getByRole('button', { name: 'Remove for good' }).tap();
+	await expect(page.getByRole('button', { name: 'Connect' })).toBeVisible();
+});
+
 test('a round of exercises', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/practice');

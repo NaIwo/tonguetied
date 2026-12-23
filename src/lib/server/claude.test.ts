@@ -39,13 +39,14 @@ it('returns data that follows a schema', async () => {
 
 it('keeps tools, the project and secrets out of reach', async () => {
 	process.env.PGPASSWORD ??= 'secret';
+	vi.stubEnv('TONGUETIED_SECRET', 'secret');
 	const { text } = await ask({ prompt: '/help [debug]' });
 	const { prompt, args, env, cwd } = JSON.parse(text.replace(/<\/?reply>/g, '').split('\n').slice(1).join('\n'));
 	expect(prompt).not.toMatch(/^\//);
 	expect(args).toEqual(expect.arrayContaining(['--restricted', '--safe-mode', '--strict-mcp-config']));
 	expect(args[args.indexOf('--tools') + 1]).toBe('');
 	expect(env).toContain('CLAUDE_CODE_DISABLE_ATTACHMENTS');
-	expect(env.filter((name: string) => /^PG|ORIGIN|PASSWORD/.test(name))).toEqual([]);
+	expect(env.filter((name: string) => /^PG|ORIGIN|PASSWORD|SECRET/.test(name))).toEqual([]);
 	expect(cwd).toMatch(/tonguetied-claude$/);
 });
 
