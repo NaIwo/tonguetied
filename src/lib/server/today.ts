@@ -18,8 +18,10 @@ export type Unfinished = {
 	title: string;
 	/** What the title is written in, if it is not the interface. */
 	lang?: string;
-	/** Where they have stopped. */
+	/** What it is, and where they have stopped. */
 	detail: string;
+	/** A round of things to say. */
+	isAloud?: boolean;
 	usedAt: Date;
 };
 
@@ -29,6 +31,8 @@ const FORGOTTEN_AFTER = 14 * DAY;
 
 /** Where somebody has stopped, or nothing if they have not begun. */
 export const placeIn = (done: number, total: number) => (done ? `${done} of ${total}` : '');
+
+const describe = (...parts: string[]) => parts.filter(Boolean).join(', ');
 
 /** What somebody can go on with: the latest of each kind, and of those the latest first. */
 export async function listUnfinished(learner: Learner, now = Date.now()): Promise<Unfinished[]> {
@@ -48,24 +52,25 @@ export async function listUnfinished(learner: Learner, now = Date.now()): Promis
 			...{ way: 'lesson', unit: lesson.unit, usedAt: lesson.usedAt },
 			...{ href: `/lessons/${lesson.id}`, icon: 'lessons', title: lesson.title },
 			lang: explainedIn(learner).code,
-			detail: unitTitle === lesson.title ? '' : unitTitle
+			detail: describe('Lesson', unitTitle === lesson.title ? '' : unitTitle)
 		},
 		round && {
 			...{ way: 'practice', unit: round.unit, usedAt: round.usedAt },
 			...{ href: `/practice/${round.id}`, icon: 'practice', title: round.title },
-			detail: placeIn(round.done, round.total)
+			detail: describe('Practice', placeIn(round.done, round.total)),
+			isAloud: round.kind === 'aloud'
 		},
 		clip && {
 			...{ way: 'listening', unit: clip.unit, usedAt: clip.answeredAt ?? clip.createdAt },
 			...{ href: `/listening/${clip.id}`, icon: 'listening', title: clip.title },
 			lang: learning.code,
-			detail: placeIn(clip.answered, clip.total)
+			detail: describe('Recording', placeIn(clip.answered, clip.total))
 		},
 		text && {
 			...{ way: 'reading', unit: text.unit, usedAt: text.readAt ?? text.createdAt },
 			...{ href: `/reading/${text.id}`, icon: 'reading', title: text.title },
 			lang: learning.code,
-			detail: text.pages > 1 ? `${text.position} of ${text.pages}` : ''
+			detail: describe('Text', text.pages > 1 ? `${text.position} of ${text.pages}` : '')
 		}
 	];
 	return all

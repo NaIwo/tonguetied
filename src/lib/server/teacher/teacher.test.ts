@@ -288,6 +288,9 @@ it('begins the lesson of the unit with an answer to the greeting', async () => {
 	expect(await getLesson(id)).toMatchObject({ unit: 'first-words' });
 	expect((await listMessages(id)).slice(0, 2).map(({ text }) => text)).toEqual([greeting, 'Hola']);
 	expect(await getGreeting(courseId, 'first-words')).toBeNull();
+	// There is one lesson of a unit at a time.
+	expect(await answerGreeting({ ...learner, followPath: true }, 'Buenas')).toBe(id);
+	await jobFinished(lessonJob(id));
 
 	// One that waits already is the one they answer.
 	await setUnitState(courseId, 'first-words', 'claimed');

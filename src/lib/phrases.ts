@@ -40,3 +40,14 @@ export const examplesIn = (markdown: string) =>
 		term: term.trim(),
 		meaning: meaning.replace(/^[–—:-]\s*/, '').trim()
 	}));
+
+const ENDING_MAX = 200;
+
+/**
+ * The last paragraph, which is the question that waits for an answer. Nothing if that is a table or a
+ * list, or too long to stand anywhere else.
+ */
+export function endingOf(markdown: string) {
+	const last = markdown.trim().split(/\n\s*\n/).at(-1) ?? '';
+	return last.length > ENDING_MAX || /^\s*([>|#`]|[-*+]\s|\d+[.)]\s)/m.test(last) ? '' : last;
+}

@@ -46,8 +46,8 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.6rem 0.9rem;
-		font: 650 1.2rem / 1.3 var(--display);
+		gap: 0.6rem;
+		font: 650 1.15rem / 1.3 var(--display);
 		text-decoration: none;
 	}
 
@@ -63,6 +63,6 @@
 	}
 
 	.what {
-		flex: 1 1 5rem;
+		flex: 1 1 4.4rem;
 	}
 </style>

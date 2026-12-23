@@ -243,6 +243,13 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	expect((await begin()).location).toBe(lesson);
 	expect((await browser.post('/today?/start', { text: ' ' })).status).toBe(400);
 	expect((await browser.post('/today?/start', { text: 'Hola' })).location).toBe(lesson);
+	// One lesson of a unit at a time: now it goes on from there.
+	await settles(browser, lesson, 'there&lt;');
+	const id = lesson.split('/').at(-1);
+	expect(await today()).toMatch(new RegExp(`there&lt;[^]*lesson=${id}&amp;/start`));
+	expect((await browser.get('/lessons')).html).not.toContain('value="first-words"');
+	const more = await browser.post(`/today?lesson=${id}&/start`, { text: 'Hola' });
+	expect(more.location).toBe(lesson);
 	await vi.waitFor(async () => {
 		await browser.post(`${lesson}?/finish`, {});
 		const { html } = await browser.get(lesson);
@@ -410,7 +417,10 @@ it('teaches words to a browser without JavaScript', async () => {
 	});
 	expect(accepted).toMatchObject({ status: 303, location: REVIEW });
 
-	const { html } = await browser.get(REVIEW);
+	// So many and no more, counted from where they are.
+	const SITTING = `${REVIEW}?until=20`;
+	expect(await browser.get(REVIEW)).toMatchObject({ status: 303, location: SITTING });
+	const { html } = await browser.get(SITTING);
 	expect(html).toContain('la palabra1');
 	// The script has the answer ready, but the page does not show it.
 	expect(html.replace(/<script.*?<\/script>/gs, '')).not.toContain('meaning of la palabra1');
@@ -418,10 +428,10 @@ it('teaches words to a browser without JavaScript', async () => {
 	const back = await browser.get(REVIEW + answer.replaceAll('&amp;', '&'));
 	expect(back.html).toContain('meaning of la palabra1');
 	const fields = { card: valueOf(back.html, 'card'), reps: valueOf(back.html, 'reps') };
-	expect((await browser.post(`${REVIEW}?/answer`, { ...fields, rating: '5' })).status).toBe(400);
-	expect(await browser.post(`${REVIEW}?/answer`, { ...fields, rating: '4' })).toMatchObject({
+	expect((await browser.post(`${SITTING}&/answer`, { ...fields, rating: '5' })).status).toBe(400);
+	expect(await browser.post(`${SITTING}&/answer`, { ...fields, rating: '4' })).toMatchObject({
 		status: 303,
-		location: REVIEW
+		location: SITTING
 	});
 	expect((await browser.get(REVIEW)).html).toContain('Done for today');
 	const undone = await browser.post(`${REVIEW}?/undo`, {});
@@ -511,7 +521,7 @@ it('saves words from a lesson and answers on the side', async () => {
 	expect((await browser.get(lesson)).html).toContain('saved');
 	// It comes back by itself, and gets its meaning on the way there.
 	expect((await browser.get('/today')).html).toContain('word to review');
-	await settles(browser, REVIEW, 'Hola');
+	await settles(browser, `${REVIEW}?until=20`, 'Hola');
 	await settles(browser, '/words', 'meaning of Hola');
 
 	expect((await browser.post(`${lesson}?/ask`, { message, question: '' })).status).toBe(400);

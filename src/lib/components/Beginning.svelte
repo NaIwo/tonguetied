@@ -10,9 +10,9 @@
 	type Props = {
 		/** What they can go on with. */
 		open?: { href: string; title: string; lang?: string; detail: string } | null;
-		unit: { id: string; title: string } | null;
+		unit: { id: string; title: string; isOpen?: boolean } | null;
 		/** What there is without a unit and without a topic. */
-		otherwise?: string;
+		otherwise?: string | undefined;
 		/** What was sent and refused. */
 		sent?: { about?: string; aboutError?: string; error?: string } | null;
 		placeholder?: string;
@@ -72,7 +72,7 @@
 					{const id = $derived(unit?.id ?? '')}
 					<Next title={fresh} small={Boolean(open)}>
 						<button class={['button', open ? 'quiet' : 'wide']} name="unit" value={id}>
-							{pending && choice === id ? 'Starting…' : 'Start'}
+							{unit?.isOpen ? 'Go on' : pending && choice === id ? 'Starting…' : 'Start'}
 						</button>
 					</Next>
 				{/if}

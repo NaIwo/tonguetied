@@ -21,17 +21,69 @@
 	/** Always in this order, so that a thumb finds them. */
 	const WAYS = ['practice', 'listening', 'reading'] as const;
 
-	const { unit, unfinished, toReview } = $derived(data);
+	const { unit, unfinished, toReview, open } = $derived(data);
 	const first = $derived(firstOf(data));
 	/** What comes next in the unit. Answering the teacher is the lesson. */
 	const next = $derived(unit?.main ?? 'lesson');
-	const isWriting = $derived(Boolean(data.job) && !data.greeting);
+	const isWayFirst = $derived(first === 'unit' && next !== 'lesson');
+	const isWriting = $derived(Boolean(data.job) && !data.greeting && !open);
 	/** Then the room for it stays, or all below it would jump. */
 	let hasWaited = $state(Boolean(untrack(() => isWriting)));
 	$effect(() => {
 		if (isWriting) hasWaited = true;
 	});
 </script>
+
+{#snippet ways()}
+	<ul class="ways">
+		{#each WAYS as way (way)}
+			<li>
+				<UnitWay {way} unit={unit?.id ?? null} quiet={first !== 'unit' || next !== way} />
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
+{#snippet teacher()}
+	<div class="teacher">
+		<Face character={data.character} talking={isWriting} />
+		<div class={['greeting', { waiting: hasWaited }]}>
+			{#if open}
+				<small lang={data.explainedIn}>{open.title}</small>
+				{#if open.question}{@render said(open.question)}{/if}
+			{:else if isWriting}
+				<Bubble author="teacher" typing />
+			{:else if data.greeting}
+				{@render said(data.greeting)}
+			{:else}
+				<strong lang={data.learning.code}>{data.learning.greeting}</strong>
+			{/if}
+		</div>
+	</div>
+	<p class="visually-hidden" role="status">{isWriting ? 'The teacher is writing' : ''}</p>
+	{#if !open && !data.greeting && data.failure && !data.job}
+		<Failure reason={data.failure}>
+			<Form action="?/retry">
+				{#snippet children()}<button class="chip">Try again</button>{/snippet}
+			</Form>
+		</Failure>
+	{/if}
+	<Composer
+		action={open ? `?lesson=${open.id}&/start` : '?/start'}
+		lesson={open?.id}
+		busy={false}
+		language={data.learning}
+		failed={form}
+		quiet={first !== 'unit' || isWayFirst}
+		focused={!unit && first === 'unit'}
+	/>
+{/snippet}
+
+{#snippet said(text: string)}
+	<div lang={data.explainedIn}>
+		<Markdown {text} boldLang={data.learning.code} />
+	</div>
+{/snippet}
 
 <svelte:head>
 	<title>Today – Tonguetied</title>
@@ -45,7 +97,7 @@
 	{/snippet}
 
 	{#if toReview}
-		<Due count={toReview} />
+		<Due count={toReview} quiet={first !== 'review'} />
 	{/if}
 
 	{#if data.aloud}
@@ -124,43 +176,10 @@
 				</a>
 			{/if}
 		{:else}
-			<div class="teacher">
-				<Face character={data.character} talking={isWriting} />
-				<div class={['greeting', { waiting: hasWaited }]}>
-					{#if isWriting}
-						<Bubble author="teacher" typing />
-					{:else if data.greeting}
-						<div lang={data.explainedIn}>
-							<Markdown text={data.greeting} boldLang={data.learning.code} />
-						</div>
-					{:else}
-						<strong lang={data.learning.code}>{data.learning.greeting}</strong>
-					{/if}
-				</div>
-			</div>
-			<p class="visually-hidden" role="status">{isWriting ? 'The teacher is writing' : ''}</p>
-			{#if !data.greeting && data.failure && !data.job}
-				<Failure reason={data.failure}>
-					<Form action="?/retry">
-						{#snippet children()}<button class="chip">Try again</button>{/snippet}
-					</Form>
-				</Failure>
-			{/if}
-			<Composer
-				action="?/start"
-				busy={false}
-				language={data.learning}
-				failed={form}
-				quiet={first !== 'unit' || next !== 'lesson'}
-				focused={!unit && first === 'unit'}
-			/>
-			<ul class="ways">
-				{#each WAYS as way (way)}
-					<li>
-						<UnitWay {way} unit={unit?.id ?? null} quiet={first !== 'unit' || next !== way} />
-					</li>
-				{/each}
-			</ul>
+			<!-- What to press is in sight on the smallest phone. -->
+			{#if isWayFirst}{@render ways()}{/if}
+			{@render teacher()}
+			{#if !isWayFirst}{@render ways()}{/if}
 			{#if data.ideas.length}
 				<Form action="/lessons?/start">
 					{#snippet children()}<Ideas ideas={data.ideas} name="idea" lang={data.explainedIn} />{/snippet}
@@ -240,8 +259,15 @@
 		text-wrap: pretty;
 	}
 
+	.greeting small {
+		display: block;
+		font: 500 1rem / 1.4 var(--body);
+	}
+
 	/* About as much room as what is being written will take, so that nothing below it moves. */
 	.waiting {
+		display: grid;
+		align-content: center;
 		min-height: 5.4em;
 	}
 

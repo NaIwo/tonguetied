@@ -23,8 +23,8 @@
 
 	<Beginning
 		open={data.open && { ...data.open, lang: data.explainedIn }}
-		unit={data.unit}
-		otherwise="A new lesson"
+		unit={data.isInUnit ? null : data.unit}
+		otherwise={data.isInUnit ? undefined : 'A new lesson'}
 		sent={form}
 		max={ABOUT_MAX}
 		ideas={data.ideas}

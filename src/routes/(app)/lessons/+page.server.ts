@@ -29,10 +29,16 @@ export const load: PageServerLoad = async ({ locals }) => {
 		listOpenLessons(courseId),
 		job ? null : getOpening(courseId)
 	]);
-	const last = open.find(({ isAnswered }) => isAnswered);
+	const answered = open.filter(({ isAnswered }) => isAnswered);
+	const [last] = answered;
 	return {
 		open: last ? { href: `/lessons/${last.id}`, title: last.title, detail: '' } : null,
-		unit: unit && { id: unit.id, title: unit.title },
+		unit: unit && {
+			...{ id: unit.id, title: unit.title },
+			isOpen: answered.some((one) => one.unit === unit.id)
+		},
+		/** Then there is nothing to begin: one lesson of a unit at a time. */
+		isInUnit: Boolean(unit && last?.unit === unit.id),
 		job,
 		/** The first idea is the unit, which has a button of its own. */
 		ideas: opening?.ideas.slice(unit ? 1 : 0) ?? [],

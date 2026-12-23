@@ -65,13 +65,13 @@ it('shows everything they are in the middle of, the latest first', async () => {
 	await begin(clip!.id);
 	const [lesson] = await db.insert(lessons).values({ courseId: sam.courseId, title: 'Food' }).returning();
 	expect(await shown()).toEqual([
-		'listening: En la cafetería: 1 of 3',
-		'practice: About me: 1 of 3',
-		expect.stringMatching(/^reading: El gato: 2 of \d$/)
+		'listening: En la cafetería: Recording, 1 of 3',
+		'practice: About me: Practice, 1 of 3',
+		expect.stringMatching(/^reading: El gato: Text, 2 of \d$/)
 	]);
 
 	await db.insert(messages).values({ lessonId: lesson!.id, author: 'learner', text: 'Hola' });
-	expect((await shown())[0]).toBe('lessons: Food: ');
+	expect((await shown())[0]).toBe('lessons: Food: Lesson');
 
 	for (const number of [2, 3]) await answerExercise(round, number, 'soy');
 	await finishText(text);
@@ -98,8 +98,12 @@ it('lets go of what nobody comes back to', async () => {
 });
 
 it('has one thing to press first: reviews, what to say again, what is open, the unit', () => {
-	const nothing = { toReview: 0, aloud: null, unfinished: [], nextLevel: null };
-	expect(firstOf({ toReview: 3, aloud: 1, unfinished: [1], nextLevel: 'A2' })).toBe('review');
+	const nothing = { toReview: 0, hasReviewed: false, aloud: null, unfinished: [], nextLevel: null };
+	expect(firstOf({ ...nothing, toReview: 3, aloud: 1, unfinished: [1], nextLevel: 'A2' })).toBe('review');
+	// The rest of a pile can wait.
+	const some = { ...nothing, toReview: 171, hasReviewed: true };
+	expect(firstOf({ ...some, unfinished: [1] })).toBe('unfinished');
+	expect(firstOf(some)).toBe('unit');
 	expect(firstOf({ ...nothing, aloud: 1, unfinished: [1] })).toBe('aloud');
 	expect(firstOf({ ...nothing, unfinished: [1], nextLevel: 'A2' })).toBe('unfinished');
 	expect(firstOf({ ...nothing, nextLevel: 'A2' })).toBe('level');

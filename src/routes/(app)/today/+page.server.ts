@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { nextLevel } from '#lib/levels.ts';
+import { endingOf } from '#lib/phrases.ts';
 import { toLearner, unitsOf, type Unit } from '#lib/path.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
 import { clockFor } from '#lib/server/day.ts';
@@ -8,14 +9,22 @@ import { explainedIn, type Learner } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { getPath, stateOf } from '#lib/server/path.ts';
 import { aloudDue } from '#lib/server/practice/aloud.ts';
-import { getGreeting, getOpening } from '#lib/server/teacher/lessons.ts';
-import { answerGreeting, ensureOpening, openingJob, startOpening } from '#lib/server/teacher/teacher.ts';
+import { findLesson, getGreeting, getOpening, listMessages } from '#lib/server/teacher/lessons.ts';
+import { WAIT } from '#lib/server/teacher/talk.ts';
+import {
+	answerGreeting,
+	ensureOpening,
+	findOpenLesson,
+	openingJob,
+	sendMessage,
+	startOpening
+} from '#lib/server/teacher/teacher.ts';
 import { listUnfinished, type Unfinished } from '#lib/server/today.ts';
 import { readMessage } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getOwner } from '#lib/server/users.ts';
 import { nextIn } from '#lib/server/ways.ts';
-import { getLimits, getQueue } from '#lib/server/words/reviews.ts';
+import { getLimits, getQueue, SET } from '#lib/server/words/reviews.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 type OnPath = { unit: Unit; shown: number[]; begun: number[] };
@@ -54,7 +63,11 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	]);
 	const { left } = queue;
 	const { unit, ...where } = path ?? { unit: null, shown: [], begun: [] };
-	const greeting = await getGreeting(courseId, unit?.id ?? null);
+	const [greeting, open] = await Promise.all([
+		getGreeting(courseId, unit?.id ?? null),
+		unit && findOpenLesson(courseId, unit.id)
+	]);
+	const lastSaid = open && (await listMessages(open.id)).at(-1);
 	return {
 		learning: learner.learning,
 		level: learner.level,
@@ -65,12 +78,19 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		owner: owner && owner.id !== userId ? owner.name : null,
 		job,
 		greeting,
+		/** The lesson of the unit, if they are in the middle of it: what is written here goes on with it. */
+		open: open && {
+			...{ id: open.id, title: open.title },
+			question: lastSaid?.author === 'teacher' ? endingOf(lastSaid.text) : ''
+		},
 		/** The first idea is the unit. */
 		ideas: opening?.ideas.slice(unit ? 1 : 0) ?? [],
 		failure: lastFailure(key),
 		toReview: left.new + left.learning + left.review,
+		hasReviewed: queue.done >= SET,
 		unfinished,
-		aloud,
+		// They are in the middle of it.
+		aloud: unfinished.some(({ isAloud }) => isAloud) ? null : aloud,
 		unit: unit ? await describe(learner, { ...where, unit }, unfinished) : null,
 		/** Offered once everything of their level is over. */
 		nextLevel: path && !unit ? nextLevel(learner.level) : null
@@ -78,11 +98,16 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 };
 
 export const actions: Actions = {
-	/** An answer to the teacher. */
-	start: async ({ request, locals }) => {
+	/** An answer to the teacher, in the lesson `lesson` or for a new one. */
+	start: async ({ request, locals, url }) => {
 		const learner = await requireLearner(locals);
 		const { text, failure } = await readMessage(request, learner.userId);
 		if (failure) return failure;
+		const open = await findLesson(learner.userId, url.searchParams.get('lesson') ?? '');
+		if (open) {
+			if (!(await sendMessage(open.id, text))) return fail(409, { text, error: WAIT });
+			redirect(303, `/lessons/${open.id}`);
+		}
 		redirect(303, `/lessons/${await answerGreeting(learner, text)}`);
 	},
 
