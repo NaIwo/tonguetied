@@ -10,6 +10,7 @@ import { readRecording } from '../ear/recording.ts';
 import { jobFinished } from '../jobs.ts';
 import { currentLearner, listHardWords, listOpenMistakes, trustWords, type Learner } from '../learner.ts';
 import { apiKeys, messages, naturalVoices, purchases, users } from '../schema.ts';
+import { getPath } from '../path.ts';
 import { createUser, setCorrectionSettings, setLearningLanguage, setLevel, setModels, setNativeLanguage } from '../users.ts';
 import { getNatural, saveKey, setNatural } from '../voice/natural.ts';
 import { getLesson, lastSaid, listMessages, setMispronounced } from './lessons.ts';
@@ -65,6 +66,9 @@ describe('saying something', () => {
 		const learner = await newLearner();
 		const id = await say(learner, null, newTake());
 		await answered(id);
+		// On Today it answers the greeting, just as something written does.
+		expect((await getLesson(id)).unit).toBe((await getPath(learner)).unit?.id);
+		expect((await getLesson(id)).unit).toBeTruthy();
 		expect(await say(learner, id, newTake(3))).toBe(id);
 		await answered(id);
 		const conversation = await listMessages(id);
