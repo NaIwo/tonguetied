@@ -970,9 +970,24 @@ test('voices of ElevenLabs', async ({ page }) => {
 	// Until then the page is about the old key.
 	await expect(page.getByRole('button', { name: 'Replace' })).toBeVisible();
 	// Why it cannot be heard is said at once, and what was picked stays.
+	// What was saved just before must not bring the page back as it was, and leave it at that.
+	const { promise: isOver, resolve: goOn } = Promise.withResolvers<void>();
+	const saved = page.waitForRequest(/__data\.json/);
+	await page.route(/__data\.json/, async (route) => {
+		const response = await route.fetch();
+		await isOver;
+		await route.fulfill({ response });
+	});
 	await page.getByLabel('Woman', { exact: true }).selectOption('Lucía');
+	await saved;
+	await page.waitForTimeout(300);
+	const refused = page.waitForResponse(/as=Pablo/);
 	await page.getByRole('button', { name: 'Listen: Man, Pablo' }).tap();
+	await refused;
+	await page.waitForTimeout(300);
+	goOn();
 	await expect(page.getByText(/credits for your key are used up/)).toBeVisible();
+	await page.unroute(/__data\.json/);
 	await expect(page.getByLabel('Woman', { exact: true })).toHaveValue('Lucia0000000000');
 	await page.goto('/words');
 	const notice = page.getByRole('status').filter({ hasText: 'used up' });
