@@ -265,7 +265,7 @@
 
 	/* From one edge of the panel to the other. */
 	.road {
-		margin: calc(-1 * clamp(1.1rem, 4vw, 1.75rem)) calc(-1 * clamp(1.1rem, 4vw, 1.75rem)) -0.7rem;
+		margin: calc(-1 * clamp(1.1rem, 4vw, 1.75rem)) calc(-1 * clamp(1.1rem, 4vw, 1.75rem)) -0.9rem;
 		border-radius: 2rem 2rem 0 0;
 		overflow: hidden;
 	}

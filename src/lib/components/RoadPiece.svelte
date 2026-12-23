@@ -145,4 +145,15 @@
 		stroke-width: 0;
 		filter: drop-shadow(0 0 0.2rem var(--ground));
 	}
+
+	/* On the smallest phones there has to be room for what is below it. */
+	@media (max-height: 40rem) {
+		.piece {
+			height: 5.2rem;
+		}
+
+		p {
+			margin-top: -0.35rem;
+		}
+	}
 </style>
