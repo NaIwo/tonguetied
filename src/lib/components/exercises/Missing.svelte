@@ -56,7 +56,7 @@
 					aria-label="Word {gap + 1}: {textOf(gap) || 'empty'}"
 					aria-pressed={gap === current}
 					onclick={() => open(gap)}>{textOf(gap) || '\u00a0'}</button
-				>{/if}<noscript><input type="text" name="answer{gap}" size="8" /></noscript>{/if}{after}{' '}
+				>{/if}<noscript><input type="text" name="answer{gap}" size="8" aria-label="Word {gap + 1}" /></noscript>{/if}{after}{' '}
 	{/each}
 </p>
 {#if done}

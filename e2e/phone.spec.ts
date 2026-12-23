@@ -376,3 +376,53 @@ test('reading with the keyboard', async ({ page }) => {
 	await expect(sheet).toHaveCount(0);
 	await expect(reachable).toBeFocused();
 });
+
+test('listening to something and answering', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/listening');
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Listen', exact: true }).tap();
+	await expect(page.getByRole('heading', { name: 'Una mesa' })).toBeVisible();
+	const go = (name: string) => page.getByRole('button', { name, exact: true }).tap();
+	const next = page.locator('[data-next]');
+	/** What came of it is in sight, and so is the way on. */
+	const isAnswered = async (verdict: string) => {
+		await expect(page.getByText(verdict, { exact: true })).toBeInViewport();
+		await expect(next).toBeInViewport({ ratio: 0.9 });
+		await expectComfortable(page);
+	};
+
+	await page.getByText('A table').tap();
+	await go('Check');
+	await isAnswered('Right');
+	await next.tap();
+	await page.getByLabel('Time').fill('9');
+	await page.getByLabel('People').fill('4');
+	await expectComfortable(page);
+	await go('Check');
+	await isAnswered('Right');
+	await next.tap();
+	const bank = page.getByRole('group', { name: 'Words' });
+	await bank.getByRole('button', { name: 'mesas' }).tap();
+	await page.getByRole('button', { name: 'Word 1: mesas' }).tap();
+	await bank.getByRole('button', { name: 'mesa', exact: true }).tap();
+	await bank.getByRole('button', { name: 'ventana' }).tap();
+	await expectComfortable(page);
+	await go('Check');
+	await isAnswered('Right');
+	await next.tap();
+	await page.getByLabel('What you hear').fill('claro no hay problema');
+	await go('Check');
+	await isAnswered('Not quite');
+	await next.tap();
+	await go('I don’t know');
+	await expect(next).toHaveText('Done');
+	await next.tap();
+	await expect(page.getByRole('heading', { name: 'Went wrong' })).toBeVisible();
+	await expect(page.getByText('Restaurante Sol, buenas tardes.')).toBeVisible();
+	await page.getByLabel('Meaning and words').first().tap();
+	await expect(page.getByText('meaning of line 1')).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Another one about this' }).tap();
+	await expect(page.getByRole('heading', { name: 'Otra mesa' })).toBeVisible();
+});
