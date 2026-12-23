@@ -76,16 +76,23 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		askingFailed: lastFailure(asideJob(lesson.id)),
 		canFinish: needsReview(lesson, messages),
 		waitsForReply: messages.at(-1)?.author !== 'teacher',
+		/** What else they could begin with, as long as they have not. */
+		ideas: messages.some(({ author }) => author === 'learner') ? [] : lesson.ideas,
+		/** Whether they have talked in it. */
+		isSpoken: messages.some(({ takeId }) => takeId),
 		messages: messages.map(({ takeId: _, corrections, ...message }) => ({
 			...message,
 			corrections: corrections.filter(
 				({ isHeld }) => !isHeld || (!summary && isOver(lesson, message))
 			)
 		})),
-		/** What they wanted to see only now. It is with the summary, as nobody would look for it further up. */
+		/**
+		 * What they wanted to see only now, and what went by while they were talking. It is with the
+		 * summary, as nobody would look for it further up.
+		 */
 		held: summary
-			? messages.flatMap(({ id, text, corrections }) => {
-					const held = corrections.filter(({ isHeld }) => isHeld);
+			? messages.flatMap(({ id, text, corrections, takeId }) => {
+					const held = corrections.filter(({ isHeld }) => isHeld || takeId);
 					return held.length ? [{ id, text, corrections: held }] : [];
 				})
 			: [],
@@ -104,11 +111,13 @@ async function save(courseId: string, words: NewWord[]) {
 }
 
 export const actions: Actions = {
-	send: async ({ request, locals, params }) => {
+	/** With `aloud` in the address, the answer is read out. */
+	send: async ({ request, locals, params, url }) => {
 		const lesson = await requireLesson(locals, params.lesson);
 		const { text, failure } = await readMessage(request, requireUser(locals).id);
 		if (failure) return failure;
-		if (!(await sendMessage(lesson.id, text))) return fail(409, { text, error: WAIT });
+		const said = url.searchParams.has('aloud') ? ({ isAloud: true } as const) : undefined;
+		if (!(await sendMessage(lesson.id, text, said))) return fail(409, { text, error: WAIT });
 	},
 
 	/** Changes what was heard to what they have said. */
@@ -131,11 +140,12 @@ export const actions: Actions = {
 		if (outcome === 'busy') return fail(409, { ...failed, heardError: WAIT });
 	},
 
-	retry: async ({ locals, params }) => {
+	retry: async ({ locals, params, url }) => {
 		const lesson = await requireLesson(locals, params.lesson);
 		if (!claudeLimit.hit(requireUser(locals).id))
 			return fail(429, { text: '', error: TOO_MANY_REQUESTS });
-		if ((await listMessages(lesson.id)).at(-1)?.author !== 'teacher') startReply(lesson.id);
+		if ((await listMessages(lesson.id)).at(-1)?.author !== 'teacher')
+			startReply(lesson.id, { isAloud: url.searchParams.has('aloud') });
 	},
 
 	finish: async ({ locals, params }) => {

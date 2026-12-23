@@ -10,23 +10,22 @@ import { rememberSaid, type Learner } from '../learner.ts';
 import { getCorrectionSettings } from '../users.ts';
 import { NotHeard, writeDown } from '../voice/hearing.ts';
 import { isStill, lessonOfTake, setMispronounced } from './lessons.ts';
-import { answerGreeting, lessonJob, sendMessage } from './teacher.ts';
+import { lessonJob, sendMessage } from './teacher.ts';
 
 export const WAIT = 'Wait for the teacher first.';
 
 type Take = { takeId: string; recording: Recorded };
 
-/** Sends what they have said, to a new lesson if there is none. Returns the id of the lesson. */
-export const say = (learner: Learner, lessonId: string | null, take: Take) =>
-	onlyOnce(`take ${learner.userId} ${take.takeId}`, async () => {
+/** Sends what they have said to the lesson. The teacher is answering it then. */
+export const say = (learner: Learner, lessonId: string, { takeId, recording }: Take) =>
+	onlyOnce(`take ${learner.userId} ${takeId}`, async () => {
 		const { userId, courseId, learning } = learner;
-		const { takeId, recording } = take;
 		const sent = await lessonOfTake(takeId);
 		// Every recording has an id of its own, so this one is made up.
-		if (sent && sent.userId !== userId) error(400, 'Bad Request');
-		if (sent) return sent.id;
+		if (sent && (sent.userId !== userId || sent.id !== lessonId)) error(400, 'Bad Request');
+		if (sent) return;
 		// Before anything is paid for.
-		if (lessonId && currentJob(lessonJob(lessonId))) throw new NotHeard(WAIT);
+		if (currentJob(lessonJob(lessonId))) throw new NotHeard(WAIT);
 		const text = await writeDown(userId, { takeId, language: learning.code, recording });
 		const { correctsPronunciation } = await getCorrectionSettings(userId);
 		const alongside =
@@ -40,9 +39,7 @@ export const say = (learner: Learner, lessonId: string | null, take: Take) =>
 						if (wrong.length) await setMispronounced(messageId, text, wrong);
 					}
 				: undefined;
-		if (!lessonId) return answerGreeting(learner, text, { takeId, alongside });
-		if (!(await sendMessage(lessonId, text, { takeId, alongside }))) throw new NotHeard(WAIT);
-		return lessonId;
+		if (!(await sendMessage(lessonId, text, { isAloud: true, takeId, alongside }))) throw new NotHeard(WAIT);
 	});
 
 const MOST = 2;

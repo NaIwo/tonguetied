@@ -14,6 +14,7 @@
 	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Sources from '#lib/components/Sources.svelte';
+	import TalkAbout from '#lib/components/TalkAbout.svelte';
 	import { LISTENING_KINDS, type Result } from '#lib/exercises/types.ts';
 	import type { ClipSoFar } from '#lib/server/listening/writer.ts';
 	import { addressOf, type Spoken } from '#lib/speech.ts';
@@ -300,7 +301,7 @@
 						{@render another()}
 					</div>
 				{:else}
-					<Onward next={data.next}>{@render another()}</Onward>
+					<Onward next={data.next}><TalkAbout kind="recording" id={data.id} />{@render another()}</Onward>
 				{/if}
 				{#if wrong.length && isFinished}
 					<section aria-labelledby="wrong-title">

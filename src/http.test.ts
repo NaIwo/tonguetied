@@ -787,11 +787,10 @@ it('has a lesson in which one talks', async () => {
 	const browser = await setUp();
 	const quiet = new Blob([recordingOf(1, 0)]);
 	const recording = new Blob([recordingOf(30)]);
-	const say = async (take: string, lesson = '', { wav = recording, cookie = browser.cookie, origin = ORIGIN, begins = false } = {}) => {
+	const say = async (take: string, lesson: string, { wav = recording, cookie = browser.cookie, origin = ORIGIN } = {}) => {
 		const body = new FormData();
 		body.set('take', take);
 		body.set('lesson', lesson);
-		if (begins) body.set('begins', 'on');
 		body.set('recording', wav, 'take.wav');
 		const response = await fetch(`${ORIGIN}/say`, { method: 'POST', body, headers: { origin, cookie } });
 		return { status: response.status, ...(await response.json().catch(() => ({}))) };
@@ -799,29 +798,32 @@ it('has a lesson in which one talks', async () => {
 	const take = (last: number) => `01a29ee7-6456-7a1f-ae02-a97d0eeb582${last}`;
 	// Without a key, nothing speaks of it.
 	expect((await browser.get('/settings/teacher')).html).not.toContain('name="aloud"');
-	expect(await say(take(0))).toMatchObject({ status: 422, problem: expect.stringContaining('key') });
+	const path = (await browser.post('/lessons?/start&aloud', { about: 'Food' })).location ?? '';
+	const lesson = path.split('/').at(-1) ?? '';
+	await settles(browser, path, 'Hola</strong>');
+	expect(await say(take(0), lesson)).toMatchObject({ status: 422, problem: expect.stringContaining('key') });
 
 	await browser.post('/settings/listening?/connect', { key: GOOD_KEY });
 	natural.transcript = 'son la una';
 	natural.heard.length = 0;
-	expect(await say(take(1), '', { wav: quiet })).toEqual({ status: 422, problem: 'Nothing was heard.', isFinal: true });
-	expect((await say('nonsense')).status).toBe(400);
-	expect((await say(take(1), '', { wav: new Blob(['no recording']) })).status).toBe(400);
-	expect(await say(take(1), take(1))).toEqual({ status: 404, problem: 'This lesson is gone.', isFinal: true });
+	expect(await say(take(1), lesson, { wav: quiet })).toEqual({ status: 422, problem: 'Nothing was heard.', isFinal: true });
+	expect((await say('nonsense', lesson)).status).toBe(400);
+	expect((await say(take(1), lesson, { wav: new Blob(['no recording']) })).status).toBe(400);
+	for (const gone of [take(1), 'nonsense', ''])
+		expect(await say(take(1), gone)).toEqual({ status: 404, problem: 'This lesson is gone.', isFinal: true });
 	// Another page cannot make them pay, whatever it sends.
-	expect((await say(take(1), '', { origin: 'https://elsewhere.example' })).status).toBe(403);
+	expect((await say(take(1), lesson, { origin: 'https://elsewhere.example' })).status).toBe(403);
 	for (const type of ['audio/wav', 'application/json']) {
 		const headers = { origin: 'https://elsewhere.example', cookie: browser.cookie, 'content-type': type };
 		expect((await fetch(`${ORIGIN}/say`, { method: 'POST', body: '{}', headers })).status).toBe(400);
 	}
 	expect(natural.heard).toEqual([]);
 
-	const { status, lesson } = await say(take(1));
-	expect(status).toBe(200);
-	const path = `/lessons/${lesson}`;
-	await settles(browser, path, 'Hola</strong>');
+	// The page can follow the answer at once.
+	expect(await say(take(1), lesson)).toMatchObject({ status: 200, job: { kind: 'reply' } });
+	await settles(browser, path, 'I said something else');
 	// It has arrived, although their phone may not know that.
-	expect(await say(take(1))).toMatchObject({ status: 200, lesson });
+	expect(await say(take(1), lesson)).toEqual({ status: 200, job: null });
 	expect(natural.heard).toHaveLength(1);
 	expect((await browser.get(path)).html).toMatch(/son.*es.*la una/s);
 
@@ -846,7 +848,7 @@ it('has a lesson in which one talks', async () => {
 	// Nobody else can say anything in it.
 	const other = await setUp();
 	expect((await say(take(2), lesson, { cookie: other.cookie })).status).toBe(404);
-	expect((await say(take(1), '', { cookie: other.cookie })).status).toBe(400);
+	expect((await say(take(1), lesson, { cookie: other.cookie })).status).toBe(404);
 	expect((await other.post(`${path}?/putRight`, { message, text: 'x' })).status).toBe(404);
 
 	// One recording at a time, and none of the rest of the app waits for it.
@@ -862,17 +864,23 @@ it('has a lesson in which one talks', async () => {
 	await browser.post(`${path}?/delete`, {});
 	listening.resolve();
 	expect(await first).toEqual({ status: 404, problem: 'This lesson is gone.', isFinal: true });
-	// On Today it begins a new one, and is not paid for again.
 	natural.until = Promise.resolve();
-	const anew = await say(take(3), lesson, { begins: true });
-	expect(anew).toMatchObject({ status: 200, lesson: expect.not.stringMatching(lesson) });
-	expect(natural.heard).toHaveLength(1);
-	expect((await browser.get(`/lessons/${anew.lesson}`)).html).toMatch(/son.*la una/s);
+
+	// What they have read is something to talk about, and only for themselves.
+	const text = (await browser.post('/reading?/start', { unit: 'first-words' })).location ?? '';
+	await settles(browser, text, 'El gato');
+	const topic = `text:${text.split('/').at(-1)}`;
+	const about = (await browser.post('/lessons?/start&aloud', { topic })).location ?? '';
+	expect((await browser.post('/lessons?/start&aloud', { topic })).location).toBe(about);
+	await settles(browser, about, 'there&lt;');
+	const theirs = (await other.post('/lessons?/start&aloud', { topic })).location ?? '';
+	// For somebody else it is the lesson of their unit.
+	expect((await other.get(theirs)).html).toContain('First words');
 
 	// And so does the account.
 	const again = Promise.withResolvers<void>();
 	natural.until = again.promise;
-	const last = say(take(7));
+	const last = say(take(7), about.split('/').at(-1) ?? '');
 	await vi.waitFor(() => expect(natural.heard).toHaveLength(2));
 	expect((await browser.post('/settings/account', { password: PASSWORD })).status).toBe(303);
 	again.resolve();

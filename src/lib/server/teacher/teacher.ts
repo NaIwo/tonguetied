@@ -45,13 +45,13 @@ import {
 	saveOpening,
 	saveReview,
 	type Lesson,
-	type Message,
 	type Noted
 } from './lessons.ts';
 import { takesTones } from '../voice/natural.ts';
 import { notesFor, openingPrompt, reviewPrompt, teacherPrompt, toneNote } from './prompts.ts';
-import { parseReply, type Reply, type ReplySoFar } from './reply.ts';
+import { isWhole, parseReply, type Reply, type ReplySoFar } from './reply.ts';
 import { saidThemselves } from './shown.ts';
+import { describeTopic, transcript, type Topic } from './topics.ts';
 
 const ABANDONED_AFTER = 30 * 60_000;
 /** How many messages from before the last review are read again, to understand the new ones. */
@@ -60,16 +60,14 @@ const CONTEXT = 20;
 export const lessonJob = (lessonId: string) => `lesson:${lessonId}`;
 export const openingJob = (courseId: string) => `opening:${courseId}`;
 
-const transcript = (conversation: Message[]) =>
-	conversation
-		.map(({ author, text, corrections }) => {
-			const noted = corrections.map(({ wrong, right }) => `\n[corrected: "${wrong}" to "${right}"]`);
-			return `${author === 'teacher' ? 'Teacher' : 'Learner'}: ${text}${noted.join('')}`;
-		})
-		.join('\n\n');
-
-/** Something they have said, and what else is to be done with it while the teacher answers. */
-export type Said = { takeId: string; alongside?: (messageId: string) => Promise<void> };
+/** How something has come. `isAloud` if they talk, and the answer is read out. */
+export type Said = {
+	isAloud: true;
+	/** Which recording they have said it in. */
+	takeId?: string;
+	/** What else is to be done with it while the teacher answers. */
+	alongside?: ((messageId: string) => Promise<void>) | undefined;
+};
 
 /**
  * Saves a message and starts answering it. Saving is a part of the job, so nothing can slip in
@@ -77,11 +75,12 @@ export type Said = { takeId: string; alongside?: (messageId: string) => Promise<
  */
 export async function sendMessage(lessonId: string, text: string, said?: Said) {
 	const saved = Promise.withResolvers<string>();
-	const started = startReply(lessonId, async () => {
+	const before = async () => {
 		saved.resolve(addLearnerMessage(lessonId, text, said?.takeId));
 		const id = await saved.promise;
 		return { alongside: said?.alongside?.(id) };
-	});
+	};
+	const started = startReply(lessonId, { before, isAloud: said?.isAloud });
 	if (started) await saved.promise;
 	return started;
 }
@@ -94,24 +93,24 @@ export const findOpenLesson = async (courseId: string, unit: string) =>
  * Starts the lesson of the unit they are on, or a free one for those who are on none, with their
  * answer to the greeting. If they have begun it on another page, it goes on.
  */
-export const answerGreeting = (learner: Learner, text: string, said?: Said) =>
-	onlyOnce(`answer ${learner.courseId} ${said?.takeId ?? text}`, async () => {
+export const answerGreeting = (learner: Learner, text: string) =>
+	onlyOnce(`answer ${learner.courseId} ${text}`, async () => {
 		const { courseId } = learner;
 		const unit = await unitFor(learner);
 		const open = unit && (await findOpenLesson(courseId, unit.id));
 		const { id } = open ?? (await createLesson(courseId, unit?.id));
-		if (await sendMessage(id, text, said)) return id;
+		if (await sendMessage(id, text)) return id;
 		// Another answer has come at the same moment, and this one must not be lost.
 		const other = await createLesson(courseId, null, false);
-		await sendMessage(other.id, text, said);
+		await sendMessage(other.id, text);
 		return other.id;
 	});
 
 /** Starts a lesson about something else, so that the greeting is still there for later. */
-export const startLesson = (courseId: string, text: string) =>
+export const startLesson = (courseId: string, text: string, said?: Said) =>
 	onlyOnce(`lesson ${courseId} ${text}`, async () => {
 		const { id } = await createLesson(courseId, null, false);
-		await sendMessage(id, text);
+		await sendMessage(id, text, said);
 		return id;
 	});
 
@@ -131,11 +130,11 @@ export async function putRight(
 		await replaceMessage(lessonId, messageId, text);
 		return true;
 	};
-	const started = startReply(lessonId, async () => {
+	const before = async () => {
 		replaced.resolve(replace());
 		return (await replaced.promise) ? {} : 'nothing';
-	});
-	if (!started) return 'busy';
+	};
+	if (!startReply(lessonId, { before })) return 'busy';
 	return (await replaced.promise) ? 'done' : 'old';
 }
 
@@ -150,16 +149,28 @@ export async function listOpenLessons(courseId: string) {
  * Starts the lesson of the unit they are on, or a free one for those who are on none, with the
  * greeting that is ready or a new one.
  */
-export async function beginLesson(learner: Learner, unit: Unit | null) {
+export async function beginLesson(learner: Learner, unit: Unit | null, isAloud = false) {
 	const { courseId, userId } = learner;
 	const open = unit && (await listOpenLessons(courseId)).find((lesson) => lesson.unit === unit.id);
 	if (open) return open.id;
 	// The greeting is about the current unit. The button may be from a page that was left open.
 	const isGreeted = !unit || (await isStillOn(learner, unit));
 	const { id } = await createLesson(courseId, unit?.id ?? null, isGreeted);
-	// Over the limit, the page of the lesson offers to try again.
-	if (!(await listMessages(id)).length && claudeLimit.hit(userId)) startReply(id);
+	await begin(id, userId, isAloud);
 	return id;
+}
+
+/** Starts a conversation about something they have just finished. */
+export async function talkAbout({ courseId, userId }: Learner, topic: Topic) {
+	const { id } = await createLesson(courseId, null, false, topic);
+	await begin(id, userId, true);
+	return id;
+}
+
+/** Has the teacher speak first, if there is no greeting. */
+async function begin(lessonId: string, userId: string, isAloud: boolean) {
+	// Over the limit, the page of the lesson offers to try again.
+	if (!(await listMessages(lessonId)).length && claudeLimit.hit(userId)) startReply(lessonId, { isAloud });
 }
 
 /** What the lesson is for, if it is for a unit of the path. */
@@ -169,6 +180,8 @@ async function describeGoal(learner: Learner, lesson: Lesson) {
 	const { progress } = await getPath(learner);
 	return describeUnit(unit, learner.learning.code, progress.get(unit.id));
 }
+
+const BEGIN_ABOUT = `[They have just finished what this conversation is about and want to talk about it. You have not greeted them. No hello and no summary of it: give the <title>, and begin with one open question about something particular in it.]`;
 
 const BEGIN = `[They have just come in and have not written anything. You have not greeted them yet. Say hello in a few words and begin with what this lesson is for: a small scene or one thing to answer, easy enough for the very start.]`;
 
@@ -181,15 +194,18 @@ const note = ({ small, ...correction }: Reply['corrections'][number], inWriting:
 /** The teacher is done before whatever takes longer than this. */
 const PATIENCE = 5000;
 
-/**
- * Answers whatever the learner has written since the teacher's last message, or begins. `before` may
- * start something that belongs to it, which gets a moment to end when the reply is there, or find that
- * there is nothing to answer.
- */
-export const startReply = (
-	lessonId: string,
-	before?: () => Promise<{ alongside?: Promise<void> } | 'nothing'>
-) =>
+type Answering = {
+	/**
+	 * May start something that belongs to it, which gets a moment to end when the reply is there, or find
+	 * that there is nothing to answer.
+	 */
+	before?: () => Promise<{ alongside?: Promise<void> | undefined } | 'nothing'>;
+	/** The reply is read out. So it is anyway if they have said what it answers. */
+	isAloud?: boolean | undefined;
+};
+
+/** Answers whatever the learner has written since the teacher's last message, or begins. */
+export const startReply = (lessonId: string, { before, isAloud = false }: Answering = {}) =>
 	startJob<ReplySoFar>(
 		lessonJob(lessonId),
 		'reply',
@@ -206,18 +222,25 @@ export const startReply = (
 			const earlier = conversation.slice(0, answeredUpTo);
 			const unanswered = conversation.slice(answeredUpTo);
 
-			const isSpoken = Boolean(unanswered.at(-1)?.takeId);
+			const isSaid = Boolean(unanswered.at(-1)?.takeId);
 			const said = unanswered.map(({ text }) => text).join('\n\n');
-			const notes = said && notesFor(learner, isSpoken, correctsInWriting, correctsAloud);
-			const tones = isSpoken && (await takesTones(learner.userId)) && toneNote(learner);
-			const news = [notes, tones, said || BEGIN].filter(Boolean).join('\n\n');
+			const topic = lesson.topic ? await describeTopic(learner, lesson.topic) : '';
+			const isSpoken = isAloud || isSaid;
+			// Before they have said anything, there is nothing to correct.
+			const inWriting = said ? correctsInWriting : 'all';
+			const notes = notesFor(learner, isSpoken, inWriting, correctsAloud, isSaid);
+			const tones = isSaid && (await takesTones(learner.userId)) && toneNote(learner);
+			const news = [notes, tones, said || (topic ? BEGIN_ABOUT : BEGIN)].filter(Boolean).join('\n\n');
 			const read = (written: string, finished?: boolean) => {
 				const { corrections, ...reply } = parseReply(written, finished);
 				return { ...reply, corrections: corrections.map((one) => note(one, correctsInWriting)) };
 			};
 			const show = (written: string): ReplySoFar => {
 				const { corrections, ...reply } = read(written);
-				return { ...reply, corrections: corrections.filter(({ isHeld }) => !isHeld) };
+				return {
+					...{ ...reply, isWhole: isWhole(written) },
+					corrections: corrections.filter(({ isHeld }) => !isHeld)
+				};
 			};
 			const request: ClaudeRequest = {
 				user: learner.userId,
@@ -225,7 +248,10 @@ export const startReply = (
 				task: 'lesson',
 				model: learner.teacherModel,
 				effort: 'low',
-				system: teacherPrompt(learner, await describeLearner(learner), await describeGoal(learner, lesson)),
+				system: teacherPrompt(learner, await describeLearner(learner), {
+					goal: await describeGoal(learner, lesson),
+					topic
+				}),
 				prompt: news,
 				session: lesson.claudeSession,
 				web: learner.searchesWeb,

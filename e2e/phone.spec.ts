@@ -1267,6 +1267,8 @@ const hum = () => {
 		await context.resume();
 		const [tone, volume] = [context.createOscillator(), context.createGain()];
 		const microphone = context.createMediaStreamDestination();
+		// Somebody can stop speaking.
+		setInterval(() => (volume.gain.value = localStorage.getItem('hushed') ? 0.002 : 0.3), 50);
 		volume.gain.value = 0.3;
 		tone.connect(volume).connect(microphone);
 		tone.start();
@@ -1486,39 +1488,6 @@ test('exercises with the keyboard', async ({ page }) => {
 		await expect(verdict).toHaveCount(0);
 		await expect(page.getByRole('heading', { name: 'Fill the gap' })).toBeFocused();
 	}
-});
-
-test('what was said on Today before there was a lesson is not lost', async ({ page }) => {
-	await page.addInitScript(hum);
-	await setUp(page);
-	await page.goto('/settings/listening');
-	await page.getByLabel('Key', { exact: true }).first().fill('sk_test_0123456789abcdef');
-	await page.getByRole('button', { name: 'Connect', exact: true }).first().tap();
-	await expect(page.getByText('credits left')).toBeVisible();
-	await page.getByRole('link', { name: 'Today', exact: true }).first().tap();
-	await page.waitForURL('**/today');
-	await page.route('**/say', (route) => route.abort());
-	await page.getByRole('button', { name: 'Speak' }).tap();
-	await expect(page.getByText(/^0:(0[1-9]|[1-5]\d)$/)).toBeVisible();
-	await page.getByRole('button', { name: 'Done' }).tap();
-	const lost = page.getByText('There is no connection.');
-	await expect(lost).toBeVisible();
-
-	// They write instead, and a lesson begins.
-	await page.getByRole('button', { name: 'Write', exact: true }).tap();
-	await page.getByRole('textbox', { name: 'Your message' }).fill('Hola');
-	await page.getByRole('textbox', { name: 'Your message' }).press('Enter');
-	await page.waitForURL('**/lessons/*');
-	const lesson = page.url();
-	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
-	await expect(lost).toBeHidden();
-	await page.getByRole('link', { name: 'Today' }).first().tap();
-	await page.waitForURL('**/today');
-	await expect(lost).toBeVisible();
-	await page.unroute('**/say');
-	await page.getByRole('button', { name: 'Send again' }).tap();
-	await page.waitForURL(lesson);
-	await expect(page.getByText('Yo sabo')).toBeVisible();
 });
 
 test('a pile of words has an end', async ({ page }) => {
@@ -1749,50 +1718,50 @@ test('speaking when the teacher has only just begun', async ({ page }) => {
 	await page.getByRole('button', { name: 'Connect', exact: true }).first().tap();
 	await expect(page.getByText('credits left')).toBeVisible();
 	await page.goto('/today');
-	const mic = page.getByRole('button', { name: 'Speak' });
-	const time = page.getByText(/^0:(0[1-9]|[1-5]\d)$/);
-	await mic.tap();
-	await expect(time).toBeVisible();
 	const sound = page.waitForResponse(/\/voice\//);
-	await page.getByRole('button', { name: 'Done' }).tap();
-	await page.waitForURL('**/lessons/*');
+	await page.getByRole('button', { name: 'Talk', exact: true }).tap();
 	await sound;
-	await mic.tap();
-	await expect(time).toBeVisible();
+	await page.getByRole('button', { name: 'Speak' }).tap();
 	// It still listens once the news has come.
 	await expect(page.getByText(/^0:0[3-9]$/)).toBeVisible();
 	await expect(page.getByText('You were interrupted.')).toBeHidden();
 });
 
 test('talking', async ({ page }) => {
+	test.slow();
 	await page.addInitScript(hum);
 	await setUp(page);
-	const mic = page.getByRole('button', { name: 'Speak' });
+	const start = page.getByRole('button', { name: 'Talk', exact: true });
 	await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
-	await expect(mic).toBeHidden();
+	await expect(start).toBeHidden();
 	await page.goto('/settings/listening');
 	await page.getByLabel('Key', { exact: true }).first().fill('sk_test_0123456789abcdef');
 	await page.getByRole('button', { name: 'Connect', exact: true }).first().tap();
 	await expect(page.getByText('credits left')).toBeVisible();
 
-	// A lesson begins with what they say.
+	// The teacher begins, aloud.
 	await page.goto('/today');
-	const field = page.getByRole('textbox', { name: 'Your message' });
+	const greeting = page.waitForResponse(/\/voice\//);
+	await start.tap();
+	await page.waitForURL('**/lessons/*');
+	await greeting;
+	const mic = page.getByRole('button', { name: 'Speak' });
 	const done = page.getByRole('button', { name: 'Done' });
-	await expect(mic).toBeVisible();
-	await field.fill('Hola');
-	await expect(mic).toBeHidden();
-	await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
-	await field.fill('');
+	const time = page.getByText(/^0:(0[1-9]|[1-5]\d)$/);
+	const again = page.getByRole('button', { name: /^(Stop|Again)$/ });
+	const field = page.getByRole('textbox', { name: 'Your message' });
+	await expect(page.getByText('Hola, what shall we do?')).toBeVisible();
+	await expect(page.getByRole('list', { name: 'Ideas' })).toBeVisible();
+	await expect(mic).toBeInViewport({ ratio: 1 });
+	await expect(field).toBeHidden();
+	await expectComfortable(page);
 	await mic.tap();
-	await expect(page.getByText(/^0:(0[1-9]|[1-5]\d)$/)).toBeVisible();
+	await expect(time).toBeVisible();
 	await expectComfortable(page);
 	await done.tap();
-	await page.waitForURL('**/lessons/*');
 	await expect(page.getByText('Yo sabo')).toBeVisible();
 	const teacher = page.getByText('Hola <b>there</b>');
 	await expect(teacher).toBeVisible();
-	const again = page.getByRole('button', { name: /^(Stop|Again)$/ });
 	await expect(again).toBeVisible();
 	await expectComfortable(page);
 
@@ -1800,26 +1769,26 @@ test('talking', async ({ page }) => {
 	const lesson = page.url();
 	await page.route('**/say', (route) => route.abort());
 	await mic.tap();
-	await expect(page.getByText(/^0:(0[1-9]|[1-5]\d)$/)).toBeVisible();
+	await expect(time).toBeVisible();
 	await done.tap();
-	await expect(page.getByText('There is no connection.')).toBeVisible();
+	const lost = page.getByText('There is no connection.');
+	await expect(lost).toBeVisible();
 	await expectComfortable(page);
-	// Nothing else can be said before that, and it waits in its lesson.
+	// Nothing else can be said before that, and it waits in its lesson, where they can write now.
 	await expect(mic).toBeHidden();
 	await page.getByRole('link', { name: 'Today' }).first().tap();
 	await page.waitForURL('**/today');
-	// What is said there goes on in the same lesson.
-	await expect(page.getByText('There is no connection.')).toBeVisible();
+	await expect(lost).toBeHidden();
 	await page.goBack();
 	await page.waitForURL(lesson);
-	await expect(page.getByRole('button', { name: 'Finish' })).toBeVisible();
-	await expect(page.getByText('There is no connection.')).toBeVisible();
-	await expect(mic).toBeHidden();
+	await expect(lost).toBeVisible();
+	await expect(field).toBeVisible();
+	await expect(start).toBeHidden();
+	await expectComfortable(page);
 	await page.unroute('**/say');
 	await page.getByRole('button', { name: 'Send again' }).tap();
 	await expect(teacher).toHaveCount(2);
-	await expect(page.getByText('There is no connection.')).toBeHidden();
-	await expect(again).toBeVisible();
+	await expect(lost).toBeHidden();
 
 	// It was understood wrongly.
 	await page.getByText('I said something else').tap();
@@ -1828,25 +1797,48 @@ test('talking', async ({ page }) => {
 	await page.getByRole('button', { name: 'Send', exact: true }).tap();
 	await expect(page.getByText('One hour.')).toBeVisible();
 	await expect(teacher).toHaveCount(2);
-
-	// And back to writing.
-	await page.getByRole('button', { name: 'Write' }).tap();
-	await expect(field).toBeVisible();
 	await field.fill('Hola');
 	await page.getByRole('button', { name: 'Send' }).tap();
 	await expect(teacher).toHaveCount(3);
-	await expect(again).toBeHidden();
 
+	// Back to talking, which begins with what they say.
+	await start.tap();
+	await expect(time).toBeVisible();
 	// Whoever leaves in the middle finds what they have said.
-	await mic.tap();
-	await expect(page.getByText(/^0:(0[1-9]|[1-5]\d)$/)).toBeVisible();
 	await page.getByRole('link', { name: 'Today' }).first().tap();
 	await page.waitForURL('**/today');
 	await page.goBack();
 	await expect(page.getByText('You were interrupted.')).toBeVisible();
 	await expectComfortable(page);
 	await page.getByRole('button', { name: 'Delete', exact: true }).last().tap();
+
+	// Hands-free, it is sent after a pause, and the microphone opens again after the answer.
+	await page.evaluate(() => localStorage.setItem('hushed', 'yes'));
+	await start.tap();
+	await expect(done).toBeVisible();
+	await page.getByLabel('Hands-free').check();
+	await expect(time).toBeVisible();
+	await page.evaluate(() => localStorage.removeItem('hushed'));
+	await expect(page.getByText(/^0:0[3-9]$/)).toBeVisible();
+	const said = page.waitForResponse('**/say');
+	await page.evaluate(() => localStorage.setItem('hushed', 'yes'));
+	expect((await said).status()).toBe(200);
+	await expect(done).toBeHidden();
+	await expect(done).toBeVisible();
+	// Nobody says anything.
+	await expect(mic).toBeVisible({ timeout: 25_000 });
+	await expect(page.getByText('You were interrupted.')).toBeHidden();
+
+	// The end has what went wrong, and leads on to another talk.
+	await page.getByRole('button', { name: 'Write', exact: true }).tap();
+	await expect(teacher).toHaveCount(4);
+	await expect(field).toBeVisible();
+	await page.getByRole('button', { name: 'Finish' }).tap();
+	await expect(page.getByRole('heading', { name: 'To remember' })).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'One more' }).tap();
 	await expect(mic).toBeVisible();
+	await expect(page).not.toHaveURL(lesson);
 
 	await page.goto('/settings/teacher');
 	await expect(page.getByText('Aloud')).toBeVisible();

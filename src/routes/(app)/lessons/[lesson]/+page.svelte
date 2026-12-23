@@ -1,26 +1,32 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { afterNavigate, invalidateAll } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, invalidateAll } from '$app/navigation';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Chat from '#lib/components/Chat.svelte';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import Ideas from '#lib/components/Ideas.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import LearnerMessage from '#lib/components/LearnerMessage.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Onward from '#lib/components/Onward.svelte';
 	import Sources from '#lib/components/Sources.svelte';
+	import TalkAbout from '#lib/components/TalkAbout.svelte';
+	import Undelivered from '#lib/components/Undelivered.svelte';
 	import type { AsideSoFar } from '#lib/server/teacher/asides.ts';
 	import type { ReplySoFar } from '#lib/server/teacher/reply.ts';
 	import { aloud } from '#lib/speech.ts';
-	import { talk } from '#lib/talk.svelte.ts';
+	import { talk, type Unsent } from '#lib/talk.svelte.ts';
 	import { Tape } from '#lib/tape.svelte.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { PageProps } from './$types';
 	import Extras from './Extras.svelte';
 	import Heard from './Heard.svelte';
 	import Selection from './Selection.svelte';
+	import TalkDock from './TalkDock.svelte';
+	import Talking from './Talking.svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -46,12 +52,18 @@
 	});
 
 	const lang = $derived(data.learning.code);
-	const replying = $derived(data.job?.kind === 'reply');
+	/** The answer to something they have just said, until the page knows of it, too. */
+	let begun = $state.raw<PageProps['data']['job']>(null);
+	const job = $derived(data.job ?? begun);
+	const replying = $derived(job?.kind === 'reply');
 
 	/** The latest message gets its corrections while the reply is still being written. */
 	const correctionsOf = (index: number) =>
 		(index === data.messages.length - 1 && live?.corrections) ||
 		(data.messages[index]?.corrections ?? []);
+
+	/** What they have said or written last. */
+	const mine = $derived(data.messages.findLastIndex(({ author }) => author === 'learner'));
 
 	const notPutRight = (message: string) => (form?.heardIn === message ? form : null);
 	// The page was from before something else that they have said.
@@ -59,39 +71,112 @@
 		if (form?.isOld) void invalidateAll();
 	});
 
-	/** The reply as it is read aloud, for those who talk. */
+	const last = $derived(data.messages.findLast(({ author }) => author === 'teacher'));
+	/** What the teacher says now. Nothing while they have to wait for it. */
+	const written = $derived(
+		replying ? (live?.text ?? '') : data.messages.at(-1)?.author === 'teacher' ? (last?.text ?? '') : ''
+	);
+	/** Going over the lesson takes a moment longer. */
+	const isWhole = $derived(!replying || Boolean(live?.isWhole));
+
+	const canTalk = $derived(Boolean(data.voice.canTalk));
+	// A lesson that is over stays as it is while they begin another one from it.
+	const isTalking = $derived(canTalk && talk.isOn && !(data.summary && talk.first === 'teacher'));
+	/** Same page for the next lesson. */
+	const lesson = $derived(data.lessonId);
+	const unsent = $derived(talk.unsentIn(lesson));
+
+	/** What the teacher says, as it is read out to those who talk. */
 	let answer = $state.raw<Tape | null>(null);
 	/** How it begins. Only the voice gets to know, and only while the reply is new. */
 	let tone = $state('');
-	const reply = $derived(replying ? data.job?.id : undefined);
-	$effect(() => {
-		if (!reply) return;
+	/** Which reply that is: first the one being written, and then the message it has become. */
+	let heard = { job: '', message: '' };
+	function readOut(begins: boolean) {
 		// Nobody wants to hear the end of an answer to something else.
-		untrack(() => answer?.stop());
+		answer?.stop();
 		tone = '';
-		const tape = untrack(() => talk.isOn) ? new Tape() : null;
-		tape?.expect();
-		answer = tape;
-	});
-	const last = $derived(data.messages.findLast(({ author }) => author === 'teacher'));
-	const written = $derived(replying ? live?.text : last?.text);
-	$effect(() => {
-		const lines = aloud(written ?? '', lang, data.lessonLanguage, tone).filter(({ language }) => player.can(language));
-		const isComplete = !replying;
-		untrack(() => answer?.fill(isComplete ? lines : lines.slice(0, -1), isComplete));
-	});
-	$effect(() => answer?.follow());
-	// The next lesson may be shown by the same page. Only its id, as the rest changes all the time.
-	const lesson = $derived(data.lessonId);
+		answer = new Tape();
+		answer.onend = () => dock?.listen();
+		if (begins) answer.expect();
+	}
 	$effect(() => {
 		void lesson;
+		if (!isTalking) return;
 		return () => {
 			answer?.stop();
 			answer = null;
+			heard = { job: '', message: '' };
 		};
 	});
+	$effect(() => {
+		void lesson;
+		if (!isTalking) return;
+		const [reply, message] = [replying ? (job?.id ?? '') : '', last?.id ?? ''];
+		untrack(() => {
+			if (reply) {
+				if (reply !== heard.job) readOut(true);
+				heard = { job: reply, message: '' };
+			} else if (!answer) {
+				readOut(talk.first === 'teacher');
+				heard.message = message;
+			} else {
+				if (heard.message && heard.message !== message) readOut(true);
+				heard.message = message;
+			}
+		});
+	});
+	$effect(() => {
+		const lines = aloud(written, lang, data.lessonLanguage, tone).filter(({ language }) => player.can(language));
+		answer?.fill(isWhole ? lines : lines.slice(0, -1), isWhole);
+	});
+	$effect(() => answer?.follow());
+	const mood = $derived.by(() => {
+		if (isListening) return 'listening';
+		if (answer?.state === 'playing') return 'talking';
+		return unsent?.isSending || (replying && !written) ? 'thinking' : null;
+	});
 
-	const scrollToEnd = () => scrollTo({ top: document.documentElement.scrollHeight });
+	let dock = $state<TalkDock>();
+	let isListening = $state(false);
+	/** What was said while the teacher is not done yet waits for that. */
+	let waiting: (() => void)[] = [];
+	const goOn = () => {
+		for (const send of waiting.splice(0)) send();
+	};
+	$effect(() => {
+		if (!job) goOn();
+	});
+	$effect(() => goOn);
+
+	/** Resolves to what they have to know, if there is nothing to send again. */
+	async function say(one: Unsent) {
+		const outcome = await talk.send(one, job ? new Promise<void>((resolve) => waiting.push(resolve)) : undefined);
+		if (!('job' in outcome)) return outcome.isFinal ? outcome.problem : '';
+		if (one.lesson !== data.lessonId) return '';
+		// The answer is followed at once, without waiting for the rest of the page.
+		begun = outcome.job;
+		await invalidateAll();
+		begun = null;
+		return '';
+	}
+
+	async function write() {
+		talk.isOn = false;
+		await tick();
+		if (!document.activeElement?.matches('textarea')) document.querySelector('h1')?.focus({ preventScroll: true });
+		scrollToEnd();
+	}
+	// It ends with the lesson. One that they begin from here is not this one any more.
+	$effect(() => {
+		if (data.job?.kind === 'review') talk.isOn = false;
+	});
+	beforeNavigate(({ from, to, type }) => {
+		if (type === 'popstate' || to?.route.id !== from?.route.id) talk.isOn = false;
+	});
+
+	/** Where they write that is the end, and where they talk all of it is at the top. */
+	const scrollToEnd = () => scrollTo({ top: isTalking ? 0 : document.documentElement.scrollHeight });
 
 	// Follows the reply as it grows, unless the reader has scrolled up, and only until the message
 	// it answers reaches the top: its corrections are there to be read.
@@ -114,13 +199,18 @@
 		const { scrollHeight } = document.documentElement;
 		if (scrollHeight - scrollY - innerHeight < NEAR_END) void tick().then(followReply);
 	});
-	const sent = $derived(data.messages.findLast(({ author }) => author === 'learner')?.id);
+	const sent = $derived(data.messages[mine]?.id);
 	$effect(() => {
 		void sent;
+		void isTalking;
 		scrollToEnd();
 	});
 	// SvelteKit goes to the top of a page it opens, after the effects have run.
-	afterNavigate(scrollToEnd);
+	afterNavigate(() => {
+		scrollToEnd();
+		// And puts the focus at the top.
+		dock?.focus();
+	});
 
 	/** The lesson that has just been finished here. */
 	let finished = '';
@@ -139,7 +229,7 @@
 </svelte:head>
 
 <JobWatcher
-	job={data.job}
+	{job}
 	url="/lessons/{data.lessonId}/events"
 	onprogress={(progress: ReplySoFar | null) => {
 		live = progress;
@@ -153,6 +243,68 @@
 	onprogress={(progress: AsideSoFar | null) => (liveAside = progress)}
 />
 
+{#snippet failure()}
+	{#if isTalking && form?.error}<p class="error" role="alert">{form.error}</p>{/if}
+	{#if !job && (data.failure || data.waitsForReply)}
+		<Failure reason={data.failure ?? 'The teacher has not answered yet.'}>
+			{#if data.waitsForReply}
+				<Form action="?/retry{isTalking ? '&aloud' : ''}">
+					{#snippet children()}<button class={['button', { quiet: isTalking }]}>Try again</button>{/snippet}
+				</Form>
+			{/if}
+		</Failure>
+	{/if}
+{/snippet}
+
+{#snippet undelivered()}
+	{#if unsent?.problem}<Undelivered {unsent} onsend={say} />{/if}
+{/snippet}
+
+{#snippet controls()}
+	<TalkDock
+		bind:this={dock}
+		{lesson}
+		{answer}
+		usual={data.voice.speed}
+		onsend={say}
+		onlistening={(isOn) => (isListening = isOn)}
+		onwrite={write}
+		{failure}
+	/>
+{/snippet}
+
+{#snippet own(index: number)}
+	{const { id, text, mispronounced } = $derived(data.messages[index]!)}
+	<LearnerMessage
+		{text}
+		corrections={correctionsOf(index)}
+		{mispronounced}
+		{lang}
+		rtl={data.learning.rtl}
+		explainedIn={data.lessonLanguage}
+	/>
+	{#if id === data.lastSaid && !job}
+		<Heard message={id} text={notPutRight(id)?.heard ?? text} error={notPutRight(id)?.heardError} {lang} />
+	{/if}
+{/snippet}
+
+{#snippet extras(id: string, isTeacher: boolean)}
+	<Extras
+		message={id}
+		{isTeacher}
+		isLatest={id === last?.id}
+		extras={data.extras[id]}
+		live={liveAside}
+		asking={Boolean(data.asking)}
+		failure={data.askingFailed}
+		quote={about.message === id ? about.quote : ''}
+		onquote={(quote) => (about = { message: quote ? id : '', quote })}
+		failed={form?.askError !== undefined && form.messageId === id ? form : null}
+		{lang}
+		explainedIn={data.lessonLanguage}
+	/>
+{/snippet}
+
 <!-- Another lesson gets a new form, without the draft of this one. -->
 {#key data.lessonId}
 	<Chat
@@ -161,15 +313,16 @@
 		back={{ href: '/lessons', name: 'Lessons' }}
 		character={data.character}
 		action="?/send"
-		lesson={data.lessonId}
-		{answer}
-		busy={Boolean(data.job)}
+		busy={Boolean(job)}
 		quiet={Boolean(data.summary)}
 		language={data.learning}
 		failed={form?.error === undefined ? null : { text: form.text, error: form.error }}
+		ontalk={canTalk && !unsent ? () => talk.begin('learner') : undefined}
+		notice={unsent ? undelivered : undefined}
+		dock={isTalking ? controls : undefined}
 	>
 		{#snippet actions()}
-			{#if data.canFinish && !data.job}
+			{#if data.canFinish && !job}
 				<Form action="?/finish">
 					{#snippet children()}<button class="button quiet">Finish</button>{/snippet}
 				</Form>
@@ -192,39 +345,46 @@
 			/>
 		{/snippet}
 
+		{#if isTalking}
+			<Talking
+				character={data.character}
+				text={written}
+				message={replying ? '' : (last?.id ?? '')}
+				isLive={replying}
+				isWaiting={replying}
+				{mood}
+				{lang}
+				explainedIn={data.lessonLanguage}
+			>
+				{#snippet below()}
+					{#if last && !replying}
+						<Sources sources={last.sources} />
+						{@render extras(last.id, true)}
+					{/if}
+				{/snippet}
+				{#snippet said()}
+					{#if unsent?.isSending}
+						<Bubble author="learner" typing />
+					{:else if mine >= 0}
+						{@render own(mine)}
+					{:else if data.ideas.length && !replying}
+						<Form action="?/send&aloud">
+							{#snippet children()}<Ideas ideas={data.ideas} name="text" lang={data.lessonLanguage} />{/snippet}
+						</Form>
+					{/if}
+				{/snippet}
+			</Talking>
+		{:else}
 		<ol role="log" aria-label="Lesson" bind:this={list}>
-			{#each data.messages as { id, author, text, sources, mispronounced }, index (id)}
+			{#each data.messages as { id, author, text, sources }, index (id)}
 				<li class={author} data-message={id}>
 					{#if author === 'teacher'}
 						<Bubble {author} lang={data.lessonLanguage}><Markdown {text} boldLang={lang} /></Bubble>
 						<Sources {sources} />
 					{:else}
-						<LearnerMessage
-							{text}
-							corrections={correctionsOf(index)}
-							{mispronounced}
-							{lang}
-							rtl={data.learning.rtl}
-							explainedIn={data.lessonLanguage}
-						/>
-						{#if id === data.lastSaid && !data.job}
-							<Heard message={id} text={notPutRight(id)?.heard ?? text} error={notPutRight(id)?.heardError} {lang} />
-						{/if}
+						{@render own(index)}
 					{/if}
-					<Extras
-						message={id}
-						isTeacher={author === 'teacher'}
-						isLatest={id === last?.id}
-						extras={data.extras[id]}
-						live={liveAside}
-						asking={Boolean(data.asking)}
-						failure={data.askingFailed}
-						quote={about.message === id ? about.quote : ''}
-						onquote={(quote) => (about = { message: quote ? id : '', quote })}
-						failed={form?.askError !== undefined && form.messageId === id ? form : null}
-						{lang}
-						explainedIn={data.lessonLanguage}
-					/>
+					{@render extras(id, author === 'teacher')}
 				</li>
 			{/each}
 		</ol>
@@ -239,7 +399,6 @@
 				<Bubble author="teacher" typing />
 			{/if}
 		{/if}
-
 		{#if data.summary}
 			<section class="panel" aria-labelledby="summary-title" data-message="">
 				<h2 id="summary-title" tabindex="-1" data-next {@attach showSummary}>To remember</h2>
@@ -266,13 +425,26 @@
 					</Form>
 				{/if}
 				<Onward next={data.next}>
-					<Form action="/lessons?/start">
-						{#snippet children(pending)}
-							<button class="button quiet">{pending ? 'Starting…' : 'One more'}</button>
-						{/snippet}
-					</Form>
+					{#if data.isSpoken && canTalk}
+						<Form action="/lessons?/start&aloud">
+							{#snippet children(pending)}
+								<button class="button quiet" onclick={() => talk.begin()}>
+									<Icon name="microphone" />{pending ? 'Starting…' : 'One more'}
+								</button>
+							{/snippet}
+						</Form>
+					{:else}
+						<TalkAbout kind="lesson" id={data.lessonId}>
+							<Form action="/lessons?/start">
+								{#snippet children(pending)}
+									<button class="button quiet">{pending ? 'Starting…' : 'One more'}</button>
+								{/snippet}
+							</Form>
+						</TalkAbout>
+					{/if}
 				</Onward>
 			</section>
+		{/if}
 		{/if}
 
 		<p class="status" role="status">
@@ -280,19 +452,11 @@
 				Looking it up…
 			{:else if replying}
 				<span class="visually-hidden">The teacher is writing</span>
-			{:else if data.job}
+			{:else if job}
 				Going over the lesson…
 			{/if}
 		</p>
-		{#if !data.job && (data.failure || data.waitsForReply)}
-			<Failure reason={data.failure ?? 'The teacher has not answered yet.'}>
-				{#if data.waitsForReply}
-					<Form action="?/retry">
-						{#snippet children()}<button class="button">Try again</button>{/snippet}
-					</Form>
-				{/if}
-			</Failure>
-		{/if}
+		{#if !isTalking}{@render failure()}{/if}
 	</Chat>
 {/key}
 

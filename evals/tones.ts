@@ -88,7 +88,7 @@ async function text({ courseId }: Learner, about: string, kind: Kind) {
 async function talk(learner: Learner, { greeting, said }: Case) {
 	await saveOpening(learner.courseId, { greeting, ideas: [] });
 	const { id } = await createLesson(learner.courseId);
-	await sendMessage(id, said, { takeId: randomUUID() });
+	await sendMessage(id, said, { isAloud: true, takeId: randomUUID() });
 	const events = await followJob(lessonJob(id)).text();
 	const tone = /"tone":"([a-z ]+)"/.exec(events)?.[1] ?? '';
 	check(lessonJob(id));

@@ -2,10 +2,11 @@
 	// The teacher: the speech bubble from the logo, with the face of the chosen character.
 	import type { TeacherStyle } from '#lib/teacher-styles.ts';
 
-	let { character, talking = false }: { character: TeacherStyle; talking?: boolean } = $props();
+	type Props = { character: TeacherStyle; talking?: boolean; listening?: boolean; thinking?: boolean };
+	let { character, talking = false, listening = false, thinking = false }: Props = $props();
 </script>
 
-<svg viewBox="2 1 30 29.5" aria-hidden="true" class={{ talking }}>
+<svg viewBox="2 1 30 29.5" aria-hidden="true" class={{ talking, listening, thinking }}>
 	<path
 		class="skin"
 		d="M11 2h10a10 10 0 0 1 0 20h-8l-8.3 7.4A1 1 0 0 1 3 28.7V12a10 10 0 0 1 8-10Z"
@@ -73,6 +74,36 @@
 	.talking .mouth {
 		transform-origin: top;
 		animation: talk 0.5s ease-in-out infinite alternate;
+	}
+
+	svg {
+		transform-origin: 30% 90%;
+		transition: rotate 0.35s ease-out;
+	}
+
+	/* Leans over to them. */
+	.listening {
+		rotate: 7deg;
+	}
+
+	.listening .eyes {
+		animation: none;
+		scale: 1.18;
+	}
+
+	.thinking .eyes {
+		animation: think 2.4s ease-in-out infinite alternate;
+	}
+
+	@keyframes think {
+		0%,
+		20% {
+			transform: translate(-1.3px, -1.1px);
+		}
+		80%,
+		100% {
+			transform: translate(1.3px, -1.1px);
+		}
 	}
 
 	@keyframes blink {

@@ -37,6 +37,7 @@ import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
 import { CARD_STATES, DIRECTIONS, LINKS, WORD_KINDS } from '../words.ts';
 import type { PackageSummary } from './anki/describe.ts';
 import type { AnkiPackage } from './anki/types.ts';
+import type { Topic } from './teacher/topics.ts';
 
 const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 
@@ -268,6 +269,10 @@ export const lessons = pgTable(
 		title: text(),
 		/** The unit of the path it is for, if it is for one. */
 		unit: text(),
+		/** What they have just finished and want to talk about. It may be gone by now. */
+		topic: jsonb().$type<Topic>(),
+		/** Of its greeting: what else they could begin with. */
+		ideas: text().array().notNull().default([]),
 		/** Session to resume in Claude Code. If it is gone, `messages` are enough to go on. */
 		claudeSession: uuid(),
 		/** What is worth remembering from it. Written by the last review, for the learner. */

@@ -41,7 +41,12 @@ export class Tape {
 		this.length = this.#lines.length;
 		if (!this.#isAhead) return;
 		if (this.at + 1 < this.length) this.#play(this.at + 1);
-		else if (isComplete) this.#isAhead = false;
+		else if (isComplete) {
+			this.#isAhead = false;
+			this.at = 0;
+			// What was heard last was the end, although nobody knew then.
+			if (this.length) this.onend();
+		}
 	}
 
 	/** Other lines take the place of these, as on the next page. Whoever is listening goes on there. */

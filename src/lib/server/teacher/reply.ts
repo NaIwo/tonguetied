@@ -11,7 +11,11 @@ export type Reply = {
 	tone?: string;
 };
 /** What the page is told while the teacher is writing. */
-export type ReplySoFar = Reply & { isSearching?: boolean };
+export type ReplySoFar = Reply & {
+	isSearching?: boolean;
+	/** Nothing more will come in `text`, although the teacher is not done. */
+	isWhole?: boolean;
+};
 
 const block = (text: string, tag: string) =>
 	new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)?.[1] ?? null;
@@ -20,22 +24,36 @@ const OPEN = '<reply>';
 const CLOSE = '</reply>';
 
 /**
- * Reads what the teacher writes: `<title>`, `<mistakes>` and `<tone>`, all optional, and `<reply>`. Works
- * while it is still being written. Anything around the blocks, such as notes the model makes for
- * itself, is not for the learner.
+ * Reads what the teacher writes: `<title>`, `<mistakes>` and `<tone>`, all optional, and `<reply>`,
+ * which comes before the first two when it is read out. Works while it is still being written. Anything
+ * around the blocks, such as notes the model makes for itself, is not for the learner.
  */
 export function parseReply(written: string, finished = false): Reply {
 	const start = written.indexOf(OPEN);
-	const header = start < 0 ? written : written.slice(0, start);
-	const mistakes = block(header, 'mistakes');
-	const tone = toneIn(block(header, 'tone') ?? '');
+	const around = start < 0 ? written : written.slice(0, start) + written.slice(endOf(written, start));
+	const mistakes = block(around, 'mistakes');
+	const tone = toneIn(block(around, 'tone') ?? '');
 	return {
-		title: block(header, 'title')?.trim().slice(0, 80) || null,
+		title: block(around, 'title')?.trim().slice(0, 80) || null,
 		corrections: mistakes === null ? [] : parseCorrections(mistakes, finished),
 		text: replyText(written, start, finished),
 		...(tone && { tone })
 	};
 }
+
+/** Where a reply that begins at `start` is over. Whoever forgets to close it goes on with the next block. */
+function endOf(written: string, start: number) {
+	const end = written.lastIndexOf(CLOSE);
+	if (end > start) return end;
+	const next = written.slice(start).search(/\n<(?:mistakes|title)>/);
+	return next < 0 ? written.length : start + next;
+}
+
+/** Whether all of the reply is there. */
+export const isWhole = (written: string) => {
+	const start = written.indexOf(OPEN);
+	return start >= 0 && endOf(written, start) < written.length;
+};
 
 function replyText(written: string, start: number, finished: boolean) {
 	if (start < 0) {
@@ -43,10 +61,10 @@ function replyText(written: string, start: number, finished: boolean) {
 		return finished ? written.replace(/^[\s\S]*<\/(title|mistakes|tone)>/, '').trim() : '';
 	}
 	// A cue belongs in front of it, but nobody must see one that is in here after all.
-	const text = written.slice(start + OPEN.length).replace(/<tone>[\s\S]*?(?:<\/tone>\s*|$)/g, '');
-	const end = text.lastIndexOf(CLOSE);
-	if (end >= 0) return text.slice(0, end).trim();
-	if (finished) return text.trim();
+	const text = written
+		.slice(start + OPEN.length, endOf(written, start))
+		.replace(/<tone>[\s\S]*?(?:<\/tone>\s*|$)/g, '');
+	if (finished || isWhole(written)) return text.trim();
 	// Never half of the closing tag.
 	const half = text.lastIndexOf('<');
 	return (half >= 0 && [CLOSE, '<tone>'].some((tag) => tag.startsWith(text.slice(half))) ? text.slice(0, half) : text).trim();

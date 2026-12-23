@@ -26,11 +26,11 @@
 		listening: { name: 'Listen', main: 'Listen', icon: 'listening', action: '/listening?/start' },
 		reading: { name: 'Read', main: 'Read', icon: 'reading', action: '/reading?/start' }
 	};
-	const TALK = { ...WAYS.lesson, name: 'Talk', icon: 'microphone' } as const;
+	const TALK = { ...WAYS.lesson, name: 'Talk', icon: 'microphone', action: `${WAYS.lesson.action}&aloud` } as const;
 	const { icon, action, ...names } = $derived(aloud ? TALK : WAYS[way]);
 	const looks = $derived(['button', { quiet }]);
 	const onclick = () => {
-		if (aloud) talk.isOn = true;
+		if (aloud) talk.begin();
 	};
 </script>
 

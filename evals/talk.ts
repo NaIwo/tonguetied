@@ -22,7 +22,7 @@ const TALKS: { persona: string; greeting: string; said: string[] }[] = [
 	{
 		persona: 'first-words',
 		greeting: 'Cześć Robin! Wchodzisz rano do małej piekarni w Sewilli i sprzedawczyni mówi: **¡Buenos días!** Co jej odpowiesz?',
-		said: ['Buenos días.', 'Ola, uno café por favor.', 'Nie wiem, jak to powiedzieć.']
+		said: ['Buenos días.', 'Ola, uno café por favor.', 'Nie wiem, jak to powiedzieć.', 'Jak powiedzieć sok pomarańczowy?']
 	},
 	{
 		persona: 'on-the-path',
@@ -50,7 +50,7 @@ const results = await Promise.all(
 		await saveOpening(learner.courseId, { greeting, ideas: [] });
 		const { id } = await createLesson(learner.courseId);
 		for (const text of said) {
-			await sendMessage(id, text, how === 'typed' ? undefined : { takeId: randomUUID() });
+			await sendMessage(id, text, how === 'typed' ? undefined : { isAloud: true, takeId: randomUUID() });
 			await jobFinished(lessonJob(id));
 			const failure = lastFailure(lessonJob(id));
 			if (failure) throw new Error(failure);
