@@ -7,7 +7,7 @@
 	import Page from '#lib/components/Page.svelte';
 	import Segments from '#lib/components/Segments.svelte';
 	import type { WordsSoFar } from '#lib/server/words/writer.ts';
-	import { BATCH_MAX, LINK_NAMES } from '#lib/words.ts';
+	import { BATCH_MAX, LINK_NAMES, LINKS } from '#lib/words.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -70,10 +70,14 @@
 									{#if word.example}
 										<p lang={data.learning.code} dir="auto">{word.example}</p>
 									{/if}
-									{#each word.related as { term, how }, position (position)}
-										<p class="related">
-											{LINK_NAMES[how]}: <span lang={data.learning.code}>{term}</span>
-										</p>
+									{#each LINKS as how (how)}
+										{const terms = $derived(word.related.filter((other) => other.how === how))}
+										{#if terms.length}
+											<p class="related">
+												{LINK_NAMES[how]}:
+												<span lang={data.learning.code}>{terms.map(({ term }) => term).join(', ')}</span>
+											</p>
+										{/if}
 									{/each}
 								</div>
 								<Segments

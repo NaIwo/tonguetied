@@ -117,3 +117,18 @@ function isOneEditApart(a: string, b: string) {
 	while (end < shorter - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
 	return Math.max(a.length, b.length) - start - end <= 1;
 }
+
+/** Whether nobody would misread one for the other, as more than half of the letters are others. */
+export function looksDifferent(one: WordKey, other: WordKey) {
+	const [a, b] = [[...plain(one.key)], [...plain(other.key)]];
+	// These say too little about how a word sounds.
+	if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(a.join('') + b.join(''))) return false;
+	let row = Array.from({ length: b.length + 1 }, (_, index) => index);
+	for (const [i, letter] of a.entries()) {
+		const next = [i + 1];
+		for (const [j, other] of b.entries())
+			next.push(Math.min(next[j]! + 1, row[j + 1]! + 1, row[j]! + Number(letter !== other)));
+		row = next;
+	}
+	return row.at(-1)! * 2 > Math.max(a.length, b.length);
+}
