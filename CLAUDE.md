@@ -66,6 +66,10 @@ when it starts.
   `rounds.ts` is the only way to the tables, `writer.ts` has Claude write them, `written.ts` drops what
   does not add up, and `own.ts` makes the first few from words and mistakes, so that nobody has to
   wait. `components/exercises/` shows one exercise, whatever its kind and wherever it is.
+- `listening/` has recordings with exercises, played while the rest is still being written. `plan.ts` says
+  how long and how many, `script.ts` reads the answer, drops what does not hold together and makes up for
+  missing exercises from the script. Keep what is asked for before the first line simple: Claude would
+  think for a minute first.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
