@@ -1,6 +1,6 @@
 *
 !package.json
 !package-lock.json
-!server.ts
-!sound.ts
+!*.ts
+*.test.ts
 !LICENSE-MODEL

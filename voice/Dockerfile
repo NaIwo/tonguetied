@@ -22,7 +22,7 @@ COPY --from=model /model /model
 # LICENSE is about the code. The model itself has rules for its use, which go wherever it goes.
 COPY LICENSE-MODEL /model/
 COPY --from=packages /voice/node_modules ./node_modules
-COPY package.json server.ts sound.ts ./
+COPY package.json program.ts server.ts service.ts sound.ts ./
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=1s \
