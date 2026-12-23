@@ -154,11 +154,6 @@
 				quiet={first !== 'unit' || next !== 'lesson'}
 				focused={!unit && first === 'unit'}
 			/>
-			{#if data.ideas.length}
-				<Form action="/lessons?/start">
-					{#snippet children()}<Ideas ideas={data.ideas} name="idea" lang={data.explainedIn} />{/snippet}
-				</Form>
-			{/if}
 			<ul class="ways">
 				{#each WAYS as way (way)}
 					<li>
@@ -166,6 +161,11 @@
 					</li>
 				{/each}
 			</ul>
+			{#if data.ideas.length}
+				<Form action="/lessons?/start">
+					{#snippet children()}<Ideas ideas={data.ideas} name="idea" lang={data.explainedIn} />{/snippet}
+				</Form>
+			{/if}
 		{/if}
 	</section>
 

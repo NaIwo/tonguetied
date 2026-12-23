@@ -63,6 +63,6 @@
 	}
 
 	.what {
-		flex: 1 1 6rem;
+		flex: 1 1 5rem;
 	}
 </style>
