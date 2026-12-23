@@ -764,7 +764,8 @@ const hum = () => {
 
 	// WebKit on Linux has nothing that records. This hums for half a second.
 	if ('MediaRecorder' in window) return;
-	type Fake = Pick<MediaRecorder, 'state' | 'start' | 'stop'> & {
+	type Fake = Pick<MediaRecorder, 'start' | 'stop'> & {
+		state: RecordingState;
 		ondataavailable?: (event: { data: Blob }) => void;
 		onstop?: () => void;
 	};
