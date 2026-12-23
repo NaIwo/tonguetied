@@ -156,7 +156,7 @@ summary::-webkit-details-marker {
 }
 
 /* What cannot be taken back. */
-.danger.danger:is(.button, .chip, .item) {
+.danger:is(.button, .chip, .item) {
 	border: 2px solid var(--error);
 	background: none;
 	color: var(--error);
