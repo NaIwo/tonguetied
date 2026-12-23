@@ -13,7 +13,7 @@ import { describeUnit, isStillOn, pathFor } from '../path.ts';
 import { courses, lessons, messages, words, type Proposal, type WordDraft } from '../schema.ts';
 import type { Unit } from '../../path.ts';
 import { TOPIC_MAX, type Direction } from '../../words.ts';
-import { readWords } from './drafts.ts';
+import { readWords, withoutNeighbours } from './drafts.ts';
 import { wordKey } from './keys.ts';
 import {
 	completionPrompt,
@@ -130,7 +130,7 @@ async function propose(
 				report({ topic, count, words: words.map(({ term, meaning }) => ({ term, meaning })) });
 			}
 		});
-		await rememberProposed(learner, readWords(text));
+		await rememberProposed(learner, withoutNeighbours(readWords(text), learning.code));
 		const { fresh, known } = pick(text);
 		chosen.push(...fresh.slice(0, missing));
 		rejected.push(...known);
@@ -140,7 +140,7 @@ async function propose(
 			break;
 		}
 	}
-	return chosen;
+	return withoutNeighbours(chosen, learning.code);
 }
 
 /** With a unit, the words are the ones it needs. */
@@ -239,7 +239,8 @@ async function complete(learner: Learner, drafts: Draft[], ask: Asking) {
 		system: completionPrompt(learner),
 		prompt: completionRequest(open, { has, topics })
 	});
-	const written = new Map(readWords(text).map((word) => [word.number, word]));
+	const words = withoutNeighbours(readWords(text), learner.learning.code);
+	const written = new Map(words.map((word) => [word.number, word]));
 	const answered = open.findLastIndex((_, index) => written.has(index + 1)) + 1;
 	if (!answered) {
 		if (others.length) throw noWords(text);

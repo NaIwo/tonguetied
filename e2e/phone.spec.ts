@@ -343,7 +343,7 @@ test('a button that waits for something to save', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/settings/words');
 	const save = page.getByRole('button', { name: 'Save' });
-	const field = page.getByLabel('New cards a day');
+	const field = page.getByLabel('New words a day');
 	await expect(save).toHaveClass(/quiet/);
 	const before = await field.inputValue();
 	await field.fill('7');
@@ -360,7 +360,7 @@ test('a button that waits for something to save', async ({ page }) => {
 
 test('choices next to each other stay on one line', async ({ page }) => {
 	await setUp(page);
-	for (const path of ['/settings/practice', '/settings/words', '/settings/listening', '/reading/new', '/words/new', '/practice']) {
+	for (const path of ['/settings/practice', '/settings/words', '/settings/listening', '/reading', '/listening', '/words/new', '/practice']) {
 		await page.goto(path);
 		const lines = await page.locator('fieldset').evaluateAll((all) =>
 			all
@@ -438,11 +438,7 @@ test('words and questions in a lesson', async ({ page }) => {
 	await page.getByRole('button', { name: 'Food' }).tap();
 	const teacher = page.getByText('Hola <b>there</b>');
 	await expect(teacher).toBeVisible();
-	await page.evaluate(() => {
-		const word = [...document.querySelectorAll('[data-message] strong')].at(-1);
-		if (word) getSelection()?.selectAllChildren(word);
-	});
-	const bar = page.getByRole('toolbar');
+	const bar = await selectWord(page);
 	await expect(bar).toBeInViewport({ ratio: 0.9 });
 	await expectComfortable(page);
 	await bar.getByRole('button', { name: 'Hola', exact: true }).tap();
@@ -613,6 +609,19 @@ async function typeAnswers(page: Page) {
 	await page.goto('/settings/practice');
 	await page.getByRole('radio', { name: 'Type' }).check();
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+}
+
+/** Selects the last word in bold. What the teacher writes is drawn anew until it is all there. */
+async function selectWord(page: Page) {
+	const bar = page.getByRole('toolbar');
+	await expect(async () => {
+		await page.evaluate(() => {
+			const word = [...document.querySelectorAll('[data-message] strong')].at(-1);
+			if (word) getSelection()?.selectAllChildren(word);
+		});
+		await expect(bar).toBeVisible({ timeout: 1000 });
+	}).toPass();
+	return bar;
 }
 
 async function startListening(page: Page) {
@@ -1142,11 +1151,8 @@ test('a whole day', async ({ page }) => {
 	await expect(first).toHaveText('Go on');
 	await first.tap();
 	await page.waitForURL('**/lessons/*');
-	await page.evaluate(() => {
-		const word = [...document.querySelectorAll('[data-message] strong')].at(-1);
-		if (word) getSelection()?.selectAllChildren(word);
-	});
-	await page.getByRole('toolbar').getByRole('button', { name: 'Hola', exact: true }).tap();
+	const bar = await selectWord(page);
+	await bar.getByRole('button', { name: 'Hola', exact: true }).tap();
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Finish' }).tap();
 	await expect(heading('To remember')).toBeVisible();
