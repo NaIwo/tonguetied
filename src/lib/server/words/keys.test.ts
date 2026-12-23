@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { isSameWord, looksLike, wordKey } from './keys.ts';
+import { isSameWord, looksLike, pairOf, wordKey } from './keys.ts';
 
 const same = (language: string, one: string, other: string) =>
 	isSameWord(wordKey(one, language), wordKey(other, language));
@@ -36,6 +36,21 @@ it('keeps different words apart', () => {
 	expect(wordKey('la', 'es')).toEqual({ key: 'la', article: '' });
 	expect(wordKey('de tafel', 'es').key).toBe('de tafel');
 	expect(wordKey('…', 'es').key).toBe('');
+});
+
+it('knows the two verbs of a Polish pair', () => {
+	expect(pairOf('robić / zrobić', 'pl')).toEqual(['robić', 'zrobić']);
+	expect(pairOf('brać/wziąć', 'pl')).toEqual(['brać', 'wziąć']);
+	expect(pairOf('uczyć / nauczyć się', 'pl')).toEqual(['uczyć się', 'nauczyć się']);
+	expect(pairOf('móc, zmóc', 'pl')).toEqual(['móc', 'zmóc']);
+	for (const term of ['robić', 'duży / mały', 'student / studentka', 'biało-czerwony'])
+		expect(pairOf(term, 'pl')).toBeNull();
+	expect(pairOf('robić / zrobić', 'cs')).toBeNull();
+	expect(wordKey('Robić / zrobić (coś)', 'pl')).toEqual({
+		...{ key: 'robić zrobić', article: '' },
+		forms: ['robić', 'zrobić']
+	});
+	expect(same('pl', 'dziękuję', 'dziękuje')).toBe(false);
 });
 
 it('notices words that look alike', () => {
