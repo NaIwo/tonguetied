@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startFakeVoice } from '../../../test/fake-voice.ts';
 import { closeDb, db, migrate } from '../db.ts';
+import { voiceLimit } from '../limits.ts';
 import { sounds, users } from '../schema.ts';
 import { SoundCache } from './cache.ts';
 import { partOf } from './range.ts';
@@ -152,7 +153,10 @@ describe('soundOf', () => {
 		const person = somebody();
 		await soundOf(person, line('número 7'));
 		// Most of them are given up for later ones, and count all the same.
-		await Promise.all(Array.from({ length: 599 }, (_, index) => soundOf(person, line(`otro ${index}`))));
+		await Promise.all(Array.from({ length: 99 }, (_, index) => soundOf(person, line(`otro ${index}`))));
+		let left = 0;
+		while (voiceLimit.hit(person)) left++;
+		expect(left).toBe(3500);
 		expect(await soundOf(person, line('una más'))).toBe('busy');
 		expect(titleOf(await soundOf(person, line('número 7')))).toBe('woman: número 7');
 		expect(titleOf(await soundOf(somebody(), line('una más')))).toBe('woman: una más');
