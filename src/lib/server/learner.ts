@@ -1,4 +1,5 @@
 // What the app knows about a person learning a language. Shared by every way of learning.
+import { isDeepStrictEqual } from 'node:util';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { alias, type PgColumn } from 'drizzle-orm/pg-core';
 import { INTERESTS_MAX } from '../validation.ts';
@@ -71,6 +72,10 @@ export async function learnerOfCourse(courseId: string): Promise<Learner> {
 	if (!learner) throw new Error('This course does not exist');
 	return learner;
 }
+
+/** False when the settings have changed while Claude was writing with the old ones. */
+export const isCurrent = async (learner: Learner) =>
+	isDeepStrictEqual(await learnerOfCourse(learner.courseId), learner);
 
 export const listSkills = (courseId: string): Promise<Skill[]> =>
 	db

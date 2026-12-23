@@ -374,6 +374,17 @@ it('has ideas ready until they are used up', async () => {
 	expect(course?.textIdeas).toBeNull();
 });
 
+it('has no ideas for how they were before the settings were changed', async () => {
+	await ensureIdeas(sam);
+	await setLevel(sam.userId, 'es', 'B2');
+	await jobFinished(ideasJob(sam.courseId));
+	expect(await getIdeas(sam.courseId)).toBeNull();
+	sam = (await currentLearner(sam.userId))!;
+	await ensureIdeas(sam);
+	await jobFinished(ideasJob(sam.courseId));
+	expect(await getIdeas(sam.courseId)).toHaveLength(2);
+});
+
 it('does not ask again at once when there are no ideas in the answer', async () => {
 	await useHelper('sonnet', 'no-ideas');
 	await ensureIdeas(sam);
