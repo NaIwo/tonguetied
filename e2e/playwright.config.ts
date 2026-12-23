@@ -52,6 +52,7 @@ export default defineConfig({
 			env: {
 				PORT: String(port),
 				ORIGIN: `http://localhost:${port}`,
+				ADDRESS_HEADER: 'x-forwarded-for',
 				CLAUDE_BIN: '/app/src/test/fake-claude.ts',
 				VOICE_URL: `http://localhost:${VOICE_PORT}`,
 				ELEVENLABS_URL: `http://127.0.0.1:${NATURAL_PORT}`,

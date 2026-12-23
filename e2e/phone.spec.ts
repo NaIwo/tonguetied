@@ -30,6 +30,12 @@ async function expectComfortable(page: Page) {
 	expect(problems).toEqual([]);
 }
 
+// Only so many can sign up from one address.
+let people = 0;
+test.beforeEach(({ page }, { workerIndex }) =>
+	page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.0.${workerIndex % 256}.${++people}` })
+);
+
 async function signUp(page: Page) {
 	await page.goto('/signup');
 	await expectComfortable(page);
@@ -851,7 +857,7 @@ test('saying a word and its example', async ({ page }) => {
 	await setUpToSpeak(page);
 	await page.goto('/words/new');
 	await page.getByLabel('What about?').fill('food');
-	await page.getByRole('button', { name: 'Find words' }).tap();
+	await page.getByRole('button', { name: 'Start', exact: true }).last().tap();
 	await page.getByRole('button', { name: 'Save' }).tap();
 	const answer = page.getByRole('button', { name: 'Show answer' });
 	await expect(answer).toBeVisible();
@@ -1048,7 +1054,7 @@ test('a whole day', async ({ page }) => {
 	};
 	await skip();
 	await today();
-	await expect(main.getByRole('link', { name: /^First words.*1 of/ })).toBeVisible();
+	await expect(main.getByRole('link', { name: /^First words 1 of/ })).toBeVisible();
 	await first.tap();
 	while (!(await heading('Done').isVisible())) {
 		await skip();
