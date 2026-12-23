@@ -169,7 +169,7 @@ async function review(lessonId: string) {
 		user: learner.userId,
 		task: 'review',
 		model: learner.helperModel,
-		effort: 'medium',
+		effort: 'low',
 		system: reviewPrompt(learner, Boolean(unit)),
 		prompt: [
 			`[Records so far]\n\n${await describeLearner(learner, openMistakes)}`,

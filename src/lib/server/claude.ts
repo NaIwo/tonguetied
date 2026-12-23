@@ -151,13 +151,17 @@ function environment() {
 	return env;
 }
 
-function options({ model, effort, system, files, session, once, schema }: ClaudeRequest) {
+/** Nobody continues it, now or later. */
+const isSingle = ({ once, schema }: ClaudeRequest) => Boolean(once || schema);
+
+function options(request: ClaudeRequest) {
+	const { model, effort, system, files, session, schema } = request;
 	const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
 	if (files) args.push('--input-format', 'stream-json');
 	args.push('--safe-mode', '--restricted', '--strict-mcp-config', '--disable-slash-commands');
 	args.push('--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--tools', '');
 	args.push('--model', model, '--effort', effort, '--system-prompt', system);
-	if (once || schema) args.push('--no-session-persistence');
+	if (isSingle(request)) args.push('--no-session-persistence');
 	if (schema) args.push('--json-schema', JSON.stringify(schema));
 	if (session) args.push('--resume', session);
 	return args;
@@ -185,13 +189,13 @@ export async function askClaude(request: ClaudeRequest): Promise<ClaudeAnswer> {
 }
 
 /** Runs Claude Code in an empty directory, until it ends or the app does. */
-export function startClaude(args: string[]) {
+export function startClaude(args: string[], env: Record<string, string> = {}) {
 	if (stopping) throw new ClaudeError('failed', 'The app is stopping');
 	const cwd = join(tmpdir(), 'tonguetied-claude');
 	mkdirSync(cwd, { recursive: true });
 	const child = spawn(process.env.CLAUDE_BIN || 'claude', args, {
 		cwd,
-		env: environment(),
+		env: { ...environment(), ...env },
 		stdio: ['pipe', 'pipe', 'pipe']
 	});
 	running.add(child);
@@ -201,7 +205,12 @@ export function startClaude(args: string[]) {
 }
 
 async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
-	const child = startClaude(options(request));
+	// What is read goes into a cache for an hour, at twice the price. A lesson needs that, because people
+	// take their time to answer; where nobody goes on, five minutes at 1.25 times the price are plenty.
+	const child = startClaude(
+		options(request),
+		isSingle(request) ? { FORCE_PROMPT_CACHING_5M: '1' } : {}
+	);
 	const timer = setTimeout(() => child.kill('SIGKILL'), request.timeout ?? TIMEOUT);
 
 	let errors = '';
