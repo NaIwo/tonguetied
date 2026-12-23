@@ -21,6 +21,7 @@ import { CARD_DESIGNS } from '../card-designs.ts';
 import { ANSWER_MODES, RESULTS, type Exercise, type ExerciseKind } from '../exercises/types.ts';
 import { CLIP_FORMS, type Line } from '../listening.ts';
 import { LEVELS } from '../levels.ts';
+import { PURPOSES, QUALITIES, type Cast, type Problem } from '../natural.ts';
 import { NOTE_KINDS, type Gloss, type Length } from '../reading.ts';
 import { TEACHER_STYLES } from '../teacher-styles.ts';
 import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
@@ -56,6 +57,8 @@ export const result = pgEnum('result', RESULTS);
 export const clipForm = pgEnum('clip_form', CLIP_FORMS);
 /** done: shown by what they did. claimed: they say so. skipped: they do not want it. */
 export const unitState = pgEnum('unit_state', ['done', 'claimed', 'skipped']);
+export const quality = pgEnum('quality', QUALITIES);
+export const purpose = pgEnum('purpose', PURPOSES);
 
 export const languages = pgTable('languages', {
 	/** BCP 47 tag, also used as the HTML `lang` of words in this language. */
@@ -601,8 +604,58 @@ export const sounds = pgTable(
 		key: text().primaryKey(),
 		sound: bytes().notNull(),
 		size: integer().notNull(),
+		/** Somebody has paid for it, so it goes last. */
+		isPaid: boolean().notNull().default(false),
 		/** Right to about a day. */
 		usedAt: timestamp({ withTimezone: true }).notNull().defaultNow()
 	},
 	(table) => [index().on(table.usedAt)]
+);
+
+/** Keys of people for services they pay for. Encrypted, see secrets.ts. */
+export const apiKeys = pgTable(
+	'api_keys',
+	{
+		userId: uuid()
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		/** Only "elevenlabs" so far. */
+		provider: text().notNull(),
+		sealed: bytes().notNull(),
+		createdAt: createdAt()
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.provider] })]
+);
+
+/** How somebody wants to use the voices of ElevenLabs. Stays when the key goes. */
+export const naturalVoices = pgTable('natural_voices', {
+	userId: uuid()
+		.primaryKey()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	quality: quality().notNull().default('best'),
+	/** By language, as chosen by them or by the app. */
+	casts: jsonb().$type<Record<string, Cast>>().notNull().default({}),
+	/** In dollars a month, at list prices. */
+	monthLimit: integer().notNull().default(2),
+	/** Why it did not work the last time. */
+	problem: text().$type<Problem>(),
+	/** Whether they know about the problem. */
+	isTold: boolean().notNull().default(true)
+});
+
+/** What somebody has bought with their key, by day. */
+export const purchases = pgTable(
+	'purchases',
+	{
+		userId: uuid()
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		day: date({ mode: 'string' }).notNull(),
+		purpose: purpose().notNull(),
+		model: text().notNull(),
+		calls: integer().notNull().default(0),
+		characters: integer().notNull().default(0),
+		seconds: doublePrecision().notNull().default(0)
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.day, table.purpose, table.model] })]
 );

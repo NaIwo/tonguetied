@@ -11,13 +11,13 @@ import {
 } from '#lib/server/session.ts';
 import { uploadMax } from '#lib/server/uploads.ts';
 import { keepUsage } from '#lib/server/usage.ts';
-import { isVoiceUp } from '#lib/server/voice/voice.ts';
+import { isLocalUp } from '#lib/server/voice/local.ts';
 
 export const init: ServerInit = async () => {
 	await migrate();
 	keepUsage();
 	// The answer is there when the first page needs it.
-	isVoiceUp();
+	isLocalUp();
 	// Open database connections would otherwise keep the process alive until it is killed.
 	process.on('sveltekit:shutdown', closeDb);
 	// Replies in progress keep pages connected, and the server waits for those before it stops.

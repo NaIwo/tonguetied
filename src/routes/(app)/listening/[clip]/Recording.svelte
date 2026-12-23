@@ -29,7 +29,9 @@
 
 	const tape = new Tape();
 	const spoken = $derived(
-		lines.map(({ text, spoken, voice }): Spoken => ({ text: spoken || text, language: lang, voice }))
+		lines.map(({ text, spoken, voice }): Spoken => ({
+			...{ text: spoken || text, language: lang, voice, purpose: 'recording' }
+		}))
 	);
 	$effect(() => {
 		const [written, isComplete] = [spoken, data.lines.length > 0];
@@ -263,7 +265,7 @@
 			<noscript>
 				<ol class="sounds" aria-label="Lines">
 					{#each spoken as line, index (index)}
-						<li><audio controls preload="none" src={addressOf(line)}></audio></li>
+						<li><audio controls preload="none" src={addressOf(line, data.voice.tag)}></audio></li>
 					{/each}
 				</ol>
 			</noscript>

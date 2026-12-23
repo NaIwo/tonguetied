@@ -1,0 +1,333 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GOOD_KEY, startFakeElevenLabs, VOICES } from '../../../test/fake-elevenlabs.ts';
+import { startFakeVoice } from '../../../test/fake-voice.ts';
+import { closeDb, db, migrate } from '../db.ts';
+import type { AccountVoice } from '../elevenlabs.ts';
+import { apiKeys, naturalVoices, purchases, sounds, users } from '../schema.ts';
+import { castFor } from './cast.ts';
+import { costOf, giveBack, reserve, spentThisMonth } from './costs.ts';
+import { getAccount, getNatural, markTold, modelOf, removeKey, saveKey, setNatural } from './natural.ts';
+import { getVoice, prepareSounds, soundOf } from './voice.ts';
+
+let natural: Awaited<ReturnType<typeof startFakeElevenLabs>>;
+let local: Awaited<ReturnType<typeof startFakeVoice>>;
+const log = vi.spyOn(console, 'error');
+
+beforeAll(async () => {
+	await migrate();
+	[natural, local] = await Promise.all([startFakeElevenLabs(), startFakeVoice()]);
+});
+afterAll(async () => {
+	vi.unstubAllEnvs();
+	await Promise.all([natural.close(), local.close(), closeDb()]);
+});
+beforeEach(async () => {
+	vi.stubEnv('ELEVENLABS_URL', natural.url);
+	vi.stubEnv('VOICE_URL', local.url);
+	vi.stubEnv('TONGUETIED_SECRET', 'only for tests');
+	natural.said.length = natural.asked.length = local.heard.length = 0;
+	natural.voices = VOICES;
+	natural.until = Promise.resolve();
+	log.mockReset().mockImplementation(() => {});
+	await db.delete(sounds);
+});
+
+async function somebody(key?: string) {
+	const username = randomUUID();
+	const [user] = await db
+		.insert(users)
+		.values({ username, usernameKey: username, name: 'x', passwordHash: 'x' })
+		.returning({ id: users.id });
+	if (key) await saveKey(user!.id, key, 'es');
+	return user!.id;
+}
+const line = (text: string, more = {}) => ({ text, language: 'es', ...more });
+/** Who has read what, as the fakes write it into their sounds. */
+async function hear(userId: string, text: string, more = {}, mayBuy = true) {
+	const heard = await soundOf(userId, line(text, more), mayBuy);
+	return typeof heard === 'string' ? heard : String(heard.sound.subarray(10, 10 + (heard.sound[9] ?? 0)));
+}
+const settings = { quality: 'best' as const, monthLimit: 2, language: 'es', cast: null };
+const problemOf = async (userId: string) => (await getNatural(userId))?.problem;
+
+describe('a key', () => {
+	it('is kept so that nobody else can read it, and finds voices', async () => {
+		const ola = await somebody(GOOD_KEY);
+		const [row] = await db.select().from(apiKeys).where(eq(apiKeys.userId, ola));
+		expect(row?.sealed.includes(GOOD_KEY)).toBe(false);
+		expect(await getNatural(ola)).toMatchObject({
+			...{ key: GOOD_KEY, quality: 'best', monthLimit: 2, problem: null },
+			casts: {
+				es: {
+					woman: { id: 'Lucia0000000000', name: 'Lucía' },
+					man: { id: 'Pablo0000000000', name: 'Pablo' },
+					'other-woman': { id: 'Marta0000000000', name: 'Marta' },
+					'other-man': { id: 'Adam0000000000', name: 'Adam' }
+				}
+			}
+		});
+		// Nothing of this was paid for.
+		expect(natural.said).toEqual([]);
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	it('is of no use to somebody else, even inside of the database', async () => {
+		const [ola, jan] = [await somebody(GOOD_KEY), await somebody('sk_test_of_another_one')];
+		const [row] = await db.select().from(apiKeys).where(eq(apiKeys.userId, ola));
+		await db.update(apiKeys).set({ sealed: row!.sealed }).where(eq(apiKeys.userId, jan));
+		expect((await getNatural(jan))?.key).toBeNull();
+		expect(await hear(jan, 'Hola')).toBe('woman: Hola');
+		expect(natural.said).toEqual([]);
+	});
+
+	it('has to be entered again when the secret of the server has changed', async () => {
+		const ola = await somebody(GOOD_KEY);
+		vi.stubEnv('TONGUETIED_SECRET', 'another');
+		expect(await getNatural(ola)).toMatchObject({ key: null });
+		expect(await getVoice(ola)).toMatchObject({ isNatural: false, problem: null });
+		expect(await hear(ola, 'Hola')).toBe('woman: Hola');
+		await saveKey(ola, GOOD_KEY, 'es');
+		expect(await hear(ola, 'Hola')).toBe('Lucia: Hola');
+	});
+
+	it('is not kept if it does not work', async () => {
+		const ola = await somebody();
+		await expect(saveKey(ola, 'sk_test_unknown_key', 'es')).rejects.toMatchObject({ failure: 'key' });
+		await expect(saveKey(ola, 'sk_test_no_voices__', 'es')).rejects.toMatchObject({ failure: 'permission' });
+		expect(await getNatural(ola)).toBeNull();
+		await saveKey(ola, 'sk_test_no_balance_', 'es');
+		expect((await getAccount(ola, (await getNatural(ola))!))?.balance).toBeNull();
+	});
+
+	it('goes with the account, and the choices stay when only the key goes', async () => {
+		const ola = await somebody(GOOD_KEY);
+		await setNatural(ola, { ...settings, monthLimit: 7 });
+		await removeKey(ola);
+		expect(await getNatural(ola)).toBeNull();
+		expect(await hear(ola, 'Hola')).toBe('woman: Hola');
+		await saveKey(ola, GOOD_KEY, 'es');
+		expect((await getNatural(ola))?.monthLimit).toBe(7);
+		await hear(ola, 'Hola');
+		await db.delete(users).where(eq(users.id, ola));
+		for (const table of [apiKeys, naturalVoices, purchases])
+			expect(await db.$count(table, eq(table.userId, ola))).toBe(0);
+	});
+});
+
+describe('reading with a key', () => {
+	it('pays for a line once', async () => {
+		const ola = await somebody(GOOD_KEY);
+		const twice = await Promise.all([hear(ola, 'Buenos días'), hear(ola, 'Buenos días')]);
+		expect(twice).toEqual(Array(2).fill('Lucia: Buenos días'));
+		expect(await hear(ola, 'Buenos días')).toBe('Lucia: Buenos días');
+		expect(natural.said).toEqual([
+			{ key: GOOD_KEY, voice: 'Lucia0000000000', text: 'Buenos días', model: 'eleven_v4', language: 'es' }
+		]);
+		expect(local.heard).toEqual([]);
+		expect(await spentThisMonth(ola)).toBe(11 * 80);
+		await hear(ola, 'Buenos días', { voice: 'man' });
+		expect(natural.said).toHaveLength(2);
+		expect(await db.$count(sounds, eq(sounds.isPaid, true))).toBe(2);
+	});
+
+	it('never costs anybody else anything', async () => {
+		const [ola, jan] = [await somebody(GOOD_KEY), await somebody()];
+		expect(await hear(jan, 'Hola')).toBe('woman: Hola');
+		expect(natural.said).toEqual([]);
+		expect(await hear(ola, 'Hola')).toBe('Lucia: Hola');
+		// What she has paid for is not what he has chosen.
+		expect(await hear(jan, 'Hola')).toBe('woman: Hola');
+		expect(await getVoice(jan)).toMatchObject({ isNatural: false });
+		expect(await spentThisMonth(jan)).toBe(0);
+	});
+
+	it('uses the cheaper model, or none', async () => {
+		const ola = await somebody(GOOD_KEY);
+		const before = await getVoice(ola);
+		await setNatural(ola, { ...settings, quality: 'cheap' });
+		await hear(ola, 'Hola');
+		expect(natural.said[0]).toMatchObject({ model: 'eleven_flash_v2_5', language: 'es' });
+		expect(await spentThisMonth(ola)).toBe(4 * 40);
+		const cheap = await getVoice(ola);
+		expect(cheap.tag).not.toBe(before.tag);
+		await setNatural(ola, { ...settings, quality: 'off' });
+		expect(await hear(ola, 'Hola')).toBe('woman: Hola');
+		expect((await getVoice(ola)).tag).toBe((await getVoice(await somebody())).tag);
+	});
+
+	it('reads with the voices they have chosen, and lets this computer read for the others', async () => {
+		const ola = await somebody(GOOD_KEY);
+		await setNatural(ola, { ...settings, cast: { woman: { id: 'Marta0000000000', name: 'Marta' } } });
+		expect(await hear(ola, 'Hola')).toBe('Marta: Hola');
+		const his = await soundOf(ola, line('Hola', { voice: 'man' }));
+		expect(his).toMatchObject({ isStandIn: false });
+		expect(await hear(ola, 'Hola', { voice: 'man' })).toBe('man: Hola');
+		expect(await hear(ola, 'Hola', { as: 'Rachel0000000000', purpose: 'trial' })).toBe('Rachel: Hola');
+	});
+
+	it('finds voices for another language when it is needed', async () => {
+		const ola = await somebody(GOOD_KEY);
+		expect(await hear(ola, 'Guten Tag', { language: 'de' })).toBe('Lucia: Guten Tag');
+		expect(Object.keys((await getNatural(ola))?.casts ?? {}).toSorted()).toEqual(['de', 'es']);
+	});
+
+	it('waits for voices in an account that has none', async () => {
+		const ola = await somebody('sk_test_empty_account');
+		expect(await hear(ola, 'Hola')).toBe('woman: Hola');
+		expect(await soundOf(ola, line('Hola'))).toMatchObject({ isStandIn: true });
+		expect(natural.said).toEqual([]);
+	});
+
+	it('buys nothing for a page that is not ours, and nothing ahead of time', async () => {
+		const ola = await somebody(GOOD_KEY);
+		expect(await hear(ola, 'Hola', {}, false)).toBe('woman: Hola');
+		await prepareSounds(ola, [line('uno'), line('dos')]);
+		expect(natural.said).toEqual([]);
+		await hear(ola, 'Hola');
+		expect(await hear(ola, 'Hola', {}, false)).toBe('Lucia: Hola');
+	});
+});
+
+describe('when it does not work', () => {
+	const troubles = {
+		sk_test_no_credits_: 'credits',
+		sk_test_no_reading_: 'permission',
+		sk_test_free_plan__: 'refused',
+		sk_test_busy_______: null,
+		sk_test_broken_____: null
+	};
+	for (const [key, problem] of Object.entries(troubles))
+		it(`has this computer read: ${key}`, async () => {
+			const ola = await somebody(key);
+			expect(await soundOf(ola, line('Hola'))).toMatchObject({ isStandIn: true });
+			// Players ask for the same sound several times.
+			expect(await hear(ola, 'Hola')).toBe('woman: Hola');
+			expect(natural.said).toHaveLength(1);
+			expect(await spentThisMonth(ola)).toBe(0);
+			expect(await problemOf(ola)).toBe(problem);
+			expect((await getVoice(ola)).problem).toBe(problem);
+			await markTold(ola);
+			await hear(ola, 'Adiós');
+			expect((await getVoice(ola)).problem).toBeNull();
+			expect(JSON.stringify(log.mock.calls)).not.toContain(key);
+			expect(JSON.stringify(log.mock.calls)).not.toContain('Hola');
+		});
+
+	it('stops asking with a key that must not read, until something changes', async () => {
+		const ola = await somebody('sk_test_no_reading_');
+		await hear(ola, 'Hola');
+		expect(modelOf((await getNatural(ola))!)).toBeNull();
+		await setNatural(ola, settings);
+		expect(modelOf((await getNatural(ola))!)).toBe('eleven_v4');
+		await saveKey(ola, GOOD_KEY, 'es');
+		expect(await hear(ola, 'Hola')).toBe('Lucia: Hola');
+	});
+
+	it('does not pretend that another voice is the one being tried out', async () => {
+		expect(await hear(await somebody('sk_test_free_plan__'), 'Hola', { as: 'Lucia0000000000' })).toBe('silent');
+	});
+
+	it('does not wait for long, and still keeps what was paid for', async () => {
+		const ola = await somebody(GOOD_KEY);
+		let go = () => {};
+		natural.until = new Promise<void>((resolve) => (go = resolve));
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		const first = hear(ola, 'despacio');
+		await vi.waitFor(() => expect(natural.said).toHaveLength(1));
+		await vi.advanceTimersByTimeAsync(12_000);
+		vi.useRealTimers();
+		expect(await first).toBe('woman: despacio');
+		go();
+		await vi.waitFor(async () => expect(await hear(ola, 'despacio')).toBe('Lucia: despacio'));
+		expect(natural.said).toHaveLength(1);
+	});
+
+	it('does not buy the same nothing again', async () => {
+		const ola = await somebody(GOOD_KEY);
+		expect(await hear(ola, 'nothing')).toBe('woman: nothing');
+		await db.delete(sounds);
+		expect(await hear(ola, 'nothing')).toBe('woman: nothing');
+		expect(natural.said).toHaveLength(1);
+		expect(await spentThisMonth(ola)).toBe(7 * 80);
+	});
+
+	it('goes on without ElevenLabs, and still has what was paid for', async () => {
+		const ola = await somebody(GOOD_KEY);
+		await hear(ola, 'antes');
+		vi.stubEnv('ELEVENLABS_URL', 'http://127.0.0.1:9');
+		expect(await hear(ola, 'antes')).toBe('Lucia: antes');
+		expect(await hear(ola, 'después')).toBe('woman: después');
+		expect(await problemOf(ola)).toBeNull();
+	});
+});
+
+describe('the limit', () => {
+	const tenth = { purpose: 'reading', model: 'eleven_v4', characters: 2500 } as const;
+
+	it('is never passed, not even by many at once', async () => {
+		const ola = await somebody(GOOD_KEY);
+		await setNatural(ola, { ...settings, monthLimit: 1 });
+		const all = await Promise.all(Array.from({ length: 12 }, () => reserve(ola, tenth)));
+		expect(all.filter(Boolean)).toHaveLength(5);
+		expect(await spentThisMonth(ola)).toBe(1_000_000);
+		expect(await hear(ola, 'Hola')).toBe('woman: Hola');
+		expect(natural.said).toEqual([]);
+		expect((await getVoice(ola)).problem).toBe('limit');
+		// Said once, however often it happens.
+		await markTold(ola);
+		await hear(ola, 'Adiós');
+		expect((await getVoice(ola)).problem).toBeNull();
+		await setNatural(ola, { ...settings, monthLimit: 2 });
+		expect(await hear(ola, 'Otra vez')).toBe('Lucia: Otra vez');
+	});
+
+	it('starts again with every month', async () => {
+		const ola = await somebody(GOOD_KEY);
+		await reserve(ola, tenth);
+		await db.update(purchases).set({ day: '2026-01-31' }).where(eq(purchases.userId, ola));
+		expect(await spentThisMonth(ola)).toBe(0);
+	});
+
+	it('counts what was bought by day and by what it was for', async () => {
+		const ola = await somebody(GOOD_KEY);
+		await hear(ola, 'uno');
+		await hear(ola, 'dos', { purpose: 'recording' });
+		await hear(ola, 'tres', { purpose: 'recording' });
+		await reserve(ola, { purpose: 'hearing', model: 'scribe_v3', seconds: 9 });
+		await giveBack(ola, { purpose: 'reading', model: 'eleven_v4', characters: 3 });
+		const rows = await db.select().from(purchases).where(eq(purchases.userId, ola)).orderBy(purchases.purpose);
+		expect(rows.map(({ purpose, calls, characters, seconds }) => [purpose, calls, characters, seconds])).toEqual([
+			...[['reading', 0, 0, 0], ['recording', 2, 7, 0], ['hearing', 1, 0, 9]]
+		]);
+		expect(costOf({ model: 'scribe_v3', seconds: 3600 })).toBe(200_000);
+		expect(costOf({ model: 'gone', characters: 10 })).toBe(800);
+		expect(await reserve(await somebody(), tenth)).toBe(false);
+	});
+});
+
+describe('castFor', () => {
+	const voice = (id: string, more: Partial<AccountVoice> = {}): AccountVoice => ({
+		...{ id, name: id.toUpperCase(), gender: 'female', language: 'en', verified: [], isLeaving: false },
+		...more
+	});
+	const ids = (...all: Parameters<typeof castFor>) =>
+		Object.fromEntries(Object.entries(castFor(...all)).map(([role, { id }]) => [role, id]));
+
+	it('prefers those who speak the language, and avoids those who leave', () => {
+		const voices = [
+			...[voice('old', { language: 'es', isLeaving: true }), voice('plain'), voice('checked', { verified: ['es-MX'] })],
+			...[voice('native', { language: 'es' }), voice('x', { gender: null })]
+		];
+		expect(ids(voices, 'es')).toEqual({ woman: 'native', 'other-woman': 'checked' });
+		expect(ids(voices, 'it')).toEqual({ woman: 'plain', 'other-woman': 'checked' });
+	});
+
+	it('keeps what was chosen, as long as it is there', () => {
+		const voices = [voice('a', { language: 'es' }), voice('b')];
+		const chosen = { woman: { id: 'b', name: 'B' }, man: { id: 'gone', name: 'Gone' } };
+		expect(ids(voices, 'es', chosen)).toEqual({ woman: 'b', 'other-woman': 'a' });
+		expect(ids([], 'es')).toEqual({});
+	});
+});

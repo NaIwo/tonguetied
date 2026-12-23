@@ -6,6 +6,7 @@ import type { Spoken } from '../../speech.ts';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
 import { startJob } from '../jobs.ts';
 import { learnerOfCourse } from '../learner.ts';
+import { describeError } from '../log.ts';
 import { describeUnit, getPath } from '../path.ts';
 import { addExercises, createRound } from '../practice/rounds.ts';
 import { getPracticeSettings } from '../users.ts';
@@ -82,9 +83,8 @@ export const startClip = (clip: Clip) =>
 					const finished = written.slice(0, written.lastIndexOf('\n') + 1);
 					const { title, situation, lines } = readScript(finished, asker);
 					if (lines.length === prepared) return;
-					void prepareSounds(
-						lines.slice(prepared).map((line) => spokenOf(line, learner.learning.code))
-					);
+					const more = lines.slice(prepared).map((line) => spokenOf(line, learner.learning.code));
+					prepareSounds(learner.userId, more).catch((error) => console.error(describeError(error)));
 					prepared = lines.length;
 					report({ title, situation, lines });
 				}

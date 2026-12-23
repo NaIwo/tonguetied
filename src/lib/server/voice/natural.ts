@@ -1,0 +1,297 @@
+// The voices of ElevenLabs, for people with a key of their own, who alone pay for them. Whatever goes
+// wrong here, this computer reads instead, see voice.ts.
+import { createHash } from 'node:crypto';
+import { and, eq, sql } from 'drizzle-orm';
+import type { Cast, Problem, Purpose, Quality } from '../../natural.ts';
+import type { Spoken } from '../../speech.ts';
+import { db } from '../db.ts';
+import {
+	ElevenLabsError,
+	getBalance,
+	listVoices,
+	speak,
+	type AccountVoice,
+	type Balance
+} from '../elevenlabs.ts';
+import { describeError } from '../log.ts';
+import { apiKeys, naturalVoices } from '../schema.ts';
+import { seal, unseal } from '../secrets.ts';
+import { castFor } from './cast.ts';
+import { giveBack, reserve } from './costs.ts';
+import { asSound } from './sound.ts';
+
+const PROVIDER = 'elevenlabs';
+/** Both can be told the language, without which a lone word is read as if it were English. */
+const MODELS: Record<Exclude<Quality, 'off'>, string> = {
+	best: 'eleven_v4',
+	cheap: 'eleven_flash_v2_5'
+};
+
+export type Natural = Omit<typeof naturalVoices.$inferSelect, 'userId'> & {
+	/** Null if it has to be entered again, as it cannot be read any more. */
+	key: string | null;
+	since: Date;
+};
+
+const placeOf = (userId: string) => ({ userId, purpose: PROVIDER });
+
+/** Null for those without a key. The key itself must not leave the server. */
+export async function getNatural(userId: string): Promise<Natural | null> {
+	const [row] = await db
+		.select({ sealed: apiKeys.sealed, since: apiKeys.createdAt, settings: naturalVoices })
+		.from(apiKeys)
+		.innerJoin(naturalVoices, eq(naturalVoices.userId, apiKeys.userId))
+		.where(and(eq(apiKeys.userId, userId), eq(apiKeys.provider, PROVIDER)));
+	if (!row) return null;
+	const { userId: _, ...settings } = row.settings;
+	return { ...settings, since: row.since, key: unseal(row.sealed, placeOf(userId)) };
+}
+
+/** These stay until something about the key has changed. */
+const isLasting = (problem: Problem | null) => problem === 'key' || problem === 'permission';
+
+/** The model to read with, or null if this computer is to read. */
+export const modelOf = ({ key, quality, problem }: Natural) =>
+	key && quality !== 'off' && !isLasting(problem) ? MODELS[quality] : null;
+
+/** Other voices must not have the address of these, as browsers keep sounds for long. */
+export const tagOf = (natural: Natural) =>
+	createHash('sha256').update(JSON.stringify([modelOf(natural), natural.casts])).digest('hex').slice(0, 8);
+
+/** What somebody does not have to be asked again. Only ever for a while. */
+class Memory<Value> {
+	#entries = new Map<string, { value: Value; until: number }>();
+	get(name: string) {
+		const entry = this.#entries.get(name);
+		if (entry && entry.until > Date.now()) return entry.value;
+		this.#entries.delete(name);
+	}
+	set(name: string, value: Value, time: number) {
+		// The oldest comes first.
+		for (const [other, { until }] of this.#entries)
+			if (until <= Date.now() || this.#entries.size > 1000) this.#entries.delete(other);
+		this.#entries.set(name, { value, until: Date.now() + time });
+	}
+	forget(start: string) {
+		for (const name of this.#entries.keys()) if (name.startsWith(start)) this.#entries.delete(name);
+	}
+}
+
+const SECOND = 1000;
+/** For so long nothing is asked for after it did not work, or every tap would wait in vain. */
+const RESTS: Partial<Record<ElevenLabsError['failure'], number>> = {
+	credits: 10 * 60 * SECOND,
+	unreachable: 60 * SECOND,
+	busy: 5 * SECOND
+};
+/** A line that did not come in time stays with this computer: players fetch it in several parts. */
+const LINE_RESTS = 30 * SECOND;
+const resting = new Memory<true>();
+const accounts = new Memory<Account>();
+
+function forget(userId: string) {
+	resting.forget(userId);
+	accounts.forget(userId);
+}
+
+/** Tells them the next time a page is loaded, but not twice about the same. */
+const note = (userId: string, problem: Problem) =>
+	db
+		.update(naturalVoices)
+		.set({ problem, isTold: false })
+		.where(and(eq(naturalVoices.userId, userId), sql`${naturalVoices.problem} is distinct from ${problem}`));
+
+const PROBLEM_OF: Partial<Record<ElevenLabsError['failure'], Problem>> = {
+	key: 'key',
+	permission: 'permission',
+	credits: 'credits',
+	refused: 'refused'
+};
+
+export type Account = {
+	voices: AccountVoice[];
+	balance: Balance | null;
+};
+
+/** Looks into the account. Costs nothing. */
+const lookAt = async (key: string): Promise<Account> => {
+	const [voices, balance] = await Promise.all([listVoices(key), getBalance(key)]);
+	return { voices, balance };
+};
+
+/** Null when ElevenLabs does not answer. */
+export async function getAccount(userId: string, { key }: Natural): Promise<Account | null> {
+	const known = accounts.get(userId);
+	if (known) return known;
+	if (!key) return null;
+	try {
+		const account = await lookAt(key);
+		accounts.set(userId, account, 60 * SECOND);
+		return account;
+	} catch (error) {
+		console.error(describeError(error));
+		if (error instanceof ElevenLabsError) {
+			resting.set(userId, true, RESTS[error.failure] ?? 60 * SECOND);
+			if (error.failure === 'key') await note(userId, 'key');
+		}
+		return null;
+	}
+}
+
+/** Keeps a key if it works, and finds voices for a language. Throws an ElevenLabsError if not. */
+export async function saveKey(userId: string, key: string, language: string) {
+	const account = await lookAt(key);
+	const sealed = seal(key, placeOf(userId));
+	await db.transaction(async (tx) => {
+		const createdAt = new Date();
+		await tx
+			.insert(apiKeys)
+			.values({ userId, provider: PROVIDER, sealed, createdAt })
+			.onConflictDoUpdate({ target: [apiKeys.userId, apiKeys.provider], set: { sealed, createdAt } });
+		const [before] = await tx.select().from(naturalVoices).where(eq(naturalVoices.userId, userId));
+		// It may be another account, with other voices.
+		const languages = new Set([...Object.keys(before?.casts ?? {}), language]);
+		const casts: Record<string, Cast> = {};
+		for (const one of languages) {
+			const cast = castFor(account.voices, one, before?.casts[one]);
+			if (Object.keys(cast).length) casts[one] = cast;
+		}
+		const quality = before && before.quality !== 'off' ? before.quality : 'best';
+		const settings = { quality, casts, problem: null, isTold: true };
+		await tx
+			.insert(naturalVoices)
+			.values({ userId, ...settings })
+			.onConflictDoUpdate({ target: naturalVoices.userId, set: settings });
+	});
+	forget(userId);
+	accounts.set(userId, account, 60 * SECOND);
+}
+
+export async function removeKey(userId: string) {
+	await db.delete(apiKeys).where(and(eq(apiKeys.userId, userId), eq(apiKeys.provider, PROVIDER)));
+	forget(userId);
+}
+
+export async function setNatural(
+	userId: string,
+	{ quality, monthLimit, language, cast }: { quality: Quality; monthLimit: number; language: string; cast: Cast | null }
+) {
+	await db
+		.update(naturalVoices)
+		.set({
+			...{ quality, monthLimit, problem: null, isTold: true },
+			...(cast && { casts: withCast(language, cast) })
+		})
+		.where(eq(naturalVoices.userId, userId));
+	forget(userId);
+}
+const withCast = (language: string, cast: Cast) =>
+	sql`${naturalVoices.casts} || jsonb_build_object(${language}::text, ${JSON.stringify(cast)}::jsonb)`;
+
+export const markTold = (userId: string) =>
+	db.update(naturalVoices).set({ isTold: true }).where(eq(naturalVoices.userId, userId));
+
+/** For a language they have not had anything read in. */
+async function findCast(userId: string, natural: Natural, language: string) {
+	const account = resting.get(userId) ? null : await getAccount(userId, natural);
+	const cast = castFor(account?.voices ?? [], language);
+	// There may be some later.
+	if (!Object.keys(cast).length) return null;
+	await db
+		.update(naturalVoices)
+		.set({ casts: withCast(language, cast) })
+		.where(eq(naturalVoices.userId, userId));
+	return cast;
+}
+
+export type Offer = {
+	userId: string;
+	/** Of the sound. The same for everybody who has it read by the same voice. */
+	key: string;
+	/** Whether something is known to have gone wrong since the last time. */
+	hadProblem: boolean;
+	secret: string;
+	speech: Parameters<typeof speak>[1];
+	purpose: Purpose;
+};
+
+/**
+ * What it takes to have a line read with their key. Buys nothing yet. Null if this computer is to
+ * read, `unknown` if it only does so for now.
+ */
+export async function offerFor(
+	userId: string,
+	{ text, language, voice = 'woman', as, purpose = 'reading' }: Spoken
+): Promise<Offer | 'unknown' | null> {
+	const natural = await getNatural(userId);
+	const model = natural && modelOf(natural);
+	if (!natural?.key || !model) return null;
+	const cast = natural.casts[language] ?? (await findCast(userId, natural, language));
+	if (!cast && !as) return 'unknown';
+	const id = as ?? cast?.[voice]?.id;
+	if (!id) return null;
+	const key = createHash('sha256').update(JSON.stringify([PROVIDER, model, language, id, text])).digest('hex');
+	const speech = { text, language, voice: id, model };
+	return { userId, key, hadProblem: natural.problem !== null, secret: natural.key, speech, purpose };
+}
+
+const buying = new Map<string, Promise<Buffer | null>>();
+/** Nobody waits longer. What was asked for is still kept once it is there, as it has been paid for. */
+const PATIENCE = 12 * SECOND;
+
+/** Null when it cannot be had now. */
+export async function buy(offer: Offer, keep: (sound: Buffer) => Promise<unknown>): Promise<Buffer | null> {
+	const { userId, key } = offer;
+	const name = `${userId}:${key}`;
+	if (resting.get(userId) || resting.get(`${userId}:${offer.speech.voice}`) || resting.get(name)) return null;
+	let purchase = buying.get(name);
+	if (!purchase) {
+		purchase = pay(offer, keep).finally(() => buying.delete(name));
+		buying.set(name, purchase);
+	}
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<null>((resolve) => {
+		timer = setTimeout(resolve, PATIENCE, null);
+	});
+	const sound = await Promise.race([purchase, late]).finally(() => clearTimeout(timer));
+	if (!sound && !resting.get(name)) resting.set(name, true, LINE_RESTS);
+	return sound;
+}
+
+async function pay({ userId, key, secret, speech, purpose, hadProblem }: Offer, keep: (sound: Buffer) => Promise<unknown>) {
+	const purchase = { purpose, model: speech.model, characters: speech.text.length };
+	try {
+		if (!(await reserve(userId, purchase))) {
+			await note(userId, 'limit');
+			return null;
+		}
+	} catch (error) {
+		// Better not to buy anything than to lose count.
+		console.error(describeError(error));
+		return null;
+	}
+	try {
+		const parts = await Array.fromAsync(await speak(secret, speech));
+		const sound = asSound(Buffer.concat(parts));
+		await keep(sound);
+		if (hadProblem)
+			await db.update(naturalVoices).set({ problem: null, isTold: true }).where(eq(naturalVoices.userId, userId));
+		return sound;
+	} catch (error) {
+		console.error(describeError(error));
+		if (!(error instanceof ElevenLabsError)) {
+			// Paid for, and nothing to hear. It would be the same again.
+			resting.set(`${userId}:${key}`, true, 60 * 60 * SECOND);
+			return null;
+		}
+		const { failure, mayBePaid } = error;
+		const rest = RESTS[failure];
+		if (rest) resting.set(userId, true, rest);
+		if (failure === 'refused') resting.set(`${userId}:${speech.voice}`, true, 10 * 60 * SECOND);
+		const problem = PROBLEM_OF[failure];
+		await Promise.all([!mayBePaid && giveBack(userId, purchase), problem && note(userId, problem)]).catch((error) =>
+			console.error(describeError(error))
+		);
+		return null;
+	}
+}
