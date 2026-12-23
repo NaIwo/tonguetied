@@ -658,7 +658,9 @@ it('has something to listen to, with exercises', async () => {
 	expect((await answer({ number: '1' })).status).toBe(400);
 	expect((await answer({ number: '1', answer: 'A table' })).html).toContain('Right');
 	expect((await answer({ number: '2', answer0: 'nueve', answer1: '5' })).html).toContain('Not quite');
-	expect((await answer({ number: '3', skip: '1' })).html).toContain('Not quite');
+	const skipped = (await answer({ number: '3', skip: '1' })).html;
+	expect(skipped).toContain('data-next');
+	expect(skipped).not.toContain('Not quite');
 	expect((await browser.get(clip)).html).toContain('Dictation');
 	expect((await answer({ number: '4', answer: 'vale vale' })).html).toContain('Mine is right too');
 	expect((await browser.post(`${clip}?/dispute`, { number: '4' })).html).toContain('People say both.');
