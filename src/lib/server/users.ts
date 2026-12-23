@@ -90,7 +90,7 @@ export type WordSettings = Pick<
 	'cardDirection' | 'newPerDay' | 'reviewsPerDay' | 'retention'
 >;
 
-export const setWordSettings = (id: string, settings: WordSettings) =>
+export const setWordSettings = (id: string, settings: Partial<WordSettings>) =>
 	db.update(users).set(settings).where(eq(users.id, id));
 
 export type PracticeSettings = Pick<

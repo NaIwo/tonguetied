@@ -12,9 +12,11 @@
 	};
 	let { text, language, as }: Props = $props();
 
+	/** By itself, as other lines would stop the sound whenever the page gets its data again. */
+	const voice = $derived(as?.id);
 	const lines = $derived(
 		linesOf(text, language).map((text): Spoken => ({
-			...{ text, language, ...(as && { as: as.id }) }
+			...{ text, language, ...(voice && { as: voice }) }
 		}))
 	);
 	const state = $derived(player.lines === lines ? player.state : 'idle');

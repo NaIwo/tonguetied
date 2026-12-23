@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Form from '#lib/components/Form.svelte';
 	import Page from '#lib/components/Page.svelte';
-	import Save from '#lib/components/Save.svelte';
 	import Segments from '#lib/components/Segments.svelte';
 	import { MODE_NAMES, PRACTICE_KINDS, ROUND_LENGTHS } from '#lib/exercises/types.ts';
 	import type { PageProps } from './$types';
@@ -16,8 +15,8 @@
 
 <Page title="Practice" back={{ href: '/settings', name: 'Settings' }} narrow>
 	<div class="panel">
-		<Form>
-			{#snippet children(pending)}
+		<Form saves>
+			{#snippet children()}
 				<Segments name="mode" label="Answers" options={MODE_NAMES} value={settings.answerMode} />
 				<Segments
 					name="length"
@@ -44,7 +43,6 @@
 					{/each}
 				</fieldset>
 				{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
-				<Save label="Save" {pending} saved={form?.saved} />
 			{/snippet}
 		</Form>
 	</div>

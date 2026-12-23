@@ -23,6 +23,5 @@ export const actions: Actions = {
 		const strictAccents = field(data, 'accents') === 'on';
 		const { id } = requireUser(locals);
 		await setPracticeSettings(id, { answerMode, roundLength, strictAccents, unwantedKinds });
-		return { saved: true };
 	}
 };
