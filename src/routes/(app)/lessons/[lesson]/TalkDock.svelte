@@ -1,7 +1,7 @@
 <script lang="ts">
 	// While they talk, there is nothing they have to press. This is for when they want something else:
-	// to hear it slower, to pause, to type or to end it.
-	import { onMount, tick, type Snippet } from 'svelte';
+	// to hear it slower, to pause, to write or to end it.
+	import { onMount, type Snippet } from 'svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Undelivered from '#lib/components/Undelivered.svelte';
@@ -44,16 +44,21 @@
 		if (!answer.isOn) answer.from(0);
 	}
 
+	function open() {
+		talk.begin(talk.first);
+		void conversation?.open();
+	}
+
 	let pausing = $state<HTMLButtonElement>();
 	let opening = $state<HTMLButtonElement>();
-	export const focus = () => (pausing?.disabled ? opening : pausing)?.focus({ preventScroll: true });
-	/** The button they have pressed is not there any more. */
-	async function press(what: () => unknown) {
-		void what();
-		await tick();
-		focus();
-	}
+	export const focus = () => (isPaused ? opening : pausing)?.focus({ preventScroll: true });
 	onMount(focus);
+	$effect(() => {
+		void isPaused;
+		// The button they have pressed cannot be pressed any more.
+		const { activeElement } = document;
+		if (activeElement === document.body || activeElement === pausing) focus();
+	});
 </script>
 
 <!-- It never listens where nobody sees it. -->
@@ -79,13 +84,14 @@
 		<p class="error" role="alert">{problem}</p>
 	{/if}
 	{#if isPaused && !unsent && !isStuck}
-		<button type="button" class="button wide" bind:this={opening} onclick={() => press(() => conversation?.open())}>
-			<Icon name="microphone" />{conversation?.problem ? 'Try again' : 'Go on'}
+		<button type="button" class="button wide" bind:this={opening} onclick={open}>
+			<Icon name="microphone" />{conversation?.problem ? 'Try again' : conversation?.isNew ? 'Start talking' : 'Go on'}
 		</button>
 	{:else if conversation?.isNoisy}
-		<p class="noisy">
-			It is loud here. <button type="button" class="link" onclick={() => (talk.isByTap = true)}>Tap to speak</button>
-		</p>
+		<div class="noisy">
+			<p>It is loud here.</p>
+			<button type="button" class="chip" onclick={() => (talk.isByTap = true)}>Tap to speak</button>
+		</div>
 	{/if}
 	<div class="controls">
 		<button type="button" onclick={slow} disabled={!answer?.length}>
@@ -95,11 +101,11 @@
 			type="button"
 			bind:this={pausing}
 			disabled={isPaused}
-			onclick={() => press(() => conversation?.pause())}
+			onclick={() => conversation?.pause()}
 		>
 			<Icon name="pause" />Pause
 		</button>
-		<button type="button" onclick={onwrite}><Icon name="keyboard" />Type</button>
+		<button type="button" onclick={onwrite}><Icon name="keyboard" />Write</button>
 		{#if canFinish}
 			<Form action="?/finish">
 				{#snippet children(pending)}
@@ -126,9 +132,18 @@
 		width: min(100%, 20rem);
 	}
 
+	/* It is over in a moment. */
+	.dock:has(form[aria-busy='true']) > .button {
+		visibility: hidden;
+	}
+
 	.noisy {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem 1rem;
 		color: var(--muted);
-		text-align: center;
 	}
 
 	.controls {

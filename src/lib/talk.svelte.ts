@@ -7,8 +7,8 @@ import { player } from './voice.svelte.ts';
 export type Answer =
 	/** The teacher is answering it, unless that is over already. */
 	| { job: { id: string; kind: string } | null; text: string }
-	/** They are likely to go on, or have said nothing that the teacher would stop for. */
-	| { is: 'open' | 'nothing'; text: string }
+	/** They are likely to go on, or have said nothing that the teacher would stop for, or it was the teacher. */
+	| { is: 'open' | 'nothing' | 'echo'; text: string }
 	/** Sending it again is of no use if it `isFinal`. */
 	| { problem: string; isFinal?: boolean };
 
@@ -46,17 +46,17 @@ class Talk {
 	isByTap = $state(false);
 	#unsent = $state.raw<Unsent[]>([]);
 
-	/** It has begun, but its lesson may not be there yet. */
-	#begunAt = 0;
-	get isAboutToBegin() {
-		return Date.now() - this.#begunAt < 1000;
-	}
+	/** Something was tapped to talk. Before that, browsers would neither play nor hear anything. */
+	isTapped = $state(false);
 
-	/** Call it right in a tap: without one, phones would play nothing. */
+	/**
+	 * Call it right in the tap on whatever leads to a lesson in which they talk. That it does is said by
+	 * `aloud` in the address: `/lessons/[lesson]?aloud`, or `/lessons?/start&aloud` for a new one.
+	 */
 	begin(first: 'teacher' | 'learner' = 'teacher') {
 		player.unlock();
+		this.isTapped = true;
 		this.first = first;
-		this.#begunAt = Date.now();
 		this.isOn = true;
 	}
 

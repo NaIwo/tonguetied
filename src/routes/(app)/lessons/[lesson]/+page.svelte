@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { afterNavigate, beforeNavigate, invalidateAll } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, invalidateAll } from '$app/navigation';
+	import { navigating, page } from '$app/state';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Chat from '#lib/components/Chat.svelte';
 	import Failure from '#lib/components/Failure.svelte';
@@ -86,10 +87,20 @@
 	const isWhole = $derived(!replying || Boolean(live?.isWhole));
 
 	const canTalk = $derived(Boolean(data.voice.canTalk));
-	// A lesson that is over stays as it is while they begin another one from it.
-	const isTalking = $derived(canTalk && talk.isOn && !(data.summary && talk.first === 'teacher'));
 	/** Same page for the next lesson. */
 	const lesson = $derived(data.lessonId);
+	/** What leads here says in the address whether they want to talk. Nobody is overheard for going back. */
+	$effect.pre(() => {
+		void lesson;
+		untrack(() => (talk.isOn = page.url.searchParams.has('aloud') && navigating.type !== 'popstate'));
+	});
+	async function speak() {
+		talk.begin('learner');
+		await tick();
+		if (dock && 'listen' in dock) dock.listen();
+	}
+	// A lesson that is over stays as it is while they begin another one from it.
+	const isTalking = $derived(canTalk && talk.isOn && !(data.summary && talk.first === 'teacher'));
 	const unsent = $derived(talk.unsentIn(lesson));
 	const isUnanswered = $derived(!job && Boolean(data.failure || data.waitsForReply));
 
@@ -110,7 +121,7 @@
 		);
 		conversation = own;
 		// What has not arrived comes first.
-		untrack(() => unsent || void own.open());
+		untrack(() => unsent || !talk.isTapped || void own.open());
 		return () => {
 			own.close();
 			conversation = null;
@@ -124,6 +135,7 @@
 		isHeld = true;
 	}
 	$effect(() => {
+		if (unsent?.problem) return untrack(() => conversation?.pause());
 		if (!isUnanswered || !conversation) return;
 		// It may only be that they go on, and that the teacher begins once more.
 		const timer = setTimeout(hold, 1500);
@@ -187,7 +199,7 @@
 		if (isFree && conversation?.state !== 'open') return unsent?.isSending ? 'thinking' : (conversation?.state ?? 'opening');
 		if (conversation?.isHearing) return conversation.isWaiting ? 'waiting' : 'hearing';
 		if (answer?.isOn && answer.hasBegun) return 'speaking';
-		if (unsent?.isSending || (replying && !isWhole) || answer?.isOn) return 'thinking';
+		if (unsent?.isSending || (replying && !isWhole) || isUnanswered || answer?.isOn) return 'thinking';
 		return isFree ? 'turn' : 'idle';
 	});
 	const status = $derived(
@@ -198,7 +210,7 @@
 			waiting: 'Take your time.',
 			thinking: 'One moment…',
 			speaking: isFree ? 'Speak to interrupt.' : '',
-			paused: conversation?.notice || 'Paused',
+			paused: conversation?.isNew && !conversation.problem ? 'Tap once, then just speak.' : conversation?.notice || 'Paused',
 			idle: ''
 		}[mood]
 	);
@@ -287,6 +299,9 @@
 		scrollToEnd();
 		// And puts the focus at the top.
 		dock?.focus();
+		// From here on it is up to them, and the forms lead back to the address without it.
+		if (new URLSearchParams(location.search).has('aloud'))
+			void goto(location.pathname, { shallow: true, replace: true });
 	});
 
 	/** The lesson that has just been finished here. */
@@ -411,7 +426,7 @@
 		quiet={Boolean(data.summary)}
 		language={data.learning}
 		failed={form?.error === undefined ? null : { text: form.text, error: form.error }}
-		ontalk={canTalk && !unsent ? () => talk.begin('learner') : undefined}
+		ontalk={canTalk && !unsent ? speak : undefined}
 		notice={unsent ? undelivered : undefined}
 		dock={isTalking ? controls : undefined}
 	>

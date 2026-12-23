@@ -317,10 +317,13 @@ describe('cutting in', () => {
 		expect(prompt).not.toContain('película');
 	});
 
-	it.each(['Mhm.', 'Yo conozco a muchas'])('goes unnoticed when it was only %s', async (text) => {
+	it.each([
+		['Mhm.', 'nothing'],
+		['Yo conozco a muchas', 'echo']
+	])('goes unnoticed when it was only %s', async (text, is) => {
 		const { learner, id } = await interrupted();
 		natural.transcript = text;
-		expect(await say(learner, id, { ...newTake(), isOver: true, heard: HEARD })).toEqual({ is: 'nothing', text });
+		expect(await say(learner, id, { ...newTake(), isOver: true, heard: HEARD })).toEqual({ is, text });
 		expect((await listMessages(id)).map(({ text }) => text)).toEqual(['son la una', LONG]);
 	});
 

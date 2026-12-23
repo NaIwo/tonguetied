@@ -76,6 +76,8 @@ export class Conversation {
 	#noises = 0;
 
 	state = $state<'opening' | 'open' | 'paused'>('paused');
+	/** It was never open so far. */
+	isNew = $state(true);
 	/** Why it is paused, unless they have wanted that. */
 	notice = $state('');
 	/** The same, for what has gone wrong. */
@@ -117,6 +119,7 @@ export class Conversation {
 			this.#mic = mic;
 			this.#turns = new Turns(this.#options.level);
 			this.state = 'open';
+			this.isNew = false;
 			this.#options.reply().tape?.resume();
 		} catch (error) {
 			if (own !== this.#try) return;
@@ -273,12 +276,12 @@ export class Conversation {
 			if (answer.isFinal) this.problem = answer.problem;
 			return;
 		}
-		if ('problem' in answer || ('is' in answer && answer.is === 'nothing')) {
+		if ('problem' in answer || ('is' in answer && answer.is !== 'open')) {
 			if ('problem' in answer) this.#noises++;
 			if (this.#noises >= NOISES) this.isNoisy = true;
 			// It was no words, or none that the teacher would stop for.
 			if (goesOn) turn.from = to;
-			else this.#drop(turn);
+			else this.#drop('is' in answer && answer.is === 'echo');
 			return;
 		}
 		this.#noises = 0;
@@ -298,12 +301,12 @@ export class Conversation {
 		if (isSame) this.#options.reply().tape?.resume();
 	}
 
-	#drop(turn: Turn) {
+	#drop(isEcho: boolean) {
 		this.#turn = this.#portion = null;
 		this.isHearing = this.isWaiting = false;
 		this.text = '';
-		if (turn.heard === null) this.#turns.settle();
-		else this.#turns.mistake();
+		if (isEcho) this.#turns.mistake();
+		else this.#turns.settle();
 		this.#options.reply().tape?.resume();
 	}
 }

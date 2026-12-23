@@ -52,17 +52,17 @@ const [BEFORE, AFTER] = [7, 4];
 const SAME = 0.75;
 
 /**
- * Whether something said into a reply is no reason to stop: an "mhm", or the reply itself from the
- * loudspeaker. `heard` is the beginning of it, up to where it was stopped.
+ * What was heard while a reply was read out, unless it is a reason to stop: an "mhm" is `nothing`, and the
+ * reply itself from the loudspeaker an `echo`. `heard` is the beginning of it, up to where it was stopped.
  */
-export function isNoInterruption(text: string, reply: string, heard: string, languages: string[]) {
+export function noInterruption(text: string, reply: string, heard: string, languages: string[]) {
 	const words = wordsIn(text);
 	const rest = wordsIn(reply.slice(heard.length));
 	const listens = [HUMMING, ...languages.map((language) => LISTENING[language] ?? '')].join(' ');
 	// After the question it is an answer.
-	if (rest.length >= NEAR_THE_END && words.length <= 3 && words.every((word) => has(listens, word))) return true;
+	if (rest.length >= NEAR_THE_END && words.length <= 3 && words.every((word) => has(listens, word))) return 'nothing';
 	const around = [...wordsIn(heard).slice(-BEFORE), ...rest.slice(0, AFTER)];
-	return inCommon(words, around) >= words.length * SAME;
+	return inCommon(words, around) >= words.length * SAME ? 'echo' : null;
 }
 
 /** How many words are in both, in the same order. */

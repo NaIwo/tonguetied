@@ -61,19 +61,18 @@ export const actions: Actions = {
 		const { courseId, userId } = learner;
 		const data = await readForm(request);
 		const isAloud = url.searchParams.has('aloud');
+		const open = (id: string) => redirect(303, `/lessons/${id}${isAloud ? '?aloud' : ''}`);
 		const topic = readTopic(field(data, 'topic'));
-		if (topic && (await describeTopic(learner, topic)))
-			redirect(303, `/lessons/${await talkAbout(learner, topic)}`);
+		if (topic && (await describeTopic(learner, topic))) open(await talkAbout(learner, topic));
 		const asked = field(data, 'unit');
 		const idea = field(data, 'idea');
 		const about = asked ? '' : (idea || field(data, 'about')).replace(/\s+/g, ' ').trim();
-		if (!about)
-			redirect(303, `/lessons/${await beginLesson(learner, await unitFor(learner, asked), isAloud)}`);
+		if (!about) open(await beginLesson(learner, await unitFor(learner, asked), isAloud));
 		if ([...about].length > ABOUT_MAX)
 			return fail(400, { about, aboutError: `Use at most ${ABOUT_MAX} characters.` });
 		if (!claudeLimit.hit(userId)) return fail(429, { about, error: TOO_MANY_REQUESTS });
 		const id = await startLesson(courseId, about, isAloud ? { isAloud } : undefined);
 		if (idea) await dropIdea(courseId, idea);
-		redirect(303, `/lessons/${id}`);
+		open(id);
 	}
 };

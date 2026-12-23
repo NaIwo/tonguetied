@@ -85,10 +85,10 @@
 
 	export const focus = () => microphone?.focus();
 
-	onMount(() => {
-		focus();
-		if (talk.first === 'learner' && talk.isAboutToBegin) microphone?.open();
-	});
+	/** They have tapped already. */
+	export const listen = () => microphone?.open();
+
+	onMount(focus);
 </script>
 
 <svelte:window

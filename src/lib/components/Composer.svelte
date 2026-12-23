@@ -75,7 +75,7 @@
 				{@attach setUp}
 			></textarea>
 			{#if canTalk}
-				<button type="button" class="send talk" onclick={ontalk}><Icon name="microphone" />Talk</button>
+				<button type="button" class="send talk" onclick={ontalk}><Icon name="microphone" />Speak</button>
 			{:else}
 				<button class="send" aria-label="Send" aria-disabled={pending || busy} onclick={skipEmpty}>
 					<Icon name="send" />

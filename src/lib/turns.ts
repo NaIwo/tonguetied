@@ -52,7 +52,7 @@ const WORD: Evidence = { of: 7, needed: 3 };
 /** They have been speaking already. */
 const NEXT_WORD: Evidence = { of: 6, needed: 3 };
 /** To stop the teacher takes more than a cough or an "mhm". */
-const INTERRUPTION: Evidence = { of: 14, needed: 9 };
+const INTERRUPTION: Evidence = { of: 18, needed: 11 };
 
 /** The teacher may come back through the microphone. So much of that is remembered, in moments. */
 const ECHO = 125;
@@ -92,8 +92,10 @@ export class Turns {
 		this.#learn();
 		this.settle();
 	}
-	#learn() {
-		this.#echo = [...this.#echo, ...this.#doubtful].slice(-ECHO);
+	/** What they may have said themselves only counts as an echo up to a certain level. */
+	#learn(most = 1) {
+		const levels = this.#doubtful.map((level) => Math.min(level, most));
+		this.#echo = [...this.#echo, ...levels].slice(-ECHO);
 		this.#doubtful = [];
 	}
 
@@ -118,7 +120,7 @@ export class Turns {
 		}
 		const loud = this.#loud(isAlone);
 		this.isSuspected = !isAlone && this.#echo.length >= UNKNOWN && this.#says(WORD, loud);
-		if (!isAlone && !this.isSuspected) this.#learn();
+		if (!isAlone && !this.isSuspected) this.#learn(this.#echo.length < UNKNOWN ? 1 : loud);
 
 		if (this.#state === 'silent') return this.#listen(now, teacher, loud);
 

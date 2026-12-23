@@ -14,7 +14,7 @@ import { Memory } from '../memory.ts';
 import { getCorrectionSettings } from '../users.ts';
 import { NotHeard, writeDown } from '../voice/hearing.ts';
 import { isStill, listMessages, messageOfTake, setMispronounced } from './lessons.ts';
-import { isFinished, isNoInterruption } from './said.ts';
+import { isFinished, noInterruption } from './said.ts';
 import { letFinish, lessonJob, putRight, sendMessage, startReply, takeBack } from './teacher.ts';
 
 export const WAIT = 'Wait for the teacher first.';
@@ -32,8 +32,8 @@ export type Take = {
 	heard?: string | null;
 };
 export type Outcome = {
-	/** `open` if they are likely to go on, and `nothing` if the teacher may go on. */
-	is: 'answered' | 'open' | 'nothing';
+	/** `open` if they are likely to go on. With `nothing` and an `echo` of the teacher, the teacher goes on. */
+	is: 'answered' | 'open' | 'nothing' | 'echo';
 	text: string;
 };
 
@@ -103,8 +103,8 @@ async function decide(learner: Learner, lessonId: string, take: Take, text: stri
 	if (!(await letFinish(lessonId))) throw new NotHeard(WAIT);
 	if (heard !== null) {
 		const reply = (await listMessages(lessonId)).at(-1);
-		const isNothing = reply?.author === 'teacher' && isNoInterruption(text, reply.text, heard, languages);
-		if (isNothing) return { is: 'nothing', text };
+		const is = reply?.author === 'teacher' && noInterruption(text, reply.text, heard, languages);
+		if (is) return { is, text };
 	}
 	if (!isDone) return { is: 'open', text };
 	if (!(await sendMessage(lessonId, text, { isAloud: true, takeId, heard, afterwards }))) throw new NotHeard(WAIT);
