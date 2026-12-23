@@ -53,6 +53,11 @@ describe('a script', () => {
 		expect(new Set(lines.map(({ voice }) => voice))).toEqual(new Set(['woman', 'other-woman']));
 	});
 
+	it('does not take the line itself for what it means or how it is read', () => {
+		const same = { n: 1, who: 'Ana', text: 'Hola.', spoken: 'Hola.', meaning: 'Hola.' };
+		expect(read([HEAD, same]).lines[0]).toMatchObject({ spoken: '', meaning: '' });
+	});
+
 	it('leaves out what is not said, and what is no line at all', () => {
 		const written = [
 			JSON.stringify(HEAD),

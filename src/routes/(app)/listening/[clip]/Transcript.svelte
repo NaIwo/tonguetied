@@ -36,7 +36,7 @@
 			<details>
 				<summary class="round" aria-label="Meaning and words"><Icon name="more" /></summary>
 				<div class="more">
-					<p class="muted" lang={native} dir="auto">{meaning}</p>
+					{#if meaning}<p class="muted" lang={native} dir="auto">{meaning}</p>{/if}
 					<Phrases phrases={words[index] ?? []} {lang} from={{ line: String(index) }} />
 				</div>
 			</details>

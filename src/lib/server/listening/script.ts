@@ -205,9 +205,11 @@ export function readScript(written: string, asker: Asker): Script {
 			const speaker = voices.has(who) ? who : first;
 			const spoken = spokenOnly(text(data.spoken));
 			known.numbers.push(Number(data.n));
+			const meaning = text(data.meaning);
 			script.lines.push({
 				...{ speaker, voice: voices.get(speaker) ?? 'woman', text: said },
-				...{ spoken: spoken === said ? '' : spoken, meaning: text(data.meaning) }
+				// Either is now and then only the line again.
+				...{ spoken: spoken === said ? '' : spoken, meaning: meaning === said ? '' : meaning }
 			});
 		} else if (script.lines.length) {
 			script.isTold = true;
