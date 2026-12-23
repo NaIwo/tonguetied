@@ -33,8 +33,9 @@
 
 	function read() {
 		const selection = getSelection();
-		const messageOf = (node: Node | null | undefined) =>
-			(node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('[data-message]');
+		const elementOf = (node?: Node | null) => (node instanceof Element ? node : node?.parentElement);
+		const messageOf = (node?: Node | null) =>
+			elementOf(node)?.closest<HTMLElement>('[data-message]');
 		const message = messageOf(selection?.anchorNode);
 		const text = (selection?.toString() ?? '')
 			.replace(/\s+/g, ' ')
@@ -42,10 +43,9 @@
 		const isOurs =
 			selection && !selection.isCollapsed && message &&
 			message === messageOf(selection.focusNode) && /\p{L}/u.test(text);
-		// Next to it there are explanations in another language.
-		const isLearned = [selection?.anchorNode, selection?.focusNode].every(
-			(node) => node?.parentElement?.closest<HTMLElement>('[lang]')?.lang === lang
-		);
+		// The explanations around it may be in another language.
+		const around = isOurs ? selection.getRangeAt(0).commonAncestorContainer : null;
+		const isLearned = elementOf(around)?.closest<HTMLElement>('[lang]')?.lang === lang;
 		marked =
 			isOurs && text.length <= TEXT_MAX
 				? { message: message.dataset.message ?? '', text, isLearned }
