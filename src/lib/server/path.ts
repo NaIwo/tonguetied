@@ -135,12 +135,12 @@ export async function recordEvidence(courseId: string, evidence: Evidence[], now
 	});
 }
 
-/** Closes a unit. `reopenUnit` and `chooseUnit` open it again. */
-export const setUnitState = (courseId: string, unit: string, state: UnitState) =>
+/** Closes units. `reopenUnits` and `chooseUnit` open them again. */
+export const setUnitState = (courseId: string, units: string | string[], state: UnitState) =>
 	change(courseId, (tx) =>
 		tx
 			.insert(unitStates)
-			.values({ courseId, unit, state })
+			.values([units].flat().map((unit) => ({ courseId, unit, state })))
 			.onConflictDoUpdate({
 				target: [unitStates.courseId, unitStates.unit],
 				set: { state, at: new Date() },
@@ -158,8 +158,10 @@ async function open(tx: Transaction, courseId: string, { id: unit, can }: Unit) 
 	else await tx.delete(unitStates).where(and(state, ne(unitStates.state, 'done')));
 }
 
-export const reopenUnit = (courseId: string, unit: Unit) =>
-	change(courseId, (tx) => open(tx, courseId, unit));
+export const reopenUnits = (courseId: string, units: Unit[]) =>
+	change(courseId, async (tx) => {
+		for (const unit of units) await open(tx, courseId, unit);
+	});
 
 /** The unit to go on from. One that is done stays so, and the next one after it comes up. */
 export const chooseUnit = (courseId: string, unit: Unit) =>
@@ -254,12 +256,21 @@ export const listCanDos = (unit: Unit, shown: number[] = []) =>
 		.join('\n');
 
 /** A unit as a prompt needs it. */
-export const describeUnit = (unit: Unit, language: string, shown: number[] = []) =>
-	[
-		`${unit.title} (${unit.level})`,
-		listCanDos(unit, shown),
-		`Grammar it brings in: ${unit.grammar[language] ?? 'what the situation needs at this level'}`
-	].join('\n');
+export function describeUnit(unit: Unit, language: string, shown: number[] = []) {
+	const grammarOf = ({ grammar }: Unit) => grammar?.[language] ?? 'what the situation needs at this level';
+	const sounds = unit.sounds?.[language];
+	const brings = unit.reviews
+		? [
+				'It ends a chapter and brings in nothing new. It is one task in which this comes together:',
+				...unit.reviews.map((one) => `- ${one.title}: ${grammarOf(one)}`)
+			]
+		: [
+				`Words it brings in: ${unit.words}`,
+				`Grammar it brings in: ${grammarOf(unit)}`,
+				...(sounds ? [`Sounds it is about: ${sounds}`] : [])
+			];
+	return [`${unit.title} (${unit.level})`, listCanDos(unit, shown), ...brings].join('\n');
+}
 
 /**
  * How much the path decides about ideas: nothing, the first ones, or, as long as a beginner has
