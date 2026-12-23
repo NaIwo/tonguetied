@@ -135,8 +135,10 @@
 		if (!page || page.number >= page.pages) return;
 		tape.expect();
 		// Whoever has the focus on Pause needs it there.
-		await goto(`/reading/${data.id}?page=${page.number + 1}`, { reset: false });
-		scrollTo(0, 0);
+		const next = `/reading/${data.id}?page=${page.number + 1}`;
+		await goto(next, { reset: false });
+		// They may have gone somewhere else meanwhile.
+		if (here.url.pathname + here.url.search === next) scrollTo(0, 0);
 	};
 	// Several people with one voice are no riddle here, as the names can be read.
 	const hasVoices = $derived(player.can(lang, new Set(told.map(({ voice }) => voice)).size));

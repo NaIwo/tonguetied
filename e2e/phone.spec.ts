@@ -627,6 +627,17 @@ test('a text that is read aloud', async ({ page }) => {
 	await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible();
 	await expect(page.locator('.told .near').first()).toBeInViewport();
 	await expectComfortable(page);
+
+	// Whoever leaves in the last sentence goes where they wanted to.
+	await player.getByRole('button', { name: 'Pause' }).tap();
+	await page.evaluate(() => (HTMLMediaElement.prototype.play = () => new Promise(() => {})));
+	await page.locator('.word').last().tap();
+	await sheet.getByRole('button', { name: 'From here' }).tap();
+	await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible();
+	await page.getByRole('main').getByRole('link', { name: 'Reading' }).tap();
+	await expect(page.getByRole('heading', { name: 'Reading', exact: true })).toBeVisible();
+	await page.waitForTimeout(500);
+	await expect(page).toHaveURL(/\/reading$/);
 });
 
 test('a text after a file that was refused', async ({ page }) => {
