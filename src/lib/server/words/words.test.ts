@@ -17,7 +17,7 @@ import {
 	setNativeLanguage
 } from '../users.ts';
 import { DIRECTIONS, type Rating } from '../../words.ts';
-import { answerCard, comingDays, getLimits, getQueue, undo } from './reviews.ts';
+import { answerCard, comingDays, getLimits, getQueue, placeAt, undo } from './reviews.ts';
 import {
 	addWords,
 	completeWord,
@@ -182,7 +182,10 @@ describe('reviewing', () => {
 		const other = (await queue(at(0, 1), { until })).card!.id;
 		await answer(other, 3, at(0, 1));
 		// Only the second step of both is left, early, as when nothing else is.
-		expect(await queue(at(0, 2), { until })).toMatchObject({ card: { id: one }, done: 2, isEnough: false });
+		expect(await queue(at(0, 2), { until })).toMatchObject({
+			...{ card: { id: one }, done: 2, isEnough: false },
+			place: 'Again'
+		});
 		await answer(one, 3, at(0, 2));
 		expect((await queue(at(0, 3), { until })).card?.id).toBe(other);
 		await answer(other, 3, at(0, 3));
@@ -197,6 +200,25 @@ describe('reviewing', () => {
 		expect((await queue(at(0, 5), { until: 4 })).card?.state).toBe('new');
 		await setKnown(sam.courseId, ids.slice(4), true);
 		expect((await queue(at(0, 5), { until })).card?.state).toBe('new');
+	});
+
+	it('says where they are, and never goes back', async () => {
+		await makeCards(sam.courseId, await add('uno', 'dos', 'tres'), ['recognise']);
+		const places: string[] = [];
+		for (let minute = 0; minute < 12; minute++) {
+			const { card, place } = await queue(at(0, minute), { until: 20 });
+			if (!card) break;
+			places.push(place);
+			await answer(card.id, 3, at(0, minute));
+		}
+		expect(places.filter((place) => place !== 'Again')).toEqual(['1 of 3', '2 of 3', '3 of 3']);
+		expect(places).toHaveLength(6);
+		// It is the sitting that counts, and a few more than that are done at once.
+		expect(placeAt(0, 191, 20)).toBe('1 of 20');
+		expect(placeAt(19, 172, 20)).toBe('20 of 20');
+		expect(placeAt(20, 171, 40)).toBe('1 of 20');
+		expect([placeAt(0, 25, 20), placeAt(20, 5, 20)]).toEqual(['1 of 25', '21 of 25']);
+		expect(placeAt(0, 26, 20)).toBe('1 of 20');
 	});
 
 	it('goes through a word like Anki', async () => {

@@ -3,7 +3,8 @@ type Day = {
 	/** They have reviewed enough for today, and the rest can wait. */
 	hasReviewed: boolean;
 	aloud: unknown;
-	unfinished: unknown[];
+	/** What is waiting for them first. What belongs to a unit that is over does not. */
+	unfinished: { isOver: boolean }[];
 	nextLevel: unknown;
 };
 
@@ -14,6 +15,6 @@ type Day = {
 export function firstOf(day: Day) {
 	if (day.toReview && !day.hasReviewed) return 'review';
 	if (day.aloud) return 'aloud';
-	if (day.unfinished.length) return 'unfinished';
+	if (day.unfinished.some(({ isOver }) => !isOver)) return 'unfinished';
 	return day.nextLevel ? 'level' : 'unit';
 }

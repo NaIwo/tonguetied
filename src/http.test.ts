@@ -429,6 +429,7 @@ it('teaches words to a browser without JavaScript', async () => {
 	expect(await browser.get(REVIEW)).toMatchObject({ status: 303, location: SITTING });
 	const { html } = await browser.get(SITTING);
 	expect(html).toContain('la palabra1');
+	expect(html).toContain('>1 of 1<');
 	// The script has the answer ready, but the page does not show it.
 	expect(html.replace(/<script.*?<\/script>/gs, '')).not.toContain('meaning of la palabra1');
 	const answer = /href="([^"]*answer=[^"]*)"/.exec(html)?.[1] ?? '';

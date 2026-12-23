@@ -405,8 +405,33 @@
 		margin-inline-start: auto;
 	}
 
-	/* Where the content needs the room, or a keyboard has taken it, the buttons come after it. */
+	/* All in one row where there is less room, if it fits. */
 	@media (max-height: 42rem) {
+		.exercise {
+			--bar: 5rem;
+		}
+	}
+
+	@media (max-height: 42rem) and (max-width: 29.99rem) {
+		.bar {
+			display: flex;
+			flex-wrap: wrap-reverse;
+			align-items: center;
+			justify-content: end;
+			gap: 0 1rem;
+		}
+
+		.bar .button {
+			flex: 1 1 auto;
+		}
+
+		.help {
+			order: 0;
+		}
+	}
+
+	/* Where the content needs the room, or a keyboard has taken it, the buttons come after it. */
+	@media (max-height: 26rem) {
 		.exercise:not(.answered, .picked) {
 			--bar: 1rem;
 		}

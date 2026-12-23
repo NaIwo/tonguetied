@@ -56,6 +56,8 @@ export type Queue = {
 	done: number;
 	/** Enough for once, while there is more for today. */
 	isEnough: boolean;
+	/** Where the card is among those of this sitting, as "3 of 20". */
+	place: string;
 };
 
 /**
@@ -133,6 +135,8 @@ export async function getQueue(
 	const written = allowed.filter((card) => card.isWritten);
 	const done = new Set(answeredToday.map(({ cardId }) => cardId)).size;
 	const isEnough = done >= until && due.length + allowed.length > NO_STOP;
+	const isAnswered = ({ id }: { id: string }) => answeredToday.some(({ cardId }) => cardId === id);
+	const rest = due.length + allowed.length + learning.filter((card) => !isAnswered(card)).length;
 
 	const ready = learning.filter((card) => card.due <= now);
 	const soon = learning.filter((card) => card.due.getTime() <= now.getTime() + LEARN_AHEAD);
@@ -161,8 +165,17 @@ export async function getQueue(
 		unwritten: allowed.length - written.length,
 		nextAt: row ? null : (learning[0]?.due ?? null),
 		done,
-		isEnough: isEnough && !row
+		isEnough: isEnough && !row,
+		place: !next ? '' : isAnswered(next) ? 'Again' : placeAt(done, rest, until)
 	};
+}
+
+/** Counts cards, not answers, so what comes back in between does not move it. */
+export function placeAt(done: number, rest: number, until: number) {
+	const before = Number.isFinite(until) ? until - SET : 0;
+	const place = done - before + 1;
+	const total = done + rest > until + NO_STOP ? SET : done + rest - before;
+	return `${place} of ${Math.max(place, total)}`;
 }
 
 const findCard = async (tx: Pick<typeof db, 'select'>, courseId: string, id: string) => {

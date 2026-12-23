@@ -53,12 +53,12 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const isConnected = state !== 'signed-out';
 	if (state === 'connected') await ensureOpening(learner);
 	const job = currentJob(key);
-	const [opening, queue, path, owner, unfinished, aloud] = await Promise.all([
+	const path = followPath ? await getPath(learner) : null;
+	const [opening, queue, owner, unfinished, aloud] = await Promise.all([
 		getOpening(courseId),
 		getLimits(userId).then((limits) => getQueue(courseId, limits, clockFor(cookies))),
-		followPath ? getPath(learner) : null,
 		isConnected ? null : getOwner(),
-		listUnfinished(learner),
+		listUnfinished(learner, (unit) => path?.states.has(unit) ?? false),
 		aloudDue(learner, cookies)
 	]);
 	const { left } = queue;

@@ -79,8 +79,9 @@
 <!-- Not while a card is asked, or it would change under their eyes. -->
 {#if data.isWaiting}<JobWatcher job={data.job} url="/words/events?of=completion" />{/if}
 
-<Page title="Review" back={{ href: '/words', name: 'Words' }} centered>
+<Page title="Review" back={{ href: '/words', name: 'Words' }} centered small={Boolean(data.card)}>
 	{#snippet actions()}
+		{#if data.card}<p class="muted">{data.place}</p>{/if}
 		{#if data.canUndo}
 			<Form action="?{at}undo">
 				{#snippet children()}
@@ -90,7 +91,7 @@
 		{/if}
 		{#if data.card}
 			{const word = $derived(data.card.word.id)}
-			<Menu label="This word">
+			<Menu>
 				<Form action="?{at}known">
 					{#snippet children()}
 						<button class="item" name="word" value={word}>I know this word</button>
@@ -102,20 +103,15 @@
 					{/snippet}
 				</Form>
 				<a class="item" href="/words/{word}">Edit</a>
+				<p class="left">
+					{data.left.new} new, {data.left.learning} learning, {data.left.review} to review
+				</p>
 			</Menu>
 		{/if}
 	{/snippet}
 
 	{#if data.card}
-		{const { word, direction, state } = $derived(data.card)}
-		<p class="left">
-			<span class={{ now: state === 'new' }}><b>{data.left.new}</b> new</span>
-			<span class={{ now: state === 'learning' || state === 'relearning' }}>
-				<b>{data.left.learning}</b> learning
-			</span>
-			<span class={{ now: state === 'review' }}><b>{data.left.review}</b> to review</span>
-		</p>
-
+		{const { word, direction } = $derived(data.card)}
 		<div class="card" aria-live="polite">
 			{#key `${id} ${revealed}`}
 				<div class={['face', { flip: revealed && !data.revealed }]}>
@@ -223,19 +219,8 @@
 
 <style>
 	.left {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 1.25rem;
-		margin-block: -0.75rem;
+		padding: 0.6rem 0.9rem;
 		color: var(--muted);
-	}
-
-	.now {
-		color: var(--text);
-		text-decoration: underline;
-		text-decoration-color: var(--accent);
-		text-decoration-thickness: 2px;
-		text-underline-offset: 0.35em;
 	}
 
 	.card {
