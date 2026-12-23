@@ -98,11 +98,12 @@ export class Tape {
 		return this.#isStandIn ? { ...line, voice: 'woman' } : line;
 	}
 
-	#play(index: number) {
+	#play(index: number, isSkipping = false) {
 		this.#isAhead = false;
 		this.at = index;
 		this.#startedAt = Date.now();
-		player.play(this.#lines, index);
+		if (isSkipping) player.skip(this.#lines, index);
+		else player.play(this.#lines, index);
 	}
 
 	toggle() {
@@ -122,10 +123,10 @@ export class Tape {
 	}
 	back() {
 		const isNew = Date.now() - this.#startedAt < JUST_STARTED || !this.isOn;
-		this.#play(Math.max(0, this.at - (isNew ? 1 : 0)));
+		this.#play(Math.max(0, this.at - (isNew ? 1 : 0)), true);
 	}
 	forward() {
-		if (this.at + 1 < this.length) this.#play(this.at + 1);
+		if (this.at + 1 < this.length) this.#play(this.at + 1, true);
 	}
 	/** Plays one line and stops. */
 	hear(index: number) {
