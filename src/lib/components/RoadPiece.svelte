@@ -16,7 +16,7 @@
 
 	const MOST = 5;
 	const at = $derived(Math.max(0, stops.findIndex(({ state }) => state === 'now')));
-	const over = $derived(stops.filter(({ state }) => state === 'done' || state === 'claimed').length);
+	const where = $derived(`${title}, topic ${at + 1} of ${stops.length}`);
 	const { from, shown } = $derived(around(stops, at, MOST));
 	const isWalked = $derived(walked(stops.map(({ state }) => state)));
 	/** On a field of 100 by 100, one after the other a little higher and a little lower. */
@@ -35,7 +35,7 @@
 	});
 </script>
 
-<a {href} aria-label="Path: {title}{over ? `, ${over} of ${stops.length}` : ''}">
+<a {href} aria-label="Path: {where}">
 <div class="piece">
 	<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
 		<!-- In one piece, as there would be seams. -->
@@ -59,7 +59,7 @@
 		</span>
 	{/each}
 </div>
-<p><strong>Path</strong><span>{title}{over ? `, ${over} of ${stops.length}` : ''}</span><Icon name="next" /></p>
+<p><strong>Path</strong><span>{where}</span><Icon name="next" /></p>
 </a>
 
 <style>

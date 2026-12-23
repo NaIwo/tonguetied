@@ -113,9 +113,10 @@ export const stateIn = ({ unit, states }: Path, { followPath }: Follower, id: st
 
 /** The stops for these units, with what somebody can do in each of them. */
 export const stopsOf = (path: Path, learner: Follower, units: Unit[]) =>
-	units.map(({ id, title, can, reviews }) => ({
+	units.map(({ id, title, goal, can, reviews }) => ({
 		id,
 		title,
+		goal,
 		isReview: Boolean(reviews),
 		state: stateIn(path, learner, id),
 		can: can.map((text, index) => ({

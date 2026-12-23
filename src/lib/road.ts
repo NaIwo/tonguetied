@@ -2,7 +2,7 @@
 
 /** done, claimed and skipped as in the database; `now` is where they are. */
 export type StopState = 'now' | 'done' | 'claimed' | 'skipped' | null;
-export const STATE_NAMES = { now: 'Now', done: 'Done', claimed: 'Known', skipped: 'Skipped' } as const;
+export const STATE_NAMES = { now: 'Now', done: 'Done', claimed: 'Known', skipped: 'Left out' } as const;
 
 export const isOver = (state: StopState) => state !== null && state !== 'now';
 

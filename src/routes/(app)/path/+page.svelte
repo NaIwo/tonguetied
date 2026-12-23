@@ -10,7 +10,7 @@
 	import Page from '#lib/components/Page.svelte';
 	import Road from '#lib/components/Road.svelte';
 	import Traces from '#lib/components/Traces.svelte';
-	import Ways from '#lib/components/Ways.svelte';
+	import Steps from '#lib/components/Steps.svelte';
 	import { scrollGently } from '#lib/in-view.ts';
 	import { CHECKPOINTS, LEVEL_NAMES, LEVELS } from '#lib/levels.ts';
 	import { isOver, STATE_NAMES } from '#lib/road.ts';
@@ -53,8 +53,13 @@
 		const isNew = type !== 'popstate' && from?.url.pathname !== to?.url.pathname;
 		if (!isNew || to?.url.hash || scrollY) return;
 		const now = document.getElementById('now');
-		const end = now?.closest('li')?.querySelector('section') ?? now;
-		if (now && end && end.getBoundingClientRect().bottom > innerHeight) now.scrollIntoView();
+		const inside = now?.closest('li')?.querySelector('section') ?? now;
+		if (!now || !inside || inside.getBoundingClientRect().bottom <= innerHeight) return;
+		// From the name of the chapter on, unless what to press would be too far below it.
+		const chapter = now.closest('section')?.previousElementSibling;
+		const press = (inside.querySelector('.button') ?? inside).getBoundingClientRect().bottom + 90;
+		const fits = chapter && press - chapter.getBoundingClientRect().top < innerHeight;
+		(fits ? chapter : now).scrollIntoView();
 	});
 </script>
 
@@ -72,19 +77,21 @@
 {/snippet}
 
 {#snippet stop(id: string)}
-	{const { title, state, can, traces, isReview, reviews, words, grammar, sounds } = $derived(
+	{const { title, goal, state, can, steps, openLesson, traces, isReview, reviews, words, grammar, sounds } = $derived(
 		data.chapters.flatMap(({ stops }) => stops).find((one) => one.id === id)!
 	)}
 	<div class="stop">
 		<header>
 			<h4>{title}</h4>
 			<small>{[isReview && 'Review', state && STATE_NAMES[state]].filter(Boolean).join(', ')}</small>
+			<p>{goal}</p>
 		</header>
 		<div class="todo">
-			<CanDos {can} />
 			{#if data.isConnected}
-				<Ways
+				<Steps
 					unit={id}
+					{steps}
+					{openLesson}
 					next={state === 'now' ? data.next : null}
 					begun={state === 'now' ? data.begun : null}
 				/>
@@ -94,6 +101,10 @@
 					{#if data.owner}Only {data.owner} can connect it.{:else}<a href="/settings/claude">Connect</a>{/if}
 				</p>
 			{/if}
+			<section aria-labelledby="then">
+				<h5 id="then">What you can do then</h5>
+				<CanDos {can} />
+			</section>
 		</div>
 		<div class="more">
 			<dl>
@@ -117,8 +128,8 @@
 								<button class="chip" formaction="?/start">Go on from here</button>
 							{/if}
 							{#if !isOver(state)}
-								<button class="chip" formaction="{here}&/know">I know this</button>
-								<button class="chip" formaction="{here}&/skip">Skip</button>
+								<button class="chip" formaction="{here}&/know">I can do this already</button>
+								<button class="chip" formaction="{here}&/skip">Not now</button>
 							{/if}
 						</div>
 					{/snippet}
@@ -166,7 +177,7 @@
 			<h2 id="level-title">{data.level} <span>{LEVEL_NAMES[data.level]}</span></h2>
 			<p>{CHECKPOINTS[data.level]}</p>
 			<p class="muted">
-				{over || skipped ? `${over} of ${of} stops done` : `${of} stops in ${data.chapters.length} chapters`}{skipped ? `, ${skipped} skipped` : ''}
+				{over || skipped ? `${over} of ${of} topics done` : `${of} topics in ${data.chapters.length} chapters`}{skipped ? `, ${skipped} left out` : ''}
 			</p>
 		</header>
 
@@ -195,7 +206,7 @@
 							{/if}
 						</span>
 						<h3>{title}</h3>
-						<small class="count">{passed ? `${passed} of ${stops.length}` : `${stops.length} stops`}</small>
+						<small class="count">{passed ? `${passed} of ${stops.length}` : `${stops.length} topics`}</small>
 						<p>{goal}</p>
 					</a>
 					{#if isOpen}
@@ -205,7 +216,7 @@
 								<Form action="?level={data.level}&chapter={number}&/{isDone ? 'undoAll' : 'knowAll'}">
 									{#snippet children()}
 										<input type="hidden" name="unit" value={stops[0]?.id} />
-										<button class="chip">{isDone ? 'Undo' : 'I know all of this'}</button>
+										<button class="chip">{isDone ? 'Undo' : 'I can do all of this already'}</button>
 									{/snippet}
 								</Form>
 							{/if}
@@ -327,6 +338,7 @@
 		background: var(--surface);
 		text-decoration: none;
 		overflow-wrap: anywhere;
+		scroll-margin-top: 1rem;
 	}
 
 	.chapter:hover {
@@ -401,6 +413,13 @@
 		font: 700 1.5rem / 1.2 var(--display);
 	}
 
+	.stop header p {
+		flex-basis: 100%;
+		color: var(--muted);
+		font-weight: 500;
+		line-height: 1.4;
+	}
+
 	.stop header small {
 		color: var(--text);
 		font-weight: 650;
@@ -416,10 +435,14 @@
 		gap: 1.1rem;
 	}
 
+	h5,
 	dt {
 		color: var(--muted);
-		font-size: 0.95rem;
-		font-weight: 600;
+		font: 600 0.95rem / 1.55 var(--body);
+	}
+
+	h5 {
+		margin: 0 0 0.35rem;
 	}
 
 	dd {

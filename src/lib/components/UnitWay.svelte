@@ -1,5 +1,6 @@
 <script lang="ts">
 	// A button that starts one of the ways into a unit of the path, or into anything without one.
+	import type { Snippet } from 'svelte';
 	import type { IconName } from '#lib/icons.ts';
 	import type { Way } from '#lib/server/ways.ts';
 	import { talk } from '#lib/talk.svelte.ts';
@@ -17,8 +18,18 @@
 		quiet?: boolean;
 		/** A lesson in which they talk instead of writing. */
 		aloud?: boolean;
+		/** What it looks like instead of a button with an icon and a name. */
+		children?: Snippet;
 	};
-	let { way, unit, openLesson = null, main = false, quiet = !main, aloud = false }: Props = $props();
+	let {
+		way,
+		unit,
+		openLesson = null,
+		main = false,
+		quiet = !main,
+		aloud = false,
+		children: own
+	}: Props = $props();
 
 	const WAYS: Record<Way, { name: string; main: string; icon: IconName; action: string }> = {
 		lesson: { name: 'Lesson', main: 'Start the lesson', icon: 'lessons', action: '/lessons?/start' },
@@ -28,7 +39,7 @@
 	};
 	const TALK = { ...WAYS.lesson, name: 'Talk', icon: 'microphone', action: `${WAYS.lesson.action}&aloud` } as const;
 	const { icon, action, ...names } = $derived(aloud ? TALK : WAYS[way]);
-	const looks = $derived(['button', { quiet }]);
+	const looks = $derived(own ? 'step' : ['button', { quiet }]);
 	const onclick = () => {
 		if (aloud) talk.begin();
 	};
@@ -36,14 +47,18 @@
 
 {#if way === 'lesson' && openLesson}
 	<a class={looks} href="/lessons/{openLesson}" {onclick}>
-		<Icon name={icon} />{main ? 'Go on with the lesson' : names.name}
+		{#if own}{@render own()}{:else}<Icon name={icon} />{main ? 'Go on with the lesson' : names.name}{/if}
 	</a>
 {:else}
 	<Form {action}>
 		{#snippet children(pending)}
 			{#if unit}<input type="hidden" name="unit" value={unit} />{/if}
 			<button class={looks} {onclick}>
-				<Icon name={icon} />{pending && main ? 'Starting…' : main ? names.main : names.name}
+				{#if own}
+					{@render own()}
+				{:else}
+					<Icon name={icon} />{pending && main ? 'Starting…' : main ? names.main : names.name}
+				{/if}
 			</button>
 		{/snippet}
 	</Form>

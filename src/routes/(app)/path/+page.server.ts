@@ -10,7 +10,7 @@ import { contentOf, levelsOf, listTraces, stopsOf } from '#lib/server/road.ts';
 import { listUnfinished } from '#lib/server/today.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getOwner, setLevel } from '#lib/server/users.ts';
-import { nextIn } from '#lib/server/ways.ts';
+import { listSteps, nextIn } from '#lib/server/ways.ts';
 import { field } from '#lib/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -23,8 +23,10 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const level = isLevel(asked) ? asked : (current?.level ?? learner.level);
 	const chapters = chaptersOf(level);
 	const isHere = current?.level === level;
-	const [traces, unfinished, { state }] = await Promise.all([
-		listTraces(courseId, chapters.flatMap(({ units }) => units.map(({ id }) => id))),
+	const ids = chapters.flatMap(({ units }) => units.map(({ id }) => id));
+	const [traces, steps, unfinished, { state }] = await Promise.all([
+		listTraces(courseId, ids),
+		listSteps(courseId, ids),
 		isHere ? listUnfinished(learner) : [],
 		getConnection()
 	]);
@@ -57,6 +59,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			stops: stopsOf(path, learner, units).map((stop, index) => ({
 				...stop,
 				...contentOf(units[index]!, learning.code),
+				...steps.get(stop.id)!,
 				traces: (traces.get(stop.id) ?? []).map((trace) => ({ ...trace, day: dateOf(trace.at) }))
 			}))
 		}))
