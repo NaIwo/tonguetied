@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import CanDos from '#lib/components/CanDos.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -50,7 +51,8 @@
 		{#each data.units as { id, title, can, grammar, state }, index (id)}
 			{const shown = $derived(can.filter(({ isShown }) => isShown).length)}
 			<li>
-				<details name="unit" open={state === 'current'}>
+				<!-- Only at first, so that what was tapped stays in view, with the way back. -->
+				<details name="unit" open={untrack(() => state === 'current')}>
 					<summary>
 						<span class="number">{index + 1}</span>
 						<h2>{title}</h2>

@@ -19,10 +19,17 @@
 		const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
 		document.cookie = `tz=${zone}; path=/; max-age=31536000; samesite=lax`;
 	});
+
+	let content: HTMLElement;
+	/** Not by the address: every form sent after that would bring the focus back up here. */
+	function skip(event: MouseEvent) {
+		event.preventDefault();
+		content.focus();
+	}
 </script>
 
 <div class={['app', { full: isFullScreen, menu: data.hasCourse }]}>
-	<a class="button skip" href="#content">Skip to content</a>
+	<a class="button skip" href="#content" onclick={skip}>Skip to content</a>
 	{#if data.hasCourse}
 		<nav aria-label="Main">
 			<div class="logo"><Logo quiet /></div>
@@ -51,7 +58,7 @@
 			<form method="POST" action="/settings?/logout"><button class="link">Log out</button></form>
 		</header>
 	{/if}
-	<div class="page" id="content" tabindex="-1">{@render children()}</div>
+	<div class="page" id="content" tabindex="-1" bind:this={content}>{@render children()}</div>
 </div>
 
 <style>
