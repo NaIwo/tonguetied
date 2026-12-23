@@ -1,5 +1,5 @@
 // Keeps sounds in the database, so that nothing is spoken twice. The ones nobody has listened to for
-// the longest time go first.
+// the longest time go first, and those somebody has paid for go last.
 import { and, eq, lt, sql } from 'drizzle-orm';
 import { db } from '../db.ts';
 import { sounds } from '../schema.ts';
@@ -32,10 +32,10 @@ export class SoundCache {
 		return kept.sound;
 	}
 
-	async write(key: string, sound: Buffer) {
+	async write(key: string, sound: Buffer, isPaid = false) {
 		const added = await db
 			.insert(sounds)
-			.values({ key, sound, size: sound.length })
+			.values({ key, sound, size: sound.length, isPaid })
 			.onConflictDoNothing()
 			.returning({ key: sounds.key });
 		if (!added.length) return;
@@ -56,7 +56,7 @@ export class SoundCache {
 		await db.execute(sql`
 			delete from ${sounds} where key in (
 				select key from (
-					select key, sum(size) over (order by used_at desc, key) as total from ${sounds}
+					select key, sum(size) over (order by is_paid desc, used_at desc, key) as total from ${sounds}
 				) as latest where total > ${Math.floor(this.#max * 0.9)}
 			)`);
 		this.#size = Promise.resolve(await this.#measure());

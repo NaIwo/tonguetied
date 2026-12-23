@@ -175,3 +175,25 @@ it('knows what can be read', () => {
 	expect(['es', 'fr', 'pl', 'ja'].map((language) => player.can(language))).toEqual([true, false, true, false]);
 	expect(player.can('es', 2)).toBe(false);
 });
+
+it('asks for the voices it was told about', () => {
+	const parameter = (name: string) => new URL(FakeAudio.last.src, 'http://x').searchParams.get(name);
+	setUp();
+	player.play([es('uno')]);
+	expect(parameter('v')).toBeNull();
+	player.setUp({ speed: 100, isUp: true, tag: 'abc' });
+	const heard = vi.spyOn(player, 'onheard');
+	player.play([{ ...es('uno'), as: 'Lucia' }]);
+	expect(['v', 'as'].map(parameter)).toEqual(['abc', 'Lucia']);
+	expect(heard).not.toHaveBeenCalled();
+	FakeAudio.last.begin();
+	expect(heard).toHaveBeenCalledOnce();
+});
+
+it('has nobody stand in for a voice that is being tried out', () => {
+	setUp({ voices: ['es-ES'] });
+	player.play([{ ...es('uno'), as: 'Lucia' }]);
+	FakeAudio.last.onerror?.();
+	expect(player.state).toBe('failed');
+	expect(said).toEqual([]);
+});

@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
+	import { enhance } from '$app/forms';
 	import { afterNavigate, beforeNavigate, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import { FULL_SCREEN, MODES } from '#lib/modes.ts';
+	import { PROBLEMS } from '#lib/natural.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { LayoutProps } from './$types';
 
@@ -24,6 +27,21 @@
 
 	$effect(() => player.setUp(data.voice));
 	$effect(() => player.watchBrowser());
+	// Whether this computer had to read instead shows only afterwards.
+	$effect(() => {
+		if (!data.voice.isNatural) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		player.onheard = () => {
+			clearTimeout(timer);
+			timer = setTimeout(() => void invalidate('app:voice'), 1000);
+		};
+		return () => {
+			clearTimeout(timer);
+			player.onheard = () => {};
+		};
+	});
+	/** On the page about it, it is written down anyway. */
+	const problem = $derived(page.url.pathname === '/settings/listening' ? null : data.voice.problem);
 	beforeNavigate(({ from, to }) => {
 		if (from?.url.pathname !== to?.url.pathname) player.stop();
 	});
@@ -31,6 +49,13 @@
 	afterNavigate(({ type }) => {
 		if (type !== 'enter' && !data.voice.isUp) void invalidate('app:voice');
 	});
+
+	/** They stay where they are, although the form belongs to another page. */
+	const close = (form: HTMLFormElement) =>
+		enhance(form, () => async () => {
+			await invalidate('app:voice');
+			content.focus({ preventScroll: true });
+		});
 
 	let content: HTMLElement;
 	/** Not by the address: every form sent after that would bring the focus back up here. */
@@ -70,6 +95,19 @@
 			<form method="POST" action="/settings?/logout"><button class="link">Log out</button></form>
 		</header>
 	{/if}
+	<div class="notice" role="status">
+		{#if problem}
+			<div>
+				<p>
+					{PROBLEMS[problem]} This computer reads for now.
+					<a href="/settings/listening">Change</a>
+				</p>
+				<form method="POST" action="/settings/listening?/told" {@attach fromAction(close)}>
+					<button class="round" aria-label="Close"><Icon name="close" /></button>
+				</form>
+			</div>
+		{/if}
+	</div>
 	<div class="page" id="content" tabindex="-1" bind:this={content}>{@render children()}</div>
 </div>
 
@@ -114,6 +152,33 @@
 		opacity: 0;
 		pointer-events: none;
 		translate: 0 -200%;
+	}
+
+	/* Over the title, where nothing is to be pressed that is not on the page before, too. */
+	.notice {
+		position: fixed;
+		z-index: 6;
+		inset: 0.6rem 0.6rem auto calc(var(--side) + 0.6rem);
+		display: grid;
+		justify-content: center;
+		pointer-events: none;
+	}
+
+	.notice form {
+		flex: none;
+	}
+
+	.notice > div {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		max-width: 34rem;
+		padding: 0.6rem 0.5rem 0.6rem 1.1rem;
+		border-radius: var(--bubble);
+		background: var(--raised);
+		box-shadow: var(--shadow);
+		line-height: 1.4;
+		pointer-events: auto;
 	}
 
 	.place {

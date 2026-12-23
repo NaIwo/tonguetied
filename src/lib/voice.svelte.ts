@@ -22,6 +22,10 @@ class Player {
 
 	/** Whether the voices of the app answer, as far as known. */
 	#isUp = $state(false);
+	/** Which voices these are, see `addressOf`. */
+	#tag = '';
+	/** Called whenever something has been heard. */
+	onheard = () => {};
 	/** Languages the browser has voices for. Empty on the server and without JavaScript. */
 	#own = $state.raw<string[]>([]);
 
@@ -45,8 +49,9 @@ class Player {
 	}
 
 	/** Tells the player what the server knows. Only in a browser. */
-	setUp({ speed, isUp }: { speed: number; isUp: boolean }) {
+	setUp({ speed, isUp, tag = '' }: { speed: number; isUp: boolean; tag?: string }) {
 		this.#isUp = isUp;
+		this.#tag = tag;
 		// Every form sent brings this again, also while somebody tries out another speed.
 		if (speed === this.#saved) return;
 		this.#saved = speed;
@@ -129,7 +134,9 @@ class Player {
 		this.state = 'waiting';
 		this.#isStandIn = false;
 		const people = new Set(this.lines.map(({ voice }) => voice ?? 'woman')).size;
-		const hasStandIn = people === 1 && line.text !== '' && this.#own.includes(line.language);
+		// Another voice says nothing about the one they want to try out.
+		const canStandIn = people === 1 && !line.as && line.text !== '';
+		const hasStandIn = canStandIn && this.#own.includes(line.language);
 		// What the server knew when the page was loaded may be old.
 		const isWorthIt = !hasStandIn || (this.#isUp && Date.now() > this.#restUntil);
 		if (!SPOKEN_LANGUAGES.includes(line.language) || !isWorthIt)
@@ -140,6 +147,7 @@ class Player {
 			if (turn !== this.#turn) return;
 			this.state = 'playing';
 			this.#prepare(index + 1);
+			this.onheard();
 		};
 		audio.onwaiting = () => {
 			if (turn === this.#turn && this.state === 'playing') this.state = 'waiting';
@@ -151,7 +159,7 @@ class Player {
 			if (hasStandIn) this.#standIn(line, turn);
 			else this.#fail();
 		};
-		audio.src = addressOf(line);
+		audio.src = addressOf(line, this.#tag);
 		this.#setRate();
 		this.#run(audio, turn);
 	}
@@ -175,7 +183,7 @@ class Player {
 		const line = this.lines[index];
 		if (!line || this.#next) return;
 		this.#next = new AbortController();
-		fetch(addressOf(line), { signal: this.#next.signal })
+		fetch(addressOf(line, this.#tag), { signal: this.#next.signal })
 			.then((response) => response.arrayBuffer())
 			.catch(() => {})
 			.finally(() => (this.#next = null));

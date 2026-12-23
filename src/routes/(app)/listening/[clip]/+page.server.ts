@@ -18,6 +18,7 @@ import { answerExercise, exercisesOf, readRound, type Round, type Shown } from '
 import { judgeAnswer } from '#lib/server/practice/writer.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
+import { getVoice } from '#lib/server/voice/voice.ts';
 import { findSaved } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
 import { field, textError } from '#lib/validation.ts';
@@ -75,7 +76,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	/** Whether what is said can be read: when nothing has to be answered by ear any more. */
 	const isOpen = open.every(({ helped }) => helped);
 	const seen = round && !isOpen ? await seenIn(round, exercises) : null;
-	const hidden = seen && unseen(clip.lines, learner.learning.code);
+	const hidden = seen && unseen(clip.lines, learner.learning.code, (await getVoice(learner.userId)).isUp);
 	const lines = hidden
 		? clip.lines.map((line, index) => (seen.has(index) ? line : hidden[index]!))
 		: clip.lines;

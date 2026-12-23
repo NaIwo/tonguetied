@@ -1,5 +1,6 @@
 // Text that is read aloud: what can be, how it is cut, and where its sound is.
 import type { Voice } from './listening.ts';
+import type { Purpose } from './natural.ts';
 
 /** One line to read aloud. The same text always sounds the same, so its sound is kept. */
 export type Spoken = {
@@ -10,6 +11,10 @@ export type Spoken = {
 	voice?: Voice;
 	/** Where its sound is, if it is not to be known what it says. The text is empty then. */
 	address?: string;
+	/** A voice of ElevenLabs to try out, instead of the one that was chosen. */
+	as?: string;
+	/** For those who pay for it. Just to read, if left out. */
+	purpose?: Purpose;
 };
 
 /** The languages the voices in `voice/` can speak well enough. */
@@ -38,9 +43,13 @@ export function speakable(text: string) {
 	return /[\p{L}\p{N}]/u.test(plain) ? plain : '';
 }
 
-/** Where the sound of a line is. */
-export const addressOf = ({ text, language, voice = 'woman', address }: Spoken) =>
-	address ?? `/voice/${language}/${voice}?${new URLSearchParams({ text })}`;
+/** Where the sound of a line is. With other voices, which have another tag, it is somewhere else. */
+export function addressOf(line: Spoken, tag = '') {
+	const { text, language, voice = 'woman', as, address } = line;
+	if (address) return address;
+	const query = { text, ...(as && { as }), ...(tag && { v: tag }) };
+	return `/voice/${language}/${voice}?${new URLSearchParams(query)}`;
+}
 
 /** Long enough to sound like one thought, short enough not to wait long for the first one. */
 const LINE_LENGTH = 220;

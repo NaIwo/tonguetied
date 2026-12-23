@@ -61,6 +61,13 @@ when it starts.
   broken. `/voice/[language]/[voice]?text=` has the sound of a line. `voice.svelte.ts` is the one player
   of the app, `Speak.svelte` the button for a text. Speed is a matter of playing, never of a second sound.
   Change `MODEL` in `server/voice/voice.ts` with anything that changes how lines sound.
+- `server/voice/voice.ts` decides who reads: ElevenLabs for people with a key (`natural.ts`), the service
+  (`local.ts`) for everybody else and whenever that fails. `elevenlabs.ts` is the only file that talks to
+  ElevenLabs. Whatever costs something goes through `reserve` in `costs.ts` first, is only bought when
+  somebody asks for it, never twice and never again by itself. `cast.ts` picks voices from the account;
+  never write down ids of voices or models elsewhere. The settings are `/settings/listening`.
+- `server/secrets.ts` encrypts what people entrust to us; the key for it is not in the database. A secret
+  never goes to the browser, into an address or a log, and one that cannot be read counts as not there.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
 - `src/lib/exercises/` says what an exercise is and whether an answer is right (`check.ts`, `compare.ts`),
   without Claude and the same in the browser and on the server. `spelling.ts` and `numbers.ts` know what
@@ -78,8 +85,8 @@ when it starts.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
   and `listening.ts` judge exercises. Run the one that fits after changing a prompt.
-- Tests use `src/test/fake-claude.ts` in place of Claude Code and `src/test/fake-voice.ts` in place of the
-  voices.
+- Tests use `src/test/fake-claude.ts` in place of Claude Code and `src/test/fake-voice.ts` and
+  `fake-elevenlabs.ts` in place of the voices. Never call the real ElevenLabs in a test.
 
 ## How we work
 
