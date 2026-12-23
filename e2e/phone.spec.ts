@@ -89,7 +89,7 @@ test('a whole lesson', async ({ page }) => {
 
 test('the path', async ({ page }) => {
 	await setUp(page);
-	await page.getByRole('link', { name: 'First words' }).tap();
+	await page.getByRole('link', { name: /^First words/ }).tap();
 	await expect(page.getByRole('heading', { name: 'Path' })).toBeVisible();
 	await expectComfortable(page);
 	const unit = page.locator('details', { hasText: 'First words' });
