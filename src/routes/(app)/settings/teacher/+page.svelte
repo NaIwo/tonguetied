@@ -30,9 +30,9 @@
 	</Form>
 
 	<section class="panel" aria-labelledby="corrections-title">
-		<h2 id="corrections-title">Corrections</h2>
 		<Form action="?/corrections" saves saved={form?.saved}>
 			{#snippet children()}
+				<h2 id="corrections-title">Corrections</h2>
 				{#if form?.correctionsProblem}<p class="error" role="alert">{form.correctionsProblem}</p>{/if}
 				<Segments
 					name="writing"

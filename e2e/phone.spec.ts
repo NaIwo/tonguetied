@@ -305,6 +305,19 @@ test('choices that save themselves', async ({ page }) => {
 	}).toPass();
 });
 
+test('what is saved is said beside the choices, never on them', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/teacher');
+	const choices = page.getByRole('group', { name: 'In writing' });
+	await choices.getByRole('radio', { name: 'What matters' }).tap();
+	const saved = await page.getByText('Saved', { exact: true }).boundingBox();
+	const first = await choices.getByRole('radio').first().boundingBox();
+	if (!saved || !first) throw new Error('Not on the page');
+	expect(saved.y + saved.height).toBeLessThanOrEqual(first.y);
+	await page.reload();
+	await expect(choices.getByRole('radio', { name: 'What matters' })).toBeChecked();
+});
+
 test('a button that waits for something to save', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/settings/words');

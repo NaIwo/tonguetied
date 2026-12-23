@@ -938,7 +938,7 @@ it('has a button for choices only where they cannot save themselves', async () =
 		expect((await browser.get(`/settings/${page}`)).html).toMatch(button);
 	expect((await browser.get('/settings/you')).html).not.toMatch(button);
 	expect((await browser.get('/settings/words')).html).not.toContain('Saved');
-	expect((await browser.post('/settings/words?/direction', { direction: 'both' })).html).toContain('Saved');
+	expect((await browser.post('/settings/words?/direction', { direction: 'produce' })).html).toContain('Saved');
 });
 
 it('says on the page about it that a machine makes the voices', async () => {
