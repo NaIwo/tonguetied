@@ -78,6 +78,8 @@ when it starts.
   missing exercises from the script. Keep what is asked for before the first line simple: Claude would
   think for a minute first. What is said goes to the browser only once it may be read; until then lines are
   heard by number.
+- `web: true` in a request to `claude.ts` lets Claude search the web and nothing else, never open pages, as that
+  would reach the owner's network. `WEB_RULES` says when; `sources.ts` picks the links from what was found.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
