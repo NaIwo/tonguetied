@@ -1,5 +1,5 @@
 {
-  "id": "f14a155a-05b8-4c1c-9e27-2b0eb6acc624",
+  "id": "72a0ba79-b255-4212-8870-30f5814ecdad",
   "prevId": "90f13c07-62fe-4e04-b631-d58b56e57809",
   "version": "7",
   "dialect": "postgresql",
@@ -19,6 +19,18 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
+        },
+        "text_id": {
+          "name": "text_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lesson_id": {
+          "name": "lesson_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "answer": {
           "name": "answer",
@@ -70,6 +82,36 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "answers_text_id_index": {
+          "name": "answers_text_id_index",
+          "columns": [
+            {
+              "expression": "text_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "answers_lesson_id_index": {
+          "name": "answers_lesson_id_index",
+          "columns": [
+            {
+              "expression": "lesson_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -79,6 +121,32 @@
           "tableTo": "courses",
           "columnsFrom": [
             "course_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "answers_text_id_texts_id_fk": {
+          "name": "answers_text_id_texts_id_fk",
+          "tableFrom": "answers",
+          "tableTo": "texts",
+          "columnsFrom": [
+            "text_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "answers_lesson_id_lessons_id_fk": {
+          "name": "answers_lesson_id_lessons_id_fk",
+          "tableFrom": "answers",
+          "tableTo": "lessons",
+          "columnsFrom": [
+            "lesson_id"
           ],
           "columnsTo": [
             "id"
@@ -2255,18 +2323,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
-        },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",

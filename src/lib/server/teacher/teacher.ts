@@ -196,6 +196,7 @@ export const startReply = (
 			};
 			const request: ClaudeRequest = {
 				user: learner.userId,
+				belongsTo: [lesson.courseId, lessonId],
 				task: 'lesson',
 				model: learner.teacherModel,
 				effort: 'low',
@@ -286,6 +287,7 @@ async function review(lessonId: string) {
 	const unit = findUnit(lesson.unit) ?? (await pathFor(learner)).unit;
 	const { data } = await askClaude({
 		user: learner.userId,
+		belongsTo: [lesson.courseId, lessonId],
 		task: 'review',
 		model: learner.helperModel,
 		effort: 'low',
