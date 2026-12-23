@@ -227,8 +227,8 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	const lesson = begun.location ?? '';
 	await settles(browser, lesson, 'there&lt;');
 	expect((await browser.get(lesson)).html).not.toContain('You:');
-	expect(await today()).toContain('Go on with the lesson');
-	expect((await browser.get('/path')).html).toContain('Go on with the lesson');
+	expect(await today()).toContain('Go on</a>');
+	expect((await browser.get('/path')).html).toContain('Go on</a>');
 	expect((await browser.post('/today?/begin', { unit: 'first-words' })).location).toBe(lesson);
 	expect((await browser.post('/today?/begin', { unit: 'no-such-unit' })).status).toBe(400);
 	await browser.post(`${lesson}?/send`, { text: 'Hola' });

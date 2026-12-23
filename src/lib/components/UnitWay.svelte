@@ -29,7 +29,7 @@
 	<a class={looks} href="{href}?unit={unit}"><Icon name={icon} />{name}</a>
 {:else if openLesson}
 	<a class={looks} href="/lessons/{openLesson}">
-		<Icon name={icon} />{main ? 'Go on with the lesson' : name}
+		<Icon name={icon} />{main ? 'Go on' : name}
 	</a>
 {:else}
 	<Form action="/today?/begin">

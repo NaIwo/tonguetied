@@ -424,7 +424,8 @@ it('writes an opening again when the unit has changed in the meantime', async ()
 it('begins the lesson of a unit itself', async () => {
 	const learner = await newLearner('Begins');
 	const unit = findUnit('first-words')!;
-	const id = await beginLesson(learner, unit);
+	const [id = '', again] = await Promise.all([beginLesson(learner, unit), beginLesson(learner, unit)]);
+	expect(again).toBe(id);
 	await jobFinished(lessonJob(id));
 	expect((await listMessages(id)).map(({ author }) => author)).toEqual(['teacher']);
 	expect(titleOf({ title: null, unit: unit.id })).toBe('First words');

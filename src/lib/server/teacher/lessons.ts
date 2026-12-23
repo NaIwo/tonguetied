@@ -15,7 +15,10 @@ export type Message = Pick<typeof messages.$inferSelect, 'id' | 'author' | 'text
 export const titleOf = ({ title, unit }: Pick<Lesson, 'title' | 'unit'>) =>
 	title ?? findUnit(unit)?.title ?? 'New lesson';
 
-/** Starts a lesson with the opening that is ready, if there is one, and uses it up. */
+/**
+ * Starts a lesson with the opening that is ready, if there is one, and uses it up. A unit has only
+ * one lesson that waits for its first answer, however often the button is pressed.
+ */
 export const createLesson = (
 	courseId: string,
 	unit: string | null = null,
@@ -27,6 +30,21 @@ export const createLesson = (
 			.from(courses)
 			.where(eq(courses.id, courseId))
 			.for('update');
+		if (unit) {
+			const [waiting] = await tx
+				.select()
+				.from(lessons)
+				.where(
+					and(
+						eq(lessons.courseId, courseId),
+						eq(lessons.unit, unit),
+						notExists(messageThat(byLearner))
+					)
+				)
+				.orderBy(desc(lessons.id))
+				.limit(1);
+			if (waiting) return waiting;
+		}
 		const [lesson] = await tx.insert(lessons).values({ courseId, unit }).returning();
 		if (!lesson) throw new Error('The lesson was not saved');
 		if (course?.opening && isGreeted) {
