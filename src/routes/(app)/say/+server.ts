@@ -35,7 +35,7 @@ async function take(userId: string, request: Request) {
 	return deliver(userId, { lessonId, takeId, recording, begins: field(form, 'begins') === 'on' });
 }
 
-type Sent = { lessonId: string; takeId: string; recording: ReturnType<typeof readRecording>; begins: boolean };
+type Sent = { lessonId: string; takeId: string; recording: NonNullable<ReturnType<typeof readRecording>>; begins: boolean };
 
 async function deliver(userId: string, sent: Sent): Promise<Response> {
 	const { lessonId, takeId, recording, begins } = sent;
