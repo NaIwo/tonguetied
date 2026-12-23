@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import Field from '#lib/components/Field.svelte';
+	import FilePicker from '#lib/components/FilePicker.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import type { PageProps } from './$types';
@@ -121,8 +122,7 @@
 			<Form action="?/upload" files>
 				{#snippet children(pending)}
 					<div class="upload">
-						<input
-							type="file"
+						<FilePicker
 							name="file"
 							accept=".apkg,.colpkg"
 							aria-label="A deck from Anki"
@@ -130,7 +130,7 @@
 							aria-describedby={form?.error ? 'file-error' : undefined}
 							required
 							onchange={({ currentTarget }) => currentTarget.form?.requestSubmit()}
-							{@attach sendEarly}
+							early={sendEarly}
 						/>
 						<noscript><button class="link">Open</button></noscript>
 						{#if pending}<span class="muted" role="status">Reading…</span>{/if}
@@ -144,7 +144,7 @@
 	<section class="panel" aria-labelledby="export-title">
 		<h2 id="export-title">To Anki</h2>
 		{#if data.counts.all}
-			<form method="POST" action="/words/anki/export" onsubmit={refresh}>
+			<form method="POST" action="/words/anki/export" novalidate onsubmit={refresh}>
 				<fieldset>
 					<legend class="visually-hidden">Which words</legend>
 					{#each choices as { value, name, count } (value)}

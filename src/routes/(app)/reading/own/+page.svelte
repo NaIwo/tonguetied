@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import Field from '#lib/components/Field.svelte';
+	import FilePicker from '#lib/components/FilePicker.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Save from '#lib/components/Save.svelte';
@@ -38,21 +39,19 @@
 	<section class="panel" aria-label="Your own text">
 		<Form files>
 			{#snippet children(pending)}
-				<div class="files">
-					<input
-						type="file"
-						name="file"
-						multiple
-						accept="image/*,.pdf,.txt,.md"
-						aria-label="A PDF, photos or a text file"
-						aria-describedby={form?.importError ? 'import-error' : undefined}
-						onchange={({ currentTarget }) => send(currentTarget)}
-						bind:this={chosen}
-						{@attach sendEarly}
-					/>
-					<span class="muted">PDF, photos or a text file</span>
-					<span class="visually-hidden" role="status">{pending || preparing ? 'Opening…' : ''}</span>
-				</div>
+				<FilePicker
+					name="file"
+					multiple
+					accept="image/*,.pdf,.txt,.md"
+					aria-label="A PDF, photos or a text file"
+					aria-describedby={form?.importError ? 'import-error' : undefined}
+					onchange={({ currentTarget }) => send(currentTarget)}
+					bind:input={chosen}
+					early={sendEarly}
+				>
+					PDF, photos or a text file
+				</FilePicker>
+				<span class="visually-hidden" role="status">{pending || preparing ? 'Opening…' : ''}</span>
 				<Field name="text" label="Or paste it" rows={6} value={form?.pasted} />
 				{#if form?.importError}
 					<p class="error" id="import-error" role="alert">{form.importError}</p>
@@ -62,12 +61,3 @@
 		</Form>
 	</section>
 </Page>
-
-<style>
-	.files {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 1.25rem;
-	}
-</style>
