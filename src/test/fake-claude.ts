@@ -378,6 +378,8 @@ if (schema.includes('"greeting"')) {
 	const lines = [...prompt.matchAll(/^(\d+)\. (.+)$/gm)].filter(([, , word]) => word !== 'xyzzy');
 	write([
 		'Here they are:\n',
+		// Thinks better of it.
+		...(prompt.includes('perro') ? ['1 | tos | Cough.\n', '1 | | …\n'] : []),
 		...lines.map(([, number, word = '']) => `${number} | ${MIX_UPS[word] ? `${MIX_UPS[word]} | Roll the **r** of **${word}**.` : '|'}\n`)
 	]);
 } else if (system.includes('Tell them how to say it')) {
