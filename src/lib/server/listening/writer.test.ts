@@ -3,10 +3,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { closeDb, db, migrate } from '../db.ts';
 import { followJob, jobFinished, lastFailure } from '../jobs.ts';
 import { currentLearner, type Learner } from '../learner.ts';
-import { answerExercise, readRound } from '../practice/rounds.ts';
+import { answerExercise, exercisesOf, readRound } from '../practice/rounds.ts';
 import { users } from '../schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from '../users.ts';
-import { deleteClip, findClip, listClips, openTranscript, roundOf, sameTopic } from './store.ts';
+import { deleteClip, fillClip, findClip, listClips, openTranscript, roundOf, sameTopic } from './store.ts';
 import { askForClip, clipJob, spokenOf, startClip, unseen } from './writer.ts';
 
 let sam: Learner;
@@ -40,6 +40,7 @@ afterAll(closeDb);
 
 describe('a recording', () => {
 	it('is written with exercises of every kind', async () => {
+		await db.update(users).set({ answerMode: 'type' });
 		const { clip, round, exercises } = await newClip({ about: 'a table' });
 		expect(clip).toMatchObject({ title: 'Una mesa', situation: 'About a table', form: 'conversation' });
 		expect(clip.lines).toHaveLength(7);
@@ -47,6 +48,17 @@ describe('a recording', () => {
 		const kinds = exercises.map((one) => (one.result ? '' : one.asked.kind));
 		expect(kinds).toEqual(['question', 'details', 'missing', 'spot', 'dictation', 'reply']);
 		expect(await listClips(sam.courseId)).toMatchObject([{ title: 'Una mesa', total: 6, answered: 0 }]);
+	});
+
+	it('is saved together with its exercises, or not at all', async () => {
+		const { id, clip, round } = await newClip();
+		if (!round) throw new Error('no round');
+		const script = { ...clip, title: 'Otra', questions: [], exercises: [], isTold: true };
+		const [content] = await exercisesOf(round.id);
+		if (!content) throw new Error('no exercises');
+		// There is an exercise with this number already.
+		await expect(fillClip(id, script, round, [content])).rejects.toThrow();
+		expect((await findClip(sam.courseId, id))?.title).toBe('Una mesa');
 	});
 
 	it('comes line by line while it is being written', async () => {
@@ -67,6 +79,12 @@ describe('a recording', () => {
 		expect(exercises.map((one) => (one.result ? '' : one.asked.kind))).toEqual([
 			...['question', 'dictation', 'dictation', 'dictation']
 		]);
+	});
+
+	it('is looked up only when they say what it should be about', async () => {
+		expect((await newClip({ about: 'the news [search]' })).clip.sources).toHaveLength(3);
+		// The other one is told about the first, but may not search.
+		expect((await newClip()).clip.sources).toEqual([]);
 	});
 
 	it('is over at once when there is nothing to ask about it', async () => {

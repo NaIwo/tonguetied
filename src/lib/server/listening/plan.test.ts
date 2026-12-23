@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planFor } from './plan.ts';
 
-const settings = { roundLength: 12, unwantedKinds: [] };
+const settings = { roundLength: 12, unwantedKinds: [], answerMode: 'type' } as const;
 
 describe('what is asked about a recording', () => {
 	it('is a mix that starts with what it is about', () => {
@@ -10,6 +10,12 @@ describe('what is asked about a recording', () => {
 		expect(Object.values(exercises).reduce((sum, number) => sum + number)).toBe(8);
 		expect(exercises).toMatchObject({ missing: 1, dictation: 1, reply: 1, details: 1, spot: 1 });
 		expect(words).toBeLessThan(planFor('B2', null, settings).words);
+	});
+
+	it('has no form to fill in for those who would rather choose, unless they ask for one', () => {
+		const choose = { ...settings, answerMode: 'choose' } as const;
+		expect(planFor('A2', null, choose).exercises).not.toHaveProperty('details');
+		expect(planFor('A2', 'details', choose).exercises).toHaveProperty('details');
 	});
 
 	it('is not more than a short recording has to offer', () => {

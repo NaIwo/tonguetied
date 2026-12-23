@@ -92,7 +92,6 @@
 		tabindex="-1"
 		aria-label="Marked text"
 		bind:this={bar}
-		onpointerdown={keep}
 		onmousedown={keep}
 		onkeydown={(event) => event.key === 'Escape' && close()}
 	>

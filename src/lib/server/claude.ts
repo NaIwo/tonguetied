@@ -1,6 +1,6 @@
 // Runs Claude Code without a window (`claude -p`), using whatever account it is signed in to.
-// It is only used to write text: every tool is off, and it starts in an empty directory with an
-// environment that contains none of the app's secrets.
+// It is only used to write text: every tool is off, except that a request may let it search the web.
+// It starts in an empty directory with an environment that contains none of the app's secrets.
 import { spawn } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { readdir, rm, stat } from 'node:fs/promises';
@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CLAUDE_SIGNED_OUT } from '../failures.ts';
 import { describeError } from './log.ts';
+import { sourcesOf } from './sources.ts';
 
 /** A picture or a PDF. */
 export type ClaudeFile = { type: string; data: Uint8Array };
@@ -35,6 +36,10 @@ export type ClaudeRequest = {
 	once?: boolean;
 	/** JSON Schema of the answer, which is then in `data`. Never continued either. */
 	schema?: object;
+	/** May search the web, and nothing else: opening pages could lead into the network of the app. */
+	web?: boolean;
+	/** Called when it begins to search. */
+	onSearch?: () => void;
 	/** Called with all the text written so far. */
 	onText?: (text: string) => void;
 };
@@ -45,7 +50,13 @@ let track: Tracker = () => {};
 /** Has every answer reported, also of those that failed in the end. */
 export const trackUsage = (tracker: Tracker) => void (track = tracker);
 
-export type ClaudeAnswer = { text: string; data: unknown; session: string };
+export type ClaudeAnswer = {
+	text: string;
+	data: unknown;
+	session: string;
+	/** Addresses of what it has looked up, if it has. */
+	sources: string[];
+};
 
 export type ClaudeFailure =
 	| 'signed-out'
@@ -158,11 +169,12 @@ function environment() {
 const isSingle = ({ once, schema }: ClaudeRequest) => Boolean(once || schema);
 
 function options(request: ClaudeRequest) {
-	const { model, effort, system, files, session, schema } = request;
+	const { model, effort, system, files, session, schema, web } = request;
 	const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
 	if (files) args.push('--input-format', 'stream-json');
 	args.push('--safe-mode', '--restricted', '--strict-mcp-config', '--disable-slash-commands');
-	args.push('--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--tools', '');
+	args.push('--permission-mode', 'dontAsk', '--permission-prompts', 'none');
+	args.push(...(web ? ['--tools', 'WebSearch', '--allowedTools', 'WebSearch'] : ['--tools', '']));
 	args.push('--model', model, '--effort', effort, '--system-prompt', system);
 	if (isSingle(request)) args.push('--no-session-persistence');
 	if (schema) args.push('--json-schema', JSON.stringify(schema));
@@ -252,6 +264,7 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 	/** Of each message, as far as it has been told. All of it comes with the result, if there is one. */
 	const soFar: Usage[] = [];
 	let isTracked = false;
+	const searches: unknown[] = [];
 	try {
 		let text = '';
 		let failure: ClaudeFailure | undefined;
@@ -263,9 +276,12 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 					text = '';
 					soFar.push(event.event.message?.usage ?? {});
 				} else if (event.event?.usage) soFar.push({ ...soFar.pop(), ...event.event.usage });
+				if (event.event?.content_block?.name === 'WebSearch') request.onSearch?.();
 				if (event.event?.delta?.type !== 'text_delta') continue;
 				text += event.event.delta.text;
 				request.onText?.(text);
+			} else if (event?.type === 'user') {
+				searches.push(event.tool_use_result);
 			} else if (event?.type === 'assistant' && event.error) {
 				failure = FAILURES[event.error] ?? 'failed';
 			} else if (event?.type === 'result') {
@@ -276,7 +292,8 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 					answer = {
 						text: event.result ?? '',
 						data: event.structured_output,
-						session: event.session_id
+						session: event.session_id,
+						sources: sourcesOf(searches, event.result ?? '')
 					};
 			}
 		}

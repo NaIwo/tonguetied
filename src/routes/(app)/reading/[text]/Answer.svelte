@@ -5,6 +5,7 @@
 	import Markdown from '#lib/components/Markdown.svelte';
 	import { NOTE_NAMES } from '#lib/reading.ts';
 	import Phrases from '#lib/components/Phrases.svelte';
+	import Sources from '#lib/components/Sources.svelte';
 	import type { Note } from '#lib/server/reading/store.ts';
 	import type { NoteSoFar } from '#lib/server/reading/writer.ts';
 
@@ -39,6 +40,7 @@
 		<!-- It follows. -->
 	{:else if asking}
 		<Bubble author="teacher" typing />
+		{#if live?.id === note.id && live.isSearching}<p class="muted" role="status">Looking it up…</p>{/if}
 	{:else}
 		<p class="error" role="alert">{failure ?? 'There is no answer yet.'}</p>
 		<Form action={to('noteAgain')}>
@@ -48,6 +50,7 @@
 			{/snippet}
 		</Form>
 	{/if}
+	<Sources sources={note.sources} />
 	{#if note.phrases.length}
 		<Phrases phrases={note.phrases} {lang} useLang={explainedIn} from={{ page: String(page), note: note.id }} />
 	{/if}

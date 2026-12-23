@@ -4,12 +4,15 @@
 	import { CLAUDE_SIGNED_OUT } from '#lib/failures.ts';
 
 	let { reason, children }: { reason: string; children?: Snippet } = $props();
+	const isSignedOut = $derived(reason === CLAUDE_SIGNED_OUT);
+	/** The button says it. */
+	const said = $derived(children ? reason.replace(/ Try again\.$/, '') : reason);
 </script>
 
-<div class="failure">
-	<p class="error" role="alert">{reason}</p>
-	{#if reason === CLAUDE_SIGNED_OUT}
-		<a class="button quiet" href="/settings/claude">Connect Claude</a>
+<div class={{ failure: true, 'signed-out': isSignedOut }}>
+	<p class="error" role="alert">{said}</p>
+	{#if isSignedOut}
+		<a class="button" href="/settings/claude">Connect Claude</a>
 	{/if}
 	{@render children?.()}
 </div>
@@ -20,5 +23,11 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.6rem 1.25rem;
+	}
+
+	/* Nothing else helps before that. */
+	.signed-out > :global(form .button) {
+		background: var(--raised);
+		color: var(--text);
 	}
 </style>

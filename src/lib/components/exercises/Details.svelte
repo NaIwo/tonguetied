@@ -30,6 +30,7 @@
 					autocapitalize="off"
 					autocorrect="off"
 					spellcheck="false"
+					enterkeyhint={index < asked.fields.length - 1 ? 'next' : 'go'}
 				/>
 			{/if}
 		</div>

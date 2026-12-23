@@ -1,7 +1,10 @@
 <script lang="ts">
-	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import GoOn from '#lib/components/GoOn.svelte';
+	import Menu from '#lib/components/Menu.svelte';
+	import Next from '#lib/components/Next.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import Topic from '#lib/components/Topic.svelte';
 	import { ABOUT_MAX } from '#lib/exercises/types.ts';
 	import { CLIP_FORMS, FORM_NAMES } from '#lib/listening.ts';
 	import type { PageProps } from './$types';
@@ -9,13 +12,28 @@
 	let { data, form }: PageProps = $props();
 
 	const date = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
+	const forms = [['', 'Any'], ...CLIP_FORMS.map((one) => [one, FORM_NAMES[one]] as const)] as const;
+	const kinds = $derived([
+		...[['', 'A mix'], ...data.kinds.map(({ kind, name }) => [kind, name] as const)],
+		['none', 'None']
+	] as [string, string][]);
+
+	/** The latest one, while there is something left to do. */
+	const left = $derived(data.clips.slice(0, 1).find(({ title, answered, total }) => title && answered < total));
+	const earlier = $derived(data.clips.filter((one) => one !== left));
+
+	/** With another form or other exercises, what comes next is something else, too. */
+	const isEnough = (form: HTMLFormElement) => {
+		const given = new FormData(form);
+		return Boolean(given.get('form') || given.get('kind'));
+	};
 </script>
 
 <svelte:head>
 	<title>Listening – Tonguetied</title>
 </svelte:head>
 
-{#snippet pills(name: string, label: string, options: (readonly [string, string])[], chosen: string)}
+{#snippet pills(name: string, label: string, options: readonly (readonly [string, string])[], chosen: string)}
 	<fieldset>
 		<legend>{label}</legend>
 		<div class="chips">
@@ -29,60 +47,54 @@
 {/snippet}
 
 <Page title="Listening">
+	{#snippet actions()}
+		<Menu><a class="item" href="/settings/listening">Settings</a></Menu>
+	{/snippet}
+
+	{#if left}
+		{const { id, title, answered, total } = $derived(left)}
+		<GoOn href="/listening/{id}" {title} lang={data.language} done={answered} {total} />
+	{/if}
+
 	<Form>
 		{#snippet children(pending)}
 			{#if data.unit}<input type="hidden" name="unit" value={data.unit.id} />{/if}
 			<div class="ways">
-				<section class="panel" aria-labelledby="next-title">
-					<div class="next">
-						{#if data.unit}<p class="muted">Next</p>{/if}
-						<h2 id="next-title">{data.unit?.title ?? 'Something new'}</h2>
-						{#if data.unit}<p>{data.unit.can}</p>{/if}
-					</div>
-					<button class="button go" name="next" value="1">{pending ? 'Starting…' : 'Listen'}</button>
-				</section>
+				<Next title={data.unit?.title ?? 'Something new'} {pending} error={form?.error} />
 
-				<section class="panel" aria-labelledby="own-title">
-					<h2 id="own-title">Your choice</h2>
-					<Field
-						name="about"
-						label="What about?"
-						hint={data.unit ? `Empty: ${data.unit.title}` : undefined}
+				<section class="panel" aria-label="Something else">
+					<Topic
+						placeholder={data.unit?.title ?? 'Something new'}
 						value={form?.about}
 						error={form?.aboutError}
-						autocomplete="off"
-						maxlength={ABOUT_MAX}
-						required={false}
-					/>
-					{@render pills(
-						'form',
-						'Form',
-						[['', 'Any'], ...CLIP_FORMS.map((one) => [one, FORM_NAMES[one]] as const)],
-						form?.form ?? ''
-					)}
-					{@render pills(
-						'kind',
-						'Exercises',
-						[['', 'A mix'], ...data.kinds.map(({ kind, name }) => [kind, name] as const), ['none', 'None']],
-						form?.kind ?? ''
-					)}
-					<button class="button quiet go">{pending ? 'Starting…' : 'Make it'}</button>
+						max={ABOUT_MAX}
+						button="Listen to it"
+						{isEnough}
+					>
+						<details open={Boolean(form?.form || form?.kind)}>
+							<summary class="link">Form and exercises</summary>
+							<div class="choices">
+								{@render pills('form', 'Form', forms, form?.form ?? '')}
+								{@render pills('kind', 'Exercises', kinds, form?.kind ?? '')}
+							</div>
+						</details>
+					</Topic>
 				</section>
 			</div>
 		{/snippet}
 	</Form>
 
-	{#if data.clips.length}
-		<section aria-labelledby="earlier-title">
+	{#if earlier.length}
+		<section class="earlier" aria-labelledby="earlier-title">
 			<h2 id="earlier-title">Earlier</h2>
 			<ul class="rows">
-				{#each data.clips as { id, title, form, createdAt, total, answered } (id)}
+				{#each earlier as { id, title, form, createdAt, total, answered, isWritten } (id)}
 					<li>
 						<a href="/listening/{id}">
 							{#if title}
 								<span class="title" lang={data.language} dir="auto">{title}</span>
 							{:else}
-								<span class="title muted">Not finished</span>
+								<span class="title muted">{isWritten ? 'Writing…' : 'Not finished'}</span>
 							{/if}
 							<small>
 								{#if form}<span>{FORM_NAMES[form]}</span>{/if}
@@ -100,22 +112,21 @@
 <style>
 	.ways {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
-		gap: 1rem;
+		gap: 1.1rem;
 	}
 
-	.next {
+	@media (min-width: 64rem) {
+		.ways {
+			grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+		}
+	}
+
+	.choices {
 		display: grid;
-		gap: 0.25rem;
-	}
-
-	.next h2 {
-		font-size: 1.6rem;
-	}
-
-	.go {
-		justify-self: start;
+		gap: 1.1rem;
+		padding-top: 0.5rem;
 	}
 
 	.chips {
@@ -145,7 +156,7 @@
 		outline-offset: 3px;
 	}
 
-	section:not(.panel) {
+	.earlier {
 		display: grid;
 		gap: 0.8rem;
 	}

@@ -270,6 +270,28 @@ function writeExercises() {
 	});
 	write(['Here they are:\n', '{"kind": "gap", "sentence": "no gap"}\n', ...written]);
 }
+/** Looks something up before the answer, if it may. */
+async function search() {
+	const start = (content_block: object) =>
+		print({ type: 'stream_event', event: { type: 'content_block_start', content_block } });
+	print({ type: 'stream_event', event: { type: 'message_start' } });
+	say('Let me look.');
+	start({ type: 'tool_use', name: 'WebSearch', input: {} });
+	if (prompt.includes('[search slowly]')) await wait(5000);
+	const urls = [
+		'https://www.example.com/won?a=1&b=2',
+		'http://plain.example.net/',
+		'javascript:alert(1)',
+		'https://example.com/again',
+		'https://sam:secret@example.edu/',
+		'https://es.example.org/quien',
+		'https://news.example.net/a',
+		'https://fourth.example.net/'
+	];
+	const content = urls.map((url) => ({ title: '<b>Who won</b>', url }));
+	print({ type: 'user', tool_use_result: { query: 'x', results: [{ content }, 'Somebody won.'] } });
+}
+if (options.tools === 'WebSearch' && /\[search( slowly)?\]/.test(prompt)) await search();
 if (options.model === 'no-reviews' && schema.includes('"summary"')) process.exit(3);
 if (schema.includes('"greeting"')) {
 	const opening = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };
