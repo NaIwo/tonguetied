@@ -257,7 +257,7 @@
 		background: var(--raised);
 	}
 
-	.other :is(.word:hover, .pointed) {
+	.other :is(.word:hover, .pointed):not(.marked) {
 		background: var(--ground);
 	}
 

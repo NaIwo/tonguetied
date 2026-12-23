@@ -640,6 +640,67 @@ test('a text that is read aloud', async ({ page }) => {
 	await expect(page).toHaveURL(/\/reading$/);
 });
 
+test('the end of a long text', async ({ page }) => {
+	await setUp(page);
+	const line = 'Llueve mucho sobre la ciudad y hoy nadie quiere salir de casa.';
+	const talk = ['Ana: Hola, Luis.', 'Luis: El gato mira.', ...Array(12).fill([`Ana: ${line}`, 'Luis: Ya lo veo.']).flat()];
+	await page.goto('/reading/own');
+	await page.getByLabel('Or paste it').fill(`${Array(240).fill(line).join('\n\n')}\n\n${talk.join('\n')}`);
+	await page.getByRole('button', { name: 'Open' }).tap();
+	const player = page.getByRole('region', { name: 'Player' });
+	const pages = player.getByRole('navigation', { name: 'Pages' });
+	const count = Number(/of (\d+)/.exec((await pages.innerText()).replace(/\s+/g, ' '))?.[1]);
+	expect(count).toBeGreaterThan(9);
+	/** Nothing in the bar lies on something else, or is broken into lines. */
+	const expectRoom = async () => {
+		const boxes = await player.evaluate((bar) =>
+			[...bar.querySelectorAll('.controls :is(a, button), nav > span[aria-hidden]')]
+				.map((one) => ({ one, box: one.getBoundingClientRect() }))
+				.filter(({ box }) => box.width)
+				.map(({ one, box: { left, right, width, height } }) => ({
+					...{ left, right, width, height },
+					isCut: one.scrollWidth > one.clientWidth && one.clientWidth > 0
+				}))
+		);
+		for (const [index, { left, right, width, height, isCut }] of boxes.entries()) {
+			expect(isCut).toBe(false);
+			expect(left).toBeGreaterThanOrEqual(boxes[index - 1]?.right ?? 0);
+			expect(right).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+			expect(width).toBeGreaterThanOrEqual(height * 0.9);
+		}
+		await expectComfortable(page);
+	};
+	const address = page.url().replace(/\?.*/, '');
+	for (const number of [count - 1, count]) {
+		await page.goto(`${address}?page=${number}`);
+		await expect(player.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+		await expectRoom();
+	}
+
+	// A word from the list is in sight, above what is said about it, wherever they have been.
+	await player.getByRole('button', { name: 'Words' }).tap();
+	const list = page.getByRole('region', { name: 'Words', exact: true });
+	await expect(list.getByText('el gato')).toBeVisible();
+	await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+	await list.getByRole('button', { name: 'el gato cat' }).tap();
+	const marked = page.locator('.word.marked');
+	await expect(marked).toHaveText(['gato']);
+	await expect.poll(() => isInReach(marked)).toBe(true);
+	await expect(marked).toHaveCSS('background-color', 'rgb(244, 99, 78)');
+	const sheet = page.getByRole('region', { name: 'Marked text' });
+	await sheet.getByRole('button', { name: 'Close' }).tap();
+	await expect(marked).toHaveCount(0);
+	await expect(page.locator('.word.pointed')).toHaveCount(0);
+
+	// Whoever is done sees what is next.
+	await player.getByRole('button', { name: 'Done' }).tap();
+	await expect(page.getByRole('heading', { name: 'Done', exact: true })).toBeFocused();
+	const next = page.locator('.ending :is(a, button)').first();
+	await expect.poll(() => isInReach(next)).toBe(true);
+	await expect(player.getByRole('button', { name: 'Play', exact: true })).toHaveClass(/quiet/);
+	await expectRoom();
+});
+
 test('a text after a file that was refused', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/reading/own');

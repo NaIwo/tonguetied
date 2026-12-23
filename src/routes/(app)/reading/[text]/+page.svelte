@@ -22,6 +22,7 @@
 		NOTE_NAMES,
 		paragraphsOf,
 		sentenceAt,
+		toldAt,
 		toldIn,
 		withoutMarks,
 		type Gloss,
@@ -117,8 +118,11 @@
 	}
 	async function pick({ start, text }: Gloss) {
 		isListOpen = false;
+		pointed = null;
 		await mark({ start, text }, true);
-		if (matchMedia('(min-width: 72rem)').matches) bringIntoView([...document.querySelectorAll('.text .marked')], true);
+		// Next to the text the panel covers nothing.
+		const above = matchMedia('(min-width: 72rem)').matches ? '.dock' : '.sheet';
+		bringIntoView([...document.querySelectorAll('.text .marked')], { isWanted: true, above });
 	}
 
 	const tape = new Tape();
@@ -155,7 +159,7 @@
 	/** From the sentence that a passage begins in. */
 	function listenFrom({ start }: Passage) {
 		void mark(null);
-		tape.from(Math.max(0, told.findLastIndex((one) => one.start <= start)));
+		tape.from(toldAt(told, start));
 	}
 
 	let looking = $state(false);
@@ -284,13 +288,27 @@
 	const title = $derived(
 		data.title || liveText?.title || (data.writing?.kind === 'copy' ? 'Copying the text…' : 'Writing…')
 	);
-	const words = $derived(
-		[
-			...new Map(
-				[...(page?.glosses ?? []), ...(liveGlosses ?? [])].map((one) => [one.base.toLowerCase(), one])
-			).values()
-		]
-	);
+	/** Every one where it stands first. */
+	const words = $derived.by(() => {
+		const first = new Map<string, Gloss>();
+		for (const one of [...(page?.glosses ?? []), ...(liveGlosses ?? [])]) {
+			const key = one.base.toLowerCase();
+			if (one.start < (first.get(key)?.start ?? Infinity)) first.set(key, one);
+		}
+		return [...first.values()].toSorted((a, b) => a.start - b.start);
+	});
+
+	/** What there is to do next is below the text, where nobody would look for it. */
+	let ending = $state<HTMLElement>();
+	const isOver = $derived(data.isFinished && page?.number === page?.pages);
+	let wasOpen = '';
+	$effect(() => {
+		if (!isOver) wasOpen = data.id;
+		else if (ending) {
+			if (wasOpen === data.id) bringIntoView([ending], { isWanted: true });
+			wasOpen = '';
+		}
+	});
 	const failedNote = $derived(
 		form?.quote === undefined
 			? null
@@ -418,9 +436,9 @@
 
 		{#if page.number === page.pages}<Sources sources={data.sources} />{/if}
 
-		{#if data.isFinished && page.number === page.pages}
+		{#if isOver}
 			{const more = $derived(data.more)}
-			<section class="ending" aria-labelledby="ending-title">
+			<section class="ending" aria-labelledby="ending-title" bind:this={ending}>
 				<h2 id="ending-title" tabindex="-1" data-next>Done</h2>
 				<Onward next={data.next}>
 					{#if more}
@@ -503,6 +521,7 @@
 			title={data.title}
 			speakers={told.map(({ speaker }) => speaker)}
 			usual={data.voice.speed}
+			quiet={isOver}
 			canPlay={told.length > 0 && (canHear || !isSure)}
 		>
 			{#snippet before()}
@@ -542,7 +561,9 @@
 					{/if}
 					{#if page.pages > 1}
 						<span class="visually-hidden">{page.number} of {page.pages}</span>
-						<span aria-hidden="true">{page.number}<i>/</i>{page.pages}</span>
+						<span class={{ last: page.number === page.pages && !data.isFinished }} aria-hidden="true"
+							>{page.number}<i>/</i>{page.pages}</span
+						>
 					{/if}
 					{#if page.number < page.pages}
 						<a class="round" href="/reading/{data.id}?page={page.number + 1}" rel="next" aria-label="Next page">
@@ -684,6 +705,16 @@
 		justify-content: end;
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	nav :global(form) {
+		flex: none;
+		width: max-content;
+	}
+
+	nav .last {
+		margin-inline-end: 0.75rem;
 	}
 
 	nav .round {
@@ -708,6 +739,7 @@
 
 	@media (max-width: 71.99rem) {
 		.away,
+		.last,
 		.beside-text {
 			display: none;
 		}

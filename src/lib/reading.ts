@@ -151,6 +151,12 @@ export function toldIn(paragraphs: Paragraph[], speakers: string[], language: st
 	});
 }
 
+/** Which sentence a place on the page is in, or else the next one, as in front of what somebody says. */
+export function toldAt(told: Told[], place: number) {
+	const index = told.findIndex(({ start, text }) => start + text.length > place);
+	return index < 0 ? told.length - 1 : index;
+}
+
 const APOSTROPHE = /['’]/;
 const same = (text: string) => text.toLocaleLowerCase();
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Glossary, paragraphsOf, sentenceAt, speakersIn, toldIn } from '../../reading.ts';
+import { Glossary, paragraphsOf, sentenceAt, speakersIn, toldAt, toldIn } from '../../reading.ts';
 import { readGloss, readGlosses } from './glosses.ts';
 
 const BODY = 'La casa es vieja. Ana se dio cuenta.\n\n## Más\n\nUna casa y dos casas.';
@@ -144,6 +144,17 @@ describe('a page that is read aloud', () => {
 		for (const { start, text } of lines) expect(body.slice(start, start + text.length)).toBe(text);
 		expect(lines.map(({ speaker }) => speaker)).toEqual(['', '', 'Ana', 'Luis', 'Ana']);
 		expect(lines.map(({ voice }) => voice)).toEqual(['other-woman', 'other-woman', 'woman', 'man', 'woman']);
+	});
+	it('can begin anywhere, and at a name with what they say', () => {
+		const body = 'El tren sale a las diez.\n\nAna: ¿Quieres la mitad?\nLuis: Muchas gracias, Ana.\nAna: Es muy buena.';
+		const from = (text: string) => toldAt(told(body), body.indexOf(text));
+		expect(from('El tren')).toBe(0);
+		expect(from('diez')).toBe(0);
+		expect(from('Ana:')).toBe(1);
+		expect(from('mitad')).toBe(1);
+		expect(from('Luis')).toBe(2);
+		expect(from('buena')).toBe(3);
+		expect(toldAt(told(body), body.length)).toBe(3);
 	});
 	it('has one voice when nobody talks', () => {
 		expect(told('El gato mira por la ventana.')).toMatchObject([{ speaker: '', voice: 'woman' }]);
