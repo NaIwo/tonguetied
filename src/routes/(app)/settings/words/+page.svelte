@@ -58,8 +58,9 @@
 
 	<section class="panel" aria-labelledby="review-title">
 		<h2 id="review-title">Reviewing</h2>
-		<Form action="?/review">
-			{#snippet children(pending)}
+		<Form action="?/direction" saves saved={form?.directionSaved}>
+			{#snippet children()}
+				{#if form?.directionError}<p class="error" role="alert">{form.directionError}</p>{/if}
 				<Segments
 					name="direction"
 					label="New flashcards ask for"
@@ -68,8 +69,12 @@
 						['recognise', 'Meaning'],
 						['produce', 'Word']
 					]}
-					value={values.cardDirection ?? ''}
+					value={data.limits.cardDirection ?? ''}
 				/>
+			{/snippet}
+		</Form>
+		<Form action="?/review">
+			{#snippet children(pending)}
 				<Field
 					name="newPerDay"
 					label="New cards a day"

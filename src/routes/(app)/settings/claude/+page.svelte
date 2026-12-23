@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Connected from '#lib/components/Connected.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -38,7 +39,7 @@
 								autocapitalize="none"
 								spellcheck="false"
 							/>
-							<button class="button">{pending ? 'Connecting…' : 'Connect'}</button>
+							<Save label="Connect" busy="Connecting…" {pending} />
 						{/snippet}
 					</Form>
 				</li>
@@ -48,7 +49,7 @@
 			</Form>
 		{:else}
 			{#if isConnected}
-				<p class="state"><Icon name="check" /> Connected{connection.token ? ' with the token from .env' : ''}</p>
+				<Connected>Connected{connection.token ? ' with the token from .env' : ''}</Connected>
 			{:else if connection.token}
 				<p>The token in .env does not work. Make a new one with <code>claude setup-token</code>.</p>
 			{:else if !data.isOwner}
@@ -93,11 +94,18 @@
 					autocapitalize="none"
 					spellcheck="false"
 				/>
+				<Save label="Save" {pending} saved={form?.saved} />
+			{/snippet}
+		</Form>
+	</section>
+
+	<section class="panel" aria-label="Web">
+		<Form action="?/web" saves saved={form?.webSaved}>
+			{#snippet children()}
 				<label class="check">
-					<input type="checkbox" name="web" checked={form?.web ?? settings.searchesWeb} />
+					<input type="checkbox" name="web" checked={settings.searchesWeb} />
 					Search the web
 				</label>
-				<Save label="Save" {pending} saved={form?.saved} />
 			{/snippet}
 		</Form>
 	</section>
@@ -131,17 +139,6 @@
 
 	.button {
 		justify-self: start;
-	}
-
-	.state {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		font: 650 1.2rem var(--display);
-	}
-
-	.state :global(svg) {
-		color: var(--success);
 	}
 
 	code {

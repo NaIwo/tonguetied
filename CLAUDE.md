@@ -150,5 +150,10 @@ The phone comes first: every page has to work at 320 px and with a thumb. Forms 
 JavaScript. No flags for languages; a language introduces itself with a
 greeting.
 
+Choices save themselves (`saves` on a `Form`), and without JavaScript there is a button for them. Text
+and numbers have a form of their own with a `Save`, which is quiet until there is something to save, so
+that no page has two coral buttons at rest. The voices of `voice/` are called "Built-in", and
+`/settings/listening` has to say that a machine makes the voices, as their licence asks for it.
+
 Copy is as short as it can be. No marketing lines, no explaining what the page already shows, no
 announcing features that do not exist. A sentence stays only if someone would get stuck without it.
