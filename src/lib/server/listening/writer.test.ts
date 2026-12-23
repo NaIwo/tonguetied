@@ -76,6 +76,12 @@ describe('a recording', () => {
 		]);
 	});
 
+	it('is looked up only when they say what it should be about', async () => {
+		expect((await newClip({ about: 'the news [search]' })).clip.sources).toHaveLength(3);
+		// The other one is told about the first, but may not search.
+		expect((await newClip()).clip.sources).toEqual([]);
+	});
+
 	it('is over at once when there is nothing to ask about it', async () => {
 		await db.update(users).set({ helperModel: 'no-exercises' });
 		const { round, exercises } = await newClip({ kind: 'question' });

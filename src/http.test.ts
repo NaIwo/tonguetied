@@ -333,6 +333,23 @@ it('sends security headers', async () => {
 	expect(headers.get('cache-control')).toBe('no-store');
 });
 
+it('links to what was looked up, until that is switched off', async () => {
+	const browser = await setUp();
+	const lesson = await startLesson(browser, 'Who won? [search]');
+	await settles(browser, lesson, 'es.example.org</a>');
+	const { html } = await browser.get(lesson);
+	expect(html).toContain('href="https://www.example.com/won?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"');
+	expect(html).not.toMatch(/javascript:|plain\.example|Who won<\/b>/);
+
+	const box = /<input[^>]*name="web"[^>]*>/;
+	const isOn = async () => /checked/.test(box.exec((await browser.get('/settings/claude')).html)?.[0] ?? '');
+	expect(await isOn()).toBe(true);
+	await browser.post('/settings/claude?/models', { teacher: 'opus', helper: 'opus' });
+	expect(await isOn()).toBe(false);
+	await browser.post('/settings/claude?/models', { teacher: 'opus', helper: 'opus', web: 'on' });
+	expect(await isOn()).toBe(true);
+});
+
 it('takes one message at a time, and only so many in an hour', async () => {
 	const browser = await setUp();
 	await browser.post('/settings/claude?/models', { teacher: 'slow', helper: 'slow' });

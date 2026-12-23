@@ -19,7 +19,7 @@ import { addClip, clipsBefore, fillClip, findClip, roundOf, sameTopic, type Clip
 export const clipJob = (clipId: string) => `clip:${clipId}`;
 
 /** What can be heard already. */
-export type ClipSoFar = Pick<Script, 'title' | 'situation' | 'lines'>;
+export type ClipSoFar = Pick<Script, 'title' | 'situation' | 'lines'> & { isSearching?: boolean };
 
 /** The lines of those that are being written, which only the voices get to know. */
 const unfinished = new Map<string, Line[]>();
@@ -85,14 +85,21 @@ async function describe(clip: Clip) {
 async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
 	const { learner, round, request, asker, plan } = await describe(clip);
 	let prepared = 0;
-	const { text } = await askClaude({
+	// Without a wish there is nothing to look up.
+	const web = learner.searchesWeb && Boolean(clip.about);
+	const { text, sources } = await askClaude({
 		user: learner.userId,
 		task: 'listening',
 		model: learner.helperModel,
 		effort: 'low',
 		once: true,
-		system: clipPrompt(learner),
+		system: clipPrompt(learner, web),
 		prompt: request,
+		web,
+		onSearch: () => {
+			prepared = 0;
+			report({ title: '', situation: '', lines: [], isSearching: true });
+		},
 		onText: (written) => {
 			const finished = written.slice(0, written.lastIndexOf('\n') + 1);
 			const { title, situation, lines } = readScript(finished, asker);
@@ -112,7 +119,7 @@ async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
 		await addExercises(round.id, exercises);
 		if (!exercises.length) await finishRound(round.id);
 	}
-	await fillClip(clip.id, script);
+	await fillClip(clip.id, { ...script, sources });
 }
 
 /** Writes a clip that has been asked for. */

@@ -7,6 +7,7 @@ import {
 	startLogin
 } from '#lib/server/claude-login.ts';
 import { forgetFailures } from '#lib/server/jobs.ts';
+import { setSearchesWeb } from '#lib/server/learner.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireUser } from '#lib/server/user.ts';
 import { getOwner, getSettings, setModels } from '#lib/server/users.ts';
@@ -67,8 +68,10 @@ export const actions: Actions = {
 		const teacherError = modelError(teacher);
 		const helperError = modelError(helper);
 		if (teacherError || helperError)
-			return fail(400, { teacher, helper, teacherError, helperError });
-		await setModels(requireUser(locals).id, teacher, helper);
+			return fail(400, { teacher, helper, web: data.has('web'), teacherError, helperError });
+		const { id } = requireUser(locals);
+		await setModels(id, teacher, helper);
+		await setSearchesWeb(id, data.has('web'));
 		return { saved: true };
 	}
 };

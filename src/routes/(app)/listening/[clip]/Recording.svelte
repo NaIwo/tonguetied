@@ -7,6 +7,7 @@
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import Sources from '#lib/components/Sources.svelte';
 	import { LISTENING_KINDS, type Result } from '#lib/exercises/types.ts';
 	import type { ClipSoFar } from '#lib/server/listening/writer.ts';
 	import { addressOf, type Spoken } from '#lib/speech.ts';
@@ -100,7 +101,7 @@
 	};
 
 	/** For those who do not see it appear. */
-	const status = $derived(data.writing ? (lines.length ? 'You can listen already' : 'Writing…') : '');
+	const status = $derived(data.writing ? (lines.length ? 'You can listen already' : live?.isSearching ? 'Looking it up…' : 'Writing…') : '');
 </script>
 
 <svelte:head>
@@ -210,7 +211,9 @@
 						<li class="nobody"><i></i><i></i><i></i></li>
 					{/each}
 				</ul>
-				{#if data.writing && data.wantsExercises}
+				{#if live?.isSearching}
+					<p class="muted later">Looking it up…</p>
+				{:else if data.writing && data.wantsExercises}
 					<p class="muted later">The exercises come in a moment.</p>
 				{/if}
 			{/if}
@@ -246,6 +249,7 @@
 						{@render transcript()}
 					</details>
 				{/if}
+				<Sources sources={data.sources} />
 				{#if form?.clipError}<p class="error" role="alert">{form.clipError}</p>{/if}
 				<div class="buttons">
 					{#if open.length}

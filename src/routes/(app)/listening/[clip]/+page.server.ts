@@ -79,11 +79,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const lines = hidden
 		? clip.lines.map((line, index) => (seen.has(index) ? line : hidden[index]!))
 		: clip.lines;
-	const { id, title, situation, about } = clip;
+	const { id, title, situation, about, sources } = clip;
 	const wanted = Number(url.searchParams.get('n'));
 	const isThere = exercises.some(({ number }) => number === wanted);
 	return {
-		...{ id, title, situation, about, lines, exercises },
+		...{ id, title, situation, about, sources, lines, exercises },
 		mode: round?.mode ?? 'choose',
 		wantsExercises: Boolean(round),
 		/** The one that was asked for, or the first one that is left. */

@@ -35,6 +35,8 @@ const id = () =>
 	uuid()
 		.primaryKey()
 		.default(sql`uuidv7()`);
+/** Addresses of what Claude has looked up for it. */
+const sources = () => text().array().notNull().default([]);
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
 export const level = pgEnum('level', LEVELS);
@@ -90,6 +92,8 @@ export const users = pgTable('users', {
 	/** Claude Code model names: one talks in lessons, the other greets and reviews. */
 	teacherModel: text().notNull().default(DEFAULT_TEACHER_MODEL),
 	helperModel: text().notNull().default(DEFAULT_HELPER_MODEL),
+	/** Whether Claude may look things up. */
+	searchesWeb: boolean().notNull().default(true),
 	cardDesign: cardDesign().notNull().default('tongue'),
 	/** Which way round new flashcards ask. Null for both. */
 	cardDirection: direction(),
@@ -267,6 +271,7 @@ export const messages = pgTable(
 			.references(() => lessons.id, { onDelete: 'cascade' }),
 		author: author().notNull(),
 		text: text().notNull(),
+		sources: sources(),
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.lessonId)]
@@ -309,6 +314,7 @@ export const texts = pgTable(
 		request: jsonb().$type<TextRequest>(),
 		/** The unit of the path it is for, if it is for one. */
 		unit: text(),
+		sources: sources(),
 		/** The page that was open last. */
 		position: integer().notNull().default(1),
 		createdAt: createdAt()
@@ -350,6 +356,7 @@ export const notes = pgTable(
 		/** In their own words. Empty for the other kinds. */
 		question: text().notNull().default(''),
 		answer: text(),
+		sources: sources(),
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.pageId)]
@@ -373,6 +380,7 @@ export const clips = pgTable(
 		about: text().notNull().default(''),
 		unit: text(),
 		lines: jsonb().$type<Line[]>().notNull().default([]),
+		sources: sources(),
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.courseId)]
@@ -570,6 +578,7 @@ export const asides = pgTable(
 		quote: text().notNull().default(''),
 		question: text().notNull(),
 		answer: text(),
+		sources: sources(),
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.lessonId), index().on(table.messageId)]

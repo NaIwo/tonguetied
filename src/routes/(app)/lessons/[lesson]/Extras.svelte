@@ -5,6 +5,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Phrases from '#lib/components/Phrases.svelte';
+	import Sources from '#lib/components/Sources.svelte';
 	import type { Aside, AsideSoFar } from '#lib/server/teacher/asides.ts';
 
 	type Props = {
@@ -69,7 +70,7 @@
 </script>
 
 <div class="asides" bind:this={asked}>
-{#each asides as { id, quote, question, answer } (id)}
+{#each asides as { id, quote, question, answer, sources } (id)}
 	{const text = $derived(answer ?? (live?.id === id ? live.text : ''))}
 	<details class="aside" open={!answer || id === latest}>
 		<summary>
@@ -80,7 +81,7 @@
 			{#if text}
 				<Markdown {text} boldLang={lang} live={!answer} />
 			{:else if asking}
-				<p class="muted" role="status">…</p>
+				<p class="muted" role="status">{live?.id === id && live.isSearching ? 'Looking it up…' : '…'}</p>
 			{:else}
 				<p class="error" role="alert">{failure ?? 'There is no answer yet.'}</p>
 				<Form action="?/askAgain">
@@ -89,6 +90,7 @@
 					{/snippet}
 				</Form>
 			{/if}
+			<Sources {sources} />
 			{#if answer}
 				<Form action="?/removeAside">
 					{#snippet children()}

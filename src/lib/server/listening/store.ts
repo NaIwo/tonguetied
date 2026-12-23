@@ -48,10 +48,13 @@ export async function addClip(
 	return added.id;
 }
 
-export const fillClip = (id: string, { title, situation, form, lines }: Script) =>
+export const fillClip = (
+	id: string,
+	{ title, situation, form, lines, sources }: Script & { sources?: string[] }
+) =>
 	db
 		.update(clips)
-		.set({ title, situation, lines, ...(form && { form }) })
+		.set({ title, situation, lines, sources, ...(form && { form }) })
 		.where(eq(clips.id, id));
 
 export async function deleteClip(courseId: string, id: string) {
