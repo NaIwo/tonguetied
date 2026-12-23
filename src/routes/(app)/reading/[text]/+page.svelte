@@ -11,6 +11,7 @@
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
+	import Meanwhile from '#lib/components/Meanwhile.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
@@ -431,10 +432,12 @@
 		{/if}
 	{/snippet}
 
+	{#key `${data.id} ${page?.number ?? 1}`}<Meanwhile waiting={Boolean(isWriting) && !draft.length} />{/key}
+
 	{#if !page}
 		{#if data.writing}
 			<Paper {title} titleLang={liveText?.title ? lang : undefined} character={data.character} isOpen>
-			{#if data.about && !liveText}<p class="about" dir="auto">{data.about}</p>{/if}
+			{#if data.about}<p class="about" dir="auto">{data.about}</p>{/if}
 			<div class={['draft', { opening: opensLikeABook(draft) }]} {lang} dir={data.learning.rtl ? 'rtl' : 'ltr'} aria-busy="true">
 				{#each draft as { start, text, turn, tokens } (start)}
 					{#if turn}

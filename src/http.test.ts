@@ -1,13 +1,21 @@
 // Talks to the production build over HTTP, the way a browser without JavaScript does.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { azureKey, startFakeAzure } from './test/fake-azure.ts';
 import { GOOD_KEY, startFakeElevenLabs } from './test/fake-elevenlabs.ts';
 import { startFakeVoice } from './test/fake-voice.ts';
 import { recordingOf } from './test/recording.ts';
 
-const ORIGIN = 'http://localhost:3999';
+/** One that is free, as others may be running these tests, too. */
+const PORT = await new Promise<string>((resolve) => {
+	const server = createServer().listen(0, () => {
+		const { port } = server.address() as AddressInfo;
+		server.close(() => resolve(String(port)));
+	});
+});
+const ORIGIN = `http://localhost:${PORT}`;
 const PASSWORD = 'good-password';
 let server: ChildProcess;
 let voice: Awaited<ReturnType<typeof startFakeVoice>>;
@@ -19,7 +27,7 @@ let addresses = 0;
 beforeAll(async () => {
 	[voice, natural, azure] = await Promise.all([startFakeVoice(), startFakeElevenLabs(), startFakeAzure()]);
 	const more = {
-		...{ PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M', ADDRESS_HEADER: 'x-address' },
+		...{ PORT, ORIGIN, BODY_SIZE_LIMIT: '100M', ADDRESS_HEADER: 'x-address' },
 		...{ VOICE_URL: voice.url, ELEVENLABS_URL: natural.url, AZURE_SPEECH_URL: azure.url },
 		TONGUETIED_SECRET: 'only for tests, and long enough to count'
 	};
@@ -130,7 +138,7 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/progress', '/settings/path', '/settings/account', '/settings/language/delete'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/say', `${lesson}?/putRight`, '/today?/start', '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/ideas', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/undo', '/path?/next'])
+	for (const action of ['/say', `${lesson}?/putRight`, '/today?/start', '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/ideas', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/meanwhile', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/undo', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -1070,6 +1078,15 @@ it('says on the page about it that a machine makes the voices', async () => {
 	expect(await isSaid()).toBe(true);
 	await browser.post('/settings/listening?/connect', { key: GOOD_KEY });
 	expect(await isSaid()).toBe(true);
+});
+
+it('has something to read for those who wait, once it is written', async () => {
+	const browser = await setUp();
+	await browser.get('/today');
+	const next = async () => JSON.parse((await browser.post('/meanwhile', {})).html);
+	await vi.waitFor(async () => expect(await next()).not.toBeNull(), { timeout: 20_000, interval: 50 });
+	expect(await next()).toEqual({ text: '**palabra2** is a word.', lang: 'pl', learning: 'es' });
+	expect(JSON.parse((await (await setUp()).post('/meanwhile', {})).html)).toBeNull();
 });
 
 it('practises', async () => {
