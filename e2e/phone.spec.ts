@@ -418,13 +418,22 @@ test('reading a text', async ({ page }) => {
 	await expect(pages.getByText('2 of')).toBeVisible();
 
 	// Without a connection the text and the panel stay.
+	const data = /__data\.json/;
+	await page.route(data, (route) => route.abort());
+	const isLost = page.waitForEvent('requestfailed', (request) => data.test(request.url()));
 	await word('mucho').tap();
 	await expect(sheet.getByText('meaning of mucho')).toBeVisible();
+	// The page loads its data again as soon as the other words are explained.
+	await isLost;
 	await page.context().setOffline(true);
 	await sheet.getByRole('button', { name: 'Explain' }).tap();
 	await expect(sheet.getByText('There is no connection.')).toBeVisible();
 	await expect(word('mucho')).toBeVisible();
+	await page.unroute(data);
+	const isBack = page.waitForResponse(data);
 	await page.context().setOffline(false);
+	await isBack;
+	await expect(word('mucho')).toBeVisible();
 	await sheet.getByRole('button', { name: 'Close' }).tap();
 	await page.getByRole('main').getByRole('link', { name: 'Reading' }).tap();
 	await expect(page.getByRole('link', { name: 'New text' })).toBeVisible();
