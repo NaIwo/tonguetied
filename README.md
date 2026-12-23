@@ -1,44 +1,96 @@
+<div align="center">
+
+<img src="static/favicon.svg" width="72" alt="">
+
 # Tonguetied
 
-Learn a language in conversation with a teacher that remembers what you can and cannot do yet, read
-texts in which every word can be tapped, and keep the words you need with spaced repetition that
-works like Anki.
+Lessons with a teacher, texts, recordings, exercises and flashcards for learning a language.<br>
+A web app that runs on your own computer or server.
+
+[![Docker](https://img.shields.io/badge/Docker_Compose-171515?style=flat-square&logo=docker&logoColor=f4634e)](#start-it)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-171515?style=flat-square&logo=claude&logoColor=f4634e)](https://code.claude.com/docs/en/overview)
+[![SvelteKit](https://img.shields.io/badge/SvelteKit-171515?style=flat-square&logo=svelte&logoColor=f4634e)](https://svelte.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-171515?style=flat-square&logo=typescript&logoColor=f4634e)](https://www.typescriptlang.org)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-171515?style=flat-square&logo=postgresql&logoColor=f4634e)](https://www.postgresql.org)
+[![Anki](https://img.shields.io/badge/Anki_import_and_export-171515?style=flat-square&logo=anki&logoColor=f4634e)](#anki)
+
+<img src="docs/learn.png" width="860" alt="Three phones: a lesson in which two mistakes are put right inside the sentence, a text with the word “enfrente” tapped and explained, and a flashcard.">
+
+</div>
+
+## What you can do
+
+- **Have lessons.** You write with a teacher about what you like. Mistakes are put right inside your own sentence, with the reason below it.
+  What you can do and what keeps going wrong shapes the next lessons.
+- **Read.** Have a text written about anything, or bring a PDF, photos of a page or a text of your own.
+  Tap a word for what it means there, save it, or ask about the sentence.
+- **Listen.** Short recordings with questions, missing words and dictation, at your speed.
+- **Practise.** Fill gaps, find mistakes, build sentences and answer people. The exercises are made
+  from your level, your words and your mistakes.
+- **Keep words.** Flashcards with the same scheduling as Anki, and a way there and back.
+
+A path of small topics from A1 to C2 says what could come next. You can leave it at any time, and
+nothing is locked.
+
+Learn English, French, German, Italian, Polish or Spanish, with explanations in any of the others.
+
+<div align="center">
+<img src="docs/practise.png" width="860" alt="Three phones: finding the mistake in a sentence, a recording with a question about it, and filling a gap.">
+</div>
+
+## Start it
 
 You need [Docker](https://docs.docker.com/get-docker/) and a Claude plan that includes
 [Claude Code](https://code.claude.com/docs/en/overview).
 
 ```sh
+git clone https://github.com/NaIwo/tonguetied.git
+cd tonguetied
 docker compose up --build -d
 ```
 
 Open <http://localhost:3000>, create an account and connect Claude there. The first account is the one
 that can do it, so make it yours.
 
-## Reading
+> [!IMPORTANT]
+> Everybody with an account here uses your Claude account and its limits. Do not open the app to people
+> you would not share that account with.
 
-Have a text written about anything, or bring your own: paste it, or open a PDF, photos of a page or a
-text file. Longer PDFs need text that can be selected; up to 15 pages can be scans.
+Ports, addresses and the database password are in [.env.example](.env.example).
 
-## Listening
+## Voices
 
-Words, examples and passages can be read aloud, by voices that run on your computer. The first build
-downloads them (130 MB). They need up to 500 MB of memory; on a small server `docker compose up --build -d app`
-leaves them out, and browsers read aloud if they can. The voices are
-[Supertonic 3](https://huggingface.co/Supertone/supertonic-3), under the
-[OpenRAIL-M licence](voice/LICENSE-MODEL), which has rules for their use. If others use your server, they have to be bound by these rules as well.
+Voices that run on your computer read words, texts and recordings aloud. The first build downloads them
+(130 MB), and they need up to 500 MB of memory. On a small server, leave them out, and browsers read
+aloud if they can:
 
-With a key for [ElevenLabs](https://elevenlabs.io), entered under _Settings → Voice_, people get more
-natural voices. With one for [Azure](https://learn.microsoft.com/azure/ai-services/speech-service/),
-entered there as well, it judges their pronunciation. Everybody uses and pays for their own. Keys are encrypted in the database; what reads them is
-in the volume `secret`, or `TONGUETIED_SECRET` in `.env`. Without it they have to be entered again.
+```sh
+docker compose up --build -d app
+```
+
+[ElevenLabs](https://elevenlabs.io) has more natural ones. Everybody can add a key of their own under
+_Settings → Voice_, and pays for what they use. Keys are encrypted in the database. What reads them is in the volume `secret`, or `TONGUETIED_SECRET` in
+`.env`. Without it they have to be entered again.
+
+The built-in voices are [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), under the
+[OpenRAIL-M licence](voice/LICENSE-MODEL), which has rules for their use. If others use your server, they
+have to be bound by these rules as well.
 
 ## Anki
 
 Words go to Anki and back under _Words → ⋯ → Anki_, with their progress. When you import the file, tick
 _Import any learning progress_. Cards that are in Anki already keep the progress they have there.
 
-## Good to know
+## Texts of your own
 
-The app talks to Claude Code in its container, with your account and your limits. Do not open it to
-people you would not share that account with. Ports, addresses and the database password are in
-[.env.example](.env.example).
+PDFs up to 15 pages can be scans. Longer ones need text that can be selected.
+
+## Working on it
+
+```sh
+docker compose -f compose.dev.yaml up --build                       # hot reload, localhost:5173
+docker compose -f compose.dev.yaml run --rm --build test            # tests
+docker compose -f compose.dev.yaml run --rm --build phone           # tests on phones
+```
+
+How the code is put together is in [CLAUDE.md](CLAUDE.md).
