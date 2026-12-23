@@ -5,7 +5,7 @@ import { findUnit } from '../../path.ts';
 import type { Spoken } from '../../speech.ts';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
 import { startJob } from '../jobs.ts';
-import { explainedIn, learnerOfCourse } from '../learner.ts';
+import { learnerOfCourse } from '../learner.ts';
 import { describeUnit, getPath } from '../path.ts';
 import { addExercises, createRound } from '../practice/rounds.ts';
 import { getPracticeSettings } from '../users.ts';
@@ -13,7 +13,7 @@ import { prepareSounds } from '../voice/voice.ts';
 import { wordsInProgress } from '../words/reviews.ts';
 import { planFor } from './plan.ts';
 import { clipPrompt, clipRequest } from './prompts.ts';
-import { readScript, type Script } from './script.ts';
+import { complete, readScript, type Script } from './script.ts';
 import { addClip, clipsBefore, fillClip, findClip, roundOf, sameTopic, type Clip } from './store.ts';
 
 export const clipJob = (clipId: string) => `clip:${clipId}`;
@@ -47,8 +47,10 @@ async function describe(clip: Clip) {
 	]);
 	const kind = round ? (round.kind as Exclude<ClipKind, 'none'> | null) : 'none';
 	const isAnywhere = !about && Math.random() < INTERESTS;
+	const plan = planFor(learner.level, kind, settings);
 	const request = clipRequest({
-		...{ about, form, before, plan: planFor(learner.level, kind, settings) },
+		...{ about, form, before, plan },
+
 		path: unit
 			? `[The unit they are on]\n${describeUnit(unit, learner.learning.code, path.progress.get(unit.id))}`
 			: '',
@@ -56,11 +58,8 @@ async function describe(clip: Clip) {
 		words: words.map(({ term }) => term),
 		heard: heard.map((one) => `${one.title} (${one.form}): ${one.situation}`)
 	});
-	const asker = {
-		cans: unit?.can.length ?? 0,
-		isSameLanguage: explainedIn(learner).code === learner.learning.code
-	};
-	return { learner, round, request, asker };
+	const asker = { cans: unit?.can.length ?? 0 };
+	return { learner, round, request, asker, plan };
 }
 
 /** Writes a clip that has been asked for. */
@@ -69,7 +68,7 @@ export const startClip = (clip: Clip) =>
 		clipJob(clip.id),
 		'clip',
 		async (report) => {
-			const { learner, round, request, asker } = await describe(clip);
+			const { learner, round, request, asker, plan } = await describe(clip);
 			let prepared = 0;
 			const { text } = await askClaude({
 				user: learner.userId,
@@ -94,7 +93,7 @@ export const startClip = (clip: Clip) =>
 			if (!script.title || script.lines.length < 2)
 				throw new ClaudeError('failed', `Nothing to listen to in the answer: ${text.slice(0, 200)}`);
 			// Before the script, as a clip with a script is finished.
-			if (round) await addExercises(round.id, script.exercises);
+			if (round) await addExercises(round.id, complete(script, plan));
 			await fillClip(clip.id, script);
 		},
 		explainFailure
