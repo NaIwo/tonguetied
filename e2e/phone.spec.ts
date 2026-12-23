@@ -1181,6 +1181,39 @@ test('exercises with the keyboard', async ({ page }) => {
 	}
 });
 
+test('what was said on Today before there was a lesson is not lost', async ({ page }) => {
+	await page.addInitScript(hum);
+	await setUp(page);
+	await page.goto('/settings/listening');
+	await page.getByLabel('Key', { exact: true }).first().fill('sk_test_0123456789abcdef');
+	await page.getByRole('button', { name: 'Connect', exact: true }).first().tap();
+	await expect(page.getByText('credits left')).toBeVisible();
+	await page.getByRole('link', { name: 'Today', exact: true }).first().tap();
+	await page.waitForURL('**/today');
+	await page.route('**/say', (route) => route.abort());
+	await page.getByRole('button', { name: 'Speak' }).tap();
+	await expect(page.getByText('0:01')).toBeVisible();
+	await page.getByRole('button', { name: 'Done' }).tap();
+	const lost = page.getByText('There is no connection.');
+	await expect(lost).toBeVisible();
+
+	// They write instead, and a lesson begins.
+	await page.getByRole('button', { name: 'Write', exact: true }).tap();
+	await page.getByRole('textbox', { name: 'Your message' }).fill('Hola');
+	await page.getByRole('textbox', { name: 'Your message' }).press('Enter');
+	await page.waitForURL('**/lessons/*');
+	const lesson = page.url();
+	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
+	await expect(lost).toBeHidden();
+	await page.getByRole('link', { name: 'Today' }).first().tap();
+	await page.waitForURL('**/today');
+	await expect(lost).toBeVisible();
+	await page.unroute('**/say');
+	await page.getByRole('button', { name: 'Send again' }).tap();
+	await page.waitForURL(lesson);
+	await expect(page.getByText('Yo sabo')).toBeVisible();
+});
+
 test('a pile of words has an end', async ({ page }) => {
 	test.slow();
 	await setUp(page);
@@ -1403,6 +1436,7 @@ test('talking', async ({ page }) => {
 	await expectComfortable(page);
 
 	// Nothing arrives, and it is not lost.
+	const lesson = page.url();
 	await page.route('**/say', (route) => route.abort());
 	await mic.tap();
 	await expect(page.getByText('0:01')).toBeVisible();
@@ -1413,7 +1447,11 @@ test('talking', async ({ page }) => {
 	await expect(mic).toBeHidden();
 	await page.getByRole('link', { name: 'Today' }).first().tap();
 	await page.waitForURL('**/today');
+	// What is said there goes on in the same lesson.
+	await expect(page.getByText('There is no connection.')).toBeVisible();
 	await page.goBack();
+	await page.waitForURL(lesson);
+	await expect(page.getByRole('button', { name: 'Finish' })).toBeVisible();
 	await expect(page.getByText('There is no connection.')).toBeVisible();
 	await expect(mic).toBeHidden();
 	await page.unroute('**/say');

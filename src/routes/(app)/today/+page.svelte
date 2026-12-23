@@ -13,6 +13,7 @@
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import UnitWay from '#lib/components/UnitWay.svelte';
+	import { talk } from '#lib/talk.svelte.ts';
 	import { firstOf } from '#lib/today.ts';
 	import type { PageProps } from './$types';
 
@@ -26,6 +27,8 @@
 	/** What comes next in the unit. Answering the teacher is the lesson. */
 	const next = $derived(unit?.main ?? 'lesson');
 	const isWayFirst = $derived(first === 'unit' && next !== 'lesson');
+	/** What they said here before there was a lesson, and what has not arrived, comes first. */
+	const answered = $derived(talk.unsentIn(null) ? null : open?.id);
 	const isWriting = $derived(Boolean(data.job) && !data.greeting && !open);
 	/** Then the room for it stays, or all below it would jump. */
 	let hasWaited = $state(Boolean(untrack(() => isWriting)));
@@ -70,7 +73,7 @@
 	{/if}
 	<Composer
 		action={open ? `?lesson=${open.id}&/start` : '?/start'}
-		lesson={open?.id}
+		lesson={answered}
 		busy={false}
 		language={data.learning}
 		failed={form}
