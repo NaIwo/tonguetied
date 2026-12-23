@@ -18,6 +18,7 @@ import {
 	uuid
 } from 'drizzle-orm/pg-core';
 import { CARD_DESIGNS } from '../card-designs.ts';
+import { ALOUD, IN_WRITING } from '../corrections.ts';
 import type { Checked } from '../exercises/check.ts';
 import { ANSWER_MODES, RESULTS, type Exercise, type ExerciseKind } from '../exercises/types.ts';
 import { CLIP_FORMS, type Line } from '../listening.ts';
@@ -70,6 +71,8 @@ export const unitState = pgEnum('unit_state', ['done', 'claimed', 'skipped']);
 export const quality = pgEnum('quality', QUALITIES);
 export const purpose = pgEnum('purpose', PURPOSES);
 export const judge = pgEnum('judge', JUDGES);
+export const inWriting = pgEnum('in_writing', IN_WRITING);
+export const aloud = pgEnum('aloud', ALOUD);
 
 export const languages = pgTable('languages', {
 	/** BCP 47 tag, also used as the HTML `lang` of words in this language. */
@@ -100,6 +103,10 @@ export const users = pgTable('users', {
 	/** Noticed in lessons. Null until then, and texts are worded to fit anyone. */
 	gender: gender(),
 	teacherStyle: teacherStyle().notNull().default('warm'),
+	/** How much of what they get wrong they want to know at once, see corrections.ts. */
+	correctsInWriting: inWriting().notNull().default('all'),
+	correctsAloud: aloud().notNull().default('matters'),
+	correctsPronunciation: boolean().notNull().default(true),
 	/** Claude Code model names: one talks in lessons, the other greets and reviews. */
 	teacherModel: text().notNull().default(DEFAULT_TEACHER_MODEL),
 	helperModel: text().notNull().default(DEFAULT_HELPER_MODEL),
@@ -283,6 +290,10 @@ export const messages = pgTable(
 		author: author().notNull(),
 		text: text().notNull(),
 		sources: sources(),
+		/** What their browser calls the recording they said it in. Null if they wrote it. */
+		takeId: uuid().unique(),
+		/** Words of it that somebody would not have understood the way they said them. */
+		mispronounced: text().array().notNull().default([]),
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.lessonId)]
@@ -302,6 +313,8 @@ export const mistakes = pgTable(
 		right: text().notNull(),
 		/** The rule and the likely cause, in a language the learner understands. */
 		why: text().notNull(),
+		/** They only want to see it once the lesson is over. */
+		isHeld: boolean().notNull().default(false),
 		/** When the learner got it right on their own. Until then the teacher comes back to it. */
 		fixedAt: timestamp({ withTimezone: true })
 	},

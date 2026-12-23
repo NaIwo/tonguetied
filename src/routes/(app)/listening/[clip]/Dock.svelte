@@ -3,7 +3,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { speedName } from '#lib/speech.ts';
 	import { player } from '#lib/voice.svelte.ts';
-	import type { Tape } from './tape.svelte.ts';
+	import type { Tape } from '#lib/tape.svelte.ts';
 
 	type Props = {
 		tape: Tape;

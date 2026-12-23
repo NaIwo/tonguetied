@@ -922,3 +922,94 @@ test('exercises with the keyboard', async ({ page }) => {
 		await expect(page.getByRole('heading', { name: 'Fill the gap' })).toBeFocused();
 	}
 });
+
+/** Headless browsers have no microphone. This one hums, unless it is to be refused. */
+const hum = () => {
+	const getUserMedia = async () => {
+		if (localStorage.getItem('refused')) throw new DOMException('', 'NotAllowedError');
+		const context = new AudioContext();
+		await context.resume();
+		const [tone, volume] = [context.createOscillator(), context.createGain()];
+		const microphone = context.createMediaStreamDestination();
+		volume.gain.value = 0.3;
+		tone.connect(volume).connect(microphone);
+		tone.start();
+		return microphone.stream;
+	};
+	Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+};
+
+test('talking', async ({ page, browserName }) => {
+	await page.addInitScript(hum);
+	await setUp(page);
+	const mic = page.getByRole('button', { name: 'Speak' });
+	await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
+	await expect(mic).toBeHidden();
+	await page.goto('/settings/listening');
+	await page.getByLabel('Key', { exact: true }).first().fill('sk_test_0123456789abcdef');
+	await page.getByRole('button', { name: 'Connect', exact: true }).first().tap();
+	await expect(page.getByText('credits left')).toBeVisible();
+
+	// A lesson begins with what they say.
+	await page.goto('/today');
+	const field = page.getByRole('textbox', { name: 'Your message' });
+	const done = page.getByRole('button', { name: 'Done' });
+	await expect(mic).toBeVisible();
+	await field.fill('Hola');
+	await expect(mic).toBeHidden();
+	await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
+	await field.fill('');
+	await mic.tap();
+	if (browserName === 'webkit') {
+		// Without a screen it cannot record. Writing works all the same.
+		await expect(page.getByText('This browser could not record.')).toBeVisible();
+		await expectComfortable(page);
+		await field.fill('Hola');
+		await page.getByRole('button', { name: 'Send' }).tap();
+		await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
+		return;
+	}
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expect(page.getByText('0:01')).toBeVisible();
+	await expectComfortable(page);
+	await done.tap();
+	await page.waitForURL('**/lessons/*');
+	await expect(page.getByText('Yo sabo')).toBeVisible();
+	const teacher = page.getByText('Hola <b>there</b>');
+	await expect(teacher).toBeVisible();
+	const again = page.getByRole('button', { name: /^(Stop|Again)$/ });
+	await expect(again).toBeVisible();
+	await expectComfortable(page);
+
+	// Nothing arrives, and it is not lost.
+	await page.route('**/say', (route) => route.abort());
+	await mic.tap();
+	await expect(page.getByText('0:01')).toBeVisible();
+	await done.tap();
+	await expect(page.getByText('There is no connection.')).toBeVisible();
+	await expectComfortable(page);
+	await page.unroute('**/say');
+	await page.getByRole('button', { name: 'Send again' }).tap();
+	await expect(teacher).toHaveCount(2);
+	await expect(page.getByText('There is no connection.')).toBeHidden();
+
+	// It was understood wrongly.
+	await page.getByText('I said something else').tap();
+	await expectComfortable(page);
+	await page.getByRole('textbox', { name: 'What you said' }).fill('son la una');
+	await page.getByRole('button', { name: 'Send', exact: true }).tap();
+	await expect(page.getByText('One hour.')).toBeVisible();
+	await expect(teacher).toHaveCount(2);
+
+	// And back to writing.
+	await page.getByRole('button', { name: 'Write' }).tap();
+	await expect(field).toBeVisible();
+	await field.fill('Hola');
+	await page.getByRole('button', { name: 'Send' }).tap();
+	await expect(teacher).toHaveCount(3);
+	await expect(again).toBeHidden();
+
+	await page.goto('/settings/teacher');
+	await expect(page.getByText('Aloud')).toBeVisible();
+	await expectComfortable(page);
+});

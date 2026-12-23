@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Chat from '#lib/components/Chat.svelte';
+	import Corrections from '#lib/components/Corrections.svelte';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
@@ -12,8 +13,13 @@
 	import Sources from '#lib/components/Sources.svelte';
 	import type { AsideSoFar } from '#lib/server/teacher/asides.ts';
 	import type { ReplySoFar } from '#lib/server/teacher/reply.ts';
+	import { aloud } from '#lib/speech.ts';
+	import { talk } from '#lib/talk.svelte.ts';
+	import { Tape } from '#lib/tape.svelte.ts';
+	import { player } from '#lib/voice.svelte.ts';
 	import type { PageProps } from './$types';
 	import Extras from './Extras.svelte';
+	import Heard from './Heard.svelte';
 	import Selection from './Selection.svelte';
 
 	let { data, form }: PageProps = $props();
@@ -46,6 +52,24 @@
 	const correctionsOf = (index: number) =>
 		(index === data.messages.length - 1 && live?.corrections) ||
 		(data.messages[index]?.corrections ?? []);
+
+	/** The reply as it is read aloud, for those who talk. */
+	let answer = $state.raw<Tape | null>(null);
+	const reply = $derived(replying ? data.job?.id : undefined);
+	$effect(() => {
+		if (!reply) return;
+		const tape = untrack(() => talk.isOn) ? new Tape() : null;
+		tape?.expect();
+		answer = tape;
+	});
+	const last = $derived(data.messages.findLast(({ author }) => author === 'teacher'));
+	const written = $derived(replying ? live?.text : last?.text);
+	$effect(() => {
+		const lines = aloud(written ?? '', lang, data.lessonLanguage).filter(({ language }) => player.can(language));
+		const isComplete = !replying;
+		untrack(() => answer?.fill(isComplete ? lines : lines.slice(0, -1), isComplete));
+	});
+	$effect(() => answer?.follow());
 
 	const scrollToEnd = () => scrollTo({ top: document.documentElement.scrollHeight });
 
@@ -114,6 +138,8 @@
 		back={{ href: '/lessons', name: 'Lessons' }}
 		character={data.character}
 		action="?/send"
+		lesson={data.lessonId}
+		{answer}
 		busy={Boolean(data.job)}
 		language={data.learning}
 		failed={form?.error === undefined ? null : { text: form.text, error: form.error }}
@@ -143,7 +169,7 @@
 		{/snippet}
 
 		<ol role="log" aria-label="Lesson" bind:this={list}>
-			{#each data.messages as { id, author, text, sources }, index (id)}
+			{#each data.messages as { id, author, text, sources, mispronounced }, index (id)}
 				<li class={author} data-message={id}>
 					{#if author === 'teacher'}
 						<Bubble {author} lang={data.lessonLanguage}><Markdown {text} boldLang={lang} /></Bubble>
@@ -152,14 +178,19 @@
 						<LearnerMessage
 							{text}
 							corrections={correctionsOf(index)}
+							{mispronounced}
 							{lang}
 							rtl={data.learning.rtl}
 							explainedIn={data.lessonLanguage}
 						/>
+						{#if id === data.lastSaid && !data.job}
+							<Heard text={form?.heard ?? text} error={form?.heardError} {lang} />
+						{/if}
 					{/if}
 					<Extras
 						message={id}
 						isTeacher={author === 'teacher'}
+						isLatest={id === last?.id}
 						extras={data.extras[id]}
 						live={liveAside}
 						asking={Boolean(data.asking)}
@@ -189,6 +220,15 @@
 			<section class="panel" aria-labelledby="summary-title" data-message="">
 				<h2 id="summary-title" tabindex="-1" data-next {@attach showSummary}>To remember</h2>
 				<div lang={data.lessonLanguage}><Markdown text={data.summary} boldLang={lang} /></div>
+				{#if data.held.length}
+					<h3>Mistakes</h3>
+					<Corrections
+						corrections={data.held}
+						unplaced={data.held}
+						{lang}
+						explainedIn={data.lessonLanguage}
+					/>
+				{/if}
 				<div class="buttons">
 					<a class="button" href="/today">New lesson</a>
 					{#if data.toSave}

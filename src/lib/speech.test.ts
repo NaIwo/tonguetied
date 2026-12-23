@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressOf, linesOf, speakable, SPEECH_MAX } from './speech.ts';
+import { addressOf, aloud, linesOf, speakable, SPEECH_MAX } from './speech.ts';
 
 describe('speakable', () => {
 	it('leaves out what is only for the eye', () => {
@@ -48,4 +48,50 @@ it('has an address for every line', () => {
 		'/voice/es/other-man?text=%C2%BFQu%C3%A9+%26+c%C3%B3mo%3F'
 	);
 	expect(addressOf({ text: 'a', language: 'fr' })).toBe('/voice/fr/woman?text=a');
+});
+
+describe('aloud', () => {
+	const reply = `Kawa! Czyli **Quiero un café.** A **té** to **el té**, prawda?
+
+| Osoba | Forma |
+| --- | --- |
+| yo | **quiero** |
+
+> **Quiero té.** Chcę herbaty.
+
+- **uno**
+1. **dos**
+
+**¿Qué quieres tú?**`;
+
+	it('says each language with its own accent, and nothing that is only to be seen', () => {
+		const lines = aloud(reply, 'es', 'pl');
+		expect(lines.map(({ text, language }) => `${language} ${text}`)).toEqual([
+			...['pl Kawa!', 'pl Czyli', 'es Quiero un café.', 'pl A', 'es té', 'pl to', 'es el té'],
+			...['pl prawda?', 'es ¿Qué quieres tú?']
+		]);
+		expect(lines.map(({ by }) => by ?? '-').join()).toBe('es,es,-,es,-,es,-,es,-');
+		expect(lines.map(({ isJoined = false }) => Number(isJoined)).join('')).toBe('001011110');
+	});
+
+	it('reads one language in one go', () => {
+		expect(aloud('Vale. Entonces **fuiste** al cine. ¿Con quién?', 'es')).toEqual([
+			{ text: 'Vale.', language: 'es' },
+			{ text: 'Entonces fuiste al cine. ¿Con quién?', language: 'es' }
+		]);
+	});
+
+	it('does not change what is said already while the rest is being written', () => {
+		for (const [text, explained] of [
+			[reply, 'pl'],
+			['Vale. **Fuiste** al cine. ¿Con quién?\n\n> **a** b', 'es']
+		] as const) {
+			const whole = aloud(text, 'es', explained);
+			for (let end = 0; end <= text.length; end++) {
+				const soFar = aloud(text.slice(0, end), 'es', explained).slice(0, -1);
+				// One long line may still grow into two, but not lose or repeat anything.
+				expect(whole.slice(0, soFar.length)).toEqual(soFar);
+			}
+		}
+	});
 });

@@ -1,12 +1,12 @@
 // Has lines read aloud: by the voices of ElevenLabs for people who have entered a key, otherwise by
 // the ones on this computer. The app works without either: then a browser reads, or nobody.
 import { createHash } from 'node:crypto';
-import { speakable, type Spoken } from '../../speech.ts';
+import { speakable, SPOKEN_LANGUAGES, type Spoken } from '../../speech.ts';
 import { voiceLimit } from '../limits.ts';
 import { describeError } from '../log.ts';
 import { SoundCache } from './cache.ts';
 import { hasLocalVoice, isInTheMaking, isLocalUp, isWorthAsking, readLater, readNow } from './local.ts';
-import { buy, getNatural, modelOf, offerFor, tagOf } from './natural.ts';
+import { buy, canHear, getNatural, modelOf, offerFor, tagOf } from './natural.ts';
 
 /** Change it with anything in `voice/` that changes how a line sounds. */
 const MODEL = 'supertonic-3-int8/2';
@@ -57,7 +57,7 @@ export async function soundOf(userId: string, line: Spoken, mayBuy = true): Prom
 		}
 	}
 	// They want to know how one voice sounds, and not another one.
-	if (line.as) return 'silent';
+	if (line.as || !SPOKEN_LANGUAGES.includes(line.language)) return 'silent';
 
 	const key = keyOf(line);
 	const heard = (sound: Buffer): Sound => ({ key, sound, isStandIn: offer !== null });
@@ -98,6 +98,8 @@ export async function getVoice(userId: string) {
 	return {
 		isUp: isUp || isNatural,
 		isNatural,
+		/** Whether lessons can be spoken. If not, pages do not mention it. */
+		canTalk: canHear(natural),
 		tag: natural && isNatural ? tagOf(natural, userId) : TAG,
 		/** What they have not been told yet. */
 		problem: natural && natural.quality !== 'off' && !natural.isTold ? natural.problem : null

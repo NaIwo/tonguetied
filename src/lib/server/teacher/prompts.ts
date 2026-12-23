@@ -1,3 +1,4 @@
+import type { Aloud, InWriting } from '../../corrections.ts';
 import type { TeacherStyle } from '../../teacher-styles.ts';
 import { explainedIn, type Learner } from '../learner.ts';
 import type { Guidance } from '../path.ts';
@@ -131,6 +132,35 @@ Write exactly this and nothing around it, no notes and no plan:
 Stay the teacher. If they want to talk about something else, do it in ${learning.name} at their level. ${notTheOwner(learner)}${learner.searchesWeb ? `
 
 ${WEB_RULES}` : ''}`;
+}
+
+/** What the teacher says about mistakes when they talk to each other. */
+const ALOUD_RULES: Record<Aloud, string> = {
+	matters: `If a mistake makes them hard to understand, or they have made it before, begin with how one says it, in a few words. Pass over the others: they are in the list.`,
+	all: `For each mistake in the list, first say how one says it, in a few words. Then go on.`,
+	never: `Say nothing about mistakes: they are in the list.`
+};
+
+/**
+ * What goes along with a message, as it can change with each one, while a session keeps its
+ * instructions. Empty for what is written and corrected as usual.
+ */
+export function notesFor(
+	learner: Pick<Learner, 'level' | 'native' | 'learning'>,
+	isSpoken: boolean,
+	inWriting: InWriting,
+	aloud: Aloud
+) {
+	const isMixed = explainedIn(learner) !== learner.learning;
+	const notes = [
+		isSpoken &&
+			`They have said this message aloud, and your reply is read out to them. Talk, do not write: 8 to 25 words in short sentences that one understands by ear, with the one question last. No brackets, dashes, abbreviations or "look here". Tables, lists and quotes are not read out: use one only for a form or phrase that is new and worth seeing, after everything you say, and never put the question there.${isMixed ? ` Put everything in ${learner.learning.name} in **bold**, whole sentences and questions too, or it is read with the accent of ${learner.native.name}.` : ''} Somebody else has written down what they said. So spelling, accents, punctuation, and words that sound the same are no mistakes of theirs, and if a word makes no sense, it may have been heard wrongly: ask. ${ALOUD_RULES[aloud]}`,
+		inWriting === 'matters' &&
+			`In <mistakes>, add "small": true to each one that leaves the message easy to understand and that they have not made before.`,
+		inWriting === 'end' &&
+			`They see their mistakes only when the lesson is over. List them as always, but let nothing in the reply show that there are any${isSpoken && aloud !== 'never' ? ', except for what you say about them as described' : ''}.`
+	].filter(Boolean);
+	return notes.length ? `[For this message only. ${notes.join('\n')}]` : '';
 }
 
 /** Some of these at random, so that the greeting is not the same every day. */

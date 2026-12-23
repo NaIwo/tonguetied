@@ -2,7 +2,7 @@
 	// Plays one line, in an exercise about it.
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Line } from '#lib/listening.ts';
-	import type { Tape } from './tape.svelte.ts';
+	import type { Tape } from '#lib/tape.svelte.ts';
 
 	type Props = {
 		tape: Tape;

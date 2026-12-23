@@ -169,6 +169,13 @@
       "when": 1798029548021,
       "tag": "0023_hard_words",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798029640066,
+      "tag": "0024_talking",
+      "breakpoints": true
     }
   ]
 }
