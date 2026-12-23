@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { CARD_DESIGN_NAMES } from '#lib/card-designs.ts';
 	import { CHOICE_NAMES } from '#lib/choices.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Page from '#lib/components/Page.svelte';
@@ -20,7 +19,7 @@
 		],
 		[
 			['teacher', 'Teacher', TEACHER_STYLE_NAMES[settings.teacherStyle].title],
-			['words', 'Flashcards', CARD_DESIGN_NAMES[data.design]],
+			['words', 'Flashcards', ''],
 			['listening', 'Listening', speedName(data.voice.speed)],
 			['claude', 'Claude', data.isConnected ? 'Connected' : 'Not connected']
 		],

@@ -2,7 +2,7 @@
 // Everything here runs as a job; pages show its progress and read the result from the database.
 import { isDeepStrictEqual } from 'node:util';
 import { askClaude, ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
-import { currentJob, jobFinished, lastFailure, startJob } from '../jobs.ts';
+import { currentJob, hasJustFailed, jobFinished, lastFailure, startJob } from '../jobs.ts';
 import {
 	describeLearner,
 	learnerOfCourse,
@@ -237,7 +237,7 @@ export const startOpening = (courseId: string) =>
 /** Called when the learner comes to talk: prepares an opening if there is a reason to. */
 export async function ensureOpening({ courseId, userId }: Learner) {
 	const key = openingJob(courseId);
-	if (currentJob(key) || lastFailure(key)) return;
+	if (currentJob(key) || hasJustFailed(key)) return;
 	const upToDate = (await getOpening(courseId)) && !(await lessonsToReview(courseId)).length;
 	if (!upToDate && claudeLimit.hit(userId)) startOpening(courseId);
 }

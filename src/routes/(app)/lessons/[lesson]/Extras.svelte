@@ -103,7 +103,7 @@
 
 {#if isTeacher || quote || failed}
 	<details class="tools" open={isOpen || Boolean(failed)} ontoggle={({ currentTarget }) => (isOpen = currentTarget.open)}>
-		<summary data-next>Save or ask</summary>
+		<summary data-next>Words and questions</summary>
 		<div class="panel">
 			{#if phrases.length}
 				<Phrases {phrases} {lang} from={{ message }} />
@@ -122,9 +122,9 @@
 						<input
 							bind:this={field}
 							name="question"
-							aria-label="A question on the side"
-							placeholder="A question on the side"
-							value={failed?.question ?? ''}
+							aria-label="Ask about this"
+							placeholder="Ask about this"
+							value={failed?.question}
 							maxlength="500"
 							autocomplete="off"
 							enterkeyhint="send"

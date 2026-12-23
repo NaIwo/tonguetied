@@ -92,6 +92,20 @@
       "when": 1797988745758,
       "tag": "0012_practice",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797989266438,
+      "tag": "0013_pauses",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798009483779,
+      "tag": "0014_clips",
+      "breakpoints": true
     }
   ]
 }

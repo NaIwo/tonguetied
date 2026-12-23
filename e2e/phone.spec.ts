@@ -97,6 +97,19 @@ test('a connection that breaks while the teacher is writing', async ({ page }) =
 	expect(broken).toBeGreaterThan(1);
 });
 
+test('a message written before the page is ready', async ({ page }) => {
+	await setUp(page);
+	await page.route(/\.js$/, async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		await route.continue();
+	});
+	await page.goto('/today', { waitUntil: 'commit' });
+	const field = page.getByRole('textbox', { name: 'Your message' });
+	await field.fill('son la una');
+	await page.waitForLoadState('networkidle');
+	await expect(field).toHaveValue('son la una');
+});
+
 test('a long message, sent from the keyboard', async ({ page }) => {
 	await setUp(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
@@ -223,7 +236,7 @@ test('new words and their first review', async ({ page }) => {
 	await page.getByText('Select la palabra10').locator('..').tap();
 	await expect(page.getByRole('group', { name: 'Selected words' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
-	await page.getByRole('button', { name: 'Know', exact: true }).tap();
+	await page.getByRole('button', { name: 'I know them' }).tap();
 	await expect(page.getByRole('link', { name: 'la palabra10' })).toBeVisible();
 	await page.getByRole('link', { name: 'la palabra10' }).tap();
 	await expect(page.getByRole('heading', { name: 'la palabra10' })).toBeVisible();
@@ -253,8 +266,8 @@ test('words and questions in a lesson', async ({ page }) => {
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	await expect(bar).toHaveCount(0);
 
-	await page.getByText('Save or ask').last().tap();
-	const question = page.getByRole('textbox', { name: 'A question on the side' });
+	await page.getByText('Words and questions').last().tap();
+	const question = page.getByRole('textbox', { name: 'Ask about this' });
 	await expectComfortable(page);
 	await question.fill('why?');
 	await page.getByRole('button', { name: 'Ask', exact: true }).tap();
@@ -269,8 +282,10 @@ test('reading a text', async ({ page }) => {
 	await expect(page.getByRole('button', { name: 'A lost key' })).toBeVisible();
 	await expectComfortable(page);
 	await page.getByRole('radio', { name: 'Long' }).tap();
-	await page.getByLabel('What about?').fill('[long] cats');
-	await page.getByRole('button', { name: 'Write it' }).tap();
+	const about = page.getByLabel('What about?');
+	await about.fill('[long] cats');
+	// Sends what was typed and not the first idea.
+	await about.press('Enter');
 	await expect(page.getByRole('heading', { name: 'El gato' })).toBeVisible();
 	await expect(page.getByText('Words on this page')).toBeVisible();
 	await expectComfortable(page);

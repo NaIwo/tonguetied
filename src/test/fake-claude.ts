@@ -14,7 +14,8 @@ async function signIn(command?: string) {
 	const folder = process.env.CLAUDE_CONFIG_DIR ?? '';
 	const file = join(folder, 'signed-in');
 	if (command === 'status') {
-		const loggedIn = !folder.includes('sign-in-test') || existsSync(file);
+		const token = Boolean(process.env.CLAUDE_CODE_OAUTH_TOKEN);
+		const loggedIn = token || !folder.includes('sign-in-test') || existsSync(file);
 		console.log(JSON.stringify({ loggedIn }, null, 2));
 		process.exit(loggedIn ? 0 : 1);
 	}

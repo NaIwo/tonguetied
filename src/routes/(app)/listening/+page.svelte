@@ -47,7 +47,7 @@
 						name="about"
 						label="What about?"
 						hint={data.unit ? `Empty: ${data.unit.title}` : undefined}
-						value={form?.about ?? ''}
+						value={form?.about}
 						error={form?.aboutError}
 						autocomplete="off"
 						maxlength={ABOUT_MAX}

@@ -205,6 +205,8 @@ export const canDos = pgTable(
 		occasions: smallint().notNull().default(0),
 		/** Whether they have ever said or written it themselves, and not only picked it. */
 		produced: boolean().notNull().default(false),
+		/** How many days to leave it alone for, longer every time. 0 until it is shown. */
+		pause: smallint().notNull().default(0),
 		/** When it is worth coming back to. Null until it is shown. */
 		due: timestamp({ withTimezone: true }),
 		updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow()
