@@ -26,6 +26,7 @@ import {
 	setNativeLanguage,
 	setTeacherStyle
 } from '../users.ts';
+import { getProposal, saveProposal } from '../words/writer.ts';
 import { addAside, asideJob, listAsides, removeAside, startAside } from './asides.ts';
 import {
 	createLesson,
@@ -313,8 +314,12 @@ it('drops nothing when no setting changes, and only what is about the changed la
 	expect(await isReady()).toEqual([false, true]);
 	expect((await getLesson(lesson)).claudeSession).toBeNull();
 	await prepare();
+	await saveProposal(learner.courseId, { id: 'one', topic: 'Food', words: [] });
 	await changeSettings(userId, () => setInterests(userId, 'chess'));
 	expect(await isReady()).toEqual([false, false]);
+	expect((await getProposal(learner.courseId)).proposal).not.toBeNull();
+	await changeSettings(userId, () => setNativeLanguage(userId, 'de'));
+	expect((await getProposal(learner.courseId)).proposal).toBeNull();
 });
 
 it('follows settings changed while the teacher is writing', async () => {

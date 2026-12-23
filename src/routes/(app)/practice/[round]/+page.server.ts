@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { readAnswer } from '#lib/exercises/check.ts';
 import { ClaudeError, explainFailure } from '#lib/server/claude.ts';
-import { currentJob, lastFailure } from '#lib/server/jobs.ts';
+import { currentJob, lastFailure, onlyOnce } from '#lib/server/jobs.ts';
 import { explainedIn } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import {
@@ -13,7 +13,7 @@ import {
 	roundJob,
 	titleOf
 } from '#lib/server/practice/rounds.ts';
-import { judgeAnswer, newRound, startRound } from '#lib/server/practice/writer.ts';
+import { beginRound, judgeAnswer, startRound } from '#lib/server/practice/writer.ts';
 import { answerOf } from '#lib/server/practice/written.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
@@ -107,14 +107,13 @@ export const actions: Actions = {
 	more: async ({ locals, params }) => {
 		const { learner, round } = await requireRound(locals, params.round);
 		if (!claudeLimit.hit(learner.userId)) return fail(429, { roundError: TOO_MANY_REQUESTS });
-		const next = await findRound(round.courseId, await newRound(learner, round));
-		if (next) startRound(next);
-		redirect(303, `/practice/${next?.id}`);
+		const id = await onlyOnce(`round after ${round.id}`, () => beginRound(learner, round));
+		redirect(303, `/practice/${id}`);
 	},
 
 	repeat: async ({ locals, params }) => {
 		const { round } = await requireRound(locals, params.round);
-		const id = await repeatRound(round);
+		const id = await onlyOnce(`repeat ${round.id}`, () => repeatRound(round));
 		redirect(303, `/practice/${id ?? round.id}`);
 	},
 

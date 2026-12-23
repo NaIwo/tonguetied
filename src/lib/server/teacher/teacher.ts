@@ -2,7 +2,7 @@
 // Everything here runs as a job; pages show its progress and read the result from the database.
 import { isDeepStrictEqual } from 'node:util';
 import { askClaude, ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
-import { currentJob, hasJustFailed, jobFinished, lastFailure, startJob } from '../jobs.ts';
+import { currentJob, hasJustFailed, jobFinished, lastFailure, onlyOnce, startJob } from '../jobs.ts';
 import {
 	describeLearner,
 	describeRecords,
@@ -71,22 +71,13 @@ export async function sendMessage(lessonId: string, text: string) {
 	return started;
 }
 
-const starting = new Map<string, Promise<string>>();
-
-/** Starts a lesson with a message. The same one sent twice in a row makes one lesson. */
-export function startLesson(courseId: string, text: string) {
-	const key = `${courseId} ${text}`;
-	const same = starting.get(key);
-	if (same) return same;
-	const started = createLesson(courseId).then(async ({ id }) => {
+/** Starts a lesson with a message. */
+export const startLesson = (courseId: string, text: string) =>
+	onlyOnce(`lesson ${courseId} ${text}`, async () => {
+		const { id } = await createLesson(courseId);
 		await sendMessage(id, text);
 		return id;
 	});
-	starting.set(key, started);
-	const forget = () => starting.delete(key);
-	started.then(() => setTimeout(forget, 5000).unref(), forget);
-	return started;
-}
 
 /** Lessons to go on with, the latest first, and not those that are being reviewed or soon will be. */
 export async function listOpenLessons(courseId: string) {

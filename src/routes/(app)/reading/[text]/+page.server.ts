@@ -11,7 +11,7 @@ import {
 	type NoteKind
 } from '#lib/reading.ts';
 import { ClaudeError, explainFailure } from '#lib/server/claude.ts';
-import { currentJob, lastFailure } from '#lib/server/jobs.ts';
+import { currentJob, lastFailure, onlyOnce } from '#lib/server/jobs.ts';
 import { explainedIn, type Learner } from '#lib/server/learner.ts';
 import { claudeLimit, lookUpLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import {
@@ -283,8 +283,11 @@ export const actions: Actions = {
 		if (!isEasierPossible(learner, text, await countPages(text.id))) return;
 		if (!claudeLimit.hit(userId)) return fail(429, { textError: TOO_MANY_REQUESTS });
 		const request = { easier: text.id };
-		const id = await addText(courseId, request, text.unit);
-		startWriting({ id, courseId, request });
+		const id = await onlyOnce(`easier ${text.id}`, async () => {
+			const id = await addText(courseId, request, text.unit);
+			startWriting({ id, courseId, request });
+			return id;
+		});
 		redirect(303, `/reading/${id}`);
 	},
 

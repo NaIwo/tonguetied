@@ -138,6 +138,7 @@ const settingsOf = (userId: string) =>
 		.select({
 			id: courses.id,
 			about: sql<string>`jsonb_build_array(${courses.level}, ${users.name}, ${users.nativeLanguage}, ${users.interests})::text`,
+			native: users.nativeLanguage,
 			teacher: users.teacherStyle
 		})
 		.from(courses)
@@ -152,14 +153,19 @@ const settingsOf = (userId: string) =>
 export async function changeSettings<Result>(userId: string, change: () => Promise<Result>) {
 	const before = new Map((await settingsOf(userId)).map((course) => [course.id, course]));
 	const result = await change();
-	for (const { id, about, teacher } of await settingsOf(userId)) {
+	for (const { id, about, native, teacher } of await settingsOf(userId)) {
 		const old = before.get(id);
 		const isAboutThem = old?.about !== about;
 		if (!old || (!isAboutThem && old.teacher === teacher)) continue;
 		await db.update(lessons).set({ claudeSession: null }).where(eq(lessons.courseId, id));
 		await db
 			.update(courses)
-			.set({ opening: null, ...(isAboutThem && { topics: null, textIdeas: null }) })
+			.set({
+				opening: null,
+				...(isAboutThem && { topics: null, textIdeas: null }),
+				// Its meanings are in the other language.
+				...(old.native !== native && { proposal: null })
+			})
 			.where(eq(courses.id, id));
 	}
 	return result;

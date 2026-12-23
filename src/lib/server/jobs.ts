@@ -68,6 +68,22 @@ export const lastFailure = (key: string) => failures.get(key)?.reason ?? null;
 /** What failed can start by itself again, as the reason is gone. */
 export const forgetFailures = () => failures.clear();
 
+const clicked = new Map<string, Promise<unknown>>();
+
+/**
+ * For buttons that make something new. Without JavaScript, or on a slow connection, two clicks are two
+ * requests; within a few seconds the second one gets what the first one has made.
+ */
+export function onlyOnce<T>(key: string, make: () => Promise<T>): Promise<T> {
+	const same = clicked.get(key);
+	if (same) return same as Promise<T>;
+	const made = make();
+	clicked.set(key, made);
+	const forget = () => clicked.delete(key);
+	made.then(() => setTimeout(forget, 5000).unref(), forget);
+	return made;
+}
+
 const PAUSE = 60_000;
 /** For what starts by itself when a page is opened: not again at once, but not never either. */
 export const hasJustFailed = (key: string) => Date.now() - (failures.get(key)?.at ?? 0) < PAUSE;

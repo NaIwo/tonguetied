@@ -32,6 +32,7 @@ import {
 	createRound,
 	exercisesOf,
 	findDisputed,
+	findRound,
 	finishRound,
 	recentExercises,
 	roundJob,
@@ -247,6 +248,14 @@ export async function newRound(
 	const kinds = kind ? [kind] : kindsFor(learner.level, settings.unwantedKinds).map((one) => one.kind);
 	const own = { mode, kinds, length: settings.roundLength, mistakes, recent };
 	await addExercises(id, await ownExercises(learner, own));
+	return id;
+}
+
+/** Starts a round and has Claude write the rest of it. */
+export async function beginRound(learner: Learner, about: Parameters<typeof newRound>[1]) {
+	const id = await newRound(learner, about);
+	const round = await findRound(learner.courseId, id);
+	if (round) startRound(round);
 	return id;
 }
 
