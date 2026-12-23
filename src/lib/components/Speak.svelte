@@ -11,17 +11,21 @@
 		as?: { id: string; name: string };
 		/** Its sound, if it is somewhere already. */
 		model?: Spoken | undefined;
+		/** Its sentences and who says them, if that is known. */
+		spoken?: Spoken[];
+		/** With a word on it. */
+		named?: boolean;
 	};
-	let { text, language, as, model }: Props = $props();
+	let { text, language, as, model, spoken, named = false }: Props = $props();
 
 	/** By itself, as other lines would stop the sound whenever the page gets its data again. */
 	const voice = $derived(as?.id);
 	const lines = $derived(
 		model
 			? [model]
-			: linesOf(text, language).map((text): Spoken => ({
+			: (spoken ?? linesOf(text, language).map((text): Spoken => ({
 					...{ text, language, ...(voice && { as: voice }) }
-				}))
+				})))
 	);
 	const state = $derived(player.lines === lines ? player.state : 'idle');
 	const isOn = $derived(state === 'waiting' || state === 'playing');
@@ -38,7 +42,7 @@
 {#if lines.length && player.can(language)}
 	<button
 		type="button"
-		class={['round', state]}
+		class={[named ? 'chip' : 'round', state]}
 		aria-label={isOn
 			? 'Stop'
 			: state === 'failed'
@@ -47,7 +51,7 @@
 		aria-busy={state === 'waiting'}
 		onclick={() => (isOn ? player.stop() : player.play(lines))}
 	>
-		<Icon name={isOn ? 'stop' : state === 'failed' ? 'mute' : 'speak'} />
+		<Icon name={isOn ? 'stop' : state === 'failed' ? 'mute' : 'speak'} />{#if named}{isOn ? 'Stop' : 'Listen'}{/if}
 	</button>
 {/if}
 
@@ -57,7 +61,7 @@
 		color: inherit;
 	}
 
-	.playing {
+	.round.playing {
 		color: var(--accent);
 	}
 
@@ -74,7 +78,7 @@
 	}
 
 	/* Most sounds are there at once, and nothing should flash then. */
-	.waiting::after {
+	.round.waiting::after {
 		position: absolute;
 		inset: 0.3rem;
 		border: 2px solid currentColor;

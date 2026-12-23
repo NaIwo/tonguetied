@@ -10,6 +10,8 @@
 	--accent: #f4634e;
 	--accent-lighter: #ff7f6b;
 	--on-accent: #170403;
+	/* What somebody says in a story. */
+	--spoken: #ffc7b8;
 	--error: #ff9b8c;
 	--success: #7fdcaa;
 	--shadow: 0 0.75rem 2.5rem #000c;
@@ -282,6 +284,18 @@ summary::-webkit-details-marker {
 	border-radius: 1.3rem;
 	border-end-start-radius: 0.3rem;
 	background: var(--surface);
+}
+
+.spoken {
+	color: var(--spoken);
+}
+
+/* The first letter of a text to read, as in a book. */
+.opening > p:not(.turn):first-of-type::first-letter {
+	float: inline-start;
+	margin-block: 0.04em 0;
+	padding-inline-end: 0.1em;
+	font: 700 3.1em / 0.82 var(--display);
 }
 
 .turn.other .said {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { castOf, sidesOf, turnsOf } from './speakers.ts';
+import { castOf, saidIn, sidesOf, turnsOf } from './speakers.ts';
 
 /** The side of every line, with a dot for those that nobody says. */
 const sides = (...lines: string[]) => turnsOf(lines).map((turn) => turn?.side ?? '.').join('');
@@ -69,5 +69,24 @@ describe('who reads what', () => {
 		const voiceOf = castOf(['Ana', 'Ana (ríe)', 'Lucía'], 'es');
 		expect(voiceOf('ANA')).toBe(voiceOf('Ana (ríe)'));
 		expect(voiceOf('Lucía')).toBe('other-woman');
+	});
+});
+
+describe('saidIn', () => {
+	const said = (text: string) => saidIn(text).map(([from, to]) => text.slice(from, to));
+	it('finds what is said in quotation marks', () => {
+		expect(said('«Non lo so», disse Luca. «Chiedi a lei.» Poi uscì.')).toEqual(['«Non lo so»', '«Chiedi a lei.»']);
+		expect(said('Er sagte: „Ich komme“ und ging.')).toEqual(['„Ich komme“']);
+		expect(said('She looked up. “Who is it?” Nobody answered.')).toEqual(['“Who is it?”']);
+	});
+	it('finds what is said behind a dash', () => {
+		expect(said('—Tengo la llave —dijo Ana—. ¿Entramos?')).toEqual(['—Tengo la llave ', '—. ¿Entramos?']);
+		expect(said('– Dobrze – powiedziała.')).toEqual(['– Dobrze ']);
+		expect(said('Va da Paolo. – Firmo io – dice. – Ma voglio tutto scritto.')).toEqual(['– Firmo io ', '– Ma voglio tutto scritto.']);
+		expect(said('Arrivò – in ritardo – e si sedette.')).toEqual([]);
+	});
+	it('leaves titles, words that are mentioned and numbers alone', () => {
+		expect(said('Lavora per «La Repubblica» da anni.')).toEqual([]);
+		expect(said('Le pagine 10–20 mancano, dice — forse per sempre.')).toEqual([]);
 	});
 });

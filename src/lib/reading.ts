@@ -1,6 +1,6 @@
 // Texts to read as the pages see them: words that can be pointed at, and what each of them means.
 import type { Voice } from './listening.ts';
-import { castOf, turnsOf, type Turn } from './speakers.ts';
+import { castOf, saidIn, turnsOf, type Turn } from './speakers.ts';
 import { sentencesIn } from './speech.ts';
 
 /** What somebody can ask about a passage. */
@@ -21,6 +21,21 @@ export const LENGTH_NAMES: Record<Length, string> = {
 	long: 'Long'
 };
 export const isLength = (value: string): value is Length => Object.hasOwn(LENGTHS, value);
+
+/** What a text written by Claude is. */
+export const KIND_NAMES = {
+	story: 'Story',
+	article: 'Article',
+	letter: 'Letter',
+	dialogue: 'Dialogue'
+} as const;
+export type Kind = keyof typeof KIND_NAMES;
+export const isKind = (value: string): value is Kind => Object.hasOwn(KIND_NAMES, value);
+
+/** How hard it is, next to the level they have. */
+export const EASE_NAMES = { easier: 'Easier', usual: 'My level', harder: 'Harder' } as const;
+export type Ease = keyof typeof EASE_NAMES;
+export const isEase = (value: string): value is Ease => Object.hasOwn(EASE_NAMES, value);
 
 export const ABOUT_MAX = 300;
 export const TITLE_MAX = 120;
@@ -50,7 +65,13 @@ export type Gloss = {
 };
 
 /** A piece of a paragraph; everything that is not a word is there too. */
-export type Token = { start: number; text: string; isWord: boolean };
+export type Token = {
+	start: number;
+	text: string;
+	isWord: boolean;
+	/** Somebody in the text says it. */
+	isSaid: boolean;
+};
 export type Paragraph = {
 	start: number;
 	text: string;
@@ -92,13 +113,13 @@ export function speakersIn(body: string) {
 /** Takes a page apart. Places count from the beginning of the page. */
 export function paragraphsOf(body: string, language: string): Paragraph[] {
 	const segmenter = new Intl.Segmenter(language, { granularity: 'word' });
-	const tokensOf = (start: number, end: number) => {
+	const tokensOf = (start: number, end: number, isSaid: boolean) => {
 		const tokens: Token[] = [];
 		for (const { segment, index, isWordLike } of segmenter.segment(body.slice(start, end))) {
 			const last = tokens.at(-1);
-			if (isWordLike) tokens.push({ start: start + index, text: segment, isWord: true });
+			if (isWordLike) tokens.push({ start: start + index, text: segment, isWord: true, isSaid });
 			else if (last && !last.isWord) last.text += segment;
-			else tokens.push({ start: start + index, text: segment, isWord: false });
+			else tokens.push({ start: start + index, text: segment, isWord: false, isSaid });
 		}
 		return tokens;
 	};
@@ -112,8 +133,13 @@ export function paragraphsOf(body: string, language: string): Paragraph[] {
 	}
 	return paragraphs.map((paragraph) => {
 		const { start, text, turn } = paragraph;
-		const ends = [...(turn ? [turn.name, turn.speech] : []), text.length];
-		const tokens = ends.flatMap((end, index) => tokensOf(start + (ends[index - 1] ?? 0), start + end));
+		// In a conversation everything is said by somebody.
+		const said = turn || paragraph.isHeading ? [] : saidIn(text);
+		const ends = [...(turn ? [turn.name, turn.speech] : said.flat()), text.length];
+		const tokens = ends.flatMap((end, index) => {
+			const from = ends[index - 1] ?? 0;
+			return tokensOf(start + from, start + end, said.some((one) => one[0] <= from && end <= one[1]));
+		});
 		return { ...paragraph, tokens };
 	});
 }

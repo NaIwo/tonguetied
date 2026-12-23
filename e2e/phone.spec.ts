@@ -559,7 +559,7 @@ test('reading a text', async ({ page }) => {
 	await about.press('Enter');
 	await expect(page.getByRole('heading', { name: 'El gato' })).toBeVisible();
 	const player = page.getByRole('region', { name: 'Player' });
-	await expect(player.getByRole('button', { name: 'Words' })).toBeInViewport({ ratio: 1 });
+	await expect(player.getByRole('link', { name: 'Words' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
 
 	const hint = page.getByText('Tap a word or mark a phrase.');
@@ -638,7 +638,6 @@ test('reading a text', async ({ page }) => {
 	await expect(pages.getByText('2 of')).toBeVisible();
 
 	// Without a connection the text and the panel stay.
-	// The page may load its data again at any time, as the other words are being explained.
 	const data = /__data\.json/;
 	await page.route(data, (route) => route.abort());
 	await word('mucho').tap();
@@ -684,8 +683,21 @@ test('a text that is read aloud', async ({ page }) => {
 	await player.getByRole('button', { name: 'Pause' }).tap();
 	await expect(player.getByRole('navigation', { name: 'Pages' })).toBeVisible();
 
-	// From the end of the page, and on to the next one by itself.
+	// Nothing but what is marked, however many sentences it touches.
 	const sheet = page.getByRole('region', { name: 'Marked text' });
+	await page.evaluate(() => {
+		const words = [...document.querySelectorAll('.word')];
+		const [from, to] = [words[3]?.firstChild, words[7]?.firstChild];
+		if (from && to) getSelection()?.setBaseAndExtent(from, 1, to, 2);
+	});
+	sounds.length = 0;
+	await sheet.getByRole('button', { name: /^Listen/ }).tap();
+	await expect.poll(() => sounds.length).toBeGreaterThan(1);
+	expect(sounds[0]).toBe('es/other-woman por la ventana.');
+	await expectComfortable(page);
+	await page.evaluate(() => getSelection()?.removeAllRanges());
+
+	// From the end of the page, and on to the next one by itself.
 	await page.locator('.word').last().tap();
 	await sheet.getByRole('button', { name: 'From here' }).tap();
 	await expect(sheet).toHaveCount(0);
@@ -744,8 +756,11 @@ test('the end of a long text', async ({ page }) => {
 	}
 
 	// A word from the list is in sight, above what is said about it, wherever they have been.
-	await player.getByRole('button', { name: 'Words' }).tap();
+	await player.getByRole('link', { name: 'Words' }).tap();
 	const list = page.getByRole('region', { name: 'Words', exact: true });
+	// Nothing is explained before somebody asks for it.
+	await expect(list.getByText('el gato')).toHaveCount(0);
+	await list.getByRole('button', { name: 'Explain all words' }).tap();
 	await expect(list.getByText('el gato')).toBeVisible();
 	await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
 	await list.getByRole('button', { name: 'el gato cat' }).tap();

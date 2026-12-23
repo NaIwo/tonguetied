@@ -11,6 +11,8 @@
 		paragraphs: Paragraph[];
 		lang: string;
 		rtl: boolean;
+		/** The text begins here. */
+		opens?: boolean;
 		/** Words that are in the vocabulary, by where they start. */
 		known: Map<number, string>;
 		levels: Map<string, WordLevel>;
@@ -25,7 +27,7 @@
 		/** `byKey` tells that the focus should go along. */
 		onmark: (passage: Passage | null, byKey: boolean) => void;
 	};
-	let { body, paragraphs, lang, rtl, known, levels, marked, sentence, told, isPointed, onpoint, onmark }: Props = $props();
+	let { body, paragraphs, lang, rtl, opens = false, known, levels, marked, sentence, told, isPointed, onpoint, onmark }: Props = $props();
 
 	let element = $state<HTMLElement>();
 	const words = $derived(paragraphs.flatMap(({ tokens }) => tokens.filter(({ isWord }) => isWord)));
@@ -151,10 +153,11 @@
 	onpointercancel={() => (isPressed = false)}
 />
 
-{#snippet piece({ start, text, isWord }: Token)}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><span
+{#snippet piece({ start, text, isWord, isSaid }: Token)}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><span
 		class={[
 			{
 				word: isWord,
+				spoken: isSaid,
 				marked: isIn(shown, start),
 				near: isIn(near, start),
 				pointed: isWord && isPointed(start)
@@ -169,7 +172,7 @@
 <!-- The words in it take the focus; the text itself is only where their events are handled. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
-	class={['text', { focused: sentence, told: told && !sentence }]}
+	class={['text', { opening: opens, focused: sentence, told: told && !sentence }]}
 	{lang}
 	dir={rtl ? 'rtl' : 'ltr'}
 	bind:this={element}
@@ -265,7 +268,7 @@
 		color: var(--muted);
 	}
 
-	.told .near:not(.learning, .marked) {
+	.told .near:not(.learning, .marked, .spoken) {
 		color: var(--text);
 	}
 
@@ -275,7 +278,7 @@
 			color: var(--muted);
 		}
 
-		.focused .near:not(.learning, .marked) {
+		.focused .near:not(.learning, .marked, .spoken) {
 			color: var(--text);
 		}
 	}

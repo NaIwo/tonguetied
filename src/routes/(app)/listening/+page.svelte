@@ -3,6 +3,7 @@
 	import Earlier from '#lib/components/Earlier.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import Pills from '#lib/components/Pills.svelte';
 	import { ABOUT_MAX } from '#lib/exercises/types.ts';
 	import { CLIP_FORMS, FORM_NAMES } from '#lib/listening.ts';
 	import type { PageProps } from './$types';
@@ -20,19 +21,6 @@
 	<title>Listening – Tonguetied</title>
 </svelte:head>
 
-{#snippet pills(name: string, label: string, options: readonly (readonly [string, string])[], chosen: string)}
-	<fieldset>
-		<legend>{label}</legend>
-		<div class="chips">
-			{#each options as [value, title] (value)}
-				<label class="chip">
-					<input type="radio" {name} {value} checked={value === chosen} />{title}
-				</label>
-			{/each}
-		</div>
-	</fieldset>
-{/snippet}
-
 <Page title="Listening">
 	{#snippet actions()}
 		<Menu><a class="item" href="/settings/listening">Settings</a></Menu>
@@ -48,8 +36,8 @@
 		<details open={Boolean(form?.form || form?.kind)}>
 			<summary class="link">Form and exercises</summary>
 			<div class="choices">
-				{@render pills('form', 'Form', forms, form?.form ?? '')}
-				{@render pills('kind', 'Exercises', kinds, form?.kind ?? '')}
+				<Pills name="form" label="Form" options={forms} value={form?.form ?? ''} />
+				<Pills name="kind" label="Exercises" options={kinds} value={form?.kind ?? ''} />
 			</div>
 		</details>
 	</Beginning>
@@ -62,38 +50,5 @@
 		display: grid;
 		gap: 1.1rem;
 		padding-top: 0.5rem;
-	}
-
-	.chips {
-		gap: 0.5rem;
-	}
-
-	.chip {
-		position: relative;
-	}
-
-	.chip input {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		opacity: 0;
-	}
-
-	.chip:has(:checked),
-	.chip:has(:checked):hover {
-		background: var(--text);
-		color: var(--ground);
-	}
-
-	.chip:has(:focus-visible) {
-		outline: 3px solid var(--text);
-		outline-offset: 3px;
-	}
-
-	@media (forced-colors: active) {
-		.chip:has(:checked) {
-			border: 2px solid Highlight;
-		}
 	}
 </style>

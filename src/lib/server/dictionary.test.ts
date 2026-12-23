@@ -7,7 +7,7 @@ import { learnMeaning } from './dictionary.ts';
 import { jobFinished } from './jobs.ts';
 import { currentLearner, type Learner } from './learner.ts';
 import { addText, deleteText, fillText, getPage } from './reading/store.ts';
-import { ensureGlosses, findMeaning, glossJob, lookUp } from './reading/writer.ts';
+import { findMeaning, glossJob, lookUp, startGlosses } from './reading/writer.ts';
 import { answers, users, words } from './schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
 import { addWords, deleteWords, listDrafts } from './words/store.ts';
@@ -76,7 +76,7 @@ it('lets nobody find out what others have asked', async () => {
 	const all = async (learner: Learner) => {
 		for (const text of [body, 'Un gato.', 'Mi gato.']) await tap(learner, text, 'gato');
 		const page = await open(learner, 'Ana mira.');
-		ensureGlosses(learner, 'Un texto', page);
+		startGlosses(learner, 'Un texto', page);
 		await jobFinished(glossJob(page.id));
 		await save(learner, { term: 'manzanas', context: 'Compro manzanas.' });
 		return calls.splice(0);
@@ -147,7 +147,7 @@ it('explains a page that comes again without asking', async () => {
 	const body = 'El gato mira. Ana se dio cuenta.';
 	const explain = async (learner: Learner) => {
 		const page = await open(learner, body);
-		ensureGlosses(learner, 'Un texto', page);
+		startGlosses(learner, 'Un texto', page);
 		await jobFinished(glossJob(page.id));
 		return (await getPage(page.textId, 1))!;
 	};
@@ -165,7 +165,7 @@ it('explains a page that comes again without asking', async () => {
 it('has everything of an explained page at once when it comes again, and its sentences elsewhere', async () => {
 	const body = 'El gato mira. Al final Ana se dio cuenta de que no había nadie.';
 	const page = await open(sam, body);
-	ensureGlosses(sam, 'Un texto', page);
+	startGlosses(sam, 'Un texto', page);
 	await jobFinished(glossJob(page.id));
 	const { glosses } = (await getPage(page.textId, 1))!;
 	calls = [];
@@ -209,7 +209,7 @@ it('forgets everything that was found in a text when it is deleted', async () =>
 	const page = await open(sam, body);
 	const { textId } = page;
 	await lookUp(sam, page, { start: 3, text: 'gato' });
-	ensureGlosses(sam, 'Un texto', page);
+	startGlosses(sam, 'Un texto', page);
 	await jobFinished(glossJob(page.id));
 	const found = { term: 'el gato', context: 'El gato mira.', textId, draft: true };
 	const [added] = await addWords(sam, [found]);

@@ -25,13 +25,13 @@ import {
 	listNotes
 } from '../src/lib/server/reading/store.ts';
 import {
-	ensureGlosses,
 	ensureIdeas,
 	getIdeas,
 	glossJob,
 	ideasJob,
 	lookUp,
 	noteJob,
+	startGlosses,
 	startNote,
 	startWriting,
 	textJob
@@ -377,7 +377,7 @@ const KINDS: Record<string, Kind> = {
 		],
 		async write(learner, _, name) {
 			const { id, title, page } = await open(learner, name);
-			ensureGlosses(learner, title, page);
+			startGlosses(learner, title, page);
 			await done(glossJob(page.id));
 			const { glosses = [] } = (await getPage(id, 1)) ?? {};
 			return {

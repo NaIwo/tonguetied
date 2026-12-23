@@ -29,8 +29,10 @@
 		type Passage
 	} from '#lib/reading.ts';
 	import type { NoteSoFar, TextSoFar } from '#lib/server/reading/writer.ts';
+	import { speakable, type Spoken } from '#lib/speech.ts';
 	import { Tape } from '#lib/tape.svelte.ts';
 	import { player } from '#lib/voice.svelte.ts';
+	import { TERM_MAX } from '#lib/words.ts';
 	import type { PageProps } from './$types';
 	import Answer from './Answer.svelte';
 	import Passages from './Passages.svelte';
@@ -52,9 +54,7 @@
 	let liveGlosses = $state<Gloss[] | null>(null);
 	let liveNote = $state<NoteSoFar | null>(null);
 
-	/** Started by a tap here, so that the page does not know of it yet. */
-	let started = $state<{ id: string } | null>(null);
-	const glossing = $derived(page?.glossing ?? started);
+	const glossing = $derived(page?.glossing ?? null);
 
 	/** Words that were asked for one by one, until the page is loaded again. */
 	let lookedUp = $state<Gloss[]>([]);
@@ -63,11 +63,16 @@
 	);
 
 	let marked = $state<Passage | null>(null);
-	const isWord = $derived(
-		page?.paragraphs.some(({ tokens }) =>
-			tokens.some(({ start, text }) => start === marked?.start && text === marked.text)
-		) ?? false
-	);
+	const countIn = (passage: Passage) =>
+		page?.paragraphs
+			.flatMap(({ tokens }) => tokens)
+			.filter(
+				({ start, isWord }) => isWord && start >= passage.start && start < passage.start + passage.text.length
+			).length ?? 0;
+	const isWord = $derived(marked !== null && countIn(marked) === 1);
+	/** A few words are explained at once. What is longer is there to be asked about. */
+	const FEW = 3;
+	const isShort = $derived(marked !== null && marked.text.length <= TERM_MAX && countIn(marked) <= FEW);
 	const gloss = $derived.by(() => {
 		if (!marked) return null;
 		const found = glossary.find(marked.start, marked.text);
@@ -156,6 +161,18 @@
 		const timer = setTimeout(() => (isSure = true), 800);
 		return () => clearTimeout(timer);
 	});
+	/** Nothing but the passage, each sentence in the voice it has on the page. As text, so that the same stays the same. */
+	const spokenThere = $derived.by(() => {
+		if (!passage) return '[]';
+		const end = passage.start + passage.text.length;
+		return JSON.stringify(
+			told.flatMap(({ start, text, voice }) => {
+				const part = text.slice(Math.max(0, passage.start - start), Math.max(0, end - start));
+				return speakable(part) ? [{ text: part.trim(), voice, language: lang }] : [];
+			})
+		);
+	});
+	const spoken = $derived(JSON.parse(spokenThere) as Spoken[]);
 	/** From the sentence that a passage begins in. */
 	function listenFrom({ start }: Passage) {
 		void mark(null);
@@ -165,10 +182,16 @@
 	let looking = $state(false);
 	let lookError = $state('');
 	let asked = 0;
+	/** How long the marking has to rest before it is what they want. */
+	const REST = 700;
 	async function look(word: Passage) {
 		const turn = ++asked;
 		looking = true;
 		lookError = '';
+		if (!getSelection()?.isCollapsed) {
+			await new Promise((resolve) => setTimeout(resolve, REST));
+			if (turn !== asked) return;
+		}
 		const body = new FormData();
 		body.set('page', String(page?.number));
 		body.set('start', String(word.start));
@@ -184,10 +207,7 @@
 			const result = deserialize(await response.text());
 			// Its place says nothing on another page.
 			if (page?.body !== on) return;
-			if (result.type === 'success') {
-				lookedUp.push(result.data?.gloss as Gloss);
-				started = (result.data?.glossing as typeof started) ?? null;
-			}
+			if (result.type === 'success') lookedUp.push(result.data?.gloss as Gloss);
 			problem =
 				result.type === 'success'
 					? ''
@@ -214,7 +234,7 @@
 		tape.pause();
 		learnt();
 		await tick();
-		if (isWord && !gloss) void look(next);
+		if (isShort && !gloss) void look(next);
 		const sheet = document.querySelector<HTMLElement>('.sheet');
 		if (toSheet) sheet?.querySelector<HTMLElement>('[data-head]')?.focus({ preventScroll: true });
 	}
@@ -280,7 +300,6 @@
 		untrack(() => {
 			if (page?.glossing) return;
 			lookedUp = [];
-			started = null;
 		});
 	});
 
@@ -291,7 +310,7 @@
 	/** Every one where it stands first. */
 	const words = $derived.by(() => {
 		const first = new Map<string, Gloss>();
-		for (const one of [...(page?.glosses ?? []), ...(liveGlosses ?? [])]) {
+		for (const one of [...(page?.glosses ?? []), ...(liveGlosses ?? []), ...lookedUp]) {
 			const key = one.base.toLowerCase();
 			if (one.start < (first.get(key)?.start ?? Infinity)) first.set(key, one);
 		}
@@ -388,15 +407,15 @@
 	{#if !page}
 		{#if data.writing}
 			{#if data.about && !liveText}<p class="about" dir="auto">{data.about}</p>{/if}
-			<div class="draft" {lang} dir={data.learning.rtl ? 'rtl' : 'ltr'} aria-busy="true">
-				{#each paragraphsOf(liveText?.body ?? '', lang) as { start, text, turn } (start)}
+			<div class="draft opening" {lang} dir={data.learning.rtl ? 'rtl' : 'ltr'} aria-busy="true">
+				{#each paragraphsOf(liveText?.body ?? '', lang) as { start, text, turn, tokens } (start)}
 					{#if turn}
 						<p class={{ turn, other: turn.side }}>
 							<span class="who">{text.slice(0, turn.name)}</span>
 							<span class="said">{text.slice(turn.speech)}</span>
 						</p>
 					{:else}
-						<p>{text}</p>
+						<p>{#each tokens as token (token.start)}<span class={{ spoken: token.isSaid }}>{token.text}</span>{/each}</p>
 					{/if}
 				{/each}
 				<Bubble author="teacher" typing />
@@ -423,6 +442,7 @@
 			body={page.body}
 			paragraphs={page.paragraphs}
 			{lang}
+			opens={page.number === 1}
 			rtl={data.learning.rtl}
 			known={data.isPlain ? new Map() : page.known}
 			levels={page.levels}
@@ -443,10 +463,16 @@
 				<Onward next={data.next}>
 					{#if more}
 						<Form action="/reading?/start">
-							{#snippet children(pending)}
-								<input type="hidden" name="unit" value={more.unit} />
-								<input type="hidden" name="about" value={more.about} />
-								<button class="button quiet">{pending ? 'Starting…' : 'One more'}</button>
+							{#snippet children(pending, choice)}
+								{#each more.wish as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
+								<div class="buttons">
+									{#if more.isStory}
+										<button class="button quiet" name="after" value={data.id}>
+											{pending && choice === data.id ? 'Starting…' : 'What happens next'}
+										</button>
+									{/if}
+									<button class="button quiet">{pending && choice === null ? 'Starting…' : 'One more'}</button>
+								</div>
 							{/snippet}
 						</Form>
 					{/if}
@@ -529,24 +555,15 @@
 					<Icon name="words" /><span class={{ 'visually-hidden': tape.isOn }}>Words</span>
 				{/snippet}
 				<div class="on-phone">
-					{#if page.isExplained || glossing}
-						<a
-							class="chip"
-							href="#words"
-							bind:this={opener}
-							onclick={(event) => {
-								event.preventDefault();
-								isListOpen = true;
-							}}>{@render label()}</a
-						>
-					{:else}
-						<Form action={to('words')}>
-							{#snippet children()}
-								<input type="hidden" name="page" value={page.number} />
-								<button class="chip" onclick={() => (isListOpen = true)}>{@render label()}</button>
-							{/snippet}
-						</Form>
-					{/if}
+					<a
+						class="chip"
+						href="#words"
+						bind:this={opener}
+						onclick={(event) => {
+							event.preventDefault();
+							isListOpen = true;
+						}}>{@render label()}</a
+					>
 				</div>
 				{#if tape.state !== 'idle'}<div class="beside-text"><Speed {tape} usual={data.voice.speed} /></div>{/if}
 			{/snippet}
@@ -611,6 +628,7 @@
 		page={page.number}
 		{passage}
 		{gloss}
+		{spoken}
 		{looking}
 		{lookError}
 		saved={saved || undefined}

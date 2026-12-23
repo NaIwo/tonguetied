@@ -21,6 +21,8 @@
 		/** The language of the ideas. */
 		lang?: string;
 		isThinking?: boolean;
+		/** They can ask for other ideas, with `?/ideas`. */
+		renews?: boolean;
 		/** What else can be chosen. */
 		children?: Snippet;
 		/** More buttons of the same form. */
@@ -36,6 +38,7 @@
 		ideas,
 		lang = 'en',
 		isThinking = false,
+		renews = false,
 		children: choices,
 		below
 	}: Props = $props();
@@ -96,6 +99,7 @@
 				</button>
 				{#if ideas?.length}
 					<Ideas {ideas} name="idea" {lang} />
+					{#if renews}<button class="link" formaction="?/ideas">Other ideas</button>{/if}
 				{:else if isThinking}
 					<p class="muted">Thinking of ideas…</p>
 				{/if}
@@ -119,7 +123,7 @@
 		display: none;
 	}
 
-	.panel > .button {
+	.panel > :is(.button, .link) {
 		justify-self: start;
 	}
 

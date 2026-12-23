@@ -94,13 +94,15 @@ export const startWriting = ({
 				const { text } = await askOnce(courseId, again, isGood, { textId: id });
 				return save(id, learner, text, original.sources);
 			}
-			const unit = findUnit(unitId ?? null);
+			const before = request.after ? await storySoFar(courseId, request.after) : '';
+			// The story goes on by itself, whatever they are learning.
+			const unit = before ? null : findUnit(unitId ?? null);
 			// Without a wish there is nothing to look up.
 			const web = learner.searchesWeb && Boolean(request.about);
 			const { text, sources } = await askClaude({
 				...ask,
 				effort: 'medium',
-				system: writerPrompt(learner, request.length, {
+				system: writerPrompt(learner, { ...request, after: before && request.after }, {
 					hasUnit: Boolean(unit),
 					hasWish: Boolean(request.about),
 					web
@@ -108,7 +110,9 @@ export const startWriting = ({
 				prompt: [
 					`[About the learner]\n${await describeLearner(learner)}`,
 					unit && `[The unit they are on]\n${describeUnit(unit, learner.learning.code)}`,
-					`[What they want to read]\n${request.about || 'Nothing in particular.'}`
+					before
+						? `[The story so far]\n${before}`
+						: `[What they want to read]\n${request.about || 'Nothing in particular.'}`
 				]
 					.filter(Boolean)
 					.join('\n\n'),
@@ -120,6 +124,19 @@ export const startWriting = ({
 		},
 		explain
 	);
+
+const PARTS = 4;
+/** The last parts of a story. Empty if they have been deleted. */
+async function storySoFar(courseId: string, last: string) {
+	const parts: string[] = [];
+	for (let id: string | undefined = last; id && parts.length < PARTS; ) {
+		const text = await findText(courseId, id);
+		if (!text) break;
+		parts.unshift(`# ${text.title}\n\n${await getBody(text.id)}`);
+		id = text.request && 'after' in text.request ? text.request.after : undefined;
+	}
+	return parts.join('\n\n');
+}
 
 /** What the learner has brought is to fit them; what was written for them was too hard. */
 const easierLevel = ({ level }: Learner, { request }: Text) => (request ? EASIER[level] : level);
@@ -170,7 +187,7 @@ const pageOf = (learner: Learner, { body }: TextPage): Question => ({
 	courseId: learner.courseId
 });
 
-/** Explains the words of a page. */
+/** Explains the words of a page. Only when they ask for all of them, as it costs as much as six single ones or more. */
 export const startGlosses = (learner: Learner, title: string, page: TextPage) =>
 	startJob<Gloss[]>(
 		glossJob(page.id),
@@ -199,16 +216,6 @@ export const startGlosses = (learner: Learner, title: string, page: TextPage) =>
 		},
 		explainFailure
 	);
-
-/**
- * Called when somebody taps a word: they will tap others, and then these are there already. Not
- * before, as it costs as much as six single words or more.
- */
-export function ensureGlosses(learner: Learner, title: string, page: TextPage) {
-	const key = glossJob(page.id);
-	if (page.isExplained || currentJob(key) || hasJustFailed(key)) return;
-	if (claudeLimit.hit(learner.userId)) startGlosses(learner, title, page);
-}
 
 /** What the word means wherever it stands, or what it was found to mean in this very sentence. */
 function questionsAbout(learner: Learner, page: TextPage, word: Passage) {
@@ -263,7 +270,7 @@ async function askAbout(learner: Learner, page: TextPage, word: Passage) {
 		...helper(learner),
 		task: 'look-up',
 		thinks: false,
-		system: lookUpPrompt(learner),
+		system: lookUpPrompt(learner, /\s/.test(word.text)),
 		prompt: `[The text around it, with the word between >> and <<]\n${before}>>${word.text}<<${after}\n\n[The word]\n${word.text}`
 	});
 	return readGloss(text, page.body, word);
@@ -345,11 +352,18 @@ export async function dropIdea(courseId: string, idea: string) {
 	if (ideas?.includes(idea)) await setIdeas(courseId, ideas.filter((one) => one !== idea));
 }
 
+/** Has other ideas thought of. */
+export async function renewIdeas(learner: Learner) {
+	if (currentJob(ideasJob(learner.courseId))) return;
+	await setIdeas(learner.courseId, []);
+	await ensureIdeas(learner, true);
+}
+
 /** Prepares ideas for texts, unless there are some. */
-export async function ensureIdeas(learner: Learner) {
+export async function ensureIdeas(learner: Learner, isWanted = false) {
 	const { courseId, userId } = learner;
 	const key = ideasJob(courseId);
-	if (currentJob(key) || hasJustFailed(key) || (await getIdeas(courseId))) return;
+	if (currentJob(key) || (!isWanted && hasJustFailed(key)) || (await getIdeas(courseId))) return;
 	if (!claudeLimit.hit(userId)) return;
 	startJob(
 		key,

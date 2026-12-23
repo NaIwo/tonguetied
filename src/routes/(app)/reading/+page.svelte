@@ -4,13 +4,21 @@
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import Pills from '#lib/components/Pills.svelte';
 	import Segments from '#lib/components/Segments.svelte';
-	import { ABOUT_MAX, LENGTH_NAMES, type Length } from '#lib/reading.ts';
+	import { ABOUT_MAX, EASE_NAMES, KIND_NAMES, LENGTH_NAMES, type Length } from '#lib/reading.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const LENGTHS = Object.entries(LENGTH_NAMES) as [Length, string][];
+	const KINDS = Object.entries(KIND_NAMES);
+	/** Nothing is easier than the first level, or harder than the last. */
+	const eases = $derived(
+		Object.entries(EASE_NAMES).filter(
+			([ease]) => !(ease === 'easier' && data.level === 'A1') && !(ease === 'harder' && data.level === 'C2')
+		)
+	);
 </script>
 
 <svelte:head>
@@ -33,7 +41,9 @@
 		ideas={data.ideas}
 		lang={data.explainedIn}
 		isThinking={Boolean(data.ideasJob)}
+		renews
 	>
+		<Pills name="kind" label="What it is" hideLabel options={KINDS} value={form?.kind ?? 'story'} />
 		<Segments
 			name="length"
 			label="Length"
@@ -41,6 +51,7 @@
 			options={LENGTHS}
 			value={form?.length ?? 'medium'}
 		/>
+		<Segments name="ease" label="How hard" hideLabel options={eases} value={form?.ease ?? 'usual'} />
 	</Beginning>
 
 	<Earlier
