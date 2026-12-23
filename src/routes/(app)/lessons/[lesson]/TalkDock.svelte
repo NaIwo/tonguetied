@@ -1,11 +1,10 @@
 <script lang="ts">
 	// What a thumb needs while they talk: the microphone, the last answer once more or slower, and the
 	// way back to writing.
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Microphone from '#lib/components/Microphone.svelte';
 	import Speed from '#lib/components/Speed.svelte';
-	import Undelivered from '#lib/components/Undelivered.svelte';
 	import { RECORDING_MAX } from '#lib/pronunciation.ts';
 	import type { Take } from '#lib/recorder.ts';
 	import { talk, type Unsent } from '#lib/talk.svelte.ts';
@@ -36,6 +35,8 @@
 	let seconds = $state(0);
 	let isPausing = $state(false);
 	let microphone = $state<Microphone>();
+	/** Where they began to speak. The page may be for another lesson by the time it is over. */
+	let saidIn = '';
 
 	$effect(() => {
 		if (!isListening) return;
@@ -48,6 +49,7 @@
 		isListening = isOn;
 		onlistening(isOn);
 		if (!isOn) return;
+		saidIn = lesson;
 		// It must not begin to talk while they do.
 		answer?.stop();
 		problem = '';
@@ -56,16 +58,23 @@
 		problem = '';
 		problem = await onsend(one);
 	}
+	const focusOn = (button: HTMLButtonElement) => button.focus({ preventScroll: true });
+	async function again(one: Unsent) {
+		const outcome = send(one);
+		await tick();
+		focus();
+		await outcome;
+	}
 	/** They have left, or listened to something in the middle of it. */
 	function keep(said: Take) {
-		if (said.seconds >= SHORTEST) talk.keep(said, lesson, 'You were interrupted.');
+		if (said.seconds >= SHORTEST) talk.keep(said, saidIn, 'You were interrupted.');
 	}
 
 	/** Opens the microphone once it is their turn, unless they are busy with something else. */
 	export function listen() {
 		const { activeElement } = document;
 		const isWriting = activeElement?.matches('input:not([type=checkbox]), textarea');
-		if (talk.isHandsFree && !unsent && !isWriting && getSelection()?.isCollapsed !== false) microphone?.open();
+		if (talk.isHandsFree && !unsent && !isWriting && getSelection()?.isCollapsed !== false) microphone?.open(true);
 	}
 
 	export const focus = () => microphone?.focus();
@@ -73,7 +82,7 @@
 	onMount(() => {
 		talk.recall();
 		focus();
-		if (talk.first === 'learner') microphone?.open();
+		if (talk.first === 'learner') microphone?.open(false);
 	});
 </script>
 
@@ -86,7 +95,10 @@
 <div class="dock">
 	{@render failure?.()}
 	{#if unsent?.problem}
-		<Undelivered {unsent} onsend={send} />
+		<div class="unsent">
+			<p class="error" role="alert">{unsent.problem}</p>
+			<button type="button" class="link" onclick={() => talk.forget(unsent)}>Delete</button>
+		</div>
 	{:else if problem}
 		<p class="error" role="alert">{problem}</p>
 	{:else if answer?.state === 'failed'}
@@ -107,12 +119,17 @@
 			{/if}
 		</div>
 		<div class="middle">
+			{#if unsent?.problem}
+				<button type="button" class="again" aria-label="Send again" onclick={() => again(unsent)} {@attach focusOn}>
+					<Icon name="send" />
+				</button>
+			{/if}
 			<Microphone
 				bind:this={microphone}
 				large
 				converses
 				endsItself={talk.isHandsFree}
-				ontake={(said) => send(talk.keep(said, lesson))}
+				ontake={(said) => send(talk.keep(said, saidIn))}
 				oninterrupted={keep}
 				busy={unsent !== null}
 				onproblem={(sentence) => (problem = sentence)}
@@ -124,6 +141,8 @@
 					Sending…
 				{:else if isListening}
 					Done <span>0:{String(Math.min(seconds, RECORDING_MAX)).padStart(2, '0')}</span>
+				{:else if unsent?.problem}
+					Send again
 				{:else if !unsent}
 					Speak
 				{/if}
@@ -176,6 +195,33 @@
 	.middle {
 		display: grid;
 		justify-items: center;
+	}
+
+	/* Where the microphone is, which has to wait. */
+	.again {
+		display: grid;
+		place-items: center;
+		width: 5rem;
+		height: 5rem;
+		margin: 0.75rem;
+		border: 0;
+		border-radius: 2.5rem 2.5rem 0.5rem;
+		background: var(--accent);
+		color: var(--on-accent);
+		font-size: 1.9rem;
+		cursor: pointer;
+	}
+
+	.again ~ :global(.microphone) {
+		display: none;
+	}
+
+	.unsent {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0 1rem;
 	}
 
 	.what {

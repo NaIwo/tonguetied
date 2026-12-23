@@ -67,11 +67,22 @@
 		width: clamp(4.5rem, 20vw, 6.5rem);
 	}
 
+	/* On a small phone the words need the room. */
+	@media (max-height: 40rem) {
+		.face {
+			width: 3.4rem;
+		}
+	}
+
 	/* What is said, and not what there is to see. */
 	.text :global(.markdown > p) {
-		font: 600 clamp(1.5rem, 6.6vw, 2.1rem) / 1.28 var(--display);
+		font: 500 clamp(1.5rem, 6.6vw, 2.1rem) / 1.28 var(--display);
 		letter-spacing: -0.012em;
 		text-wrap: pretty;
+	}
+
+	.text :global(.markdown > p strong) {
+		font-weight: 750;
 	}
 
 	.said {

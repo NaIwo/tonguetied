@@ -32,7 +32,7 @@
 		const observer = new ResizeObserver(() => {
 			const grown = footer.offsetHeight - height;
 			height += grown;
-			if (grown > 0) scrollBy(0, grown);
+			if (grown > 0 && !dock) scrollBy(0, grown);
 		});
 		observer.observe(footer);
 		return () => observer.disconnect();

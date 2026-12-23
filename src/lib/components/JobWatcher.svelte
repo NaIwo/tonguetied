@@ -16,11 +16,13 @@
 
 	const RETRY_AFTER = 2000;
 	const id = $derived(job?.id);
+	/** Or it would begin again with everything that is new on the page. */
+	const address = $derived(url);
 
 	async function watch(signal: AbortSignal) {
 		for (;;) {
 			try {
-				await follow<T>(url, signal, (progress) => onprogress?.(progress));
+				await follow<T>(address, signal, (progress) => onprogress?.(progress));
 				return await invalidateAll();
 			} catch {
 				// The connection broke, as when a phone is locked. The job itself goes on.

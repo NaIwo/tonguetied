@@ -107,10 +107,10 @@
 	let button = $state<HTMLButtonElement>();
 	export const focus = () => button?.focus({ preventScroll: true });
 
-	/** Opens it for somebody who has not tapped it. */
-	export function open() {
+	/** Opens it for somebody who has tapped something else, or nothing at all: then it is `byItself`. */
+	export function open(byItself: boolean) {
 		if (phase !== 'idle' || busy || document.hidden) return;
-		void start(true);
+		void start(byItself);
 	}
 
 	function hear(now: number) {
