@@ -9,15 +9,19 @@
 		language: string;
 		/** A voice of ElevenLabs to try out. */
 		as?: { id: string; name: string };
+		/** Its sound, if it is somewhere already. */
+		model?: Spoken | undefined;
 	};
-	let { text, language, as }: Props = $props();
+	let { text, language, as, model }: Props = $props();
 
 	/** By itself, as other lines would stop the sound whenever the page gets its data again. */
 	const voice = $derived(as?.id);
 	const lines = $derived(
-		linesOf(text, language).map((text): Spoken => ({
-			...{ text, language, ...(voice && { as: voice }) }
-		}))
+		model
+			? [model]
+			: linesOf(text, language).map((text): Spoken => ({
+					...{ text, language, ...(voice && { as: voice }) }
+				}))
 	);
 	const state = $derived(player.lines === lines ? player.state : 'idle');
 	const isOn = $derived(state === 'waiting' || state === 'playing');

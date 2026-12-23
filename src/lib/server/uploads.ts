@@ -1,9 +1,14 @@
 import type { RequestEvent } from '@sveltejs/kit';
+import { RECORDING_BYTES } from '../wav.ts';
 
 const MB = 1024 * 1024;
 
+/** What comes along with a recording: its text, and what the browser writes around the two. */
+const RECORDING_MAX = RECORDING_BYTES + 16 * 1024;
+
 /** The actions that take files, and how much. The server itself takes up to BODY_SIZE_LIMIT. */
-const UPLOADS: Record<string, { action: string; max: number }> = {
+const UPLOADS: Record<string, { action?: string; max: number }> = {
+	'/(app)/pronunciation': { max: RECORDING_MAX },
 	'/(app)/words/anki': { action: '/upload', max: 100 * MB },
 	'/(app)/reading/new': { action: '/import', max: 50 * MB }
 };

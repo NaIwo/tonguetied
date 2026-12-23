@@ -1,6 +1,7 @@
 // What a page gets to know about an exercise before it is answered: everything but the answer.
 import { CORE, isTyped } from './check.ts';
 import type {
+	Aloud,
 	AnswerMode,
 	Build,
 	Change,
@@ -33,7 +34,8 @@ export type Asked =
 	| (Shown<Dictation, 'line'> & { tiles: string[] })
 	| Shown<Missing, 'line' | 'words' | 'gaps' | 'options'>
 	| Shown<Spot, 'line' | 'words'>
-	| (Shown<Details, never> & { fields: string[] });
+	| (Shown<Details, never> & { fields: string[] })
+	| Shown<Aloud, 'text' | 'meaning' | 'isPair'>;
 
 export function hideAnswer(exercise: Exercise, mode: AnswerMode): Asked {
 	const typed = isTyped(exercise, mode);
@@ -86,6 +88,10 @@ export function hideAnswer(exercise: Exercise, mode: AnswerMode): Asked {
 			return { kind: 'spot', line: exercise.line, words: exercise.words };
 		case 'details':
 			return { kind: 'details', fields: exercise.fields.map(({ label }) => label) };
+		case 'aloud': {
+			const { kind, text, meaning, isPair } = exercise;
+			return { kind, text, meaning, isPair };
+		}
 	}
 }
 

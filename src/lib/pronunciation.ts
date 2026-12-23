@@ -29,6 +29,8 @@ export type HeardWord = {
 	verdict: 'fine' | 'unsure' | 'off';
 	/** They have left it out. */
 	isMissing: boolean;
+	/** Another word that it sounded like. */
+	like?: string;
 	/** Only those that were not fine. */
 	sounds: HeardSound[];
 };
@@ -43,6 +45,17 @@ export type Unheard =
 	| 'limit'
 	| 'down'
 	| 'key';
+
+/** Why there is nothing to say about a recording, for those who made it. */
+export const UNHEARD: Record<Unheard, string> = {
+	quiet: 'Nothing was heard. Is it the right microphone?',
+	short: 'That was too short.',
+	other: 'That did not sound like this text.',
+	busy: 'That was a lot at once. Try again in a moment.',
+	limit: 'The minutes for this month are used up.',
+	down: 'Nobody can listen right now. Try again later.',
+	key: 'Your key does not work any more.'
+};
 
 export type Judgement = { kind: 'heard'; words: HeardWord[] } | { kind: 'unheard'; why: Unheard };
 

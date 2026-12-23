@@ -205,3 +205,20 @@ it('has nobody stand in for a voice that is being tried out', () => {
 	expect(FakeAudio.last.src).toContain('dos');
 	expect(player.state).toBe('waiting');
 });
+
+it('plays what somebody has just said as it was', async () => {
+	setUp({ isUp: false });
+	const onanswer = vi.fn();
+	player.onanswer = onanswer;
+	player.speed = 60;
+	const take: Spoken = { text: 'Hola', language: 'xx', take: 'blob:1' };
+	player.play([take]);
+	expect(FakeAudio.last).toMatchObject({ src: 'blob:1', playbackRate: 1 });
+	FakeAudio.last.begin();
+	expect(player.state).toBe('playing');
+	FakeAudio.works = false;
+	player.play([take]);
+	expect(player.state).toBe('failed');
+	expect(onanswer).not.toHaveBeenCalled();
+	player.onanswer = () => {};
+});

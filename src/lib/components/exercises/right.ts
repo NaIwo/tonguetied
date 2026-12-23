@@ -26,6 +26,8 @@ export function rightAnswer(exercise: Exercise): string {
 			const saidAt = (index: number) => said[changed.indexOf(index)];
 			return words.map((word, index) => word.replace(CORE, (core) => saidAt(index) ?? core)).join(' ');
 		}
+		case 'aloud':
+			return exercise.text;
 		case 'details':
 			return exercise.fields.map(({ accepted }) => accepted[0] ?? '').join(', ');
 		default:

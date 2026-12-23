@@ -2,7 +2,7 @@
 	import Form from '#lib/components/Form.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Segments from '#lib/components/Segments.svelte';
-	import { MODE_NAMES, PRACTICE_KINDS, ROUND_LENGTHS } from '#lib/exercises/types.ts';
+	import { MODE_NAMES, ROUND_LENGTHS } from '#lib/exercises/types.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -30,7 +30,7 @@
 				</label>
 				<fieldset>
 					<legend>Kinds</legend>
-					{#each PRACTICE_KINDS as { kind, name } (kind)}
+					{#each data.kinds as { kind, name } (kind)}
 						<label class="check">
 							<input
 								type="checkbox"

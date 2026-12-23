@@ -363,6 +363,8 @@ if (schema.includes('"greeting"')) {
 } else if (system.includes('read a text in')) {
 	const kind = /They want ([a-z ]+)|They ask/.exec(system)?.[1] ?? 'question';
 	write([`**${kind}** `, prompt.includes('[debug]') ? prompt : '> **mira bien** look well']);
+} else if (system.includes('Tell them how to say it')) {
+	write([`Roll your tongue in **${/Word: (.*)/.exec(prompt)?.[1]}**.`]);
 } else if (system.includes('on the side of a lesson')) {
 	write(['Because ', prompt.includes('[debug]') ? prompt : '**casa** is feminine.']);
 } else {

@@ -1,11 +1,12 @@
 // What the app knows about a person learning a language. Shared by every way of learning.
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { alias, type PgColumn } from 'drizzle-orm/pg-core';
 import { INTERESTS_MAX } from '../validation.ts';
 import type { Level } from '../levels.ts';
+import type { HeardWord, Judgement } from '../pronunciation.ts';
 import { db } from './db.ts';
 import type { TeacherStyle } from '../teacher-styles.ts';
-import { courses, languages, lessons, mistakes, skills, texts, users } from './schema.ts';
+import { courses, hardWords, languages, lessons, mistakes, skills, texts, users } from './schema.ts';
 import { wordsInProgress } from './words/reviews.ts';
 
 export type Skill = Pick<typeof skills.$inferSelect, 'name' | 'mastery' | 'note'>;
@@ -235,7 +236,99 @@ export const markFixed = async ({ ids }: OpenMistake) => {
 	await db.update(mistakes).set({ fixedAt: new Date() }).where(inArray(mistakes.id, ids));
 };
 
-const DAY = 24 * 60 * 60_000;
+const HOUR = 60 * 60_000;
+/** A word that was off comes back the next day, and then after longer and longer as long as it is fine. */
+const COMES_BACK = [16 * HOUR, 3 * 24 * HOUR, 8 * 24 * HOUR];
+const HARD_WORDS_SHOWN = 30;
+
+export type HardWord = Pick<typeof hardWords.$inferSelect, 'word' | 'said' | 'sounds' | 'step'> & {
+	isDue: boolean;
+};
+const keyOfWord = (word: string) => word.normalize('NFC').toLowerCase();
+const fine = (word: HeardWord): HeardWord => ({ ...word, verdict: 'fine', sounds: [] });
+
+/**
+ * Remembers which words of a text sounded off, and which are fine again. Returns what there is to
+ * say about it: without the words of which they have said that they were right.
+ */
+export async function rememberSaid(courseId: string, text: string, judgement: Judgement): Promise<Judgement> {
+	if (judgement.kind !== 'heard') return judgement;
+	const wordsIn = [...new Set(judgement.words.map(({ word }) => keyOfWord(word)))];
+	if (!wordsIn.length) return judgement;
+	const rows = await db
+		.select()
+		.from(hardWords)
+		.where(and(eq(hardWords.courseId, courseId), inArray(hardWords.word, wordsIn)));
+	const known = new Map(rows.map((row) => [row.word, row]));
+	const words = judgement.words.map((one) => (known.get(keyOfWord(one.word))?.isFine ? fine(one) : one));
+
+	const now = Date.now();
+	const back = (step: number) => new Date(now + (COMES_BACK[step] ?? 0));
+	for (const word of wordsIn) {
+		const said = words.filter((one) => keyOfWord(one.word) === word && !one.isMissing);
+		const off = said.find(({ verdict }) => verdict === 'off');
+		const row = known.get(word);
+		const place = and(eq(hardWords.courseId, courseId), eq(hardWords.word, word));
+		if (off) {
+			const sounds = off.sounds.filter(({ sure }) => sure);
+			const latest = { said: text, sounds, step: 0, dueAt: back(0), updatedAt: new Date(now) };
+			await db
+				.insert(hardWords)
+				.values({ courseId, word, ...latest })
+				.onConflictDoUpdate({
+					target: [hardWords.courseId, hardWords.word],
+					set: { ...latest, times: sql`${hardWords.times} + 1` }
+				});
+		} else if (row && !row.isFine && row.dueAt.getTime() <= now && said.some(({ verdict }) => verdict === 'fine')) {
+			// Right once more on the same day says little.
+			const step = row.step + 1;
+			if (step >= COMES_BACK.length) await db.delete(hardWords).where(place);
+			else await db.update(hardWords).set({ step, dueAt: back(step), updatedAt: new Date(now) }).where(place);
+		}
+	}
+	return { kind: 'heard', words };
+}
+
+const isHard = (courseId: string) =>
+	and(eq(hardWords.courseId, courseId), eq(hardWords.isFine, false));
+
+/** The words they have trouble saying: first those whose turn it is, then the latest. */
+export const listHardWords = (courseId: string): Promise<HardWord[]> =>
+	db
+		.select({
+			...{ word: hardWords.word, said: hardWords.said, sounds: hardWords.sounds, step: hardWords.step },
+			isDue: sql<boolean>`${hardWords.dueAt} <= now()`
+		})
+		.from(hardWords)
+		.where(isHard(courseId))
+		.orderBy(desc(sql`${hardWords.dueAt} <= now()`), asc(hardWords.step), desc(hardWords.updatedAt))
+		.limit(HARD_WORDS_SHOWN);
+
+export async function findHardWord(courseId: string, word: string): Promise<HardWord | null> {
+	const [found] = await db
+		.select({
+			...{ word: hardWords.word, said: hardWords.said, sounds: hardWords.sounds, step: hardWords.step },
+			isDue: sql<boolean>`${hardWords.dueAt} <= now()`
+		})
+		.from(hardWords)
+		.where(and(isHard(courseId), eq(hardWords.word, keyOfWord(word))));
+	return found ?? null;
+}
+
+export const countDueWords = (courseId: string) =>
+	db.$count(hardWords, and(isHard(courseId), lte(hardWords.dueAt, sql`now()`)));
+
+/** "I said it right": whoever listens is wrong about these words, and will be again. */
+export async function trustWords(courseId: string, words: string[]) {
+	const theirs = words.map(keyOfWord);
+	if (!theirs.length) return;
+	await db
+		.update(hardWords)
+		.set({ isFine: true, updatedAt: new Date() })
+		.where(and(eq(hardWords.courseId, courseId), inArray(hardWords.word, theirs)));
+}
+
+const DAY = 24 * HOUR;
 /** Not a date, because the teacher would start to talk about the season. */
 function howLongAgo(date: Date) {
 	const days = Math.round((Date.now() - date.getTime()) / DAY);

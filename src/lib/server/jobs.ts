@@ -80,7 +80,8 @@ export function onlyOnce<T>(key: string, make: () => Promise<T>): Promise<T> {
 	const made = make();
 	clicked.set(key, made);
 	const forget = () => clicked.delete(key);
-	made.then(() => setTimeout(forget, 5000).unref(), forget);
+	// Nothing was made, so there is nothing to get, and they may try again at once.
+	made.then((it) => (it === null ? forget() : setTimeout(forget, 5000).unref()), forget);
 	return made;
 }
 

@@ -1,9 +1,10 @@
+import type { Cookies } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDb, db, migrate } from '../db.ts';
 import { jobFinished, lastFailure } from '../jobs.ts';
-import { currentLearner, listOpenMistakes, type Learner } from '../learner.ts';
-import { exercises, messages, mistakes, users } from '../schema.ts';
+import { currentLearner, listOpenMistakes, rememberSaid, type Learner } from '../learner.ts';
+import { exercises, hardWords, messages, mistakes, rounds, users } from '../schema.ts';
 import { createLesson } from '../teacher/lessons.ts';
 import {
 	createUser,
@@ -13,14 +14,20 @@ import {
 	setNativeLanguage,
 	setPracticeSettings
 } from '../users.ts';
+import { aloudDue } from './aloud.ts';
 import { roundPrompt, roundRequest } from './prompts.ts';
 import { answerExercise, findRound, readRound, roundJob, YOUR_MISTAKES } from './rounds.ts';
-import { judgeAnswer, kindsFor, newRound, planKinds, startRound } from './writer.ts';
+import { beginRound, isWritten, judgeAnswer, kindsFor, newRound, planKinds, startRound } from './writer.ts';
 
 let sam: Learner;
 
+/** Whether somebody listens to them. */
+let listens = false;
+vi.mock('../ear/judge.ts', () => ({ canJudge: async () => listens }));
+
 beforeAll(migrate);
 beforeEach(async () => {
+	listens = false;
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
 	await db.delete(users);
 	const user = await createUser('sam', 'password-1');
@@ -181,7 +188,7 @@ describe('what Claude is told', () => {
 	});
 
 	it('gives every reason in the same language', () => {
-		const kinds = kindsFor('C1').map(({ kind }) => kind);
+		const kinds = kindsFor('C1').map(({ kind }) => kind).filter(isWritten);
 		const reasons = (level: Learner['level']) =>
 			roundPrompt({ ...sam, level }, kinds, 'type').match(/"why": "[^"]*"/g) ?? [];
 		expect(reasons('B1').join()).not.toContain('Polish');
@@ -193,5 +200,67 @@ describe('what Claude is told', () => {
 		expect(roundRequest({ ...nothing, kinds: ['gap', 'say'] })).toBe(
 			'[Write 2 exercises]\n1. gap\n2. say'
 		);
+	});
+});
+
+describe('something to say aloud', () => {
+	const contentsOf = async (id: string) =>
+		(await db.select().from(exercises).where(eq(exercises.roundId, id))).map(({ content }) => content);
+	const begin = (more: Partial<Parameters<typeof beginRound>[1]> = {}) =>
+		beginRound(sam, { about: '', kind: null, mode: 'choose', ...more });
+	const aloudIn = async (id: string) => (await contentsOf(id)).filter(({ kind }) => kind === 'aloud').length;
+	const mixed = { about: '', kind: null, mode: 'choose' } as const;
+
+	it('is a round of its own, for which nobody asks Claude', async () => {
+		expect(await begin({ kind: 'aloud' })).toBeNull();
+		listens = true;
+		await setModels(sam.userId, 'crash', 'crash');
+		const id = await begin({ kind: 'aloud' });
+		const [round] = await db.select().from(rounds);
+		expect(round).toMatchObject({ id, kind: 'aloud', unit: null });
+		const contents = await contentsOf(id ?? '');
+		// Without any words there are only pairs.
+		expect(contents.length).toBeGreaterThan(3);
+		expect(contents.every(({ kind }) => kind === 'aloud')).toBe(true);
+		expect(lastFailure(roundJob(id ?? ''))).toBeNull();
+	});
+
+	it('is in a mix for those who can talk and want to', async () => {
+		await say('Me duele el hombra', 'Me duele el hombro');
+		expect(await aloudIn(await newRound(sam, mixed))).toBe(0);
+		listens = true;
+		const many = await Promise.all(Array.from({ length: 4 }, () => newRound(sam, mixed)));
+		for (const id of many) expect(await aloudIn(id)).toBeGreaterThan(0);
+		expect(await aloudIn(await newRound(sam, { ...mixed, isQuiet: true }))).toBe(0);
+		expect(await aloudIn(await newRound(sam, { ...mixed, about: 'food' }))).toBe(0);
+		expect(await aloudIn(await newRound(sam, { ...mixed, kind: 'gap' }))).toBe(0);
+		await setPracticeSettings(sam.userId, { unwantedKinds: ['aloud'] });
+		expect(await aloudIn(await newRound(sam, mixed))).toBe(0);
+	});
+
+	it('is all there is when they want nothing else', async () => {
+		listens = true;
+		const unwantedKinds = kindsFor('C1').map(({ kind }) => kind);
+		await setPracticeSettings(sam.userId, { unwantedKinds });
+		const contents = await contentsOf((await begin()) ?? '');
+		expect(new Set(contents.map(({ kind }) => kind))).toEqual(new Set(['aloud']));
+		// Then there has to be something else.
+		const id = await begin({ isQuiet: true });
+		expect(await aloudIn(id ?? '')).toBe(0);
+		await jobFinished(roundJob(id ?? ''));
+	});
+
+	it('is due when a word was off a while ago, somebody listens and they can talk', async () => {
+		const due = (quiet?: string) => aloudDue(sam, { get: () => quiet } as unknown as Cookies);
+		listens = true;
+		const place = { word: 'perro', start: 0, end: 5, from: 0, to: 0 };
+		const word = { ...place, verdict: 'off' as const, isMissing: false, sounds: [] };
+		await rememberSaid(sam.courseId, 'perro', { kind: 'heard', words: [word] });
+		expect(await due()).toBeNull();
+		await db.update(hardWords).set({ dueAt: new Date(Date.now() - 1000) });
+		expect(await due()).toEqual({ words: 1, action: '/practice?/start', fields: { kind: 'aloud' } });
+		expect(await due('1')).toBeNull();
+		listens = false;
+		expect(await due()).toBeNull();
 	});
 });
