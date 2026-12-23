@@ -23,7 +23,7 @@
 	<div class="line">
 		{@render button()}
 		<div>
-			{#if look === 'text'}<p class="said" {lang} dir="auto">{line?.text}</p>{/if}
+			{#if look === 'text' && line?.text}<p class="said" {lang} dir="auto">{line.text}</p>{/if}
 			{#if line?.meaning}<p class="muted" lang={native} dir="auto">{line.meaning}</p>{/if}
 		</div>
 	</div>

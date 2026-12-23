@@ -29,7 +29,10 @@
 
 	const tape = new Tape();
 	const spoken = $derived(
-		lines.map(({ text, spoken, voice }): Spoken => ({ text: spoken || text, language: lang, voice }))
+		lines.map(({ text, spoken, voice }, index): Spoken => ({
+			...{ text: spoken || text, language: lang, voice },
+			address: `${here}/sound/${index}`
+		}))
 	);
 	$effect(() => {
 		const [written, isComplete] = [spoken, data.lines.length > 0];
@@ -232,12 +235,12 @@
 
 			{#if data.lines.length}
 				{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
-				{#if data.exercises.length}
+				{#if data.exercises.length && data.isOpen}
 					<section aria-labelledby="transcript-title">
 						<h2 id="transcript-title">Transcript</h2>
 						{@render transcript()}
 					</section>
-				{:else}
+				{:else if data.isOpen}
 					<details class="hidden-text">
 						<summary class="button quiet">Transcript</summary>
 						{@render transcript()}

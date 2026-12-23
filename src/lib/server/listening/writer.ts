@@ -2,14 +2,14 @@
 // it runs as a job; the page plays the first lines while the others are being written.
 import type { ClipKind, Line } from '../../listening.ts';
 import { findUnit } from '../../path.ts';
-import type { Spoken } from '../../speech.ts';
+import { SPOKEN_LANGUAGES, type Spoken } from '../../speech.ts';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
 import { startJob } from '../jobs.ts';
 import { learnerOfCourse } from '../learner.ts';
 import { describeUnit, getPath } from '../path.ts';
-import { addExercises, createRound } from '../practice/rounds.ts';
+import { addExercises, createRound, finishRound } from '../practice/rounds.ts';
 import { getPracticeSettings } from '../users.ts';
-import { prepareSounds } from '../voice/voice.ts';
+import { isVoiceUp, prepareSounds } from '../voice/voice.ts';
 import { wordsInProgress } from '../words/reviews.ts';
 import { planFor } from './plan.ts';
 import { clipPrompt, clipRequest } from './prompts.ts';
@@ -20,6 +20,26 @@ export const clipJob = (clipId: string) => `clip:${clipId}`;
 
 /** What can be heard already. */
 export type ClipSoFar = Pick<Script, 'title' | 'situation' | 'lines'>;
+
+/** The lines of those that are being written, which only the voices get to know. */
+const unfinished = new Map<string, Line[]>();
+export async function linesOf(clip: Clip): Promise<Line[]> {
+	if (clip.lines.length) return clip.lines;
+	// It may have been finished since the clip was read.
+	return unfinished.get(clip.id) ?? (await findClip(clip.courseId, clip.id))?.lines ?? [];
+}
+
+/**
+ * Lines as they go to the browser while there are exercises to do: without what is said. Only a
+ * browser that has to read them itself is told.
+ */
+export function unseen(lines: Line[], language: string): Line[] {
+	const isRead = isVoiceUp() && SPOKEN_LANGUAGES.includes(language);
+	return lines.map(({ speaker, voice, text, spoken }) => ({
+		...{ speaker, voice, text: '', meaning: '' },
+		spoken: isRead ? '' : spoken || text
+	}));
+}
 
 const HEARD = 8;
 const WORDS = 8;
@@ -62,40 +82,45 @@ async function describe(clip: Clip) {
 	return { learner, round, request, asker, plan };
 }
 
+async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
+	const { learner, round, request, asker, plan } = await describe(clip);
+	let prepared = 0;
+	const { text } = await askClaude({
+		user: learner.userId,
+		task: 'listening',
+		model: learner.helperModel,
+		effort: 'low',
+		once: true,
+		system: clipPrompt(learner),
+		prompt: request,
+		onText: (written) => {
+			const finished = written.slice(0, written.lastIndexOf('\n') + 1);
+			const { title, situation, lines } = readScript(finished, asker);
+			if (lines.length === prepared) return;
+			void prepareSounds(lines.slice(prepared).map((line) => spokenOf(line, learner.learning.code)));
+			prepared = lines.length;
+			unfinished.set(clip.id, lines);
+			report({ title, situation, lines: unseen(lines, learner.learning.code) });
+		}
+	});
+	const script = readScript(text, asker);
+	if (!script.title || script.lines.length < 2)
+		throw new ClaudeError('failed', `Nothing to listen to in the answer: ${text.slice(0, 200)}`);
+	// Before the script, as a clip with a script is finished.
+	if (round) {
+		const exercises = complete(script, plan);
+		await addExercises(round.id, exercises);
+		if (!exercises.length) await finishRound(round.id);
+	}
+	await fillClip(clip.id, script);
+}
+
 /** Writes a clip that has been asked for. */
 export const startClip = (clip: Clip) =>
 	startJob<ClipSoFar>(
 		clipJob(clip.id),
 		'clip',
-		async (report) => {
-			const { learner, round, request, asker, plan } = await describe(clip);
-			let prepared = 0;
-			const { text } = await askClaude({
-				user: learner.userId,
-				task: 'listening',
-				model: learner.helperModel,
-				effort: 'low',
-				once: true,
-				system: clipPrompt(learner),
-				prompt: request,
-				onText: (written) => {
-					const finished = written.slice(0, written.lastIndexOf('\n') + 1);
-					const { title, situation, lines } = readScript(finished, asker);
-					if (lines.length === prepared) return;
-					void prepareSounds(
-						lines.slice(prepared).map((line) => spokenOf(line, learner.learning.code))
-					);
-					prepared = lines.length;
-					report({ title, situation, lines });
-				}
-			});
-			const script = readScript(text, asker);
-			if (!script.title || script.lines.length < 2)
-				throw new ClaudeError('failed', `Nothing to listen to in the answer: ${text.slice(0, 200)}`);
-			// Before the script, as a clip with a script is finished.
-			if (round) await addExercises(round.id, complete(script, plan));
-			await fillClip(clip.id, script);
-		},
+		(report) => writeClip(clip, report).finally(() => unfinished.delete(clip.id)),
 		explainFailure
 	);
 
