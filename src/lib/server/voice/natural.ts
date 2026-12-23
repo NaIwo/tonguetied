@@ -183,16 +183,23 @@ export async function removeKey(userId: string) {
 
 export async function setNatural(
 	userId: string,
-	{ quality, monthLimit, language, cast }: { quality: Quality; monthLimit: number; language: string; cast: Cast | null }
+	{ quality, monthLimit, language, cast }: { quality?: Quality; monthLimit?: number; language: string; cast?: Cast | null }
 ) {
+	const { problem } = naturalVoices;
+	const isOnlyCast = quality === undefined && monthLimit === undefined;
 	await db
 		.update(naturalVoices)
 		.set({
-			...{ quality, monthLimit, problem: null, isTold: true },
+			...{ quality, monthLimit },
+			// Another voice does not bring back the credits, whose end may just have been noticed.
+			...(isOnlyCast
+				? { problem: sql`case when ${problem} in ('credits', 'limit') then ${problem} end` }
+				: { problem: null, isTold: true }),
 			...(cast && { casts: withCast(language, cast) })
 		})
 		.where(eq(naturalVoices.userId, userId));
-	forget(userId);
+	// It may work now. The account is still the same.
+	resting.forget(userId);
 }
 const withCast = (language: string, cast: Cast) =>
 	sql`${naturalVoices.casts} || jsonb_build_object(${language}::text, ${JSON.stringify(cast)}::jsonb)`;

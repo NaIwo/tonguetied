@@ -1,13 +1,16 @@
 // The voices of ElevenLabs, for people who have entered a key of their own.
 import type { Voice } from './listening.ts';
 
-/** `off`: the key stays, but this computer reads. */
+/** What the voices of `voice/` are called, which everybody has. */
+export const BUILT_IN = 'Built-in';
+
+/** `off`: the key stays, but the built-in voice reads. */
 export const QUALITIES = ['best', 'cheap', 'off'] as const;
 export type Quality = (typeof QUALITIES)[number];
 export const QUALITY_NAMES: Record<Quality, string> = {
 	best: 'Best',
-	cheap: 'Half the price',
-	off: 'This computer'
+	cheap: 'Half price',
+	off: BUILT_IN
 };
 
 export const ROLE_NAMES: Record<Voice, string> = {
@@ -17,14 +20,14 @@ export const ROLE_NAMES: Record<Voice, string> = {
 	'other-man': 'Second man'
 };
 
-/** Which voice of the account reads whom. Whoever has none is read by this computer. */
+/** Which voice of the account reads whom. Whoever has none is read by the built-in one. */
 export type Cast = Partial<Record<Voice, { id: string; name: string }>>;
 
 /** What the characters or seconds were bought for. */
 export const PURPOSES = ['reading', 'recording', 'trial', 'hearing', 'pronunciation'] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
-/** Why this computer reads although there is a key. Each is said once. */
+/** Why the built-in voice reads although there is a key. Each is said once. */
 export const PROBLEMS = {
 	limit: 'Your limit for this month is reached.',
 	credits: 'The ElevenLabs credits for your key are used up.',
@@ -33,6 +36,8 @@ export const PROBLEMS = {
 	refused: 'ElevenLabs refuses the voice you have chosen.'
 };
 export type Problem = keyof typeof PROBLEMS;
+export const describeProblem = (problem: Problem) =>
+	`${PROBLEMS[problem]} The built-in voice reads for now.`;
 
 /** In whole dollars a month. */
 export const LIMIT_MAX = 1000;

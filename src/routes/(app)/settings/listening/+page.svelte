@@ -1,16 +1,17 @@
 <script lang="ts">
+	import Connected from '#lib/components/Connected.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
-	import Icon from '#lib/components/Icon.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Save from '#lib/components/Save.svelte';
 	import Segments from '#lib/components/Segments.svelte';
 	import Speak from '#lib/components/Speak.svelte';
 	import { VOICES, type Voice } from '#lib/listening.ts';
 	import {
+		BUILT_IN,
+		describeProblem,
 		dollars,
 		LIMIT_MAX,
-		PROBLEMS,
 		QUALITIES,
 		QUALITY_NAMES,
 		ROLE_NAMES,
@@ -71,7 +72,7 @@
 				autocapitalize="none"
 				spellcheck="false"
 			/>
-			<button class="button">{pending ? 'Checking…' : label}</button>
+			<Save {label} busy="Checking…" {pending} saved={form?.connected} />
 		{/snippet}
 	</Form>
 {/snippet}
@@ -84,10 +85,10 @@
 {/snippet}
 
 <Page title="Voice" back={{ href: '/settings', name: 'Settings' }} narrow>
-	<section class="panel" aria-label="Voices">
-		<Form action="?/save">
-			{#snippet children(pending)}
-				{#if form?.problem}<p class="error" role="alert">{form.problem}</p>{/if}
+	<section class="panel" aria-label="Speed">
+		<Form action="?/speed" saves>
+			{#snippet children()}
+				{#if form?.speedError}<p class="error" role="alert">{form.speedError}</p>{/if}
 				<Segments
 					name="speed"
 					label="Speed"
@@ -95,80 +96,26 @@
 					value={String(data.speed)}
 					onpick={(speed) => (player.speed = Number(speed))}
 				/>
-				{#if natural}
-					<Segments
-						name="quality"
-						label="Voices"
-						options={QUALITIES.map((one) => [one, QUALITY_NAMES[one]])}
-						value={natural.quality}
-						onpick={(picked) => (quality = picked as Quality)}
-					/>
-				{/if}
-				{#if problem && quality !== 'off'}
-					<p class="error" role="alert">{PROBLEMS[problem]} This computer reads for now.</p>
-				{/if}
-				<p class="sample">
-					<span {lang} dir="auto">{sample}</span>
-					{#if !natural || quality === 'off'}<Speak text={sample} language={lang} />{/if}
-				</p>
-				{#if natural && quality !== 'off'}
-					{#if natural.voices?.length}
-						<div class="cast">
-							{#each VOICES as role (role)}
-								{const chosen = $derived(voices.find(({ id }) => id === cast[role]))}
-								<label for="{role}-voice">{ROLE_NAMES[role]}</label>
-								<select
-									id="{role}-voice"
-									name={role}
-									value={cast[role] ?? ''}
-									onchange={({ currentTarget }) => (cast = { ...cast, [role]: currentTarget.value })}
-								>
-									{#each groups as { name, voices } (name)}
-										<optgroup label={name}>
-											{#each voices as { id, name } (id)}<option value={id}>{name}</option>{/each}
-										</optgroup>
-									{/each}
-									<option value="">This computer</option>
-								</select>
-								{#if chosen}
-									<Speak
-										text={sample}
-										language={lang}
-										as={{ id: chosen.id, name: `${ROLE_NAMES[role]}, ${chosen.name}` }}
-									/>
-								{:else}<span></span>{/if}
-							{/each}
-						</div>
-					{:else if natural.voices}
-						<p>There are no voices in your account.</p>
-						<a class="link" href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noreferrer">
-							Add some
-						</a>
-					{:else}
-						<p>ElevenLabs does not answer, so its voices cannot be changed now.</p>
-					{/if}
-				{/if}
-				{#if natural}
-					<Field
-						name="limit"
-						type="number"
-						label="Limit in dollars a month"
-						hint="About {dollars(natural.spent)} so far. At the limit, this computer reads."
-						error={form?.limitError}
-						value={natural.monthLimit}
-						min="1"
-						max={LIMIT_MAX}
-						inputmode="numeric"
-					/>
-				{/if}
-				<Save label="Save" {pending} saved={form?.saved} />
 			{/snippet}
 		</Form>
+		<p class="sample">
+			<span {lang} dir="auto">{sample}</span>
+			<Speak text={sample} language={lang} />
+		</p>
+		<p class="muted">
+			{#if data.voice.isUp}
+				The voices are made by a machine.
+			{:else}
+				The built-in voice is not running. Until it is, your browser reads aloud if it can.
+			{/if}
+		</p>
 	</section>
 
 	<section class="panel" aria-labelledby="key-title">
-		<h2 id="key-title">ElevenLabs</h2>
+		<h2 id="key-title" tabindex="-1" data-next={!natural || undefined}>ElevenLabs</h2>
 		{#if natural}
+			{#if natural.voices && problem !== 'key'}<Connected />{/if}
+			{#if problem && quality !== 'off'}<p class="error" role="alert">{describeProblem(problem)}</p>{/if}
 			{#if natural.balance}
 				{const { left, of, renewsAt } = $derived(natural.balance)}
 				<p>
@@ -179,6 +126,71 @@
 			{:else if natural.voices}
 				<p>Your key does not say how many credits are left.</p>
 			{/if}
+			<Form action="?/voices" saves>
+				{#snippet children()}
+					{#if form?.voicesError}<p class="error" role="alert">{form.voicesError}</p>{/if}
+					<Segments
+						name="quality"
+						label="Voices"
+						options={QUALITIES.map((one) => [one, QUALITY_NAMES[one]])}
+						value={natural.quality}
+						onpick={(picked) => (quality = picked as Quality)}
+					/>
+					{#if quality !== 'off'}
+						{#if natural.voices?.length}
+							<div class="cast">
+								{#each VOICES as role (role)}
+									{const chosen = $derived(voices.find(({ id }) => id === cast[role]))}
+									<label for="{role}-voice">{ROLE_NAMES[role]}</label>
+									<select
+										id="{role}-voice"
+										name={role}
+										value={cast[role] ?? ''}
+										onchange={({ currentTarget }) => (cast = { ...cast, [role]: currentTarget.value })}
+									>
+										{#each groups as { name, voices } (name)}
+											<optgroup label={name}>
+												{#each voices as { id, name } (id)}<option value={id}>{name}</option>{/each}
+											</optgroup>
+										{/each}
+										<option value="">{BUILT_IN}</option>
+									</select>
+									{#if chosen}
+										<Speak
+											text={sample}
+											language={lang}
+											as={{ id: chosen.id, name: `${ROLE_NAMES[role]}, ${chosen.name}` }}
+										/>
+									{:else}<span></span>{/if}
+								{/each}
+							</div>
+						{:else if natural.voices}
+							<p>There are no voices in your account.</p>
+							<a class="link" href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noreferrer">
+								Add some
+							</a>
+						{:else}
+							<p>ElevenLabs does not answer, so its voices cannot be changed now.</p>
+						{/if}
+					{/if}
+				{/snippet}
+			</Form>
+			<Form action="?/limit">
+				{#snippet children(pending)}
+					<Field
+						name="limit"
+						type="number"
+						label="Limit in dollars a month"
+						hint="About {dollars(natural.spent)} so far. At the limit, the built-in voice reads."
+						error={form?.limitError}
+						value={natural.monthLimit}
+						min="1"
+						max={LIMIT_MAX}
+						inputmode="numeric"
+					/>
+					<Save label="Save" {pending} saved={form?.saved} />
+				{/snippet}
+			</Form>
 			<details open={Boolean(form?.keyError) || problem === 'key'}>
 				<summary class="link">Use another key</summary>
 				<div class="more">
@@ -210,16 +222,6 @@
 	</section>
 
 	<Pronunciation {data} {form} />
-
-	{#if !data.voice.isNatural}
-		<p class="muted">
-			{#if data.voice.isUp}
-				The voices are made by a machine on this server.
-			{:else}
-				The voices of this server are not running. Until they are, your browser reads aloud if it can.
-			{/if}
-		</p>
-	{/if}
 </Page>
 
 <style>
