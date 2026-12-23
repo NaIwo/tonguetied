@@ -16,6 +16,7 @@
 	import Page from '#lib/components/Page.svelte';
 	import Sources from '#lib/components/Sources.svelte';
 	import Speed from '#lib/components/Speed.svelte';
+	import TalkAbout from '#lib/components/TalkAbout.svelte';
 	import { bringIntoView, scrollGently } from '#lib/in-view.ts';
 	import {
 		Glossary,
@@ -481,6 +482,7 @@
 			<section class="ending" aria-labelledby="ending-title" bind:this={ending}>
 				<h2 id="ending-title" tabindex="-1" data-next>Done</h2>
 				<Onward next={data.next}>
+					<TalkAbout kind="text" id={data.id} />
 					{#if more}
 						<Form action="/reading?/start">
 							{#snippet children(pending, choice)}
@@ -491,7 +493,9 @@
 											{pending && choice === data.id ? 'Starting…' : 'What happens next'}
 										</button>
 									{/if}
-									<button class="button quiet">{pending && choice === null ? 'Starting…' : 'One more'}</button>
+									{#if !more.isStory || !data.voice.canTalk}
+										<button class="button quiet">{pending && choice === null ? 'Starting…' : 'One more'}</button>
+									{/if}
 								</div>
 							{/snippet}
 						</Form>

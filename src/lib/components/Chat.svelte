@@ -17,9 +17,11 @@
 		actions?: Snippet;
 		/** Lies over the end of the messages, right above the field. */
 		above?: Snippet;
+		/** Instead of the field. */
+		dock?: Snippet | undefined;
 		children: Snippet;
 	};
-	let { title, titleLang, back, character, actions, above, children, ...composer }: Props =
+	let { title, titleLang, back, character, actions, above, dock, children, ...composer }: Props =
 		$props();
 
 	const way = $derived(trail.last ?? back);
@@ -38,20 +40,21 @@
 </script>
 
 <div class="bar">
-	<div class="column">
+	<div class={['column', { wide: dock }]}>
 		<a class="round" href={way.href} aria-label={way.name}><Icon name="back" /></a>
-		<div class="face"><Face {character} talking={composer.busy} /></div>
+		<!-- Without the field, there is a larger one on the page. -->
+		{#if !dock}<div class="face"><Face {character} talking={composer.busy} /></div>{/if}
 		<h1 tabindex="-1" lang={titleLang} dir="auto">{title}</h1>
 		{@render actions?.()}
 	</div>
 </div>
 
-<main class="column">{@render children()}</main>
+<main class={['column', { wide: dock }]}>{@render children()}</main>
 
 <footer {@attach makeRoom}>
 	<div class="column">
 		{#if above}<div class="above">{@render above()}</div>{/if}
-		<Composer {...composer} />
+		{#if dock}{@render dock()}{:else}<Composer {...composer} />{/if}
 	</div>
 </footer>
 
@@ -61,6 +64,10 @@
 		width: min(100%, 44rem + 2 * var(--gutter));
 		margin-inline: auto;
 		padding-inline: var(--gutter);
+	}
+
+	.wide {
+		width: min(100%, 66rem + 2 * var(--gutter));
 	}
 
 	.bar {

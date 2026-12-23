@@ -14,13 +14,15 @@
 	import Page from '#lib/components/Page.svelte';
 	import RoadPiece from '#lib/components/RoadPiece.svelte';
 	import UnitWay from '#lib/components/UnitWay.svelte';
-	import { talk } from '#lib/talk.svelte.ts';
 	import { firstOf } from '#lib/today.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	/** Always in this order, so that a thumb finds them. */
+	/**
+	 * Always in this order, so that a thumb finds them. Answering the teacher is a lesson, so for those
+	 * who can talk the first one is that.
+	 */
 	const WAYS = ['lesson', 'practice', 'listening', 'reading'] as const;
 
 	const { unit, unfinished, toReview, open } = $derived(data);
@@ -28,8 +30,6 @@
 	/** What comes next in the unit. Answering the teacher is the lesson. */
 	const next = $derived(unit?.main ?? 'lesson');
 	const isWayFirst = $derived(first === 'unit' && next !== 'lesson');
-	/** What they said here before there was a lesson, and what has not arrived, comes first. */
-	const answered = $derived(talk.unsentIn(null) ? null : open?.id);
 	const isWriting = $derived(Boolean(data.job) && !data.greeting && !open);
 	/** Then the room for it stays, or all below it would jump. */
 	let hasWaited = $state(Boolean(untrack(() => isWriting)));
@@ -47,6 +47,7 @@
 					unit={unit?.id ?? null}
 					openLesson={unit?.openLesson}
 					quiet={!isWayFirst || next !== way}
+					aloud={way === 'lesson' && data.voice.canTalk}
 				/>
 			</li>
 		{/each}
@@ -82,8 +83,6 @@
 	{/if}
 	<Composer
 		action={open ? `?lesson=${open.id}&/start` : '?/start'}
-		lesson={answered}
-		canBegin
 		busy={false}
 		language={data.learning}
 		failed={form}

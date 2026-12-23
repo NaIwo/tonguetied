@@ -25,6 +25,8 @@
 		renews?: boolean | 'failed';
 		/** What else can be chosen. */
 		children?: Snippet;
+		/** Another way to begin with the same. */
+		beside?: Snippet;
 		/** More buttons of the same form. */
 		below?: Snippet;
 	};
@@ -40,6 +42,7 @@
 		isThinking = false,
 		renews = false,
 		children: choices,
+		beside,
 		below
 	}: Props = $props();
 
@@ -94,9 +97,12 @@
 					required={false}
 				/>
 				{@render choices?.()}
-				<button class={['button', { quiet: next || open }]} onclick={begin}>
-					{pending && choice === null ? 'Starting…' : 'Start'}
-				</button>
+				<div class="buttons">
+					<button class={['button', { quiet: next || open }]} onclick={begin}>
+						{pending && choice === null ? 'Starting…' : 'Start'}
+					</button>
+					{@render beside?.()}
+				</div>
 				{#if ideas?.length}
 					<Ideas {ideas} name="idea" {lang} />
 				{/if}
@@ -126,7 +132,7 @@
 		display: none;
 	}
 
-	.panel > :is(.button, .link) {
+	.panel > .link {
 		justify-self: start;
 	}
 
