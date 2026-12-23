@@ -173,6 +173,32 @@ describe('reviewing', () => {
 	const queue = async (clock = at(0), options = {}) =>
 		getQueue(sam.courseId, await getLimits(sam.userId), clock, options);
 
+	it('stops after enough cards, but leaves none half learned', async () => {
+		const ids = await add(...Array.from({ length: 9 }, (_, index) => `palabra ${index}`));
+		await makeCards(sam.courseId, ids, ['recognise']);
+		const until = 2;
+		const [one] = [(await queue(at(0), { until })).card!.id];
+		await answer(one, 3);
+		const other = (await queue(at(0, 1), { until })).card!.id;
+		await answer(other, 3, at(0, 1));
+		// Only the second step of both is left, early, as when nothing else is.
+		expect(await queue(at(0, 2), { until })).toMatchObject({ card: { id: one }, done: 2, isEnough: false });
+		await answer(one, 3, at(0, 2));
+		expect((await queue(at(0, 3), { until })).card?.id).toBe(other);
+		await answer(other, 3, at(0, 3));
+		const over = await queue(at(0, 4), { until });
+		expect(over).toMatchObject({ card: null, isEnough: true, left: { new: 7 }, done: 2 });
+		// What is taken back is asked again.
+		expect((await queue(at(0, 4), { until, first: other })).card).toBeNull();
+		expect(await undo(sam.courseId, at(0, 4))).toBe(other);
+		expect((await queue(at(0, 4), { until, first: other })).card?.id).toBe(other);
+		await answer(other, 3, at(0, 4));
+		// And on with the next ones, to the end if few are left.
+		expect((await queue(at(0, 5), { until: 4 })).card?.state).toBe('new');
+		await setKnown(sam.courseId, ids.slice(4), true);
+		expect((await queue(at(0, 5), { until })).card?.state).toBe('new');
+	});
+
 	it('goes through a word like Anki', async () => {
 		const ids = await add('la casa');
 		await makeCards(sam.courseId, ids, DIRECTIONS);

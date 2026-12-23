@@ -18,8 +18,8 @@
 	let since = 0;
 	const id = $derived(data.card ? `${data.card.id} ${data.card.reps}` : '');
 	const revealed = $derived(data.revealed || (id !== '' && shown === id));
-	const query = $derived(data.extra ? `extra=${data.extra}&` : '');
-	const at = $derived(`${data.extra ? `extra=${data.extra}&` : ''}/`);
+	const query = $derived(data.query && `${data.query}&`);
+	const at = $derived(`${query}/`);
 
 	$effect(() => {
 		void id;
@@ -184,6 +184,8 @@
 			<h2 tabindex="-1" data-next>
 				{#if !data.hasCards}
 					No words yet
+				{:else if data.isEnough}
+					Done
 				{:else if data.nextAt}
 					Next word in {minutes} {minutes === 1 ? 'minute' : 'minutes'}
 				{:else}
@@ -191,7 +193,9 @@
 				{/if}
 			</h2>
 			<Onward next={data.next}>
-				{#if data.moreNew}
+				{#if data.isEnough}
+					<a class="button quiet" href="/words/review">{data.more} more</a>
+				{:else if data.moreNew}
 					<a class="button quiet" href="/words/review?extra={data.extra + 10}">
 						{Math.min(10, data.moreNew)} more
 					</a>

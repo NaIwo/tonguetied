@@ -10,6 +10,10 @@ import { isId, type Card, type Word } from './store.ts';
 /** Like Anki, a card that is being learned comes back early when nothing else is left. */
 const LEARN_AHEAD = 20 * 60_000;
 const LONGEST_ANSWER = 60_000;
+/** So many cards are enough for once. */
+export const SET = 20;
+/** With no more than this left there is no point in stopping. */
+const NO_STOP = 5;
 
 export type Limits = Pick<
 	typeof users.$inferSelect,
@@ -48,17 +52,22 @@ export type Queue = {
 	unwritten: number;
 	/** When the next card of today comes, if none is ready. */
 	nextAt: Date | null;
+	/** How many cards they have answered today. */
+	done: number;
+	/** Enough for once, while there is more for today. */
+	isEnough: boolean;
 };
 
 /**
  * What to ask now. `extra` raises today's limit of new cards. `first` is a card to ask before the
- * others, after its answer has been taken back.
+ * others, after its answer has been taken back. Once `until` cards have been answered today, only those
+ * that are being learned still come, so that none is left half learned.
  */
 export async function getQueue(
 	courseId: string,
 	limits: Limits,
 	{ now, startOfDay }: Clock,
-	{ extra = 0, first = '' } = {}
+	{ extra = 0, first = '', until = Infinity } = {}
 ): Promise<Queue> {
 	const today = startOfDay();
 	const tomorrow = startOfDay(1);
@@ -122,6 +131,8 @@ export async function getQueue(
 	const allowed = newCards.slice(0, Math.max(0, newLeft));
 
 	const written = allowed.filter((card) => card.isWritten);
+	const done = new Set(answeredToday.map(({ cardId }) => cardId)).size;
+	const isEnough = done >= until && due.length + allowed.length > NO_STOP;
 
 	const ready = learning.filter((card) => card.due <= now);
 	const soon = learning.filter((card) => card.due.getTime() <= now.getTime() + LEARN_AHEAD);
@@ -132,7 +143,7 @@ export async function getQueue(
 	const next =
 		[...learning, ...due, ...written].find(({ id }) => id === first) ??
 		ready[0] ??
-		(newIsNext ? written[0] : due[0]) ??
+		(isEnough ? null : newIsNext ? written[0] : due[0]) ??
 		soon[0];
 
 	const [row] = next
@@ -148,7 +159,9 @@ export async function getQueue(
 		left: { new: allowed.length, learning: learning.length, review: due.length },
 		moreNew: newCards.length - allowed.length,
 		unwritten: allowed.length - written.length,
-		nextAt: row ? null : (learning[0]?.due ?? null)
+		nextAt: row ? null : (learning[0]?.due ?? null),
+		done,
+		isEnough: isEnough && !row
 	};
 }
 
