@@ -60,6 +60,8 @@
 	// The voices take longer to start than the app.
 	afterNavigate(({ type, from, to }) => {
 		if (to) trail.follow(from?.url ?? null, to.url);
+		// All other pages lead back to what has to be chosen first.
+		if (!data.hasCourse) trail.forget();
 		isNews = Boolean(data.voice.problem);
 		if (type !== 'enter' && !data.voice.isUp) void invalidate('app:voice');
 	});

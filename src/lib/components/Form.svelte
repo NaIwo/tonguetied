@@ -72,6 +72,7 @@
 		};
 		let focused = field() ?? submitter ?? document.activeElement;
 		const place = formElement.closest('[data-message], section, main');
+		const path = location.pathname;
 
 		const submitNext = () => {
 			if (!next) return false;
@@ -114,11 +115,11 @@
 				invalid?.focus();
 			} else if (document.activeElement === document.body) {
 				// What was used may be gone. Then the nearest thing to go on with is next.
-				const around = place?.isConnected ? place : document;
+				const around = place?.isConnected ? place : location.pathname === path ? document : null;
 				const next =
 					focused?.isConnected
 						? focused
-						: (around.querySelector('[data-next]') ?? document.querySelector('main h1'));
+						: (around?.querySelector('[data-next]') ?? document.querySelector('main h1'));
 				if (next instanceof HTMLElement) next.focus({ preventScroll: true });
 			}
 		};

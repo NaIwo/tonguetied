@@ -27,6 +27,10 @@ export class Trail {
 		}
 	}
 
+	forget() {
+		this.#before = [];
+	}
+
 	get last() {
 		return this.#before.at(-1);
 	}
