@@ -13,6 +13,8 @@ export type Spoken = {
 	address?: string;
 	/** A voice of ElevenLabs to try out, instead of the one that was chosen. */
 	as?: string;
+	/** A recording in this browser, such as what they have just said themselves. */
+	take?: string;
 	/** For those who pay for it. Just to read, if left out. */
 	purpose?: Purpose;
 };
@@ -45,8 +47,9 @@ export function speakable(text: string) {
 
 /** Where the sound of a line is. With other voices, which have another tag, it is somewhere else. */
 export function addressOf(line: Spoken, tag = '') {
-	const { text, language, voice = 'woman', as, address } = line;
-	if (address) return address;
+	const { text, language, voice = 'woman', as, address, take } = line;
+	const known = take ?? address;
+	if (known) return known;
 	const query = { text, ...(as && { as }), ...(tag && { v: tag }) };
 	return `/voice/${language}/${voice}?${new URLSearchParams(query)}`;
 }

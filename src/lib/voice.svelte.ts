@@ -135,11 +135,11 @@ class Player {
 		this.#isStandIn = false;
 		const people = new Set(this.lines.map(({ voice }) => voice ?? 'woman')).size;
 		// Another voice says nothing about the one they want to try out.
-		const canStandIn = people === 1 && !line.as && line.text !== '';
+		const canStandIn = people === 1 && !line.as && !line.take && line.text !== '';
 		const hasStandIn = canStandIn && this.#own.includes(line.language);
 		// What the server knew when the page was loaded may be old.
 		const isWorthIt = !hasStandIn || (this.#isUp && Date.now() > this.#restUntil);
-		if (!SPOKEN_LANGUAGES.includes(line.language) || !isWorthIt)
+		if (!line.take && (!SPOKEN_LANGUAGES.includes(line.language) || !isWorthIt))
 			return hasStandIn ? this.#standIn(line, turn) : this.#fail();
 
 		const audio = (this.#audio ??= new Audio());
@@ -147,7 +147,7 @@ class Player {
 			if (turn !== this.#turn) return;
 			this.state = 'playing';
 			this.#prepare(index + 1);
-			this.onanswer();
+			if (!line.take) this.onanswer();
 		};
 		audio.onwaiting = () => {
 			if (turn === this.#turn && this.state === 'playing') this.state = 'waiting';
@@ -155,6 +155,7 @@ class Player {
 		audio.onended = () => this.#goOn(turn);
 		audio.onerror = () => {
 			if (turn !== this.#turn) return;
+			if (line.take) return this.#fail();
 			this.onanswer();
 			// One voice that cannot be tried out says nothing about the others.
 			if (!line.as) this.#restUntil = Date.now() + REST;
@@ -183,7 +184,7 @@ class Player {
 	/** Has the next line made while this one plays. */
 	#prepare(index: number) {
 		const line = this.lines[index];
-		if (!line || this.#next) return;
+		if (!line || line.take || this.#next) return;
 		this.#next = new AbortController();
 		fetch(addressOf(line, this.#tag), { signal: this.#next.signal })
 			.then((response) => response.arrayBuffer())
@@ -219,8 +220,10 @@ class Player {
 
 	#setRate() {
 		if (!this.#audio) return;
+		// They hear themselves as they were.
+		const speed = this.lines[this.index]?.take ? 100 : this.#speed;
 		// The rate falls back to the default one with every new sound.
-		this.#audio.defaultPlaybackRate = this.#audio.playbackRate = this.#speed / 100;
+		this.#audio.defaultPlaybackRate = this.#audio.playbackRate = speed / 100;
 	}
 }
 

@@ -1,8 +1,11 @@
 // Recordings as they go to a judge: 16 kHz, one channel, 16 bit. Written in the browser, read on the server.
+import { RECORDING_MAX } from './pronunciation.ts';
 
 export const RATE = 16_000;
 const HEADER = 44;
 const BYTES = 2;
+/** The longest recording. */
+export const RECORDING_BYTES = HEADER + RECORDING_MAX * RATE * BYTES;
 
 /** From samples between -1 and 1. */
 export function writeWav(samples: Float32Array | Int16Array) {
