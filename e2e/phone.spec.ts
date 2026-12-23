@@ -402,12 +402,12 @@ test('listening to something and answering', async ({ page }) => {
 	const next = page.locator('[data-next]');
 	/** What came of it is in sight, and so is the way on. */
 	const isAnswered = async (verdict: string) => {
-		await expect(page.getByText(verdict, { exact: true })).toBeInViewport();
+		await expect(page.getByRole('status').getByText(verdict)).toBeInViewport();
 		await expect(next).toBeInViewport({ ratio: 0.9 });
 		await expectComfortable(page);
 	};
 
-	await page.getByText('A table').tap();
+	await page.getByRole('radio', { name: 'A table' }).tap();
 	await go('Check');
 	await isAnswered('Right');
 	await next.tap();
