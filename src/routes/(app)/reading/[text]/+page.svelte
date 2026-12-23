@@ -11,6 +11,7 @@
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
+	import Meanwhile from '#lib/components/Meanwhile.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
@@ -427,9 +428,11 @@
 		{/if}
 	{/snippet}
 
+	{#if data.about && (page ? page.number === 1 : data.writing)}<p class="about" dir="auto">{data.about}</p>{/if}
+	{#key `${data.id} ${page?.number ?? 1}`}<Meanwhile waiting={Boolean(isWriting) && !draft.length} />{/key}
+
 	{#if !page}
 		{#if data.writing}
-			{#if data.about && !liveText}<p class="about" dir="auto">{data.about}</p>{/if}
 			<div class={['draft', { opening: opensLikeABook(draft) }]} {lang} dir={data.learning.rtl ? 'rtl' : 'ltr'} aria-busy="true">
 				{#each draft as { start, text, turn, tokens } (start)}
 					{#if turn}
@@ -459,7 +462,6 @@
 			</Failure>
 		{/if}
 	{:else}
-		{#if data.about && page.number === 1}<p class="about" dir="auto">{data.about}</p>{/if}
 		{#if isNew}<p class={{ muted: true, learnt: isLearnt }}>Tap a word or mark a phrase.</p>{/if}
 		<Passages
 			body={page.body}

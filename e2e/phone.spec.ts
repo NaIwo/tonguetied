@@ -1143,6 +1143,36 @@ test('two quick taps on the button', async ({ page }) => {
 	await expect(verdict).toHaveCount(0);
 });
 
+test('something to read while it is being written', async ({ page }) => {
+	await setUp(page);
+	const failed: string[] = [];
+	page.on('pageerror', ({ message }) => failed.push(message));
+	await page.goto('/settings/claude');
+	await page.getByLabel('Everything else').fill('some-seconds');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved')).toBeVisible();
+	await askFor(page, '/practice', 'Food');
+	await page.waitForURL('**/practice/*');
+	const note = page.getByRole('complementary', { name: 'Meanwhile' });
+	await expect(note).toHaveText(/palabra1 is a word/);
+	await expect(page.getByText('Writing exercises…')).toBeInViewport();
+	await expectComfortable(page);
+	await note.getByRole('button', { name: 'Another one' }).tap();
+	await expect(note).toHaveText(/palabra2 is a word/);
+	// There was no time to read it, so it stays where it is until they go on.
+	const before = await note.boundingBox();
+	await expect(page.locator('.exercise')).toBeVisible();
+	await expect(note).toBeInViewport({ ratio: 1 });
+	expect((await note.boundingBox())?.x).toBe(before?.x);
+	await expectComfortable(page);
+	await page.locator('[data-key]').first().tap();
+	await page.locator('[data-main]').tap();
+	await expect(note).toBeVisible();
+	await goOn(page);
+	await expect(note).toHaveCount(0);
+	expect(failed).toEqual([]);
+});
+
 test('listening while the rest is written', async ({ page }) => {
 	await setUp(page);
 	await askFor(page, '/listening', 'slowly');
