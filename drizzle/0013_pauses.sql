@@ -1,0 +1,1 @@
+ALTER TABLE "can_dos" ADD COLUMN "pause" smallint DEFAULT 0 NOT NULL;

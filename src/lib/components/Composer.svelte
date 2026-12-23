@@ -46,7 +46,7 @@
 				maxlength={MESSAGE_MAX}
 				lang={language.code}
 				dir={language.rtl ? 'auto' : undefined}
-				value={failed?.text ?? ''}
+				value={failed?.text}
 				autocomplete="off"
 				enterkeyhint="send"
 				spellcheck="false"

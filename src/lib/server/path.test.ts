@@ -1,8 +1,10 @@
+import { eq } from 'drizzle-orm';
 import { beforeAll, expect, it } from 'vitest';
 import { findUnit, UNITS } from '../path.ts';
-import { migrate } from './db.ts';
+import { db, migrate } from './db.ts';
 import { currentLearner } from './learner.ts';
 import { chooseUnit, getPath, recordEvidence, setUnitState, type Evidence } from './path.ts';
+import { canDos } from './schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -40,6 +42,35 @@ it('goes on once everything in a unit has been shown twice', async () => {
 	expect(states.get('first-words')).toBe('done');
 	expect(due).toBeNull();
 	expect((await getPath(learner, now + 4 * DAY)).due?.unit.id).toBe('first-words');
+});
+
+it('waits longer every time, unless it goes wrong', async () => {
+	const learner = await newLearner('path-pauses');
+	const start = Date.now() - 200 * DAY;
+	const record = (day: number, right = true) =>
+		recordEvidence(learner.courseId, [{ ...wrote(0), right }], start + day * DAY);
+	const dueOn = async () => {
+		const [row] = await db.select().from(canDos).where(eq(canDos.courseId, learner.courseId));
+		return row?.due && Math.round((row.due.getTime() - start) / DAY);
+	};
+	const days: (number | null | undefined)[] = [];
+	// The one on day 15 comes too early to count.
+	for (const day of [0, 1, 4, 13, 15, 40]) {
+		await record(day);
+		days.push(await dueOn());
+	}
+	expect(days).toEqual([null, 4, 13, 40, 40, 121]);
+	await record(121, false);
+	expect(await dueOn()).toBe(122);
+	await record(122);
+	expect(await dueOn()).toBe(125);
+});
+
+it('takes two devices at once', async () => {
+	const learner = await newLearner('path-devices');
+	const say = () => setUnitState(learner.courseId, 'about-me', 'claimed');
+	await Promise.all([say(), say(), say(), say()]);
+	expect((await getPath(learner)).states.get('about-me')).toBe('claimed');
 });
 
 it('does not take picking for being able to say it', async () => {

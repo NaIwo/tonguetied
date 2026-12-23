@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
 import { db } from '../db.ts';
-import { currentJob, lastFailure, startJob } from '../jobs.ts';
+import { currentJob, hasJustFailed, startJob } from '../jobs.ts';
 import { describeLearner, learnerOfCourse, type Learner } from '../learner.ts';
 import { claudeLimit } from '../limits.ts';
 import { courses, lessons, messages, words, type Proposal, type WordDraft } from '../schema.ts';
@@ -250,7 +250,7 @@ const leaveAsIs = (id: string) => db.update(words).set({ draft: false }).where(e
 /** Called when somebody looks at their words: goes on where a failure or a restart stopped it. */
 export async function ensureCompletion({ courseId, userId }: Learner) {
 	const key = completionJob(courseId);
-	if (currentJob(key) || lastFailure(key) || !(await listDrafts(courseId, 1)).length) return;
+	if (currentJob(key) || hasJustFailed(key) || !(await listDrafts(courseId, 1)).length) return;
 	if (claudeLimit.hit(userId)) startCompletion(courseId);
 }
 
@@ -265,7 +265,7 @@ const TOPICS_SCHEMA = {
 export async function ensureTopics(learner: Learner) {
 	const { courseId, userId } = learner;
 	const key = topicsJob(courseId);
-	if (currentJob(key) || lastFailure(key) || (await getProposal(courseId)).topics) return;
+	if (currentJob(key) || hasJustFailed(key) || (await getProposal(courseId)).topics) return;
 	if (!claudeLimit.hit(userId)) return;
 	startJob(
 		key,

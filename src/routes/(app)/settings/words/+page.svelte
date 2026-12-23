@@ -28,7 +28,7 @@
 	<title>Flashcards – Tonguetied</title>
 </svelte:head>
 
-<Page title="Flashcards" back={{ href: '/settings', name: 'Settings' }}>
+<Page title="Flashcards" back={data.back}>
 	<section aria-labelledby="design-title">
 		<h2 id="design-title">Design</h2>
 		<Form action="?/design" keepLatest>
@@ -56,7 +56,7 @@
 		</Form>
 	</section>
 
-	<section class="review" aria-labelledby="review-title">
+	<section class="panel" aria-labelledby="review-title">
 		<h2 id="review-title">Reviewing</h2>
 		<Form action="?/review">
 			{#snippet children(pending)}
@@ -65,8 +65,8 @@
 					label="New flashcards ask for"
 					options={[
 						['', 'Both'],
-						['recognise', 'The meaning'],
-						['produce', 'The word']
+						['recognise', 'Meaning'],
+						['produce', 'Word']
 					]}
 					value={values.cardDirection ?? ''}
 				/>
@@ -106,8 +106,12 @@
 		margin-bottom: 1rem;
 	}
 
-	.review {
+	.panel {
 		max-width: 42rem;
+	}
+
+	.panel h2 {
+		margin: 0;
 	}
 
 	ul {
@@ -152,7 +156,7 @@
 	}
 
 	[aria-pressed='true'] {
-		border-color: var(--accent);
+		border-color: var(--text);
 		background: var(--raised);
 	}
 
@@ -161,7 +165,7 @@
 		width: 0.4rem;
 		height: 0.8rem;
 		margin-left: 0.7rem;
-		border: solid var(--accent);
+		border: solid var(--text);
 		border-width: 0 3px 3px 0;
 		rotate: 40deg;
 		content: '';

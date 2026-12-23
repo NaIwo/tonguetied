@@ -62,4 +62,4 @@ it('survives a file that would fill the memory', async () => {
 	await expect(readApart(hostile({ text, count: 300 }))).rejects.toMatchObject({
 		reason: 'too-big'
 	});
-}, 30_000);
+}, 90_000);

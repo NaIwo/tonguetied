@@ -50,7 +50,7 @@
 							name="about"
 							label="Something else"
 							placeholder="A topic, a rule, some words"
-							value={form?.about ?? ''}
+							value={form?.about}
 							error={form?.aboutError}
 							autocomplete="off"
 							maxlength={ABOUT_MAX}

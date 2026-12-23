@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 import { toText } from './text.ts';
 
+/** In milliseconds. Not the time on the clock, as other programs may keep the computer busy. */
+const cpuTime = () => process.cpuUsage().user / 1000;
+
 it.each([
 	['<b>mela</b>&nbsp;rossa', 'mela rossa'],
 	['one<br>two<br/><br />three', 'one\ntwo\nthree'],
@@ -31,8 +34,8 @@ it.each([
 it.each(['<', '<a', '<!--', '<style>', '&', '&#', '[sound:', '{{c1::', '::', '}}', ' ', '-', '\n<br>'])(
 	'takes no longer than its length for a field full of %j',
 	(part) => {
-		const start = performance.now();
+		const start = cpuTime();
 		toText(part.repeat(1_000_000 / part.length));
-		expect(performance.now() - start).toBeLessThan(2000);
+		expect(cpuTime() - start).toBeLessThan(2000);
 	}
 );

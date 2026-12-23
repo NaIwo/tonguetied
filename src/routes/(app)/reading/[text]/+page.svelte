@@ -285,6 +285,7 @@
 			</div>
 		{/if}
 	{:else}
+		{#if isNew}<p class="muted">Tap a word or mark a phrase.</p>{/if}
 		<Passages
 			body={page.body}
 			paragraphs={page.paragraphs}
@@ -360,7 +361,7 @@
 						<Field
 							name="question"
 							label="Your question"
-							value={failedNote?.question ?? ''}
+							value={failedNote?.question}
 							error={failedNote?.questionError}
 							autocomplete="off"
 							required={false}
@@ -430,8 +431,6 @@
 		onclose={close}
 	/>
 	<div class="room" aria-hidden="true"></div>
-{:else if page && isNew}
-	<p class="hint">Tap a word or mark a phrase.</p>
 {/if}
 </div>
 
@@ -454,17 +453,6 @@
 	.about {
 		color: var(--muted);
 		overflow-wrap: anywhere;
-	}
-
-	.hint {
-		position: fixed;
-		inset: auto auto calc(1.25rem + env(safe-area-inset-bottom)) calc(var(--side) + var(--gutter));
-		padding: 0.7rem 1.1rem;
-		border-radius: var(--bubble);
-		background: var(--raised);
-		box-shadow: 0 0 2rem #000b;
-		font-weight: 600;
-		pointer-events: none;
 	}
 
 	.draft {

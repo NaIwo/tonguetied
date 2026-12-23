@@ -48,14 +48,18 @@
 	const canHelp = $derived(!exercise.result && exercise.canHelp);
 
 	let box = $state<HTMLElement>();
+	let outcome = $state<HTMLElement>();
+	/** The one that has been on the page without an answer. */
+	let open = 0;
+	$effect(() => {
+		if (!done) open = exercise.number;
+		else if (open === exercise.number) {
+			open = 0;
+			outcome?.scrollIntoView({ block: 'nearest' });
+		}
+	});
 	const isWriting = (target: EventTarget | null) =>
 		target instanceof HTMLInputElement && target.type === 'text';
-
-	let outcome = $state<HTMLElement>();
-	/** On a small screen what came of it may be below the button. */
-	$effect(() => {
-		if (done?.checked) outcome?.scrollIntoView({ block: 'nearest' });
-	});
 
 	/** The numbers pick, Enter does what the button at the bottom does. */
 	function onkeydown(event: KeyboardEvent) {
@@ -195,8 +199,12 @@
 		text-wrap: pretty;
 	}
 
-	.outcome:not(:empty) {
+	/* Not behind the buttons when it is scrolled to. */
+	.outcome {
 		scroll-margin-bottom: 8rem;
+	}
+
+	.outcome:not(:empty) {
 		display: grid;
 		gap: 0.35rem;
 		margin-block: 1.25rem 1rem;
