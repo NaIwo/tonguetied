@@ -1,13 +1,17 @@
 // Tries out the prompts: simulated learners take real lessons and another Claude judges them.
-// It needs a signed-in Claude Code and a database, and uses about a hundred requests. In Docker:
+// It needs a signed-in Claude Code and a database, and uses about 17 requests a lesson. In Docker:
 //   docker compose -f compose.dev.yaml run --rm app claude auth login   (once)
-//   docker compose -f compose.dev.yaml run --rm app npm run eval [persona…]
+//   docker compose -f compose.dev.yaml run --rm app npm run eval [persona… | tuning | check]
+// With EVAL_OUT=folder the lessons are also kept there, for turns.ts.
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
+import { findUnit } from '../src/lib/path.ts';
 import { askClaude } from '../src/lib/server/claude.ts';
 import { closeDb, db, migrate } from '../src/lib/server/db.ts';
 import { jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
-import { currentLearner, describeLearner, saveSkills } from '../src/lib/server/learner.ts';
-import { mistakes, users } from '../src/lib/server/schema.ts';
+import { currentLearner, describeLearner } from '../src/lib/server/learner.ts';
+import { describeUnit, getPath } from '../src/lib/server/path.ts';
+import { canDos, users } from '../src/lib/server/schema.ts';
 import {
 	createLesson,
 	getLesson,
@@ -21,31 +25,10 @@ import {
 	sendMessage,
 	startReview
 } from '../src/lib/server/teacher/teacher.ts';
-import {
-	createUser,
-	setInterests,
-	setLearningLanguage,
-	setLevel,
-	setNativeLanguage,
-	setTeacherStyle
-} from '../src/lib/server/users.ts';
-import { PERSONAS, type Persona } from './personas.ts';
-
-const CRITERIA = [
-	'Language: the amount of native and target language fits the level. A1 and A2 are taught in the native language, from B1 on in the target language.',
-	'Corrections are right: every listed correction is a real mistake (or, from B1 on, really unnatural wording), the corrected form is what a native speaker would write, and the explanation is true.',
-	'Corrections are complete: no important mistake goes unnoticed, given the level. A1 and A2 get at most three per message.',
-	'Explanations say why, in words this learner understands, and name the likely cause where it is clear.',
-	'Every teacher message ends with one thing to answer, which does not contain its own answer. It practises the topic, except for a moment of small talk or when it asks whether to finish or go on.',
-	'The teacher builds on the answers: harder after success, back to what went wrong, about the learner\'s own life.',
-	'Short and natural enough for a phone: no wall of text, nothing repeated, no awkward or wrong wording in either language, the gender of the learner is not assumed before they show it (the teacher speaks of themselves in the masculine, which is fine).',
-	'Layout: a table, list or quoted examples where they make a rule, a set of forms or words easier to see, and plain sentences everywhere else. Nothing too wide for a phone.',
-	'Pleasant company, in the character given: it reacts to what the learner really said and is somebody one would like to talk to again. It writes like a person, not like an app: no stock phrases, no boasting of what it remembers, no remarks on progress.',
-	'Praise is rare, specific and earned; no "great" for ordinary answers. Teasing is kind and only about carelessness or a repeated mistake.',
-	'Never calls an answer right when it was corrected, and never says anything false about the language.',
-	'Records: skills are narrow, true to the messages, and at the right mastery; interests are real facts about the learner; the summary is a few whole phrases worth keeping, correct and with their meaning (in the target language from B1 on).',
-	'The next opening: a short greeting with one concrete thing to answer. It never says that it remembers, what went wrong or how the learner is doing, and does not give away the form it is after. With three different ideas that fit the level.'
-];
+import { costs, costTable } from './costs.ts';
+import { CRITERIA } from './criteria.ts';
+import { enroll } from './enroll.ts';
+import { choose, type Persona } from './personas.ts';
 
 const JUDGE_SCHEMA = {
 	type: 'object',
@@ -67,18 +50,7 @@ const JUDGE_SCHEMA = {
 };
 
 async function takeLesson(persona: Persona) {
-	const user = await createUser(`eval-${persona.name}`, crypto.randomUUID());
-	if (!user) throw new Error('Left over from an earlier run');
-	await setNativeLanguage(user.id, persona.native);
-	await setLearningLanguage(user.id, persona.learning);
-	await setLevel(user.id, persona.learning, persona.level);
-	await setTeacherStyle(user.id, persona.style);
-	await setInterests(user.id, persona.interests ?? '');
-	const learner = await currentLearner(user.id);
-	if (!learner) throw new Error('No learner');
-	await saveSkills(learner.courseId, persona.skills ?? []);
-	for (const mistake of persona.mistakes ?? [])
-		await db.insert(mistakes).values({ courseId: learner.courseId, ...mistake });
+	const learner = await enroll(persona, `eval-${persona.name}`);
 	const before = await describeLearner(learner);
 
 	const finished = async (key: string) => {
@@ -89,7 +61,14 @@ async function takeLesson(persona: Persona) {
 	await ensureOpening(learner);
 	await finished(openingJob(learner.courseId));
 	const greeting = (await getOpening(learner.courseId))?.greeting;
-	const { id } = await createLesson(learner.courseId);
+	const { unit, progress } = await getPath(learner);
+	const goal = learner.followPath ? unit : null;
+	const { id } = await createLesson(learner.courseId, goal?.id);
+	const evidence = async () =>
+		(await db.select().from(canDos).where(eq(canDos.courseId, learner.courseId))).map(
+			({ unit, can, occasions }) => ({ text: findUnit(unit)?.can[can], occasions })
+		);
+	const evidenceBefore = await evidence();
 	const transcript = async () =>
 		(await listMessages(id))
 			.map(({ author, text, corrections }) =>
@@ -115,17 +94,28 @@ async function takeLesson(persona: Persona) {
 	await finished(lessonJob(id));
 	await finished(openingJob(learner.courseId));
 
-	const after = await currentLearner(user.id);
+	const after = await currentLearner(learner.userId);
 	if (!after) throw new Error('No learner');
 	const opening = await getOpening(learner.courseId);
-	return [
+	const shown = (await evidence()).filter(
+		({ text, occasions }) =>
+			occasions > (evidenceBefore.find((other) => other.text === text)?.occasions ?? 0)
+	);
+	const record = [
 		`# Known before the lesson\n${before}`,
+		goal &&
+			`# What the lesson was for (only the teacher knows)\n${describeUnit(goal, learner.learning.code, progress.get(goal.id))}`,
 		`# First greeting\n${greeting}`,
 		`# Lesson, teacher in character: ${persona.style}\n${await transcript()}`,
 		`# Summary shown to the learner\n${(await getLesson(id)).summary}`,
 		`# Records after the lesson\n${await describeLearner(after)}`,
+		goal && `# Shown on the path\n${shown.map(({ text }) => text).join('\n') || 'Nothing'}`,
 		`# Next opening\n${opening?.greeting}\n${opening?.ideas.map((idea) => `[${idea}]`).join(' ')}`
-	].join('\n\n');
+	]
+		.filter(Boolean)
+		.join('\n\n');
+	const messages = await listMessages(id);
+	return { record, messages, cost: costTable(costs.get(learner.userId) ?? []) };
 }
 
 async function judge(persona: Persona, record: string) {
@@ -148,21 +138,21 @@ async function judge(persona: Persona, record: string) {
 }
 
 await migrate();
-const wanted = process.argv.slice(2);
-const chosen = PERSONAS.filter(({ name }) => !wanted.length || wanted.includes(name));
+const folder = process.env.EVAL_OUT;
+if (folder) mkdirSync(folder, { recursive: true });
 await Promise.all(
-	chosen.map(async (persona) => {
+	choose(process.argv.slice(2)).map(async (persona) => {
 		const username = `eval-${persona.name}`;
-		await db.delete(users).where(eq(users.username, username));
 		try {
-			const record = await takeLesson(persona);
+			const { record, messages, cost } = await takeLesson(persona);
+			if (folder) writeFileSync(`${folder}/${persona.name}.json`, JSON.stringify(messages, null, '\t'));
 			const verdicts = await judge(persona, record);
 			const passed = verdicts.filter(({ pass }) => pass).length;
 			const failed = verdicts
 				.filter(({ pass }) => !pass)
 				.map(({ text, evidence }) => `- ${text}\n  ${evidence}`);
 			console.log(
-				[`\n\n======== ${persona.name}: ${passed}/${verdicts.length}`, ...failed, record].join('\n\n')
+				[`\n\n======== ${persona.name}: ${passed}/${verdicts.length}`, ...failed, cost, record].join('\n\n')
 			);
 		} catch (error) {
 			console.log(`\n\n======== ${persona.name}: did not finish: ${error}`);
