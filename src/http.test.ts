@@ -976,6 +976,9 @@ it('listens to how somebody says something, if they want that', async () => {
 	expect((await ola.get('/progress')).html).not.toContain('Hard to say');
 	expect((await ola.get('/settings/practice')).html).toMatch(/value="aloud"[^>]* checked/);
 
+	for (const [text, status] of [['El perro come.', 204], ['', 400], ['a'.repeat(501), 400]] as const)
+		expect((await ola.post('/pronunciation/soon', { text })).status).toBe(status);
+
 	azure.troubles.perro = { score: 30, sounds: [{ score: 95 }, { score: 10 }] };
 	const heard = await answered(say('El perro come.'));
 	expect(heard).toMatchObject({ kind: 'heard', words: [{ verdict: 'fine' }, { word: 'perro', verdict: 'off' }, {}] });

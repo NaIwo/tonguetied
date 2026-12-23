@@ -53,8 +53,8 @@ describe('what words are mixed up with', () => {
 		await prepare('Un perro rojo');
 		expect(asked).toEqual(['mix-ups: 1. Un\n2. perro\n3. rojo']);
 		expect(await knownMixUps(sam, ['Perro', 'rojo', 'gato'])).toEqual([
-			{ said: ['pero'], tip: 'Say **perro** slowly.' },
-			{ said: ['roco'], tip: 'Say **rojo** slowly.' },
+			{ said: ['pero'], tip: 'Roll the **r** of **perro**.' },
+			{ said: ['roco'], tip: 'Roll the **r** of **rojo**.' },
 			undefined
 		]);
 		await prepare('perro', 'un gato');
@@ -114,8 +114,8 @@ it('begins with what this person has said before, unless they said it right', as
 it('has a tip for a word that went wrong the usual way', async () => {
 	await prepare('perro');
 	const tipOf = async (more: Partial<HeardWord>) => (await explained(sam, [heard('Perro', more)]))[0]?.tip;
-	expect(await tipOf({ like: 'pero' })).toBe('Say **perro** slowly.');
-	expect(await tipOf({})).toBe('Say **perro** slowly.');
+	expect(await tipOf({ like: 'pero' })).toBe('Roll the **r** of **perro**.');
+	expect(await tipOf({})).toBe('Roll the **r** of **perro**.');
 	expect(await tipOf({ like: 'berro' })).toBeUndefined();
 	expect(await tipOf({ sounds: [{ at: 0, expected: 'p', heard: 'b', sure: true }] })).toBeUndefined();
 	expect((await explained(sam, [heard('gato')]))[0]).not.toHaveProperty('tip');

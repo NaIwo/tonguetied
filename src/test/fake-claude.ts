@@ -179,7 +179,7 @@ function writeWords() {
 	]);
 }
 /** What people say instead, with some that are of no use. */
-const MIX_UPS: Record<string, string> = { perro: '**pero**, perro, перо, un pero', gli: 'li, cli', rojo: 'roco' };
+const MIX_UPS: Record<string, string> = { perro: '**pero**, perro, перо, un pero', guitarra: 'guitara', rojo: 'roco' };
 /** These mean the same everywhere. */
 const USUAL = ['la manzana', 'el gato'];
 /** What it knows, in an order that is a little wrong. */
@@ -376,7 +376,7 @@ if (schema.includes('"greeting"')) {
 	const lines = [...prompt.matchAll(/^(\d+)\. (.+)$/gm)].filter(([, , word]) => word !== 'xyzzy');
 	write([
 		'Here they are:\n',
-		...lines.map(([, number, word = '']) => `${number} | ${MIX_UPS[word] ?? ''} | Say **${word}** slowly.\n`)
+		...lines.map(([, number, word = '']) => `${number} | ${MIX_UPS[word] ? `${MIX_UPS[word]} | Roll the **r** of **${word}**.` : '|'}\n`)
 	]);
 } else if (system.includes('Tell them how to say it')) {
 	write([`Roll your tongue in **${/Word: (.*)/.exec(prompt)?.[1]}**.`]);
