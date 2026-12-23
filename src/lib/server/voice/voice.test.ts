@@ -150,7 +150,9 @@ describe('soundOf', () => {
 
 	it('lets nobody have too much read, except what is there already', async () => {
 		const person = somebody();
-		for (let index = 0; index < 600; index++) await soundOf(person, line(`número ${index}`));
+		await soundOf(person, line('número 7'));
+		// Most of them are given up for later ones, and count all the same.
+		await Promise.all(Array.from({ length: 599 }, (_, index) => soundOf(person, line(`otro ${index}`))));
 		expect(await soundOf(person, line('una más'))).toBe('busy');
 		expect(titleOf(await soundOf(person, line('número 7')))).toBe('woman: número 7');
 		expect(titleOf(await soundOf(somebody(), line('una más')))).toBe('woman: una más');
