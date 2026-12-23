@@ -13,16 +13,19 @@ import {
 	type Learner,
 	type Skill
 } from '../learner.ts';
-import { findUnit } from '../../path.ts';
+import { findUnit, type Unit } from '../../path.ts';
 import { describeUnit, getPath, isStillOn, listCanDos, pathFor, recordEvidence } from '../path.ts';
 import { claudeLimit } from '../limits.ts';
 import type { Opening } from '../schema.ts';
 import {
 	addLearnerMessage,
 	addTeacherMessage,
+	createLesson,
 	getLesson,
 	getOpening,
+	lastAnswerAt,
 	listAbandonedLessons,
+	listLessonsSince,
 	listMessages,
 	needsReview,
 	saveOpening,
@@ -65,6 +68,25 @@ export async function sendMessage(lessonId: string, text: string) {
 	return started;
 }
 
+/** Lessons to go on with, the latest first, and not those that are being reviewed or soon will be. */
+export async function listOpenLessons(courseId: string) {
+	const since = new Date(Date.now() - ABANDONED_AFTER);
+	const open = await listLessonsSince(courseId, since);
+	return open.filter(({ id }) => currentJob(lessonJob(id))?.kind !== 'review');
+}
+
+/** Starts the lesson of the unit they are on, with the greeting that is ready or a new one. */
+export async function beginLesson(learner: Learner, unit: Unit) {
+	const { courseId, userId } = learner;
+	const open = (await listOpenLessons(courseId)).find((lesson) => lesson.unit === unit.id);
+	if (open) return open.id;
+	// The greeting is about the current unit. The button may be from a page that was left open.
+	const { id } = await createLesson(courseId, unit.id, await isStillOn(learner, unit));
+	// Over the limit, the page of the lesson offers to try again.
+	if (!(await listMessages(id)).length && claudeLimit.hit(userId)) startReply(id);
+	return id;
+}
+
 /** What the lesson is for, if it is for a unit of the path. */
 async function describeGoal(learner: Learner, lesson: Lesson) {
 	const unit = findUnit(lesson.unit);
@@ -73,7 +95,9 @@ async function describeGoal(learner: Learner, lesson: Lesson) {
 	return describeUnit(unit, learner.learning.code, progress.get(unit.id));
 }
 
-/** Answers whatever the learner has written since the teacher's last message. */
+const BEGIN = `[They have just come in and have not written anything. You have not greeted them yet. Say hello in a few words and begin with what this lesson is for: a small scene or one thing to answer, easy enough for the very start.]`;
+
+/** Answers whatever the learner has written since the teacher's last message, or begins. */
 export const startReply = (lessonId: string, before?: () => Promise<void>) =>
 	startJob<Reply>(
 		lessonJob(lessonId),
@@ -87,7 +111,7 @@ export const startReply = (lessonId: string, before?: () => Promise<void>) =>
 			const earlier = conversation.slice(0, answeredUpTo);
 			const unanswered = conversation.slice(answeredUpTo);
 
-			const news = unanswered.map(({ text }) => text).join('\n\n');
+			const news = unanswered.map(({ text }) => text).join('\n\n') || BEGIN;
 			const request: ClaudeRequest = {
 				user: learner.userId,
 				task: 'lesson',
@@ -212,7 +236,8 @@ async function review(lessonId: string) {
 			[...new Set(shown.map(({ can }) => can))].map((number) => ({
 				...{ unit: unit.id, can: number - 1 },
 				...{ how: 'produced', right: true }
-			}))
+			})),
+			(await lastAnswerAt(lessonId))?.getTime()
 		);
 	await saveReview(lessonId, {
 		summary: result.summary.slice(0, 1000),

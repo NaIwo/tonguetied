@@ -31,11 +31,11 @@ when it starts.
   links to them. Today (`/today`) is home and only shows what to do next; what belongs to a place
   stays under its address.
 - `src/lib/path.ts` is the learning path: units of can-dos for every level. `server/path.ts` knows
-  where somebody is on it and is the only way in. Lessons, texts, rounds and clips carry the `unit`
-  they were made for; what somebody has shown goes to `recordEvidence`. A unit is over once all of it is
-  shown, or when they say so (`/path`), and then what was prepared for it is dropped. `getWork` and
-  `nextWays` decide what Today offers first. Prompts that have ideas take `pathFor`, which is empty
-  for people who do not follow the path. Nothing is ever locked, and no level changes by itself.
+  where somebody is on it and is the only way in. Texts, rounds, clips and the lessons begun from a
+  unit carry its id; what somebody has shown goes to `recordEvidence`. A unit is over once all of it is
+  shown, or when they say so (`/path`), and then what was prepared for it is dropped. `server/ways.ts`
+  decides what Today offers first. Prompts that have ideas take `pathFor`, which is empty for people
+  who do not follow the path. Nothing is ever locked, and no level changes by itself.
 - What has to be chosen before the first lesson is in `src/lib/choices.ts`. `requireLearner` sends
   people there, one question at a time, and the same pages are in the settings.
 - `learner.ts` holds what the app knows about a person: level, interests, skills, mistakes. Every

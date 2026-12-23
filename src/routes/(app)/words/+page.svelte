@@ -291,7 +291,7 @@
 							<a
 								class="button quiet"
 								href="/words{addressOf({ pages: query.limit / PAGE_SIZE + 1 })}"
-								data-sveltekit-noscroll>Show more</a>
+								data-sveltekit-reset="false">Show more</a>
 						{/if}
 					</div>
 				{/snippet}

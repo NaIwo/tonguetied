@@ -1,6 +1,7 @@
 // Lessons from start to finish, with a real database and a stand-in for Claude Code.
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { findUnit } from '../../path.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import { currentJob, jobFinished, lastFailure } from '../jobs.ts';
 import {
@@ -31,9 +32,11 @@ import {
 	getLesson,
 	getOpening,
 	listLessons,
-	listMessages
+	listMessages,
+	titleOf
 } from './lessons.ts';
 import {
+	beginLesson,
 	ensureOpening,
 	lessonJob,
 	openingJob,
@@ -429,4 +432,33 @@ it('writes an opening again when the unit has changed in the meantime', async ()
 	expect(await getOpening(learner.courseId)).toBeNull();
 	await greet(learner);
 	expect(await getOpening(learner.courseId)).not.toBeNull();
+});
+
+it('begins the lesson of a unit itself', async () => {
+	const learner = await newLearner('Begins');
+	const unit = findUnit('first-words')!;
+	const [id = '', again] = await Promise.all([beginLesson(learner, unit), beginLesson(learner, unit)]);
+	expect(again).toBe(id);
+	await jobFinished(lessonJob(id));
+	expect((await listMessages(id)).map(({ author }) => author)).toEqual(['teacher']);
+	expect(titleOf({ title: null, unit: unit.id })).toBe('First words');
+	// Pressed again, it is the same one. There is nothing to review in it yet.
+	expect(await beginLesson(learner, unit)).toBe(id);
+	startReview(id, learner.courseId);
+	await jobFinished(lessonJob(id));
+	await jobFinished(openingJob(learner.courseId));
+	expect((await getLesson(id)).summary).toBeNull();
+	await send(id, 'Hola');
+	expect((await listMessages(id)).map(({ author }) => author)).toEqual(['teacher', 'learner', 'teacher']);
+
+	// With a greeting that is ready it costs nothing, but that one is for the current unit.
+	const other = await beginLesson(learner, findUnit('numbers')!);
+	expect(await getOpening(learner.courseId)).not.toBeNull();
+	await jobFinished(lessonJob(other));
+	await setUnitState(learner.courseId, 'first-words', 'claimed');
+	await greet(learner);
+	const greeted = await beginLesson(learner, findUnit('about-me')!);
+	expect(currentJob(lessonJob(greeted))).toBeNull();
+	expect((await listMessages(greeted)).map(({ text }) => text)).toEqual(['**Hola**, what shall we do?']);
+	expect(await getOpening(learner.courseId)).toBeNull();
 });

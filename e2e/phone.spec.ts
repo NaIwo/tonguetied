@@ -65,9 +65,14 @@ test('a whole lesson', async ({ page }) => {
 	await expect(field).not.toBeFocused();
 
 	await start.tap();
-	await expect(page.getByRole('heading', { name: 'A lesson' })).toBeVisible();
+	await page.waitForURL('**/lessons/*');
+	// The teacher speaks first, and nobody else has said anything yet.
+	await expect(page.getByRole('heading', { name: 'First words' })).toBeVisible();
+	await expect(page.getByText('Hola, what shall we do?')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Finish' })).toBeHidden();
+	await expectComfortable(page);
 	const teacher = page.getByText('Hola <b>there</b>');
-	for (let answers = 2; answers <= 6; answers++) {
+	for (let answers = 1; answers <= 5; answers++) {
 		await field.fill('son la una y son la una y son la una y son la una');
 		await page.getByRole('button', { name: 'Send' }).tap();
 		await expect(teacher).toHaveCount(answers);

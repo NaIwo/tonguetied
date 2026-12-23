@@ -10,27 +10,16 @@
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Page from '#lib/components/Page.svelte';
-	import type { IconName } from '#lib/icons.ts';
+	import UnitWay from '#lib/components/UnitWay.svelte';
 	import { withoutMarks } from '#lib/reading.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	type Way = NonNullable<typeof data.unit>['ways'][number];
-	const NAMES: Record<Way, { name: string; icon: IconName }> = {
-		lesson: { name: 'Lesson', icon: 'lessons' },
-		practice: { name: 'Practice', icon: 'practice' },
-		listening: { name: 'Listen', icon: 'listening' },
-		reading: { name: 'Read', icon: 'reading' }
-	};
+	/** Always in this order, so that a thumb finds them. */
+	const WAYS = ['lesson', 'practice', 'listening', 'reading'] as const;
+
 	const unit = $derived(data.unit);
-	/** Where each way into the unit goes. A lesson that has not begun is a form instead. */
-	const links = $derived<Record<Way, string | null>>({
-		lesson: unit?.openLesson ? `/lessons/${unit.openLesson}` : null,
-		practice: '/practice',
-		listening: '/listening',
-		reading: `/reading/new?unit=${unit?.id}`
-	});
 	/** The first idea is the unit, which has a button of its own. */
 	const ideas = $derived(data.opening?.ideas.slice(unit ? 1 : 0) ?? []);
 </script>
@@ -41,21 +30,6 @@
 
 <JobWatcher job={data.job} url="/today/events" />
 
-{#snippet way(way: Way, looks: string, name = NAMES[way].name)}
-	{const href = $derived(links[way])}
-	{#if href}
-		<a class={looks} {href}><Icon name={NAMES[way].icon} />{name}</a>
-	{:else}
-		<Form action="?/start">
-			{#snippet children()}
-				<button class={looks} name="text" value={data.opening?.ideas[0] ?? unit?.title}>
-					<Icon name={NAMES[way].icon} />{name}
-				</button>
-			{/snippet}
-		</Form>
-	{/if}
-{/snippet}
-
 <Page title="{data.learning.name} {data.level}">
 	{#snippet actions()}
 		<a class="round settings" href="/settings" aria-label="Settings"><Icon name="settings" /></a>
@@ -63,36 +37,33 @@
 
 	<div class="today">
 		{#if unit}
-			{const [main, ...others] = $derived(unit.ways)}
 			<section class="panel unit" aria-labelledby="unit-title">
 				<a class="where" href="/path">
 					<h2 id="unit-title">{unit.title}</h2>
-					<small>{unit.place} of {unit.of}<span class="visually-hidden"> on the path</span></small>
+					<small>Path{unit.level ? ` ${unit.level},` : ''} {unit.place} of {unit.of}</small>
 					<Icon name="next" />
 				</a>
 				<CanDos can={unit.can} />
-				{#if data.isConnected && main}
+				{#if data.isConnected}
 					<div class="ways">
-						{#if main === 'lesson'}
-							{@render way(main, 'button', unit.openLesson ? 'Go on with the lesson' : 'Start the lesson')}
-						{:else}
-							{@render way(main, 'button')}
-						{/if}
+						<UnitWay way={unit.main} unit={unit.id} openLesson={unit.openLesson} main />
 						<ul>
-							{#each others as other (other)}<li>{@render way(other, 'button quiet')}</li>{/each}
+							{#each WAYS.filter((way) => way !== unit.main) as way (way)}
+								<li><UnitWay {way} unit={unit.id} openLesson={unit.openLesson} /></li>
+							{/each}
 						</ul>
 					</div>
 				{/if}
 			</section>
-		{:else if data.isLevelOver}
+		{:else if data.nextLevel}
 			<section class="panel unit" aria-labelledby="unit-title">
 				<h2 id="unit-title">Nothing is left in {data.level}</h2>
 				<div class="buttons">
-					{#if data.nextLevel}
-						<Form action="/path?/next">
-							{#snippet children()}<button class="button">Go on to {data.nextLevel}</button>{/snippet}
-						</Form>
-					{/if}
+					<Form action="/path?/next">
+						{#snippet children()}
+							<button class="button" name="level" value={data.nextLevel}>Go on to {data.nextLevel}</button>
+						{/snippet}
+					</Form>
 					<a class="button quiet" href="/path">Path</a>
 				</div>
 			</section>
@@ -131,7 +102,7 @@
 						</Form>
 					</Failure>
 				{/if}
-				<Composer action="?/start" busy={false} language={data.learning} failed={form} />
+				<Composer action="?/start" busy={false} language={data.learning} failed={form} focused={!unit} />
 				{#if ideas.length}
 					<Form action="?/start">
 						{#snippet children()}<Ideas {ideas} name="text" lang={data.explainedIn} />{/snippet}
@@ -230,11 +201,11 @@
 		gap: 0.5rem;
 	}
 
-	.ways .button {
+	.ways :global(.button) {
 		width: 100%;
 	}
 
-	.ways li .button {
+	.ways li :global(.button) {
 		flex-direction: column;
 		gap: 0.3rem;
 		height: 100%;
@@ -246,20 +217,22 @@
 	/* The teacher speaks from a bubble as big as the page. */
 	.teacher {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		grid-template-columns: 2.75rem minmax(0, 1fr);
 		align-content: start;
-		gap: 1.1rem;
+		gap: 1rem 0.9rem;
 		padding: clamp(1.1rem, 4vw, 1.75rem);
 		border-radius: var(--bubble-large);
 		background: var(--surface);
 	}
 
-	.face {
-		width: 4rem;
+
+	.teacher > :global(:not(.face, .greeting)) {
+		grid-column: 1 / -1;
 	}
 
 	.greeting {
-		font: 600 1.35rem / 1.3 var(--display);
+		align-self: center;
+		font: 600 1.15rem / 1.35 var(--display);
 		letter-spacing: -0.01em;
 		overflow-wrap: anywhere;
 		text-wrap: pretty;
@@ -267,7 +240,7 @@
 
 	/* About as much room as what is being written will take, so that nothing below it moves. */
 	.waiting {
-		min-height: 6.4em;
+		min-height: 6.75em;
 	}
 
 	.no-ideas {
@@ -338,7 +311,7 @@
 		}
 
 		.waiting {
-			min-height: 3.9em;
+			min-height: 4.05em;
 		}
 
 		.no-ideas {
