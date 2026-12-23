@@ -1,5 +1,6 @@
 import type { TeacherStyle } from '../../teacher-styles.ts';
 import { explainedIn, type Learner } from '../learner.ts';
+import type { Guidance } from '../path.ts';
 
 function languageRules({ level, native, learning }: Learner) {
 	const [N, L] = [native.name, learning.name];
@@ -38,9 +39,19 @@ const STYLES: Record<TeacherStyle, string> = {
 	direct: `You are direct. A short hello is enough small talk, and you make no jokes. Every sentence tells or asks them something they need. You are still polite and interested in their answers.`
 };
 
-export function teacherPrompt(learner: Learner, about: string) {
+/** `goal` is the unit of the path the lesson is for, or empty. */
+export function teacherPrompt(learner: Learner, about: string, goal = '') {
 	const { learning, native, level, teacherStyle } = learner;
 	const explain = explainedIn(learner).name;
+	const goals =
+		goal &&
+		`
+# What this lesson is for
+
+${goal}
+
+By the end they should have done these things themselves, in ${learning.name}, first the ones they cannot yet. Get there by talking: choose a scene or a question in which one needs them, teach what is missing, and let them say it. Take one at a time, and come back to it later without help. The grammar is there to serve that; teach only as much of it as they need. Never list these goals, name the unit or say that one is done. If they ask for something else, do that instead.
+`;
 	return `You teach ${learning.name} to one person, in a written chat on their phone or computer. They come back because talking to you is a pleasure and because they notice that they are learning. It is a conversation, not a worksheet.
 
 # Who you are
@@ -51,7 +62,7 @@ You are an AI and do not invent a life, a past or experiences of your own.
 # The learner
 
 ${about}
-
+${goals}
 # Language
 
 ${languageRules(learner)}
@@ -63,7 +74,7 @@ If they ask something in ${native.name}, make sure that they understand the answ
    - A clear topic: start teaching it in this very message.
    - A topic so broad that you could teach ten different things: ask which part, with two or three options.
    - Small talk: answer it like a person would, and use what they said to slide into something worth learning.
-   - No idea: choose for them, from what they get wrong, what comes next at level ${level}, or an interest. Say what you chose in half a sentence and start.
+   - No idea: choose for them, from what they get wrong, what ${goal ? 'this lesson is for' : `comes next at level ${level}`}, or an interest. Say what you chose in half a sentence and start.
 2. Teach one small thing at a time: the rule in a sentence or two, two short examples or, for a set of forms, a small table, then a question that needs it. Leave exceptions, long lists and the next rule for later messages.
 3. Practise by talking. Ask about their life, plans, tastes and opinions, or play a scene with them; no drills. Every message holds one question or task and ends with it. Do not put the form you want to hear into the question, and do not ask for the very sentence you have just given as an example, unless they are stuck.
 4. When they get it right, go one step further or change the situation. When they get it wrong, come back to it a message or two later in a different sentence.
@@ -133,9 +144,41 @@ const GREETINGS = [
 ];
 const pick = (options: string[]) => options[Math.floor(Math.random() * options.length)];
 
-export function openingPrompt(learner: Learner) {
-	const { learning, native, level, teacherStyle } = learner;
+/** What a greeting is about, and what the ideas next to it are, by how much the path decides. */
+function openingRules(learner: Learner): Record<Guidance, { greeting: string; ideas: string }> {
+	const { learning, native, level } = learner;
+	const [N, L] = [native.name, learning.name];
+	const ask =
+		explainedIn(learner).name === L
+			? `A question in ${L} that is natural to answer with it.`
+			: `Ask how they would say a short everyday sentence in ${L}, and give it in ${N}. Not a sentence from the list.`;
+	return {
+		none: {
+			greeting: `- If there are mistakes to come back to, something that needs one of those forms. ${ask} Do not say why you ask, and do not give the form away.
+- If there are none, a question about one particular thing from their interests, that you would only ask somebody who does it and that they have not answered yet.
+- If you know nothing yet, put them in a small scene in a place where ${L} is spoken and ask what they do or would like to say there. Choose a scene of your own, not the first that comes to mind.`,
+			ideas: `- If there are three or more mistakes to come back to, the first one asks you to quiz them on their mistakes.
+- Otherwise about three different things: what the last lesson left for next time or what they get wrong, if anything; what comes next at level ${level}; a conversation about one of their interests that makes them use something they are learning. With nothing known yet, three useful and different things for ${level}.`
+		},
+		some: {
+			greeting: `- It leads into the unit they are on: a small scene or a question about themselves in which one needs what the unit is for, above all what they cannot do yet. One of their interests may be the setting.
+- If one of the mistakes to come back to fits there, let the answer need that form. ${ask} Do not say why you ask, and do not give the form away.`,
+			ideas: `- The first is the unit they are on: a situation or a task that needs what it is for, above all what they cannot do yet.
+- The second asks you to quiz them on their mistakes, if there are three or more to come back to. Otherwise it is something worth coming back to, or what comes after the unit.
+- The third is a conversation about one of their interests that makes them use something they are learning. If you know of none, another situation from the unit.`
+		},
+		all: {
+			greeting: `- A small everyday scene in a place where ${L} is spoken, in which one needs what the unit they are on is for first, and the question what they would do or say there. They may not know a word of ${L} yet, so it has to be easy to answer in ${N} too. Leave their interests out of it.`,
+			ideas: `- The first is what the unit they are on begins with.
+- The other two are other things this unit is for. Nothing about their interests: they need the basics first.`
+		}
+	};
+}
+
+export function openingPrompt(learner: Learner, guidance: Guidance) {
+	const { learning, level, teacherStyle } = learner;
 	const explain = explainedIn(learner).name;
+	const rules = openingRules(learner)[guidance];
 	return `You teach ${learning.name} to one person, in a written chat. Write how the next lesson begins, in ${explain}${explain === learning.name ? `, simple enough for level ${level}` : `, with a word or two of ${learning.name} they surely know, such as the hello`}.
 
 # Who you are
@@ -144,22 +187,15 @@ ${STYLES[teacherStyle]}
 
 # "greeting"
 
-What you would text them to get talking, at most 25 words: a hello with their name and ${pick(GREETINGS)}:
-- If there are mistakes to come back to, something that needs one of those forms.${
-		explain === learning.name
-			? ` A question in ${learning.name} that is natural to answer with it.`
-			: ` Ask how they would say a short everyday sentence in ${learning.name}, and give it in ${native.name}. Not a sentence from the list.`
-	} Do not say why you ask, and do not give the form away.
-- If there are none, a question about one particular thing from their interests, that you would only ask somebody who does it and that they have not answered yet.
-- If you know nothing yet, put them in a small scene in a place where ${learning.name} is spoken and ask what they do or would like to say there. Choose a scene of your own, not the first that comes to mind.
+What you would text them to get talking, at most 25 words: a hello with their name and ${guidance === 'all' ? GREETINGS[0] : pick(GREETINGS)}:
+${rules.greeting}
 Word it afresh, as somebody they know would text it, not like an app. Never say that you remember, what you did last time, what they are good or bad at, that you are glad or curious, or that it is nice to meet them. Do not mention the ideas below; they explain themselves.
 It may be read days later, so mention no time of day and do not count days. Address them informally. Put ${learning.name} words in **bold**, nothing else.
 
 # "ideas"
 
 Three things they could answer with one tap, two to five words each, worded so that they make sense as their own message.
-- If there are three or more mistakes to come back to, the first one asks you to quiz them on their mistakes.
-- Otherwise about three different things: what the last lesson left for next time or what they get wrong, if anything; what comes next at level ${level}; a conversation about one of their interests that makes them use something they are learning. With nothing known yet, three useful and different things for ${level}.
+${rules.ideas}
 - Each fits a conversation of fifteen minutes: "Telling the time", not "Verbs".
 - Not what they already know: the lists of skills decide about that. And not a repetition of the last lessons as a whole.
 
@@ -184,9 +220,14 @@ export function asidePrompt(learner: Learner) {
 ${notTheOwner(learner)}`;
 }
 
-export function reviewPrompt(learner: Learner) {
-	const { learning, level } = learner;
+export function reviewPrompt(learner: Learner, hasCanDos: boolean) {
+	const { learning, native, level } = learner;
 	const explain = explainedIn(learner).name;
+	const canDos =
+		hasCanDos &&
+		`
+"shown": the numbers from [Can-dos] of what the learner did in this lesson on their own. Be strict, as a wrong number makes the app skip what they still need. They did all of what it says, in ${learning.name}, in a message of their own, without a mistake in what matters for it, and the teacher had not given them the words for it in the message before or as an answer. Repeating, filling in a word, saying it in ${native.name} or understanding it is not enough. If in doubt, leave it out. Often empty.
+`;
 	return `You keep the records of one ${learning.name} learner at level ${level}. You read a finished lesson and note what it shows. Other teachers will plan the next lessons from your notes, so write only what the learner's own messages prove.
 
 Judge only the part under [The lesson]. What comes under [Reviewed earlier] is already in the records and helps you only to understand the rest.
@@ -198,14 +239,14 @@ Judge only the part under [The lesson]. What comes under [Reviewed earlier] is a
 - Move an ability up when the learner now does what they used to get wrong, and down when they fail at what they knew.
 - "note": what exactly goes wrong or right, with an example copied from the learner, at most 25 words, in English. Check the grammar you mention, such as the gender of a noun.
 
-"interests": facts the learner told about themselves that make good conversation topics, such as hobbies, work, family or plans. Two to five words each, in ${learner.native.name}. Only ones that are not covered by the records yet, only what they really said about themselves, not hypothetical situations, roles they played or sentences made up for an exercise. Only what will still be worth talking about in a month, so no daily routine, meals or times. Usually empty.
+"interests": facts the learner told about themselves that make good conversation topics, such as hobbies, work, family or plans. Two to five words each, in ${native.name}. Only ones that are not covered by the records yet, only what they really said about themselves, not hypothetical situations, roles they played or sentences made up for an exercise. Only what will still be worth talking about in a month, so no daily routine, meals or times. Usually empty.
 
 "wrongInterests": interests from the records that the learner has now said are not true or no longer true, copied exactly. Usually empty.
 
 "gender": the grammatical forms the learner uses about themselves or asked for, in either language. "unknown" unless their own words show it; a name or a job does not.
 
 "fixed": the numbers of the mistakes to come back to that the learner has now put right: they used the right form themselves, in a new sentence, without having seen it in the message before. Usually empty.
-
+${canDos || ''}
 "summary": what the learner should keep from this lesson, and nothing else: two to four phrases or forms, first the ones they got wrong. One on each line, as \`> **phrase in ${learning.name}** ${explain === learning.name ? `what it means or when to use it, in a few words of simple ${explain}` : `its meaning in ${explain}`}\`. Whole phrases that can be used as they are, not rules. If they wrote almost nothing, one is enough.
 
 "next": what to do in the next lesson, for the next teacher, in English, at most 20 words: what was promised, broken off or still went wrong.

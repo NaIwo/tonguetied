@@ -1,8 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { findUnit } from '#lib/path.ts';
 import { ABOUT_MAX, isLength } from '#lib/reading.ts';
 import { currentJob } from '#lib/server/jobs.ts';
 import { explainedIn } from '#lib/server/learner.ts';
 import { claudeLimit, importLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
+import { getPath } from '#lib/server/path.ts';
 import { importBody, importFiles } from '#lib/server/reading/import.ts';
 import { addText, countTexts } from '#lib/server/reading/store.ts';
 import {
@@ -18,11 +20,14 @@ import { requireLearner } from '#lib/server/user.ts';
 import { field } from '#lib/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const learner = await requireLearner(locals);
 	const { courseId } = learner;
 	await ensureIdeas(learner);
+	const asked = findUnit(url.searchParams.get('unit'));
+	const unit = asked ?? (learner.followPath ? (await getPath(learner)).unit : null);
 	return {
+		unit: unit && { id: unit.id, title: unit.title },
 		isFirst: !(await countTexts(courseId)),
 		explainedIn: explainedIn(learner).code,
 		learning: learner.learning,
@@ -39,14 +44,15 @@ export const actions: Actions = {
 		const about = (idea || field(data, 'about')).replace(/\s+/g, ' ').trim();
 		const given = field(data, 'length');
 		const length = isLength(given) ? given : 'medium';
+		const unit = findUnit(field(data, 'unit'))?.id ?? null;
 		if ([...about].length > ABOUT_MAX)
-			return fail(400, { about, length, aboutError: `Use at most ${ABOUT_MAX} characters.` });
+			return fail(400, { about, length, unit, aboutError: `Use at most ${ABOUT_MAX} characters.` });
 		if (!claudeLimit.hit(userId))
-			return fail(429, { about, length, aboutError: TOO_MANY_REQUESTS });
+			return fail(429, { about, length, unit, aboutError: TOO_MANY_REQUESTS });
 		if (idea) await dropIdea(courseId, idea);
 		const asked = { about, length };
-		const id = await addText(courseId, asked);
-		startWriting({ id, courseId, request: asked });
+		const id = await addText(courseId, asked, unit);
+		startWriting({ id, courseId, request: asked, unit });
 		redirect(303, `/reading/${id}`);
 	},
 

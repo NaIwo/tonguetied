@@ -60,6 +60,17 @@
 						maxlength={ABOUT_MAX}
 						required={false}
 					/>
+					{#if data.unit}
+						<label class="check">
+							<input
+								type="checkbox"
+								name="unit"
+								value={data.unit.id}
+								checked={form?.about === undefined || Boolean(form.unit)}
+							/>
+							On your path: {data.unit.title}
+						</label>
+					{/if}
 					{#if data.ideas?.length}
 						<Ideas ideas={data.ideas} name="idea" lang={data.explainedIn} />
 					{:else if data.ideasJob}

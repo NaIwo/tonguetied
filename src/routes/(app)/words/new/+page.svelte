@@ -105,10 +105,11 @@
 				<h2 id="topic-title">By topic</h2>
 				<Form action="?/propose">
 					{#snippet children(pending)}
+						{#if data.unit}<input type="hidden" name="unit" value={data.unit.id} />{/if}
 						<Field
 							name="topic"
 							label="Topic"
-							value={form?.topic ?? ''}
+							value={form?.topic ?? data.unit?.title ?? ''}
 							error={form?.topicError}
 							autocomplete="off"
 							maxlength={200}

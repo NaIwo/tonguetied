@@ -1,6 +1,7 @@
 import type { Level } from '../../levels.ts';
 import { LENGTHS, type Length, type NoteKind } from '../../reading.ts';
 import { explainedIn, type Learner } from '../learner.ts';
+import type { Guidance } from '../path.ts';
 import { genderRules, notTheOwner } from '../teacher/prompts.ts';
 
 const FORMAT = `# Format
@@ -19,13 +20,17 @@ const LEVELS: Record<Level, string> = {
 	C2: 'Written for native speakers who like to read: free in style, playful with the language where that fits.'
 };
 
-export function writerPrompt(learner: Learner, length: Length) {
+export function writerPrompt(learner: Learner, length: Length, hasUnit: boolean) {
 	const { learning, level } = learner;
+	const goal =
+		hasUnit &&
+		`
+- It goes with the unit they are on: people in it do what the unit is for, several times and in different ways, with the grammar it brings in, so that the reader could say the same afterwards. What they ask for, if anything, decides about the setting and the story. The text never mentions the unit.`;
 	return `You write something to read for one person who is learning ${learning.name} at level ${level} (CEFR). They read it because they want to know how it goes on, and pick up the language on the way.
 
 # What to write
 
-- What they ask for decides about the topic, the form and the mood: a story, a dialogue, a letter, a news item, a recipe, a review. They may write it in any language. If they ask for nothing in particular, surprise them: something they would not expect, now and then about one of their interests, and nothing like the texts they have read.
+- What they ask for decides about the topic, the form and the mood: a story, a dialogue, a letter, a news item, a recipe, a review. They may write it in any language. If they ask for nothing in particular, surprise them: something they would not expect, now and then about one of their interests, and nothing like the texts they have read.${goal || ''}
 - About ${LENGTHS[length]} words. No more than a fifth above or below.
 - It has a point: a small mystery, a misunderstanding, a decision, a fact few people know. It starts in the middle of things and ends with a turn or a good last line, never with a moral or a summary.
 - Be concrete: this street, this dish, this argument, with names and details from places where ${learning.name} is spoken. Nobody is "passionate", nothing is "a magical place", and no morning begins with the sun shining through the window.
@@ -174,16 +179,29 @@ ${TASKS[kind](learner)}
 ${notTheOwner(learner)}`;
 }
 
-export function ideasPrompt(learner: Learner) {
+const FORMS = `- one story with a small mystery or something odd in it,
+- one true thing that few people know, from a place where the language is spoken,
+- one dialogue or exchange of messages in which something goes wrong,
+- one in an unexpected form: a complaint, an advertisement, a diary, instructions, a review`;
+
+/** Which ideas, by how much the path decides. */
+const IDEAS: Record<Guidance, string> = {
+	none: `${FORMS},
+- one about one of their interests, or about food if none are known.`,
+	some: `${FORMS},
+- one about one of their interests, or about food if none are known.
+Two of them take place where one needs what the unit they are on is for, and one where one needs what comes after it or is worth coming back to. Put the one that fits the unit best first.`,
+	all: `${FORMS},
+- one about an ordinary moment of a day.
+All of them take place where one needs what the unit they are on is for, the most basic of it first, so that somebody who has just begun can follow them. Nothing about their interests.`
+};
+
+export function ideasPrompt(learner: Learner, guidance: Guidance) {
 	const { learning, level } = learner;
 	return `You suggest what somebody learning ${learning.name} at level ${level} (CEFR) could read next. You get what is known about them.
 
 Write five ideas, three to eight words each, in ${explainedIn(learner).name}, starting with a capital letter:
-- one story with a small mystery or something odd in it,
-- one true thing that few people know, from a place where ${learning.name} is spoken,
-- one dialogue or exchange of messages in which something goes wrong,
-- one about one of their interests, or about food if none are known,
-- one in an unexpected form: a complaint, an advertisement, a diary, instructions, a review.
+${IDEAS[guidance]}
 Each says what it is about, so that one wants to read it: "A neighbour complains about a parrot", not "A funny story". Different things, nothing like the texts they have read, and nothing about learning languages. Do not write to them or about them.
 
 ${notTheOwner(learner)}`;

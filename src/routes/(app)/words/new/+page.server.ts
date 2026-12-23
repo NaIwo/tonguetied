@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { findUnit } from '#lib/path.ts';
 import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { explainedIn } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
@@ -20,13 +21,16 @@ import { field, textError } from '#lib/validation.ts';
 import { BATCH_MAX, DIRECTIONS, TERM_MAX, TOPIC_REQUEST_MAX } from '#lib/words.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const learner = await requireLearner(locals);
 	const { courseId } = learner;
 	const job = currentJob(proposalJob(courseId));
 	const { proposal } = await getProposal(courseId);
 	if (!job && !proposal) await ensureTopics(learner);
+	const unit = findUnit(url.searchParams.get('unit'));
 	return {
+		/** The topic to begin with. */
+		unit: unit && { id: unit.id, title: unit.title },
 		learning: learner.learning,
 		native: learner.native.code,
 		explainedIn: explainedIn(learner).code,
@@ -54,7 +58,9 @@ export const actions: Actions = {
 			return fail(400, { topic, count: given, topicError, countError });
 		if (!claudeLimit.hit(userId))
 			return fail(429, { topic, count: String(count), topicError: TOO_MANY_REQUESTS });
-		startProposal(courseId, topic, count);
+		// Another topic is not about the unit any more.
+		const unit = findUnit(field(data, 'unit'));
+		startProposal(courseId, topic, count, topic === unit?.title ? unit : null);
 	},
 
 	accept: async ({ request, locals }) => {

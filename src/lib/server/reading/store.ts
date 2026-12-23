@@ -59,8 +59,12 @@ export async function getBody(textId: string) {
 }
 
 /** A text that does not have any words yet. */
-export async function addText(courseId: string, request: TextRequest | null = null) {
-	const [text] = await db.insert(texts).values({ courseId, request }).returning({ id: texts.id });
+export async function addText(
+	courseId: string,
+	request: TextRequest | null = null,
+	unit: string | null = null
+) {
+	const [text] = await db.insert(texts).values({ courseId, request, unit }).returning({ id: texts.id });
 	if (!text) throw new Error('The text was not saved');
 	return text.id;
 }
