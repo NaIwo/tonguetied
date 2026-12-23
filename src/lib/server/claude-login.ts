@@ -39,8 +39,13 @@ let wasSignedIn = true;
 export async function getConnection(): Promise<Connection> {
 	const token = Boolean(process.env.CLAUDE_CODE_OAUTH_TOKEN);
 	// Many pages ask, and every answer takes a process.
-	if (!check || Date.now() - check.at > CHECK_LASTS)
-		check = { isSignedIn: checkAccount(), at: Date.now() };
+	if (!check) check = { isSignedIn: checkAccount(), at: Date.now() };
+	else if (Date.now() - check.at > CHECK_LASTS) {
+		// Nobody waits for it: on a busy computer it takes seconds, and it is nearly always the same.
+		const old = check;
+		old.at = Date.now();
+		void checkAccount().then((isSignedIn) => (old.isSignedIn = Promise.resolve(isSignedIn)));
+	}
 	if (!(await check.isSignedIn)) return { state: 'signed-out', token: false };
 	return { state: claudeRefused() ? 'refused' : 'connected', token };
 }

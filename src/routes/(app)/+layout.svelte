@@ -3,7 +3,7 @@
 	import { fromAction } from 'svelte/attachments';
 	import { enhance } from '$app/forms';
 	import { afterNavigate, beforeNavigate, invalidate } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import Menu from '#lib/components/Menu.svelte';
@@ -21,7 +21,9 @@
 	/** Where everything belongs that has no place of its own in the menu. */
 	const HOME = '/today';
 
-	const isInside = (href: string) => `${page.url.pathname}/`.startsWith(`${href}/`);
+	/** Where they are going counts at once, or a tap seems to do nothing until the page is there. */
+	const address = $derived((navigating.to ?? page).url?.pathname ?? page.url.pathname);
+	const isInside = (href: string) => `${address}/`.startsWith(`${href}/`);
 	const place = $derived(MODES.find(({ href }) => isInside(href)));
 	const isFullScreen = $derived(FULL_SCREEN.some((path) => page.route.id === `/(app)${path}`));
 
@@ -91,6 +93,8 @@
 	}}
 />
 
+{#if navigating.to}<div class="going" aria-hidden="true"></div>{/if}
+
 <div class={['app', { full: isFullScreen, menu: data.hasCourse }]}>
 	<a class="button skip" href="#content" onclick={skip}>Skip to content</a>
 	{#if data.hasCourse}
@@ -157,6 +161,26 @@
 	.page {
 		flex: 1 0 auto;
 		min-width: 0;
+	}
+
+	/* Only seen when a page keeps somebody waiting. */
+	.going {
+		position: fixed;
+		z-index: 7;
+		inset: 0 0 auto;
+		height: 3px;
+		background: var(--text);
+		transform-origin: left;
+		animation: going 8s 0.15s cubic-bezier(0.1, 0.7, 0.2, 1) both;
+	}
+
+	@keyframes going {
+		from {
+			transform: scaleX(0);
+		}
+		to {
+			transform: scaleX(0.95);
+		}
 	}
 
 	/* In line with the narrow pages under it. */
