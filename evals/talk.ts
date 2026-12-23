@@ -1,16 +1,19 @@
 // Has the teacher answer people who talk, always the same things, to compare prompts:
 //   node evals/talk.ts [out.json] [inWriting] [aloud] [spoken | typed]
-// Prints what they would hear and what they would only see, and what it costs.
+// Prints what they would hear and what they would only see, how long they wait for it, and what it costs.
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { eq } from 'drizzle-orm';
 import { ALOUD, IN_WRITING } from '../src/lib/corrections.ts';
 import { closeDb, db, migrate } from '../src/lib/server/db.ts';
-import { jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
+import type { JobEvent } from '../src/lib/follow.ts';
+import { followJob, jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
 import { explainedIn } from '../src/lib/server/learner.ts';
 import { users } from '../src/lib/server/schema.ts';
 import { createLesson, listMessages, saveOpening } from '../src/lib/server/teacher/lessons.ts';
-import { lessonJob, sendMessage } from '../src/lib/server/teacher/teacher.ts';
+import type { ReplySoFar } from '../src/lib/server/teacher/reply.ts';
+import { getReady, lessonJob, sendMessage } from '../src/lib/server/teacher/teacher.ts';
 import { setCorrectionSettings } from '../src/lib/server/users.ts';
 import { aloud } from '../src/lib/speech.ts';
 import { costs, costTable } from './costs.ts';
@@ -37,6 +40,21 @@ const TALKS: { persona: string; greeting: string; said: string[] }[] = [
 ];
 const [out = '', inWriting = 'all', loud = 'matters', how = 'spoken'] = process.argv.slice(2);
 
+/** How long until the first word is there, and until the first sentence, which can be read out. */
+async function timesOf(key: string) {
+	const began = performance.now();
+	const times: { word?: number; sentence?: number } = {};
+	const lines = followJob(key).body?.pipeThrough(new TextDecoderStream()) ?? [];
+	for await (const some of lines) {
+		const events = some.trim().split('\n').map((line) => JSON.parse(line) as JobEvent<ReplySoFar>);
+		const text = events.findLast((event) => 'progress' in event)?.progress?.text ?? '';
+		const now = Math.round(performance.now() - began);
+		if (text) times.word ??= now;
+		if (/[.!?…]\S*\s/.test(text)) times.sentence ??= now;
+	}
+	return times;
+}
+
 await migrate();
 const results = await Promise.all(
 	TALKS.map(async ({ persona: name, greeting, said }) => {
@@ -49,8 +67,14 @@ const results = await Promise.all(
 		});
 		await saveOpening(learner.courseId, { greeting, ideas: [] });
 		const { id } = await createLesson(learner.courseId);
+		const waited: string[] = [];
 		for (const text of said) {
+			// While the teacher is heard, there is time to get ready for what comes next.
+			if (how !== 'typed') await getReady(id);
+			await sleep(3000);
 			await sendMessage(id, text, how === 'typed' ? undefined : { isAloud: true, takeId: randomUUID() });
+			const { word, sentence } = await timesOf(lessonJob(id));
+			waited.push(`${word} / ${sentence}`);
 			await jobFinished(lessonJob(id));
 			const failure = lastFailure(lessonJob(id));
 			if (failure) throw new Error(failure);
@@ -64,7 +88,7 @@ const results = await Promise.all(
 			const words = heard.map(({ text }) => text).join(' ').split(' ').length;
 			return `${text}\n   HEARD (${words} words): ${spoken}`;
 		});
-		console.log(`\n# ${name}\n${lines.join('\n')}\n\n${costTable(costs.get(learner.userId) ?? [])}`);
+		console.log(`\n# ${name}\n${lines.join('\n')}\n\nFirst word / sentence after (ms): ${waited.join(', ')}\n${costTable(costs.get(learner.userId) ?? [])}`);
 		await db.delete(users).where(eq(users.id, learner.userId));
 		return { persona: name, conversation };
 	})
