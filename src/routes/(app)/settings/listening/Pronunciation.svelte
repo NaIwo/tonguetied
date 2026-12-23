@@ -128,7 +128,7 @@
 		display: grid;
 		gap: 0.4rem;
 		margin: 0;
-		padding-left: 1.25rem;
+		padding: 0;
 	}
 
 	.region {

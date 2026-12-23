@@ -1,11 +1,11 @@
 // Lets both judges of pronunciation listen to the same recordings, and shows what each of them found.
-//   node evals/ear.ts FOLDER [local] [azure]
-// The folder has a takes.json: [{ "id": "00003", "language": "es", "text": "perro", "word": 0, "said":
-// "pero", "isGood": false }], where `word` is the place of the word that went wrong, and a 00003.wav.
+//   node evals/ear.ts LIST.json [local] [azure]
+// The list is [{ "file": "00003.wav", "language": "es", "text": "perro", "word": 0, "said": "pero",
+// "isGood": false }], where `word` is the place of the word that went wrong. The files are next to it.
 // MOST=50 takes fewer or more than 100 of them, from all over the list. Azure takes its key from
 // AZURE_SPEECH_KEY and AZURE_SPEECH_REGION, and is only asked after a yes, as it may cost something.
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { isAzureRegion, type HeardWord, type Judgement } from '../src/lib/pronunciation.ts';
 import { assess, AZURE_LANGUAGES, AzureError } from '../src/lib/server/ear/azure.ts';
@@ -13,7 +13,7 @@ import { local } from '../src/lib/server/ear/judge.ts';
 import { readRecording, type Recorded } from '../src/lib/server/ear/recording.ts';
 
 type Take = {
-	id: string;
+	file: string;
 	language: string;
 	text: string;
 	said: string;
@@ -25,13 +25,13 @@ type Listen = (take: Take, recording: Recorded) => Promise<Judgement>;
 /** Without the free tier, December 2026. https://azure.microsoft.com/pricing/details/speech */
 const DOLLARS_AN_HOUR = 1;
 
-const [folder, ...names] = process.argv.slice(2);
-if (!folder) throw new Error('Which folder?');
+const [list, ...names] = process.argv.slice(2);
+if (!list) throw new Error('Which list?');
 const isWanted = (name: string) => !names.length || names.includes(name);
-const all: Take[] = JSON.parse(readFileSync(join(folder, 'takes.json'), 'utf8'));
+const all: Take[] = JSON.parse(readFileSync(list, 'utf8'));
 const step = Math.max(1, all.length / (Number(process.env.MOST) || 100));
 const takes = all.filter((_, index) => Math.floor(index / step) !== Math.floor((index - 1) / step));
-const recordings = takes.map(({ id }) => readRecording(readFileSync(join(folder, `${id}.wav`))));
+const recordings = takes.map(({ file }) => readRecording(readFileSync(join(dirname(list), file))));
 
 async function askAzure(): Promise<Listen | null> {
 	const { AZURE_SPEECH_KEY: key = '', AZURE_SPEECH_REGION: region = '' } = process.env;
@@ -78,7 +78,7 @@ function show({ word, verdict, isMissing, sounds }: HeardWord) {
 }
 
 const counts: Record<string, Record<string, number>> = {};
-const rows: Record<string, string>[] = takes.map(({ id, text, said }) => ({ id, text, said }));
+const rows: Record<string, string>[] = takes.map(({ file, text, said }) => ({ file, text, said }));
 for (const { name, listen } of judges) {
 	const count = { found: 0, missed: 0, invented: 0, fine: 0, unheard: 0 };
 	counts[name] = count;
