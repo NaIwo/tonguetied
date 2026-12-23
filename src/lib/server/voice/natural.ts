@@ -26,8 +26,10 @@ const PROVIDER = 'elevenlabs';
 /** Both can be told the language, without which a lone word is read as if it were English. */
 const MODELS: Record<Exclude<Quality, 'off'>, string> = {
 	best: 'eleven_v4',
-	cheap: 'eleven_flash_v2_5'
+	cheap: 'eleven_v4_turbo'
 };
+/** Others would read "[surprised]" out. */
+const TAKES_TONES = new Set(['eleven_v4', 'eleven_v4_turbo']);
 
 export type Natural = Omit<typeof naturalVoices.$inferSelect, 'userId'> & {
 	/** Null if it has to be entered again, as it cannot be read any more. */
@@ -55,6 +57,18 @@ const isLasting = (problem: Problem | null) => problem === 'key' || problem === 
 /** The model to read with, or null if this computer is to read. */
 export const modelOf = ({ key, quality, problem }: Natural) =>
 	key && quality !== 'off' && !isLasting(problem) ? MODELS[quality] : null;
+
+/** Whether the voice they have can act, so that it is worth writing down how something is said. */
+export async function takesTones(userId: string) {
+	const natural = await getNatural(userId);
+	return natural !== null && TAKES_TONES.has(modelOf(natural) ?? '');
+}
+
+/** With the tone as ElevenLabs wants it: in brackets, right before the words it is for. */
+function withTone(text: string, tone: string, at = 0) {
+	const [before, after] = [text.slice(0, at).trimEnd(), text.slice(at).trimStart()];
+	return `${before}${before && ' '}[${tone}] ${after}`;
+}
 
 /** Whether what they say can be written down, whoever reads aloud. */
 export const canHear = (natural: Natural | null) => Boolean(natural?.key && natural.problem !== 'key');
@@ -252,7 +266,7 @@ export type Offer = {
  */
 export async function offerFor(
 	userId: string,
-	{ text, language, voice = 'woman', as, by = language, purpose = 'reading' }: Spoken
+	{ text: plain, language, voice = 'woman', as, by = language, purpose = 'reading', tone, toneAt }: Spoken
 ): Promise<Offer | 'unknown' | null> {
 	const natural = await getNatural(userId);
 	const model = natural && modelOf(natural);
@@ -262,6 +276,8 @@ export async function offerFor(
 	const id = as ?? cast?.[voice]?.id;
 	if (!id) return null;
 	if (as && !(await getAccount(userId, natural))?.voices.some((one) => one.id === as)) return 'unknown';
+	// The key is made of the same text, so another tone is another sound, and none at all what it always was.
+	const text = tone && TAKES_TONES.has(model) ? withTone(plain, tone, toneAt) : plain;
 	const parts = [PROVIDER, userId, model, language, id, text];
 	const key = createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 	const speech = { text, language, voice: id, model };

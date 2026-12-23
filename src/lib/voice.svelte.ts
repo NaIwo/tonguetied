@@ -254,7 +254,9 @@ class Player {
 		return new Set(this.lines.map(({ voice }) => voice ?? 'woman')).size;
 	}
 	/** Only where several people talk does it matter that the voice is a woman's. */
-	#addressOf(line: Spoken) {
+	#addressOf(spoken: Spoken) {
+		// The built-in voices cannot act, so for them it is the same line.
+		const line = this.#isPaid ? spoken : { ...spoken, tone: undefined };
 		const isAnybody = !line.as && (line.voice ?? 'woman') === 'woman' && this.#people === 1;
 		return addressOf(isAnybody ? { ...line, voice: this.#narrator } : line, this.#tag);
 	}

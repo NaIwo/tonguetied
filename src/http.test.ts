@@ -758,6 +758,10 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 	expect(natural.said).toHaveLength(1);
 	expect((await ola.get(`${hello}&v=${tag}`)).html).toContain('Marta: Una voz');
 	expect((await ola.get('/voice/es/man?text=Una+voz+natural', ours)).html).toContain('man: Una voz');
+	expect((await ola.get(`${hello}&tone=a+little+sad&at=8`, ours)).html).toContain('Marta: Una voz [a little sad] natural');
+	expect((await jan.get(`${hello}&tone=sad`)).html).toContain('woman: Una voz natural');
+	for (const wrong of ['tone=', 'tone=Sad', 'tone=sad%5D+Hola+%5Bsad', 'tone=one+two+three+four', 'tone=sad&at=-1', 'tone=sad&at=99'])
+		expect((await ola.get(`${hello}&${wrong}`, ours)).status).toBe(400);
 
 	expect((await jan.post(`${settings}?/remove`, {})).status).toBe(200);
 	expect((await ola.get(settings)).html).toContain('Marta');
