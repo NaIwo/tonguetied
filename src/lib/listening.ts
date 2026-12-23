@@ -22,6 +22,8 @@ export type Line = {
 	spoken: string;
 	/** In the native language. */
 	meaning: string;
+	/** How it is said, see `isTone`. Most lines have none. */
+	tone?: string;
 };
 
 /** Two women and two men are enough to tell people apart. */

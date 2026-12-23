@@ -48,7 +48,8 @@ import {
 	type Message,
 	type Noted
 } from './lessons.ts';
-import { notesFor, openingPrompt, reviewPrompt, teacherPrompt } from './prompts.ts';
+import { takesTones } from '../voice/natural.ts';
+import { notesFor, openingPrompt, reviewPrompt, teacherPrompt, toneNote } from './prompts.ts';
 import { parseReply, type Reply, type ReplySoFar } from './reply.ts';
 import { saidThemselves } from './shown.ts';
 
@@ -208,7 +209,8 @@ export const startReply = (
 			const isSpoken = Boolean(unanswered.at(-1)?.takeId);
 			const said = unanswered.map(({ text }) => text).join('\n\n');
 			const notes = said && notesFor(learner, isSpoken, correctsInWriting, correctsAloud);
-			const news = [notes, said || BEGIN].filter(Boolean).join('\n\n');
+			const tones = isSpoken && (await takesTones(learner.userId)) && toneNote(learner);
+			const news = [notes, tones, said || BEGIN].filter(Boolean).join('\n\n');
 			const read = (written: string, finished?: boolean) => {
 				const { corrections, ...reply } = parseReply(written, finished);
 				return { ...reply, corrections: corrections.map((one) => note(one, correctsInWriting)) };

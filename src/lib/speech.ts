@@ -21,7 +21,15 @@ export type Spoken = {
 	isJoined?: boolean;
 	/** For those who pay for it. Just to read, if left out. */
 	purpose?: Purpose;
+	/** How it is said, for voices that can act: "surprised". Nobody ever sees or hears the word itself. */
+	tone?: string;
+	/** Where in the `speakable` text that begins, if not at once. */
+	toneAt?: number;
 };
+
+const TONE_MAX = 30;
+/** A few plain words. It comes from Claude or from an address, and goes to a voice as it is. */
+export const isTone = (text: string) => text.length > 1 && text.length <= TONE_MAX && /^[a-z]+(?: [a-z]+){0,2}$/.test(text);
 
 /** The languages the voices in `voice/` can speak well enough. */
 export const SPOKEN_LANGUAGES = ['en', 'es', 'de', 'fr', 'it'];
@@ -53,10 +61,11 @@ export function speakable(text: string) {
 
 /** Where the sound of a line is. With other voices, which have another tag, it is somewhere else. */
 export function addressOf(line: Spoken, tag = '') {
-	const { text, language, voice = 'woman', as, by, address, take } = line;
+	const { text, language, voice = 'woman', as, by, address, take, tone, toneAt } = line;
 	const known = take ?? address;
 	if (known) return known;
-	const query = { text, ...(as && { as }), ...(by && { by }), ...(tag && { v: tag }) };
+	const said = tone && { tone, ...(toneAt && { at: String(toneAt) }) };
+	const query = { text, ...(as && { as }), ...(by && { by }), ...said, ...(tag && { v: tag }) };
 	return `/voice/${language}/${voice}?${new URLSearchParams(query)}`;
 }
 
@@ -109,18 +118,24 @@ export function sentencesIn(text: string, language: string) {
 	return found;
 }
 
+/** These are heard once, and not again with every part of a sentence. */
+const SOUND = /^(?:sighs|laughs|chuckles|giggles|gasps|groans|clears)\b/;
+
 /** Lines that are only for the eye: tables, quotes, lists and headings. */
 const SHOWN = /^\s*(?:[|>#]|[-*+](?:\s|$)|\d+[.)](?:\s|$))/;
 
 /**
  * What a teacher says of a reply: everything in plain sentences, each language with its own accent.
  * What is **bold** in a reply in another language is in the one that is being learned. While the
- * reply is being written, what is there already does not change, except for the last line.
+ * reply is being written, what is there already does not change, except for the last line. The tone
+ * is that of the first sentence, which reacts to what somebody has said.
  */
-export function aloud(text: string, learning: string, explainedIn = learning): Spoken[] {
+export function aloud(text: string, learning: string, explainedIn = learning, tone = ''): Spoken[] {
 	const lines: Spoken[] = [];
+	let isFirst = true;
 	for (const paragraph of text.split('\n').filter((line) => !SHOWN.test(line))) {
 		let isJoined = false;
+		isFirst &&= !lines.length;
 		const parts = explainedIn === learning ? [paragraph.replaceAll('**', '')] : paragraph.split('**');
 		for (const [index, part] of parts.entries()) {
 			const language = index % 2 ? learning : explainedIn;
@@ -128,8 +143,14 @@ export function aloud(text: string, learning: string, explainedIn = learning): S
 				// What follows a word in the other language may begin with a comma.
 				const text = speakable(line).replace(/^[\s,;:.)–-]+/, '');
 				if (!text) continue;
-				lines.push({ text, language, ...(language !== learning && { by: learning }), ...(isJoined && { isJoined }) });
+				lines.push({
+					...{ text, language },
+					...(language !== learning && { by: learning }),
+					...(isJoined && { isJoined }),
+					...(tone && isFirst && !(lines.length && SOUND.test(tone)) && { tone })
+				});
 				isJoined = !/[.!?…:]["”»)]*$/.test(text);
+				isFirst &&= isJoined;
 			}
 		}
 	}

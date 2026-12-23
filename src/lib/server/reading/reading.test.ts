@@ -1,10 +1,11 @@
 // Reading with a real database and a stand-in for Claude Code.
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { GOOD_KEY, startFakeElevenLabs } from '../../../test/fake-elevenlabs.ts';
 import { makePdf } from '../../../test/pdf.ts';
 import { trackUsage } from '../claude.ts';
 import { closeDb, db, migrate } from '../db.ts';
-import { currentJob, jobFinished, lastFailure } from '../jobs.ts';
+import { currentJob, followJob, jobFinished, lastFailure } from '../jobs.ts';
 import { currentLearner, describeLearner, type Learner } from '../learner.ts';
 import { claudeLimit } from '../limits.ts';
 import { answers, cards, courses, texts, type TextRequest } from '../schema.ts';
@@ -16,6 +17,7 @@ import {
 	setNativeLanguage
 } from '../users.ts';
 import { Glossary, paragraphsOf, type Gloss } from '../../reading.ts';
+import { saveKey } from '../voice/natural.ts';
 import { addWords, levelsOf } from '../words/store.ts';
 import { importBody, importFiles } from './import.ts';
 import { findOnPage } from './known.ts';
@@ -102,6 +104,27 @@ it('has a text written, and tells the next one about it', async () => {
 	expect((await getPage(id, 1))?.body).toBe('El gato mira. Ana se dio cuenta.\n\nPide: cats');
 	expect(await describeLearner(sam)).toContain('instructions):\n- "El gato"');
 	expect((await getPage(await write({ about: '', length: 'long' }), 1))?.body).toContain('Nothing in particular');
+});
+
+it('keeps how something is said beside the text, for a voice that can act', async () => {
+	const natural = await startFakeElevenLabs();
+	vi.stubEnv('ELEVENLABS_URL', natural.url);
+	vi.stubEnv('TONGUETIED_SECRET', 'only for tests, and long enough to count');
+	try {
+		await saveKey(sam.userId, GOOD_KEY, 'es');
+		const id = await addText(sam.courseId, { about: 'cats', length: 'short' });
+		startWriting({ id, courseId: sam.courseId, request: { about: 'cats', length: 'short' } });
+		expect(await followJob(textJob(id)).text()).not.toMatch(/\[sur|surprised/);
+		const page = (await getPage(id, 1))!;
+		const said = '—¿Otro gato? Aquí ya hay dos —dice Ana.';
+		expect(page.body).toBe(`El gato mira. Ana se dio cuenta.\n\nPide: cats\n\n${said}`);
+		expect(page.tones).toEqual([{ start: page.body.indexOf(said), tone: 'surprised' }]);
+		// What people bring may have brackets of its own.
+		expect((await open('Dice [sic] que no.')).page).toMatchObject({ body: 'Dice [sic] que no.', tones: [] });
+	} finally {
+		vi.unstubAllEnvs();
+		await natural.close();
+	}
 });
 
 it('keeps the request when it fails, and can try again', async () => {

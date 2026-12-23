@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GOOD_KEY, startFakeElevenLabs, VOICES } from '../../../test/fake-elevenlabs.ts';
@@ -18,7 +18,8 @@ import {
 	offerFor,
 	removeKey,
 	saveKey,
-	setNatural
+	setNatural,
+	takesTones
 } from './natural.ts';
 import { getVoice, prepareSounds, soundOf } from './voice.ts';
 
@@ -143,6 +144,39 @@ describe('reading with a key', () => {
 		expect(await db.$count(sounds, eq(sounds.userId, ola))).toBe(2);
 	});
 
+	it('says it as it is meant, and counts what that takes', async () => {
+		const ola = await somebody(GOOD_KEY);
+		const text = 'Dice: «Basta.»';
+		expect(await takesTones(ola)).toBe(true);
+		expect(await hear(ola, text, { tone: 'annoyed', toneAt: 5 })).toBe('Lucia: Dice: [annoyed] «Basta.»');
+		expect(await spentThisMonth(ola)).toBe('Dice: [annoyed] «Basta.»'.length * 80);
+		await hear(ola, text, { tone: 'annoyed', toneAt: 5 });
+		expect(natural.said).toHaveLength(1);
+		// Each is another sound.
+		expect(await hear(ola, text, { tone: 'sad' })).toBe('Lucia: [sad] Dice: «Basta.»');
+		expect(await hear(ola, text)).toBe(`Lucia: ${text}`);
+		expect(natural.said).toHaveLength(3);
+	});
+
+	it('still has what was bought before there were tones', async () => {
+		const ola = await somebody(GOOD_KEY);
+		const parts = ['elevenlabs', ola, 'eleven_v4', 'es', 'Lucia0000000000', 'Hola'];
+		const offer = await offerFor(ola, line('Hola'));
+		expect(offer).toMatchObject({ key: createHash('sha256').update(JSON.stringify(parts)).digest('hex') });
+	});
+
+	it('never tells the built-in voice how to say something', async () => {
+		const jan = await somebody();
+		expect(await takesTones(jan)).toBe(false);
+		const [plain, sad] = [await soundOf(jan, line('Hola')), await soundOf(jan, line('Hola', { tone: 'sad' }))];
+		expect(sad).toEqual(plain);
+		expect(JSON.stringify(local.heard)).not.toContain('sad');
+		const ola = await somebody('sk_test_no_credits_');
+		expect(await hear(ola, 'Hola', { tone: 'sad' })).toBe('woman: Hola');
+		await setNatural(ola, { language: 'es', quality: 'off' });
+		expect(await takesTones(ola)).toBe(false);
+	});
+
 	it('never costs anybody else anything', async () => {
 		const [ola, jan] = [await somebody(GOOD_KEY), await somebody()];
 		expect(await hear(jan, 'Hola')).toBe('woman: Hola');
@@ -171,7 +205,7 @@ describe('reading with a key', () => {
 		const before = await getVoice(ola);
 		await setNatural(ola, { ...settings, quality: 'cheap' });
 		await hear(ola, 'Hola');
-		expect(natural.said[0]).toMatchObject({ model: 'eleven_flash_v2_5', language: 'es' });
+		expect(natural.said[0]).toMatchObject({ model: 'eleven_v4_turbo', language: 'es' });
 		expect(await spentThisMonth(ola)).toBe(4 * 40);
 		const cheap = await getVoice(ola);
 		expect(cheap.tag).not.toBe(before.tag);

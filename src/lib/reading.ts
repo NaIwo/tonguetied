@@ -1,7 +1,7 @@
 // Texts to read as the pages see them: words that can be pointed at, and what each of them means.
 import type { Voice } from './listening.ts';
 import { castOf, saidIn, turnsOf, type Turn } from './speakers.ts';
-import { sentencesIn } from './speech.ts';
+import { sentencesIn, speakable } from './speech.ts';
 
 /** What somebody can ask about a passage. */
 export const NOTE_KINDS = ['explain', 'examples', 'rephrase', 'question'] as const;
@@ -65,6 +65,9 @@ export type Gloss = {
 	/** Somebody has marked just these words, which says nothing about each of them. */
 	asMarked?: boolean;
 };
+
+/** How somebody says what comes next, see `isTone`. Kept beside the page and never shown. */
+export type Cue = { start: number; tone: string };
 
 /** A piece of a paragraph; everything that is not a word is there too. */
 export type Token = {
@@ -169,22 +172,46 @@ export function sentenceAt({ start, text, turn }: Paragraph, place: number, lang
 export type Passage = { start: number; text: string };
 
 /** A sentence of a page as it is read aloud, and who says it. Nobody, for what is only told. */
-export type Told = Passage & { speaker: string; voice: Voice };
+export type Told = Passage & { speaker: string; voice: Voice; tone?: string; toneAt?: number };
 
 /** What is read aloud of a page, sentence by sentence. A voice says who speaks, so the names are left out. */
-export function toldIn(paragraphs: Paragraph[], speakers: string[], language: string): Told[] {
+export function toldIn(paragraphs: Paragraph[], speakers: string[], language: string, cues: Cue[] = []): Told[] {
 	const voiceOf = castOf(speakers, language);
-	return paragraphs.flatMap(({ start, text, turn }) => {
+	const told = paragraphs.flatMap(({ start, text, turn }) => {
 		const speaker = turn ? text.slice(0, turn.name) : '';
 		const from = turn?.speech ?? 0;
 		const voice = voiceOf(speaker || null);
-		return sentencesIn(text.slice(from), language).map((sentence) => ({
+		return sentencesIn(text.slice(from), language).map((sentence): Told => ({
 			text: sentence.text,
 			start: start + from + sentence.start,
 			speaker,
 			voice
 		}));
 	});
+	for (const cue of cues) act(told, paragraphs, cue);
+	return told;
+}
+
+/** Longer than that nobody speaks in one breath. */
+const SPEECH_LENGTH = 220;
+
+/** Gives a line its tone, together with the rest of what they say there, or that would sound like somebody else. */
+function act(told: Told[], paragraphs: Paragraph[], { start, tone }: Cue) {
+	const index = toldAt(told, start);
+	const line = told[index];
+	const paragraph = paragraphs.findLast((one) => one.start <= (line?.start ?? -1));
+	const endOf = (one: Passage) => one.start + one.text.length;
+	// One for each is enough, and behind the last one there is nothing left to say.
+	if (!line || !paragraph || line.tone || endOf(line) <= start) return;
+	const isSaidThere = ([from, to]: [number, number]) =>
+		paragraph.start + from < endOf(line) && paragraph.start + to > start;
+	const said = paragraph.turn ? paragraph.text.length : saidIn(paragraph.text).find(isSaidThere)?.[1];
+	const end = Math.min(paragraph.start + (said ?? 0), line.start + SPEECH_LENGTH);
+	const rest = told.slice(index + 1).findIndex((one) => one.start >= end || endOf(one) > line.start + SPEECH_LENGTH);
+	const last = told.splice(index + 1, rest < 0 ? Infinity : rest).at(-1);
+	const text = last ? paragraph.text.slice(line.start - paragraph.start, endOf(last) - paragraph.start) : line.text;
+	const toneAt = speakable(line.text.slice(0, Math.max(0, start - line.start))).length;
+	told[index] = { ...line, text, tone, ...(toneAt && { toneAt }) };
 }
 
 /** Which sentence a place on the page is in, or else the next one, as in front of what somebody says. */

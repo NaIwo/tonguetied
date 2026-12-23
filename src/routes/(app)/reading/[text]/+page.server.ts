@@ -150,6 +150,7 @@ async function describePage(learner: Learner, page: TextPage) {
 		body: page.body,
 		paragraphs,
 		glosses: page.glosses,
+		tones: page.tones,
 		isExplained: page.isExplained,
 		glossing,
 		glossFailure: lastFailure(glossJob(page.id)),

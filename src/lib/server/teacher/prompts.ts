@@ -2,6 +2,7 @@ import type { Aloud, InWriting } from '../../corrections.ts';
 import type { TeacherStyle } from '../../teacher-styles.ts';
 import { explainedIn, type Learner } from '../learner.ts';
 import type { Guidance } from '../path.ts';
+import { toneRules } from '../tones.ts';
 
 function languageRules({ level, native, learning }: Learner) {
 	const [N, L] = [native.name, learning.name];
@@ -168,6 +169,17 @@ export function notesFor(
 	].filter(Boolean);
 	return notes.length ? `[For this message only. ${notes.join('\n')}]` : '';
 }
+
+/** Goes along with what is said aloud, for those whose voice can act. */
+export const toneNote = ({ level, teacherStyle }: Pick<Learner, 'level' | 'teacherStyle'>) =>
+	`[How you say it. Your voice can act. When they have told you something sad, funny, surprising or annoying, your first sentence reacts to it, and one hears that you mean it: write a cue for that sentence on a line of its own right before <reply>, <tone>amused</tone>. To everything else there is none, and that is most of the time. Never write a cue inside of <reply>.
+${toneRules(level)}
+- It fits who you are and what they have just told you. ${ACTS[teacherStyle]} Never sigh or laugh about a mistake, or about how somebody speaks.]`;
+const ACTS: Record<TeacherStyle, string> = {
+	warm: 'You are moved, curious or glad with them, and quietly so.',
+	cheeky: 'You are dry, mock offended or amused, and in earnest when they are not well.',
+	direct: 'You hardly ever need one.'
+};
 
 /** Some of these at random, so that the greeting is not the same every day. */
 const PLACES = [

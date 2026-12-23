@@ -2,6 +2,7 @@ import type { ClipForm, Line } from '../../listening.ts';
 import type { Level } from '../../levels.ts';
 import { explainedIn, type Learner } from '../learner.ts';
 import { notTheOwner, WEB_RULES } from '../teacher/prompts.ts';
+import { toneRules } from '../tones.ts';
 import { SPARE, type Plan } from './plan.ts';
 
 const FORMS: Record<ClipForm, string> = {
@@ -23,7 +24,7 @@ const SPEECH: Record<Level, string> = {
 
 const isBeginner = ({ level }: Learner) => level === 'A1' || level === 'A2';
 
-export function clipPrompt(learner: Learner, web = false) {
+export function clipPrompt(learner: Learner, web = false, hasTones = false) {
 	const { learning, native, level } = learner;
 	const [L, N, E] = [learning.name, native.name, explainedIn(learner).name];
 	return `You write something to listen to for one person who is learning ${L} at level ${level} (CEFR), and exercises about it. Voices read it out. The learner hears it and does not see it.
@@ -51,12 +52,16 @@ The app plays it line by line while you write and the learner is waiting, so do 
 "plot": who wants what and what changes, in one English sentence.
 "title": two to five ${L} words for the occasion, such as "At the baker's". "situation": what somebody passing by would know, who talks to whom and where, in one ${E} sentence of at most ten words. Neither says what anybody wants, what happens or how it ends, as that is asked later: "At the station" and not "A late train". "voice": "woman" or "man".
 
-2. The script, a line for every turn: {"n":1,"who":…,"text":…,"spoken":…,"meaning":…}
+2. The script, a line for every turn: {"n":1,"who":…,"text":…,${hasTones ? '"tone":…,' : ''}"spoken":…,"meaning":…}
 "n" counts from 1. "who" is a name from "speakers". "text" has one to three sentences, 4 to 25 words, and a few lines in the middle have at most 12. No line that is only "Yes." or a name, and never several sentences of one or two words in a row, as the voice swallows them. A long turn becomes several lines of the same person.
-"spoken": only when "text" has digits, an abbreviation or a symbol: the whole line again with those in words, the way it is read aloud. Leave it out in all other lines, also when their numbers are words already.
+${hasTones ? `"tone": a cue for the voice, only in the few lines that need one, see below. Leave it out in all others.
+` : ''}"spoken": only when "text" has digits, an abbreviation or a symbol: the whole line again with those in words, the way it is read aloud. Leave it out in all other lines, also when their numbers are words already.
 "meaning": the line in natural ${N}, from the first line on.
 
-3. The exercises, in the order in which they are asked for. "line" is the "n" of the line that has the answer. "can" is the number of the can-do of the unit it shows; leave it out if there is no unit or none fits.
+${hasTones ? `${toneRules(level)}
+- No question is ever about how somebody sounds, as not everybody hears it.
+
+` : ''}3. The exercises, in the order in which they are asked for. "line" is the "n" of the line that has the answer. "can" is the number of the can-do of the unit it shows; leave it out if there is no unit or none fits.
 
 {"three":[…,…,…],"why":[…,…,…],"ask":[[question,1,line],[question,3,line]],"can":1}
 Three things from the recording and questions about them. The app picks one of the questions and offers all three as answers. An example about another recording, in English; yours are all in ${E}, also the questions:
