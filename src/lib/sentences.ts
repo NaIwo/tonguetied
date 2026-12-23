@@ -23,7 +23,8 @@ const INITIAL = /^(?:\p{Lu}|[abdhioprsuvz])$/u;
 const COUNTED = /(?:^|\s)\d{1,2}\.\s*$/;
 const COUNTS = new Set(['de', 'pl', 'cs', 'da', 'fi', 'hu', 'nb', 'no', 'sk', 'sl', 'hr', 'tr']);
 
-function isShortened(text: string, language: string) {
+/** Whether a text ends with a dot that is no full stop. */
+export function isShortened(text: string, language: string) {
 	const last = LAST.exec(text.slice(-30))?.[1];
 	if (last) return INITIAL.test(last) || Boolean(KNOWN[language]?.has(last));
 	return COUNTS.has(language) && COUNTED.test(text.slice(-10));

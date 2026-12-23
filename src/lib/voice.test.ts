@@ -122,6 +122,49 @@ it('buys the next line only when this one is nearly over', () => {
 	expect(fetched).toEqual(['dos']);
 });
 
+it('finds out when the words are said, but only while somebody follows them', async () => {
+	setUp();
+	const asked: [string, unknown][] = [];
+	vi.stubGlobal('fetch', async (url: string, { headers }: RequestInit = {}) => {
+		asked.push([new URL(url, 'http://x').searchParams.get('text') ?? '', headers]);
+		return new Response('a sound');
+	});
+	const sound = { duration: 2, sampleRate: 1000, getChannelData: () => new Float32Array(2000).fill(0.5) };
+	vi.stubGlobal('OfflineAudioContext', class { decodeAudioData = async () => sound; });
+	const begin = async (duration = 2) => {
+		FakeAudio.last.duration = duration;
+		FakeAudio.last.begin();
+		await vi.advanceTimersByTimeAsync(1);
+	};
+	const lines = [es('uno'), es('dos'), es('tres'), es('cuatro')];
+	player.play(lines);
+	await begin();
+	expect(player.timing).toBeNull();
+	expect(asked).toEqual([['dos', undefined]]);
+
+	const stop = player.watchWords();
+	await vi.advanceTimersByTimeAsync(1);
+	// It must not be bought again if it is not there any more.
+	expect(asked.at(-1)).toEqual(['uno', { 'X-Kept': 'only' }]);
+	expect(player.timing).toMatchObject({ loudness: { step: 0.01 } });
+	player.play(lines, 1);
+	expect(player.timing).toBeNull();
+	await begin();
+	expect(player.timing).not.toBeNull();
+	// This one is known already, as it was made ahead of time.
+	asked.length = 0;
+	player.play(lines, 2);
+	await begin();
+	expect(player.timing).not.toBeNull();
+	expect(asked).toEqual([['cuatro', undefined]]);
+	// Another sound has come instead of the one that is on.
+	player.play(lines, 3);
+	await begin(5);
+	expect(player.timing).toBeNull();
+	stop();
+	player.stop();
+});
+
 it('goes on where it was paused', () => {
 	setUp();
 	player.play([es('uno'), es('dos')]);

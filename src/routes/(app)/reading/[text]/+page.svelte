@@ -37,6 +37,7 @@
 	import { TERM_MAX } from '#lib/words.ts';
 	import type { PageProps } from './$types';
 	import Answer from './Answer.svelte';
+	import Paper from './Paper.svelte';
 	import Passages from './Passages.svelte';
 	import Sheet from './Sheet.svelte';
 	import Words from './Words.svelte';
@@ -138,9 +139,11 @@
 
 	const tape = new Tape();
 	/** What is read aloud of the page. */
-	const told = $derived(page ? toldIn(page.paragraphs, data.speakers, lang, page.tones) : []);
-	// Every form sent brings the same page again, which must not stop anything.
+	// Every form sent brings the same page again, which must not stop anything, nor count its lines anew.
 	const body = $derived(page && `${page.number} ${page.body}`);
+	const told = $derived(
+		body ? untrack(() => (page ? toldIn(page.paragraphs, data.speakers, lang, page.tones) : [])) : []
+	);
 	$effect(() => {
 		if (body) untrack(() => tape.change(told.map(({ text, voice, tone, toneAt }) => ({ text, voice, tone, toneAt, language: lang }))));
 	});
@@ -397,6 +400,7 @@
 	back={{ href: '/reading', name: 'Reading' }}
 	narrow
 	filled={page !== null}
+	untitled={page !== null || Boolean(isWriting)}
 >
 	{#snippet actions()}
 		{#if page}
@@ -429,6 +433,7 @@
 
 	{#if !page}
 		{#if data.writing}
+			<Paper {title} titleLang={liveText?.title ? lang : undefined} character={data.character} isOpen>
 			{#if data.about && !liveText}<p class="about" dir="auto">{data.about}</p>{/if}
 			<div class={['draft', { opening: opensLikeABook(draft) }]} {lang} dir={data.learning.rtl ? 'rtl' : 'ltr'} aria-busy="true">
 				{#each draft as { start, text, turn, tokens } (start)}
@@ -444,6 +449,7 @@
 				<Bubble author="teacher" typing />
 			</div>
 			{#if liveText?.isSearching}<p class="muted">Looking it up…</p>{/if}
+			</Paper>
 		{:else}
 			<Failure reason={form?.textError ?? data.failure ?? 'It was interrupted.'}>
 				{#if data.canRetry}
@@ -459,8 +465,19 @@
 			</Failure>
 		{/if}
 	{:else}
+		{#snippet hint()}
+			{#if isNew}<p class={{ hint: true, learnt: isLearnt }}>Tap a word or mark a phrase.</p>{/if}
+		{/snippet}
+		<Paper
+			{hint}
+			title={data.title}
+			titleLang={lang}
+			character={data.character}
+			isReading={tape.isOn}
+			number={page.number}
+			pages={page.pages}
+		>
 		{#if data.about && page.number === 1}<p class="about" dir="auto">{data.about}</p>{/if}
-		{#if isNew}<p class={{ muted: true, learnt: isLearnt }}>Tap a word or mark a phrase.</p>{/if}
 		<Passages
 			body={page.body}
 			paragraphs={page.paragraphs}
@@ -478,6 +495,7 @@
 		/>
 
 		{#if page.number === page.pages}<Sources sources={data.sources} />{/if}
+		</Paper>
 
 		{#if isOver}
 			{const more = $derived(data.more)}
@@ -703,6 +721,11 @@
 		.on-phone {
 			display: none;
 		}
+	}
+
+	.hint {
+		padding-bottom: 0.6rem;
+		color: var(--muted);
 	}
 
 	.learnt {

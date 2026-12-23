@@ -2,6 +2,7 @@
 	// The text of a page. A tap on a word points at it, and so does marking a passage. With the
 	// keyboard: arrows go from word to word, Shift with them marks several, Enter opens.
 	import { onMount, tick } from 'svelte';
+	import Following from '#lib/components/Following.svelte';
 	import { bringIntoView, noticeScrolling } from '#lib/in-view.ts';
 	import { QUOTE_MAX, type Paragraph, type Passage, type Token } from '#lib/reading.ts';
 	import type { WordLevel } from '#lib/words.ts';
@@ -194,10 +195,20 @@
 			></svelte:element
 		>
 	{/each}
+	{#if told}
+		{const paragraph = $derived(paragraphs.findLast(({ start }) => start <= told.start))}
+		<Following
+			text={told.text}
+			language={lang}
+			inside={element?.querySelector(`[data-start="${paragraph?.start}"]`) ?? undefined}
+			start={told.start - (paragraph?.start ?? 0)}
+		/>
+	{/if}
 </div>
 
 <style>
 	.text {
+		position: relative;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1em;

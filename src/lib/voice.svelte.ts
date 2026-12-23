@@ -1,8 +1,10 @@
 // Plays lines one after another. There is one player for the whole app, so that whatever starts
 // stops what played before. The first line has to be played from a tap: phones allow nothing else.
+import { untrack } from 'svelte';
 import type { Voice } from './listening.ts';
 import { sentencesOf } from './sentences.ts';
 import { addressOf, NATURAL_LANGUAGES, SPOKEN_LANGUAGES, type Spoken } from './speech.ts';
+import { loudnessOf, type Timing } from './timing.ts';
 import { writeWav } from './wav.ts';
 
 /** `failed` if neither the voices of the app nor those of the browser could read the line. */
@@ -20,6 +22,9 @@ const SKIP = 250;
 const ALONE = 30 * 60_000;
 /** How long the voices of the app are left alone after they have not answered. */
 const REST = 60_000;
+
+/** What differs by more seconds than this is not the sound that is on. */
+const OTHER_SOUND = 0.25;
 
 type SetUp = { speed: number; isUp: boolean; isNatural?: boolean; tag?: string; narrator?: Voice };
 
@@ -43,6 +48,10 @@ class Player {
 	#tag = '';
 	/** Who reads what nobody in particular says. */
 	#narrator: Voice = 'woman';
+	/** How the words of the line that is on lie in its sound. Null until that is known, or if nobody asks. */
+	timing = $state.raw<Timing | null>(null);
+	/** How many want to know. */
+	#followers = 0;
 	/** Called whenever a sound of the app has come, or has not. */
 	onanswer = () => {};
 	/** Languages the browser has voices for. Empty on the server and without JavaScript. */
@@ -205,6 +214,7 @@ class Player {
 		const line = this.lines[index];
 		if (!line) return this.#end();
 		const turn = ++this.#turn;
+		this.timing = null;
 		this.index = index;
 		this.state = 'waiting';
 		this.#isStandIn = this.#isSkipping = false;
@@ -230,6 +240,7 @@ class Player {
 			if (turn !== this.#turn || audio.paused) return;
 			this.state = 'playing';
 			prepare();
+			void this.#measure();
 			if (!line.take) this.onanswer();
 		};
 		audio.onwaiting = () => {
@@ -250,6 +261,46 @@ class Player {
 		audio.src = this.#addressOf(line);
 		this.#setRate();
 		this.#run(audio, turn);
+	}
+
+	/** Has it find out when the words are said, for as long as somebody follows them. Call it in an effect. */
+	watchWords() {
+		this.#followers++;
+		untrack(() => void this.#measure());
+		return () => this.#followers--;
+	}
+	/** How far the line is, in seconds. */
+	get time() {
+		return this.#isStandIn ? 0 : (this.#audio?.currentTime ?? 0);
+	}
+
+	/** The sounds that were listened to last, by their address: how long they are, and their words. */
+	#measured = new Map<string, { seconds: number; timing: Timing }>();
+	/** Finds out when the words of the line that is on are said. */
+	async #measure() {
+		const [turn, audio, line] = [this.#turn, this.#audio, this.lines[this.index]];
+		if (!this.#followers || this.timing || this.#isStandIn || !audio || !line || this.state !== 'playing') return;
+		const address = this.#addressOf(line);
+		try {
+			// It has just been answered. Whatever would have to be bought now is another sound.
+			if (!this.#measured.has(address))
+				await this.#listenTo(address, await fetch(address, { cache: 'force-cache', headers: { 'X-Kept': 'only' } }));
+		} catch {
+			// The sentence is still marked, just not each word of it.
+		}
+		const heard = this.#measured.get(address);
+		if (turn !== this.#turn || !heard) return;
+		if (Math.abs(heard.seconds - audio.duration) < OTHER_SOUND) this.timing = heard.timing;
+	}
+	/** As fast as it can, and without being heard. */
+	async #listenTo(address: string, response: Response) {
+		if (!response.ok) return;
+		const starts = response.headers.get('X-Words')?.split(' ').map(Number);
+		const sound = await new OfflineAudioContext(1, 1, 44_100).decodeAudioData(await response.arrayBuffer());
+		const loudness = loudnessOf(sound.getChannelData(0), sound.sampleRate);
+		// This line and the next one are all that is needed.
+		for (const old of [...this.#measured.keys()].slice(0, -2)) this.#measured.delete(old);
+		this.#measured.set(address, { seconds: sound.duration, timing: starts ? { starts } : { loudness } });
 	}
 
 	get #people() {
@@ -288,8 +339,11 @@ class Player {
 		if (!line || line.take || this.#next || this.#prepared === this.#turn) return;
 		this.#prepared = this.#turn;
 		this.#next = new AbortController();
-		fetch(this.#addressOf(line), { signal: this.#next.signal })
-			.then((response) => response.arrayBuffer())
+		const address = this.#addressOf(line);
+		fetch(address, { signal: this.#next.signal })
+			.then(async (response) => {
+				await (this.#followers ? this.#listenTo(address, response) : response.arrayBuffer());
+			})
 			.catch(() => {})
 			.finally(() => (this.#next = null));
 	}
@@ -305,12 +359,16 @@ class Player {
 		speechSynthesis.cancel();
 		// Long ones break off in some browsers.
 		const sentences = sentencesOf(line.text, line.language);
-		sentences.forEach(({ segment }, index) => {
+		sentences.forEach(({ segment, index: from }, index) => {
 			const utterance = new SpeechSynthesisUtterance(segment);
 			utterance.lang = accentOf(line.language);
 			utterance.rate = this.#speed / 100;
 			utterance.onstart = () => {
 				if (turn === this.#turn) this.state = 'playing';
+			};
+			// Some voices say where they are.
+			utterance.onboundary = ({ charIndex }) => {
+				if (turn === this.#turn) this.timing = { at: from + charIndex };
 			};
 			if (index === sentences.length - 1) utterance.onend = () => this.#goOn(turn);
 			utterance.onerror = () => {

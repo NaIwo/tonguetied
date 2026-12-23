@@ -16,7 +16,9 @@ export async function answerWith(line: Spoken, { userId, request, isKnown, cachi
 	// A link on another page must not make anybody pay. Browsers say where they were asked, unless
 	// the connection is not encrypted.
 	const site = request.headers.get('sec-fetch-site');
-	const mayBuy = site ? site === 'same-origin' : isKnown;
+	const isOurs = site ? site === 'same-origin' : isKnown;
+	// To find out when its words are said, a page asks for a sound once more.
+	const mayBuy = isOurs && !request.headers.has('x-kept');
 	const heard = await soundOf(userId, line, mayBuy);
 	if (heard === 'busy') error(429, 'Too Many Requests');
 	if (heard === 'silent') error(503, 'Service Unavailable');
