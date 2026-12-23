@@ -323,7 +323,7 @@ test('words and questions in a lesson', async ({ page }) => {
 
 test('deleting a lesson, a language and the account', async ({ page }) => {
 	await setUp(page);
-	await page.getByRole('textbox', { name: 'Message' }).fill('Hola');
+	await page.getByRole('textbox', { name: 'Your message' }).fill('Hola');
 	await page.getByRole('button', { name: 'Send' }).tap();
 	await expect(page.getByText('there', { exact: false }).first()).toBeVisible();
 	await page.getByLabel('This lesson').tap();

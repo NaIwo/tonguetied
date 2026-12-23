@@ -113,13 +113,6 @@
       "when": 1798012882414,
       "tag": "0015_sounds",
       "breakpoints": true
-    },
-    {
-      "idx": 16,
-      "version": "7",
-      "when": 1798013217586,
-      "tag": "0016_reviews_by_day",
-      "breakpoints": true
     }
   ]
 }
