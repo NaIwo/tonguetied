@@ -19,6 +19,7 @@ import { answerExercise, exercisesOf, finishRound, readRound, type Round, type S
 import { judgeAnswer } from '#lib/server/practice/writer.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
+import { nextStep } from '#lib/server/ways.ts';
 import { getVoice } from '#lib/server/voice/voice.ts';
 import { findSaved } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
@@ -87,6 +88,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		/** The one that was asked for, or the first one that is left. */
 		number: isThere ? wanted : (open[0]?.number ?? null),
 		isOpen,
+		next: lines.length ? await nextStep(learner, 'listening') : null,
 		wantsTranscript: url.searchParams.has('transcript'),
 		words: isOpen ? await wordsIn(learner, clip) : [],
 		writing: lines.length ? null : writing,
@@ -168,8 +170,7 @@ export const actions: Actions = {
 		const saveError = textError(term, TERM_MAX, 'a word');
 		if (saveError) return fail(400, { saveError });
 		const context = clip.lines[Number(field(data, 'line'))]?.text ?? '';
-		if ((await saveFound(learner, [{ term, context }])) === null)
-			return fail(429, { saveError: TOO_MANY_REQUESTS });
+		await saveFound(learner, [{ term, context }]);
 	},
 
 	delete: async ({ locals, params }) => {

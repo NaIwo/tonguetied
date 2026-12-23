@@ -139,7 +139,10 @@ describe('a round', () => {
 		expect(await unfinishedRound(sam.courseId)).toBeNull();
 		const round = await newRound([gap('soy'), gap('soy')]);
 		await answerExercise(round, 1, 'soy');
-		expect(await unfinishedRound(sam.courseId)).toEqual({ id: round.id, title: 'About me', done: 1, total: 2 });
+		expect(await unfinishedRound(sam.courseId)).toEqual({
+			...{ id: round.id, title: 'About me', done: 1, total: 2 },
+			...{ unit: 'about-me', usedAt: expect.any(Date) }
+		});
 		const other = await newRound([gap('soy')]);
 		await answerExercise(other, 1, 'soy');
 		expect(await unfinishedRound(sam.courseId)).toBeNull();

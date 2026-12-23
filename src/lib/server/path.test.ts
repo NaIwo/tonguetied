@@ -10,11 +10,13 @@ import {
 	recordEvidence,
 	setFollowPath,
 	setUnitState,
+	stateOf,
 	type Evidence
 } from './path.ts';
 import { canDos, clips, courses, lessons, messages, rounds, texts } from './schema.ts';
 import { listOpenLessons } from './teacher/teacher.ts';
-import { getDone, mainWay, nextIn } from './ways.ts';
+import { finishText } from './reading/store.ts';
+import { getDone, mainWay, nextIn, nextStep } from './ways.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -185,7 +187,10 @@ it('knows what has been done in a unit', async () => {
 	const [message] = await say(lesson!.id);
 	const [clip] = await db.insert(clips).values({ courseId, unit, form: 'message' }).returning();
 	await db.insert(rounds).values({ courseId, clipId: clip!.id, mode: 'type', finishedAt: at });
-	await db.insert(texts).values({ courseId, unit, title: 'El gato' });
+	const [text] = await db.insert(texts).values({ courseId, unit, title: 'El gato' }).returning();
+	// Having got a text is not having read it.
+	expect((await getDone(courseId, unit)).reading).toBeNull();
+	await finishText(text!.id);
 	const done = await getDone(courseId, unit);
 	expect(done).toMatchObject({ practice: null, listening: at, reading: expect.any(Date) });
 	expect(done.lesson).toEqual(expect.any(Date));
@@ -198,6 +203,30 @@ it('knows what has been done in a unit', async () => {
 	await say(left!.id, new Date(Date.now() - DAY));
 	expect((await nextIn(courseId, unit)).openLesson).toBeNull();
 	expect((await listOpenLessons(courseId)).map(({ isAnswered }) => isAnswered)).toEqual([false]);
+});
+
+it('leads on from what is over', async () => {
+	const learner = await newLearner('path-leads');
+	const step = { unit: 'first-words', openLesson: null };
+	expect(await nextStep(learner)).toEqual({ ...step, way: 'lesson' });
+	expect(await nextStep(learner, 'lesson')).toEqual({ ...step, way: 'practice' });
+	expect(await nextStep(learner, 'practice')).toEqual({ ...step, way: 'lesson' });
+	// They are still in the middle of it, but have just done something else.
+	const [lesson] = await db
+		.insert(lessons)
+		.values({ courseId: learner.courseId, unit: 'first-words' })
+		.returning();
+	expect(await nextStep(learner, 'reading')).toEqual({ ...step, way: 'lesson', openLesson: lesson!.id });
+	expect(await nextStep({ ...learner, followPath: false })).toBeNull();
+});
+
+it('tells what has gone well once from what is sure', async () => {
+	const learner = await newLearner('path-begun');
+	await recordEvidence(learner.courseId, [wrote(0), { ...wrote(1), right: false }], Date.now() - DAY);
+	expect(await getPath(learner)).toMatchObject({ shown: [], begun: [0] });
+	await recordEvidence(learner.courseId, [wrote(0)]);
+	const { shown, begun } = await getPath(learner);
+	expect([0, 1].map((can) => stateOf(can, shown, begun))).toEqual(['shown', 'open']);
 });
 
 it('leads through a unit, and then has them talk and practise in turns', () => {

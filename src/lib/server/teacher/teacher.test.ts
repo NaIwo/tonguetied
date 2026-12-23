@@ -33,6 +33,7 @@ import {
 	createLesson,
 	findLesson,
 	getLesson,
+	dropIdea,
 	getOpening,
 	listLessons,
 	listMessages,
@@ -262,12 +263,26 @@ it('makes one lesson of the same message sent twice', async () => {
 	expect((await listMessages(twice[0]!)).filter(({ text }) => text === 'Hola')).toHaveLength(1);
 });
 
+it('leaves the greeting for the unit when a lesson is about something else', async () => {
+	const learner = await newLearner();
+	await greet(learner);
+	const id = await startLesson(learner.courseId, 'Football');
+	await jobFinished(lessonJob(id));
+	expect((await listMessages(id)).map(({ author }) => author)).toEqual(['learner', 'teacher']);
+	expect(await getOpening(learner.courseId)).not.toBeNull();
+	await dropIdea(learner.courseId, 'Food');
+	expect((await getOpening(learner.courseId))?.ideas).not.toContain('Food');
+});
+
 it('uses an opening once', async () => {
 	const learner = await newLearner();
 	await greet(learner);
 	const { id } = await createLesson(learner.courseId);
 	expect(await listMessages(id)).toHaveLength(1);
 	expect(await getOpening(learner.courseId)).toBeNull();
+	// Pressed again, it is the one that waits for an answer.
+	expect((await createLesson(learner.courseId)).id).toBe(id);
+	await send(id, 'Hola');
 	const { id: next } = await createLesson(learner.courseId);
 	expect(await listMessages(next)).toEqual([]);
 });

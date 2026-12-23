@@ -1,90 +1,52 @@
 <script lang="ts">
+	import Beginning from '#lib/components/Beginning.svelte';
+	import Earlier from '#lib/components/Earlier.svelte';
+	import JobWatcher from '#lib/components/JobWatcher.svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
-	import { withoutMarks } from '#lib/reading.ts';
+	import Segments from '#lib/components/Segments.svelte';
+	import { ABOUT_MAX, LENGTH_NAMES, type Length } from '#lib/reading.ts';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
-	const date = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
+	const LENGTHS = Object.entries(LENGTH_NAMES) as [Length, string][];
 </script>
 
 <svelte:head>
 	<title>Reading – Tonguetied</title>
 </svelte:head>
 
+<JobWatcher job={data.ideasJob} url="/reading/events" />
+
 <Page title="Reading">
-	{#snippet actions()}<a class="button" href="/reading/new">New text</a>{/snippet}
+	{#snippet actions()}
+		<Menu><a class="item" href="/reading/own">Your own text</a></Menu>
+	{/snippet}
 
-	<!-- Opening a text has its words explained, so it must not happen on the way of the mouse. -->
-	<ul class="texts">
-		{#each data.texts as { id, title, opening, position, pages, createdAt } (id)}
-			<li>
-				<a href="/reading/{id}">
-					{#if title}
-						<h2 lang={data.language} dir="auto">{title}</h2>
-						<p lang={data.language} dir="auto">{withoutMarks(opening)}</p>
-					{:else}
-						<h2 class="muted">Not finished</h2>
-					{/if}
-					<small>
-						<time datetime={createdAt.toISOString()}>{date.format(createdAt)}</time>
-						{#if pages > 1}<span>Page {position} of {pages}</span>{/if}
-					</small>
-				</a>
-			</li>
-		{/each}
-	</ul>
+	<Beginning
+		open={data.open && { ...data.open, lang: data.language }}
+		unit={data.unit}
+		otherwise="A surprise"
+		sent={form}
+		max={ABOUT_MAX}
+		ideas={data.ideas}
+		lang={data.explainedIn}
+		isThinking={Boolean(data.ideasJob)}
+	>
+		<Segments
+			name="length"
+			label="Length"
+			hideLabel
+			options={LENGTHS}
+			value={form?.length ?? 'medium'}
+		/>
+	</Beginning>
+
+	<Earlier
+		items={data.earlier}
+		href="/reading"
+		lang={data.language}
+		aboutLang={data.language}
+	/>
 </Page>
-
-<style>
-	.texts {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
-		gap: 1rem;
-	}
-
-	/* A page of a book, with the beginning of the text on it. */
-	a:not(.button) {
-		display: grid;
-		grid-template-rows: auto 1fr auto;
-		gap: 0.6rem;
-		height: 100%;
-		padding: 1.3rem 1.4rem 1.2rem;
-		border-radius: var(--bubble-large);
-		background: var(--surface);
-		font-weight: 400;
-		text-decoration: none;
-		overflow-wrap: anywhere;
-	}
-
-	a:not(.button):hover {
-		background: var(--raised);
-	}
-
-	p {
-		display: -webkit-box;
-		overflow: hidden;
-		color: var(--muted);
-		font-size: 1rem;
-		line-height: 1.5;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 3;
-		line-clamp: 3;
-	}
-
-	small {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: 0 1rem;
-		color: var(--muted);
-	}
-
-	@media (min-width: 40rem) {
-		p {
-			min-height: 6em;
-			-webkit-line-clamp: 4;
-			line-clamp: 4;
-		}
-	}
-</style>

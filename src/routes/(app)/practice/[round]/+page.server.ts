@@ -19,6 +19,7 @@ import { beginRound, judgeAnswer, startRound } from '#lib/server/practice/writer
 import { answerOf } from '#lib/server/practice/written.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
+import { nextStep } from '#lib/server/ways.ts';
 import { findSaved } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
 import { field, textError } from '#lib/validation.ts';
@@ -62,6 +63,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		failure: lastFailure(key),
 		exercises,
 		isOver,
+		next: isOver ? await nextStep(learner, 'practice') : null,
 		words: offered.map((term) => ({ term, isSaved: saved.has(term) })),
 		languages: {
 			learning: learner.learning.code,
@@ -133,7 +135,6 @@ export const actions: Actions = {
 			(one) => one.result && one.exercise.target.word === term
 		);
 		const context = found?.result ? answerOf(found.exercise) : '';
-		const count = await saveFound(learner, [{ term, context }]);
-		if (count === null) return fail(429, { saveError: TOO_MANY_REQUESTS });
+		await saveFound(learner, [{ term, context }]);
 	}
 };

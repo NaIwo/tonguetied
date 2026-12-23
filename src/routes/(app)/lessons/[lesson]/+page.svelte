@@ -9,6 +9,7 @@
 	import LearnerMessage from '#lib/components/LearnerMessage.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Menu from '#lib/components/Menu.svelte';
+	import Onward from '#lib/components/Onward.svelte';
 	import Sources from '#lib/components/Sources.svelte';
 	import type { AsideSoFar } from '#lib/server/teacher/asides.ts';
 	import type { ReplySoFar } from '#lib/server/teacher/reply.ts';
@@ -189,14 +190,18 @@
 			<section class="panel" aria-labelledby="summary-title" data-message="">
 				<h2 id="summary-title" tabindex="-1" data-next {@attach showSummary}>To remember</h2>
 				<div lang={data.lessonLanguage}><Markdown text={data.summary} boldLang={lang} /></div>
-				<div class="buttons">
-					<a class="button" href="/today">New lesson</a>
-					{#if data.toSave}
-						<Form action="?/saveAll">
-							{#snippet children()}<button class="button quiet">Save all to words</button>{/snippet}
-						</Form>
-					{/if}
-				</div>
+				{#if data.toSave}
+					<Form action="?/saveAll">
+						{#snippet children()}<button class="chip">Save all to words</button>{/snippet}
+					</Form>
+				{/if}
+				<Onward next={data.next}>
+					<Form action="/lessons?/start">
+						{#snippet children(pending)}
+							<button class="button quiet">{pending ? 'Starting…' : 'One more'}</button>
+						{/snippet}
+					</Form>
+				</Onward>
 			</section>
 		{/if}
 

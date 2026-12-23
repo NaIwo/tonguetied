@@ -71,10 +71,10 @@ export async function sendMessage(lessonId: string, text: string) {
 	return started;
 }
 
-/** Starts a lesson with a message. */
+/** Starts a lesson with a message. The greeting that is ready is about something else. */
 export const startLesson = (courseId: string, text: string) =>
 	onlyOnce(`lesson ${courseId} ${text}`, async () => {
-		const { id } = await createLesson(courseId);
+		const { id } = await createLesson(courseId, null, false);
 		await sendMessage(id, text);
 		return id;
 	});
@@ -86,13 +86,17 @@ export async function listOpenLessons(courseId: string) {
 	return open.filter(({ id }) => currentJob(lessonJob(id))?.kind !== 'review');
 }
 
-/** Starts the lesson of the unit they are on, with the greeting that is ready or a new one. */
-export async function beginLesson(learner: Learner, unit: Unit) {
+/**
+ * Starts the lesson of the unit they are on, or a free one for those who are on none, with the
+ * greeting that is ready or a new one.
+ */
+export async function beginLesson(learner: Learner, unit: Unit | null) {
 	const { courseId, userId } = learner;
-	const open = (await listOpenLessons(courseId)).find((lesson) => lesson.unit === unit.id);
+	const open = unit && (await listOpenLessons(courseId)).find((lesson) => lesson.unit === unit.id);
 	if (open) return open.id;
 	// The greeting is about the current unit. The button may be from a page that was left open.
-	const { id } = await createLesson(courseId, unit.id, await isStillOn(learner, unit));
+	const isGreeted = !unit || (await isStillOn(learner, unit));
+	const { id } = await createLesson(courseId, unit?.id ?? null, isGreeted);
 	// Over the limit, the page of the lesson offers to try again.
 	if (!(await listMessages(id)).length && claudeLimit.hit(userId)) startReply(id);
 	return id;

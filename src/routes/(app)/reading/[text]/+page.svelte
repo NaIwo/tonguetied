@@ -10,6 +10,7 @@
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Menu from '#lib/components/Menu.svelte';
+	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Sources from '#lib/components/Sources.svelte';
 	import { Glossary, NOTE_NAMES, sentenceAt, withoutMarks, type Gloss, type Passage } from '#lib/reading.ts';
@@ -155,6 +156,8 @@
 	const LEARNT = 'words-can-be-tapped';
 	let hasScript = $state(false);
 	let isNew = $state(false);
+	/** It keeps its room then, or the text would move under the finger. */
+	let isLearnt = $state(false);
 	onMount(() => {
 		hasScript = true;
 		try {
@@ -165,7 +168,7 @@
 	});
 	function learnt() {
 		if (!isNew) return;
-		isNew = false;
+		isLearnt = true;
 		localStorage.setItem(LEARNT, 'yes');
 	}
 
@@ -185,6 +188,7 @@
 
 	afterNavigate(() => {
 		void mark(null);
+		if (isLearnt) isNew = false;
 		lookedUp = [];
 	});
 	/** Once they are saved with the page, the ones from here are not needed. */
@@ -296,7 +300,7 @@
 						{#snippet children()}<button class="button">Try again</button>{/snippet}
 					</Form>
 				{:else}
-					<a class="button" href="/reading/new">Another file</a>
+					<a class="button" href="/reading/own">Another file</a>
 				{/if}
 				<Form action={to('delete')}>
 					{#snippet children()}<button class="button quiet">Delete</button>{/snippet}
@@ -304,7 +308,7 @@
 			</Failure>
 		{/if}
 	{:else}
-		{#if isNew}<p class="muted">Tap a word or mark a phrase.</p>{/if}
+		{#if isNew}<p class={{ muted: true, learnt: isLearnt }}>Tap a word or mark a phrase.</p>{/if}
 		<Passages
 			body={page.body}
 			paragraphs={page.paragraphs}
@@ -317,17 +321,36 @@
 
 		{#if page.number === page.pages}<Sources sources={data.sources} />{/if}
 
-		{#if page.pages > 1}
-			<!-- The page that was loaded last is the one to go on with, so none is loaded ahead. -->
-			<nav aria-label="Pages" data-sveltekit-preload-data="false">
-				{#if page.number > 1}
-					<a class="button quiet" href="/reading/{data.id}?page={page.number - 1}" rel="prev">Back</a>
-				{/if}
-				<span>{page.number} of {page.pages}</span>
-				{#if page.number < page.pages}
-					<a class="button" href="/reading/{data.id}?page={page.number + 1}" rel="next">Next page</a>
-				{/if}
-			</nav>
+		<!-- The page that was loaded last is the one to go on with, so none is loaded ahead. -->
+		<nav aria-label="Pages" data-sveltekit-preload-data="false">
+			{#if page.number > 1}
+				<a class="button quiet" href="/reading/{data.id}?page={page.number - 1}" rel="prev">Back</a>
+			{/if}
+			{#if page.pages > 1}<span>{page.number} of {page.pages}</span>{/if}
+			{#if page.number < page.pages}
+				<a class="button" href="/reading/{data.id}?page={page.number + 1}" rel="next">Next page</a>
+			{:else if !data.isFinished}
+				<Form action={to('finish')}>
+					{#snippet children()}<button class="button">Done</button>{/snippet}
+				</Form>
+			{/if}
+		</nav>
+		{#if data.isFinished && page.number === page.pages}
+			{const more = $derived(data.more)}
+			<section class="ending" aria-labelledby="ending-title">
+				<h2 id="ending-title" tabindex="-1" data-next>Done</h2>
+				<Onward next={data.next}>
+					{#if more}
+						<Form action="/reading?/start">
+							{#snippet children(pending)}
+								<input type="hidden" name="unit" value={more.unit} />
+								<input type="hidden" name="about" value={more.about} />
+								<button class="button quiet">{pending ? 'Starting…' : 'One more'}</button>
+							{/snippet}
+						</Form>
+					{/if}
+				</Onward>
+			</section>
 		{/if}
 
 		{#if form?.textError}<p class="error" role="alert">{form.textError}</p>{/if}
@@ -480,6 +503,23 @@
 		.reader :global(main) {
 			margin-inline: 0;
 		}
+	}
+
+	.learnt {
+		visibility: hidden;
+	}
+
+	.ending {
+		display: grid;
+		gap: 0.75rem;
+	}
+
+	.ending h2 {
+		margin: 0;
+	}
+
+	nav:not(:has(*)) {
+		display: none;
 	}
 
 	.about {

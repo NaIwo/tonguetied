@@ -1,17 +1,16 @@
 <script lang="ts">
 	import Bubble from '#lib/components/Bubble.svelte';
 	import CanDos from '#lib/components/CanDos.svelte';
-	import Composer from '#lib/components/Composer.svelte';
+	import Due from '#lib/components/Due.svelte';
 	import Face from '#lib/components/Face.svelte';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import Ideas from '#lib/components/Ideas.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import UnitWay from '#lib/components/UnitWay.svelte';
-	import { withoutMarks } from '#lib/reading.ts';
+	import { firstOf } from '#lib/today.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -19,9 +18,13 @@
 	/** Always in this order, so that a thumb finds them. */
 	const WAYS = ['lesson', 'practice', 'listening', 'reading'] as const;
 
-	const unit = $derived(data.unit);
-	/** The first idea is the unit, which has a button of its own. */
-	const ideas = $derived(data.opening?.ideas.slice(unit ? 1 : 0) ?? []);
+	const { unit, unfinished, toReview } = $derived(data);
+	const first = $derived(firstOf(data));
+	const main = $derived(unit?.main ?? 'lesson');
+	const openLesson = $derived(unit?.openLesson ?? null);
+	/** It is how the lesson begins, so it is only there when that comes next. */
+	const isGreeting = $derived(main === 'lesson' && !openLesson);
+	const others = $derived(WAYS.filter((way) => way !== main));
 </script>
 
 <svelte:head>
@@ -30,138 +33,154 @@
 
 <JobWatcher job={data.job} url="/today/events" />
 
-<Page title="{data.learning.name} {data.level}">
+<Page title="{data.learning.name} {data.level}" narrow>
 	{#snippet actions()}
 		<a class="round settings" href="/settings" aria-label="Settings"><Icon name="settings" /></a>
 	{/snippet}
 
-	<div class="today">
-		{#if unit}
-			<section class="panel unit" aria-labelledby="unit-title">
-				<a class="where" href="/path">
-					<h2 id="unit-title">{unit.title}</h2>
-					<small>Path{unit.level ? ` ${unit.level},` : ''} {unit.place} of {unit.of}</small>
-					<Icon name="next" />
-				</a>
-				<CanDos can={unit.can} />
-				{#if data.isConnected}
-					<div class="ways">
-						<UnitWay way={unit.main} unit={unit.id} openLesson={unit.openLesson} main />
-						<ul>
-							{#each WAYS.filter((way) => way !== unit.main) as way (way)}
-								<li><UnitWay {way} unit={unit.id} openLesson={unit.openLesson} /></li>
-							{/each}
-						</ul>
-					</div>
-				{/if}
-			</section>
-		{:else if data.nextLevel}
-			<section class="panel unit" aria-labelledby="unit-title">
-				<h2 id="unit-title">Nothing is left in {data.level}</h2>
-				<div class="buttons">
-					<Form action="/path?/next">
-						{#snippet children()}
-							<button class="button" name="level" value={data.nextLevel}>Go on to {data.nextLevel}</button>
-						{/snippet}
-					</Form>
-					<a class="button quiet" href="/path">Path</a>
-				</div>
-			</section>
-		{/if}
+	{#if toReview}
+		<Due count={toReview} />
+	{/if}
 
-		{#if data.toReview}
-			<a class="card review" href="/words/review">
-				<strong>{data.toReview}</strong>
-				<span>{data.toReview === 1 ? 'card' : 'cards'} to review</span>
+	{#if unfinished.length}
+		<section aria-labelledby="open-title">
+			<h2 id="open-title">Go on</h2>
+			<ul class="rows">
+				{#each unfinished as { href, icon, title, lang, detail }, index (href)}
+					<li>
+						<a {href}>
+							<Icon name={icon} />
+							<span class="what">
+								<span {lang} dir="auto">{title}</span>
+								{#if detail}<small>{detail}</small>{/if}
+							</span>
+							{#if first === 'unfinished' && !index}
+								<span class="button">Go on</span>
+							{:else}
+								<span class="arrow"><Icon name="next" /></span>
+							{/if}
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	{#if data.nextLevel}
+		<section class="panel" aria-labelledby="level-title">
+			<h2 id="level-title">Nothing is left in {data.level}</h2>
+			<div class="buttons">
+				<Form action="/path?/next">
+					{#snippet children()}
+						<button
+							class={['button', { quiet: first !== 'level' }]}
+							name="level"
+							value={data.nextLevel}>Go on to {data.nextLevel}</button
+						>
+					{/snippet}
+				</Form>
+				<a class="button quiet" href="/path">Path</a>
+			</div>
+		</section>
+	{/if}
+
+	<section
+		class="panel"
+		aria-labelledby={unit ? 'unit-title' : undefined}
+		aria-label={unit ? undefined : 'Something new'}
+	>
+		{#if unit}
+			<a class="where" href="/path">
+				<h2 id="unit-title">{unit.title}</h2>
+				<small>Path{unit.level ? ` ${unit.level},` : ''} {unit.place} of {unit.of}</small>
 				<Icon name="next" />
 			</a>
-		{:else}
-			<a class="card" href="/words/new{unit ? `?unit=${unit.id}` : ''}">
-				<Icon name="words" />
-				<span>{data.hasWords ? 'New words' : 'Pick your first words'}</span>
-			</a>
+			<CanDos can={unit.can} />
 		{/if}
 
-		<section class="teacher" aria-label="Teacher">
-			<div class="face"><Face character={data.character} talking={Boolean(data.job)} /></div>
-			{#if data.isConnected}
-				<div class={['greeting', { waiting: data.job }]}>
-					{#if data.job}
-						<Bubble author="teacher" typing />
-					{:else if data.opening}
-						<div lang={data.explainedIn}>
-							<Markdown text={data.opening.greeting} boldLang={data.learning.code} />
-						</div>
-					{:else if !data.failure}
-						<strong lang={data.learning.code}>{data.learning.greeting}</strong>
-					{/if}
-				</div>
-				<p class="visually-hidden" role="status">{data.job ? 'The teacher is writing' : ''}</p>
-				{#if !data.opening && data.failure && !data.job}
-					<Failure reason={data.failure}>
-						<Form action="?/retry">
-							{#snippet children()}<button class="chip">Try again</button>{/snippet}
-						</Form>
-					</Failure>
-				{/if}
-				<Composer action="?/start" busy={false} language={data.learning} failed={form} focused={!unit} />
-				{#if ideas.length}
-					<Form action="?/start">
-						{#snippet children()}<Ideas {ideas} name="text" lang={data.explainedIn} />{/snippet}
-					</Form>
-				{:else if data.job}
-					<div class="no-ideas"></div>
-				{/if}
-			{:else}
+		{#if !data.isConnected}
+			<div class="teacher">
+				<Face character={data.character} />
 				<p class="greeting">
 					The cat has my tongue. {data.owner
 						? `Ask ${data.owner} to connect Claude.`
 						: 'Connect Claude and I can talk.'}
 				</p>
-				{#if !data.owner}<a class="button" href="/settings/claude">Connect Claude</a>{/if}
+			</div>
+			{#if !data.owner}
+				<a class={['button', 'wide', { quiet: first !== 'unit' }]} href="/settings/claude">
+					Connect Claude
+				</a>
 			{/if}
-		</section>
-
-		{#if data.text || data.lesson || data.hasLessons}
-			<ul class="rows" aria-label="Go on">
-				{#if data.lesson}
-					<li>
-						<a href="/lessons/{data.lesson.id}">
-							<Icon name="lessons" />
-							<span class="what" lang={data.explainedIn} dir="auto">{data.lesson.title}</span>
-							<small>Go on</small>
-						</a>
-					</li>
+		{:else}
+			{#if isGreeting}
+				<div class="teacher">
+					<Face character={data.character} talking={Boolean(data.job)} />
+					<div class={['greeting', { waiting: data.job }]}>
+						{#if data.job}
+							<Bubble author="teacher" typing />
+						{:else if data.greeting}
+							<div lang={data.explainedIn}>
+								<Markdown text={data.greeting} boldLang={data.learning.code} />
+							</div>
+						{:else}
+							<strong lang={data.learning.code}>{data.learning.greeting}</strong>
+						{/if}
+					</div>
+				</div>
+				<p class="visually-hidden" role="status">{data.job ? 'The teacher is writing' : ''}</p>
+				{#if !data.greeting && data.failure && !data.job}
+					<Failure reason={form?.error ?? data.failure}>
+						<Form action="?/retry">
+							{#snippet children()}<button class="chip">Try again</button>{/snippet}
+						</Form>
+					</Failure>
 				{/if}
-				{#if data.text}
-					{const { id, title, opening, position, pages } = $derived(data.text)}
-					<li>
-						<a href="/reading/{id}">
-							<Icon name="reading" />
-							<span class="what" lang={data.learning.code} dir="auto">
-								{title}
-								<small class="opening">{withoutMarks(opening)}</small>
-							</span>
-							{#if pages > 1}<small>{position} of {pages}</small>{/if}
-						</a>
-					</li>
-				{/if}
-				{#if data.hasLessons}
-					<li class="all">
-						<a href="/lessons"><span class="what">All lessons</span><Icon name="next" /></a>
-					</li>
-				{/if}
-			</ul>
+			{/if}
+			<div class="ways">
+				<UnitWay
+					way={main}
+					unit={unit?.id ?? null}
+					{openLesson}
+					main
+					quiet={first !== 'unit'}
+				/>
+				<ul>
+					{#each others as way (way)}
+						<li><UnitWay {way} unit={unit?.id ?? null} {openLesson} /></li>
+					{/each}
+				</ul>
+			</div>
 		{/if}
-	</div>
+	</section>
+
+	<a class="lessons" href="/lessons">Lessons</a>
 </Page>
 
 <style>
-	.today {
+	section:not(.panel) {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		align-items: start;
-		gap: 0.9rem;
+		gap: 0.6rem;
+	}
+
+	h2 {
+		font-size: 1.3rem;
+	}
+
+	.what {
+		flex: 1 1 6rem;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.what small {
+		display: block;
+	}
+
+	.arrow {
+		display: grid;
+		margin-inline-end: -0.35rem;
+		color: var(--line);
 	}
 
 	.where {
@@ -191,6 +210,26 @@
 		color: var(--text);
 	}
 
+	.teacher {
+		display: grid;
+		grid-template-columns: 2.75rem minmax(0, 1fr);
+		align-items: center;
+		gap: 0.9rem;
+		margin-top: 0.3rem;
+	}
+
+	.greeting {
+		font: 600 1.15rem / 1.35 var(--display);
+		letter-spacing: -0.01em;
+		overflow-wrap: anywhere;
+		text-wrap: pretty;
+	}
+
+	/* About as much room as what is being written will take, so that nothing below it moves. */
+	.waiting {
+		min-height: 5.4em;
+	}
+
 	.ways {
 		display: grid;
 		gap: 0.6rem;
@@ -215,149 +254,15 @@
 		font-size: 1rem;
 	}
 
-	/* The teacher speaks from a bubble as big as the page. */
-	.teacher {
-		display: grid;
-		grid-template-columns: 2.75rem minmax(0, 1fr);
-		align-content: start;
-		gap: 1rem 0.9rem;
-		padding: clamp(1.1rem, 4vw, 1.75rem);
-		border-radius: var(--bubble-large);
-		background: var(--surface);
-	}
-
-
-	.teacher > :global(:not(.face, .greeting)) {
-		grid-column: 1 / -1;
-	}
-
-	.greeting {
-		align-self: center;
-		font: 600 1.15rem / 1.35 var(--display);
-		letter-spacing: -0.01em;
-		overflow-wrap: anywhere;
-		text-wrap: pretty;
-	}
-
-	/* About as much room as what is being written will take, so that nothing below it moves. */
-	.waiting {
-		min-height: 6.75em;
-	}
-
-	.no-ideas {
-		min-height: 6.1rem;
-	}
-
-	.teacher > .button {
+	.lessons {
 		justify-self: start;
-	}
-
-	.card {
-		display: flex;
-		align-items: center;
-		gap: 0.9rem;
-		min-height: 4rem;
-		padding: 0.8rem 1.4rem;
-		border-radius: var(--bubble-large);
-		background: var(--surface);
-		font: 650 1.2rem / 1.3 var(--display);
-		text-decoration: none;
-		overflow-wrap: anywhere;
-	}
-
-	.card:hover {
-		background: var(--raised);
-	}
-
-	.review,
-	.review:hover {
-		background: var(--text);
-		color: var(--ground);
-	}
-
-	.review strong {
-		font-size: 2.6rem;
-		font-weight: 800;
-		line-height: 1;
-		letter-spacing: -0.04em;
-	}
-
-	.review span {
-		flex: 1;
-	}
-
-	.what {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.opening {
-		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	@media (min-width: 64rem) {
 		/* The menu has them. */
 		.settings,
-		.all,
-		.rows:not(:has(li:not(.all))) {
+		.lessons {
 			display: none;
-		}
-
-		.today {
-			grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
-			gap: 1.1rem;
-		}
-
-		.waiting {
-			min-height: 4.05em;
-		}
-
-		.no-ideas {
-			min-height: 2.75rem;
-		}
-
-		.today > section {
-			grid-column: 1;
-			grid-row-end: span 2;
-		}
-
-		.card {
-			grid-area: 1 / 2;
-		}
-
-		.rows {
-			grid-area: 2 / 2 / span 3;
-		}
-
-		.ways {
-			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-		}
-
-		.ways > :global(:is(a, form)) {
-			height: 100%;
-		}
-
-		.ways > :global(form .button) {
-			height: 100%;
-		}
-
-		.review {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
-			gap: 0.2rem;
-			padding-block: 1.25rem;
-		}
-
-		.review strong {
-			font-size: 4.25rem;
-			line-height: 0.9;
-		}
-
-		.review :global(svg) {
-			grid-area: 1 / 2;
 		}
 	}
 </style>

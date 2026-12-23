@@ -2,14 +2,17 @@
 	// What a unit of the path is for, with a mark on what the learner has shown already.
 	import Icon from './Icon.svelte';
 
-	let { can }: { can: { text: string; isShown: boolean }[] } = $props();
+	/** `begun` has gone well before, but not often enough to be sure of it. */
+	type State = 'open' | 'begun' | 'shown';
+	let { can }: { can: { text: string; state: State }[] } = $props();
+	const NAMES: Record<State, string> = { open: '', begun: ', shown once', shown: ', shown' };
 </script>
 
 <ul>
-	{#each can as { text, isShown } (text)}
-		<li class={{ shown: isShown }}>
-			{#if isShown}<Icon name="check" />{:else}<i></i>{/if}
-			<span>{text}{#if isShown}<span class="visually-hidden">, shown</span>{/if}</span>
+	{#each can as { text, state } (text)}
+		<li class={state}>
+			{#if state === 'shown'}<Icon name="check" />{:else}<i></i>{/if}
+			<span>{text}<span class="visually-hidden">{NAMES[state]}</span></span>
 		</li>
 	{/each}
 </ul>
@@ -39,10 +42,15 @@
 
 	i {
 		justify-self: center;
-		width: 0.55rem;
-		height: 0.55rem;
-		margin-top: 0.45em;
+		width: 0.7rem;
+		height: 0.7rem;
+		margin-top: 0.35em;
 		border: 2px solid var(--line);
 		border-radius: 50% 50% 50% 0;
+	}
+
+	.begun i {
+		border-color: var(--text);
+		background: linear-gradient(to top, var(--text) 50%, transparent 50%);
 	}
 </style>

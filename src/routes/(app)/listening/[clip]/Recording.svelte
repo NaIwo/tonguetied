@@ -3,12 +3,14 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import Bubble from '#lib/components/Bubble.svelte';
 	import Exercise from '#lib/components/exercises/Exercise.svelte';
 	import { isWritten } from '#lib/components/exercises/fields.ts';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Menu from '#lib/components/Menu.svelte';
+	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Sources from '#lib/components/Sources.svelte';
 	import { LISTENING_KINDS, type Result } from '#lib/exercises/types.ts';
@@ -134,7 +136,7 @@
 		const line = 'line' in exercise ? data.lines[exercise.line ?? -1]?.text : '';
 		return {
 			...{ number, isQuestion, text: isQuestion ? exercise.question : line },
-			name: isQuestion ? '' : (NAMES.get(kind) ?? 'What to say')
+			name: isQuestion ? '' : (NAMES.get(kind) ?? 'Reply')
 		};
 	}
 
@@ -178,7 +180,7 @@
 		small={exercise !== null}
 	>
 		{#snippet actions()}
-			{#if data.lines.length}
+			{#if data.lines.length || data.writing}
 				{#if exercise && data.exercises.length > 1}
 					<span class="muted">{exercise.number} of {data.exercises.length}</span>
 				{/if}
@@ -213,7 +215,7 @@
 					{#if canStandIn}
 						<button
 							type="button"
-							class="button"
+							class={['button', { quiet: isFinished }]}
 							onclick={() => {
 								localStorage.setItem(STAND_IN, 'yes');
 								standIn();
@@ -262,55 +264,61 @@
 				</p>
 			{/if}
 			{#if data.writing || !data.exercises.length}
-				<ul class="people" aria-hidden="true">
-					{#each names as name (name)}
-						<li class={{ talks: tape.current >= 0 && speakers[tape.current] === name }}>{name}</li>
-					{:else}
-						<li class="nobody"><i></i><i></i><i></i></li>
-					{/each}
-				</ul>
-				{#if live?.isSearching}
-					<p class="muted later">Looking it up…</p>
-				{:else if data.writing && data.wantsExercises}
-					<p class="muted later">The exercises come in a moment.</p>
+				{#if names.length}
+					<ul class="people" aria-hidden="true">
+						{#each names as name (name)}
+							<li class={{ talks: tape.current >= 0 && speakers[tape.current] === name }}>{name}</li>
+						{/each}
+					</ul>
+					{#if data.writing && data.wantsExercises}
+						<p class="muted later">The exercises come in a moment.</p>
+					{/if}
+				{:else}
+					<div class="panel">
+						<Bubble author="teacher" typing />
+						<p>{live?.isSearching ? 'Looking it up…' : 'This takes a minute or two.'}</p>
+					</div>
 				{/if}
 			{/if}
 
-			{#if isFinished && !wrong.length}
-				<h2 tabindex="-1" bind:this={ending}>All correct</h2>
-			{:else if isFinished}
-				<section aria-labelledby="wrong-title">
-					<h2 id="wrong-title" tabindex="-1" bind:this={ending}>Went wrong</h2>
-					<ul class="rows">
-						{#each wrong as { number, isQuestion, text, name } (number)}
-							<li>
-								<a class="about" href="{here}?n={number}">
-									{#if text}
-										<span lang={isQuestion ? explained : lang} dir="auto">{text}</span>
-									{/if}
-									{#if name}<small>{name}</small>{/if}
-								</a>
-							</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
-
 			{#if data.lines.length}
+				{#if isFinished}
+					<h2 tabindex="-1" bind:this={ending}>{wrong.length ? 'Done' : 'All correct'}</h2>
+				{/if}
 				{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
 				{#if form?.clipError}<p class="error" role="alert">{form.clipError}</p>{/if}
-				<div class="buttons">
-					{#if open.length && !isSilent}
-						<a class="button" href="{here}?n={open[0]?.number}">Exercises</a>
-					{/if}
+				{#snippet another()}
 					<Form action="?/another">
 						{#snippet children(pending)}
-							<button class={['button', { quiet: !isFinished }]}>
-								{pending ? 'Starting…' : 'One more'}
-							</button>
+							<button class="button quiet">{pending ? 'Starting…' : 'One more'}</button>
 						{/snippet}
 					</Form>
-				</div>
+				{/snippet}
+				{#if open.length && !isSilent}
+					<div class="buttons">
+						<a class="button" href="{here}?n={open[0]?.number}">Exercises</a>
+						{@render another()}
+					</div>
+				{:else}
+					<Onward next={data.next}>{@render another()}</Onward>
+				{/if}
+				{#if wrong.length && isFinished}
+					<section aria-labelledby="wrong-title">
+						<h2 id="wrong-title">Went wrong</h2>
+						<ul class="rows">
+							{#each wrong as { number, isQuestion, text, name } (number)}
+								<li>
+									<a class="about" href="{here}?n={number}">
+										{#if text}
+											<span lang={isQuestion ? explained : lang} dir="auto">{text}</span>
+										{/if}
+										{#if name}<small>{name}</small>{/if}
+									</a>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
 				{#if data.exercises.length && data.isOpen}
 					<section aria-labelledby="transcript-title">
 						<h2 id="transcript-title">Transcript</h2>
@@ -395,9 +403,9 @@
 		grid-auto-flow: column;
 		place-content: center;
 		gap: 0.4rem;
-		min-width: 8.5rem;
-		min-height: 8.5rem;
-		padding: 1rem 1.25rem;
+		min-width: min(8.5rem, 34vw);
+		min-height: min(8.5rem, 34vw);
+		padding: 1rem;
 		border-radius: 2.6rem 2.6rem 2.6rem 0.4rem;
 		background: var(--surface);
 		color: var(--muted);
@@ -414,28 +422,6 @@
 	.people .talks {
 		background: var(--text);
 		color: var(--ground);
-	}
-
-	@keyframes blink {
-		50% {
-			opacity: 0.25;
-		}
-	}
-
-	.nobody i {
-		width: 0.7rem;
-		height: 0.7rem;
-		border-radius: 50%;
-		background: var(--muted);
-		animation: blink 1.2s infinite;
-	}
-
-	.nobody i:nth-child(2) {
-		animation-delay: 0.2s;
-	}
-
-	.nobody i:nth-child(3) {
-		animation-delay: 0.4s;
 	}
 
 	.later {

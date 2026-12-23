@@ -17,8 +17,9 @@ export const titleOf = ({ title, unit }: Pick<Lesson, 'title' | 'unit'>) =>
 	title ?? findUnit(unit)?.title ?? 'New lesson';
 
 /**
- * Starts a lesson with the opening that is ready, if there is one, and uses it up. A unit has only
- * one lesson that waits for its first answer, however often the button is pressed.
+ * Starts a lesson. If they are to be greeted and an opening is ready, it begins with that and uses it
+ * up. Only one lesson of a unit, or with a greeting, waits for its first answer, however often the
+ * button is pressed.
  */
 export const createLesson = (
 	courseId: string,
@@ -31,14 +32,14 @@ export const createLesson = (
 			.from(courses)
 			.where(eq(courses.id, courseId))
 			.for('update');
-		if (unit) {
+		if (unit || isGreeted) {
 			const [waiting] = await tx
 				.select()
 				.from(lessons)
 				.where(
 					and(
 						eq(lessons.courseId, courseId),
-						eq(lessons.unit, unit),
+						unit ? eq(lessons.unit, unit) : isNull(lessons.unit),
 						notExists(messageThat(byLearner))
 					)
 				)
@@ -64,6 +65,14 @@ export async function getOpening(courseId: string): Promise<Opening | null> {
 	return course?.opening ?? null;
 }
 
+/** An idea is used up once a lesson has begun with it. */
+export async function dropIdea(courseId: string, idea: string) {
+	const opening = await getOpening(courseId);
+	if (!opening?.ideas.includes(idea)) return;
+	const ideas = opening.ideas.filter((one) => one !== idea);
+	await saveOpening(courseId, { ...opening, ideas });
+}
+
 export const saveOpening = (courseId: string, opening: Opening) =>
 	db.update(courses).set({ opening }).where(eq(courses.id, courseId));
 
@@ -84,15 +93,6 @@ export async function findLesson(userId: string, id: string): Promise<Lesson | n
 	return row?.lesson ?? null;
 }
 
-export async function hasLessons(courseId: string) {
-	const some = await db
-		.select({ id: lessons.id })
-		.from(lessons)
-		.where(eq(lessons.courseId, courseId))
-		.limit(1);
-	return some.length > 0;
-}
-
 /** Most recently used first. */
 export async function listLessons(courseId: string) {
 	const rows = await db
@@ -109,7 +109,10 @@ export async function listLessons(courseId: string) {
 		.where(eq(lessons.courseId, courseId))
 		.groupBy(lessons.id)
 		.orderBy(desc(sql`used_at`));
-	return rows.map((row) => ({ id: row.id, title: titleOf(row), usedAt: row.usedAt }));
+	return rows.map((row) => {
+		const [title, unit] = [titleOf(row), findUnit(row.unit)?.title ?? ''];
+		return { id: row.id, title, unit: unit === title ? '' : unit, usedAt: row.usedAt };
+	});
 }
 
 export async function listMessages(lessonId: string): Promise<Message[]> {
@@ -200,12 +203,17 @@ const isUnreviewed = or(isNull(lessons.reviewedUpTo), gt(messages.id, lessons.re
 /** Lessons to go on with, the latest first: written in since `since`, or not answered at all. */
 export async function listLessonsSince(courseId: string, since: Date) {
 	const isAnswered = exists(messageThat(byLearner));
+	const lastMessageAt = db
+		.select({ at: max(messages.createdAt) })
+		.from(messages)
+		.where(eq(messages.lessonId, lessons.id));
 	const rows = await db
 		.select({
 			id: lessons.id,
 			title: lessons.title,
 			unit: lessons.unit,
-			isAnswered: isAnswered.mapWith(Boolean)
+			isAnswered: isAnswered.mapWith(Boolean),
+			usedAt: sql<Date>`coalesce(${lastMessageAt}, ${lessons.createdAt})`.mapWith(lessons.createdAt)
 		})
 		.from(lessons)
 		.where(

@@ -1,11 +1,77 @@
-import { redirect } from '@sveltejs/kit';
-import { listTexts } from '#lib/server/reading/store.ts';
+import { fail, redirect } from '@sveltejs/kit';
+import { ABOUT_MAX, isLength, withoutMarks } from '#lib/reading.ts';
+import { currentJob, onlyOnce } from '#lib/server/jobs.ts';
+import { explainedIn } from '#lib/server/learner.ts';
+import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
+import { unitFor } from '#lib/server/path.ts';
+import { addText, listTexts, unfinishedText } from '#lib/server/reading/store.ts';
+import {
+	dropIdea,
+	ensureIdeas,
+	getIdeas,
+	ideasJob,
+	startWriting
+} from '#lib/server/reading/writer.ts';
+import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
-import type { PageServerLoad } from './$types';
+import { field } from '#lib/validation.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+/** How far they are, if there is more than one page to it. */
+const pageOf = ({ position, pages }: { position: number; pages: number }) =>
+	pages > 1 ? `${position} of ${pages}` : '';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	const { courseId, learning } = await requireLearner(locals);
-	const texts = await listTexts(courseId);
-	if (!texts.length) redirect(303, '/reading/new');
-	return { texts, language: learning.code };
+	const learner = await requireLearner(locals);
+	const { courseId } = learner;
+	await ensureIdeas(learner);
+	const [unit, open, texts, ideas] = await Promise.all([
+		unitFor(learner),
+		unfinishedText(courseId, new Date(0)),
+		listTexts(courseId),
+		getIdeas(courseId)
+	]);
+	return {
+		open: open && {
+			...{ href: `/reading/${open.id}`, title: open.title, detail: pageOf(open) }
+		},
+		unit: unit && { id: unit.id, title: unit.title },
+		explainedIn: explainedIn(learner).code,
+		language: learner.learning.code,
+		ideasJob: currentJob(ideasJob(courseId)),
+		ideas,
+		earlier: texts
+			.filter(({ id }) => id !== open?.id)
+			.map(({ id, title, opening, finishedAt, createdAt, ...text }) => ({
+				...{ id, title, about: withoutMarks(opening), at: createdAt },
+				detail: finishedAt ? '' : pageOf(text)
+			}))
+	};
+};
+
+export const actions: Actions = {
+	start: async ({ request, locals }) => {
+		const learner = await requireLearner(locals);
+		const { courseId, userId } = learner;
+		const data = await readForm(request);
+		const asked = field(data, 'unit');
+		const idea = field(data, 'idea');
+		const about = asked ? '' : (idea || field(data, 'about')).replace(/\s+/g, ' ').trim();
+		const given = field(data, 'length');
+		const length = isLength(given) ? given : 'medium';
+		if ([...about].length > ABOUT_MAX)
+			return fail(400, { about, length, aboutError: `Use at most ${ABOUT_MAX} characters.` });
+		if (!claudeLimit.hit(userId))
+			return fail(429, { about, length, error: TOO_MANY_REQUESTS });
+		if (idea) await dropIdea(courseId, idea);
+		// What they ask for themselves says nothing about the unit they are on.
+		const unit = about ? null : ((await unitFor(learner, asked))?.id ?? null);
+		const wish = { about, length };
+		const id = await onlyOnce(`text ${courseId} ${unit} ${length} ${about}`, async () => {
+			const id = await addText(courseId, wish, unit);
+			startWriting({ id, courseId, request: wish, unit });
+			return id;
+		});
+		redirect(303, `/reading/${id}`);
+	}
 };

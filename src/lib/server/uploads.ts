@@ -3,9 +3,9 @@ import type { RequestEvent } from '@sveltejs/kit';
 const MB = 1024 * 1024;
 
 /** The actions that take files, and how much. The server itself takes up to BODY_SIZE_LIMIT. */
-const UPLOADS: Record<string, { action: string; max: number }> = {
+const UPLOADS: Record<string, { action?: string; max: number }> = {
 	'/(app)/words/anki': { action: '/upload', max: 100 * MB },
-	'/(app)/reading/new': { action: '/import', max: 50 * MB }
+	'/(app)/reading/own': { max: 50 * MB }
 };
 
 /** How long the body of this request may be if it has files in it, or null if none are expected. */
