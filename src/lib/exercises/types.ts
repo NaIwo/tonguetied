@@ -65,6 +65,8 @@ export type Reply = Base & {
 	situation: string;
 	lines: { speaker: string; text: string }[];
 	options: Option[];
+	/** The place of the line it answers, when that is heard. Then `lines` is empty. */
+	line?: number;
 };
 
 /** A sentence with one wrong word: tap it, then put it right. */
