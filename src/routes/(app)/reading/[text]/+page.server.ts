@@ -31,6 +31,7 @@ import {
 import { locate } from '#lib/server/reading/glosses.ts';
 import {
 	ensureGlosses,
+	findMeaning,
 	glossJob,
 	lookUp,
 	noteJob,
@@ -203,6 +204,8 @@ export const actions: Actions = {
 		if (lookError || start < 0) return fail(400, { lookError: lookError ?? 'It is not on this page.' });
 		const known = new Glossary(page.glosses).find(start, quote);
 		if (known) return { gloss: known };
+		const before = await findMeaning(learner, page, { start, text: quote });
+		if (before) return { gloss: before };
 		if (!lookUpLimit.hit(learner.userId)) return fail(429, { lookError: TOO_MANY_REQUESTS });
 		const word = lookUp(learner, page, { start, text: quote });
 		ensureGlosses(learner, text.title, page);

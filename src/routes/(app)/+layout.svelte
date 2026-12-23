@@ -5,8 +5,10 @@
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import SaySheet from '#lib/components/SaySheet.svelte';
 	import { FULL_SCREEN, MODES } from '#lib/modes.ts';
 	import { PROBLEMS } from '#lib/natural.ts';
+	import { say } from '#lib/say.svelte.ts';
 	import { trail } from '#lib/trail.svelte.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { LayoutProps } from './$types';
@@ -44,7 +46,9 @@
 	/** On the page about it, it is written down anyway. */
 	const problem = $derived(page.url.pathname === '/settings/listening' ? null : data.voice.problem);
 	beforeNavigate(({ from, to }) => {
-		if (from?.url.pathname !== to?.url.pathname) player.stop();
+		if (from?.url.pathname === to?.url.pathname) return;
+		player.stop();
+		say.open = null;
 	});
 	// The voices take longer to start than the app.
 	afterNavigate(({ type, from, to }) => {
@@ -111,6 +115,7 @@
 		{/if}
 	</div>
 	<div class="page" id="content" tabindex="-1" bind:this={content}>{@render children()}</div>
+	{#if say.open}<SaySheet {...say.open} />{/if}
 </div>
 
 <style>

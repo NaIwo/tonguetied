@@ -766,6 +766,122 @@ test('who listens to pronunciation', async ({ page }) => {
 	await expect(page.getByText('Have Azure listen')).toBeVisible();
 });
 
+/** Headless browsers have no microphone. This one hums, unless it is to be refused. */
+const hum = () => {
+	const getUserMedia = async () => {
+		if (localStorage.getItem('refused')) throw new DOMException('', 'NotAllowedError');
+		const context = new AudioContext();
+		await context.resume();
+		const [tone, volume] = [context.createOscillator(), context.createGain()];
+		const microphone = context.createMediaStreamDestination();
+		volume.gain.value = 0.3;
+		tone.connect(volume).connect(microphone);
+		tone.start();
+		return microphone.stream;
+	};
+	Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+};
+
+/** Somebody with a microphone and with Azure to listen to them. */
+async function setUpToSpeak(page: Page) {
+	await page.addInitScript(hum);
+	await setUp(page);
+	await page.goto('/practice');
+	await expect(page.getByRole('button', { name: 'Fill the gap' })).toBeVisible();
+	await expect(page.locator('[value=aloud]')).toHaveCount(0);
+	await page.goto('/settings/listening');
+	await page.getByText('Have Azure listen').tap();
+	await page.getByLabel('Azure key', { exact: true }).fill('testgood'.padEnd(32, '0'));
+	await page.getByRole('region', { name: 'Pronunciation' }).getByRole('button', { name: 'Connect' }).tap();
+	await expect(page.getByRole('radio', { name: 'Azure' })).toBeChecked();
+}
+
+async function sayIt(page: Page) {
+	await page.getByRole('button', { name: 'Say it', exact: true }).tap();
+	const done = page.getByRole('button', { name: 'Done', exact: true });
+	await expect(done).toBeInViewport({ ratio: 1 });
+	await page.waitForTimeout(700);
+	await done.tap();
+}
+
+test('saying a word and its example', async ({ page }) => {
+	await setUpToSpeak(page);
+	await page.goto('/words/new');
+	await page.getByRole('textbox', { name: 'Topic' }).fill('food');
+	await page.getByRole('button', { name: 'Find words' }).tap();
+	await page.getByRole('button', { name: 'Make flashcards' }).tap();
+	const answer = page.getByRole('button', { name: 'Show answer' });
+	await expect(answer).toBeVisible();
+	// The other side is still to be guessed.
+	await expect(page.getByRole('button', { name: /^Say it/ })).toHaveCount(0);
+	await answer.tap();
+	await expectComfortable(page);
+
+	const example = page.getByRole('button', { name: 'Say it: Aquí está la palabra1.' });
+	const sheet = page.getByRole('dialog', { name: 'Say it' });
+	await example.tap();
+	await expect(sheet).toBeVisible();
+	await expectComfortable(page);
+	await sayIt(page);
+	await expect(sheet.locator('mark')).toHaveText('está');
+	await expect(sheet.getByText('sounded like [θ], not [s]')).toBeVisible();
+	await expectComfortable(page);
+	await sheet.getByRole('button', { name: 'How do I say it?' }).tap();
+	await expect(sheet.getByText('Roll your tongue in está.')).toBeVisible();
+	await sheet.getByRole('button', { name: 'Hear yourself' }).tap();
+	await expect(sheet.getByRole('button', { name: 'Hear yourself' })).toBeVisible();
+	await sheet.getByRole('button', { name: 'I said it right' }).tap();
+	await expect(sheet.locator('mark')).toHaveCount(0);
+	await sayIt(page);
+	await expect(sheet.getByText('Nothing to correct.')).toBeVisible();
+
+	// The keys that rate a card do nothing in here, and Escape ends a recording first.
+	await page.keyboard.press('3');
+	const microphone = sheet.getByRole('button', { name: 'Say it', exact: true });
+	await microphone.press('Enter');
+	const done = sheet.getByRole('button', { name: 'Done', exact: true });
+	await expect(done).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(done).toHaveCount(0);
+	await expect(sheet).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(sheet).toHaveCount(0);
+	await expect(example).toBeFocused();
+	await expect(page.getByRole('button', { name: /^Good/ })).toBeVisible();
+});
+
+test('exercises to say aloud', async ({ page }) => {
+	await setUpToSpeak(page);
+	await page.goto('/practice');
+	await page.locator('button[value=aloud]').tap();
+	await expect(page.getByText(/^1 of/)).toBeVisible();
+	await expectComfortable(page);
+	await sayIt(page);
+	await expect(page.getByText('Nothing to correct.')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Next' })).toBeInViewport({ ratio: 1 });
+	await expectComfortable(page);
+	await goOn(page);
+	await expect(page.getByText(/^2 of/)).toBeVisible();
+	// The whole of it with one key.
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+	await page.waitForTimeout(700);
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('link', { name: 'Next' })).toBeVisible();
+
+	// Without a microphone nothing is wrong, and one can go on without talking.
+	await goOn(page);
+	await expect(page.getByText(/^3 of/)).toBeVisible();
+	await page.evaluate(() => localStorage.setItem('refused', '1'));
+	await page.getByRole('button', { name: 'Say it', exact: true }).tap();
+	await expect(page.getByRole('alert')).toContainText('microphone');
+	await expect(page.getByText(/^3 of/)).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Can’t talk now' }).tap();
+	await expect(page.getByRole('heading', { name: 'All correct' })).toBeVisible();
+	await expectComfortable(page);
+});
+
 test('a round of exercises', async ({ page }) => {
 	// Every answer is looked at for a moment.
 	test.slow();
@@ -931,6 +1047,7 @@ test.describe('without JavaScript', () => {
 		for (const name of ['Create account', 'Cześć! Polish', '¡Hola! Spanish', 'A1 Beginner'])
 			await page.getByRole('button', { name }).tap();
 		await page.getByRole('button', { name: 'Read' }).tap();
+		await page.waitForURL('**/reading/*');
 		await expect(async () => {
 			await page.reload();
 			await expect(page.getByRole('button', { name: 'Done' })).toBeVisible({ timeout: 500 });

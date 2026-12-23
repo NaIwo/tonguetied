@@ -1,7 +1,8 @@
 // Questions on the side of a lesson. They are answered in a session of their own and kept out of
 // the conversation, so neither the teacher nor the reviews ever see them.
 import { and, asc, eq, lte } from 'drizzle-orm';
-import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
+import { askOnce } from '../answers.ts';
+import { ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
 import { db } from '../db.ts';
 import { startJob } from '../jobs.ts';
 import { learnerOfCourse } from '../learner.ts';
@@ -60,7 +61,12 @@ export const startAside = (lessonId: string, id: string) =>
 			const earlier = all.filter(
 				(one) => one.messageId === aside.messageId && one.id < id && one.answer
 			);
-			const { text, sources } = await askClaude({
+			const lesson = `[The lesson]\n\n${context
+				.slice(-CONTEXT)
+				.map(({ author, text }) => `${author === 'teacher' ? 'Teacher' : 'Learner'}: ${text}`)
+				.join('\n\n')}`;
+			const question = `${aside.quote && `[Marked]\n${aside.quote}\n\n`}[The question]\n${aside.question}`;
+			const request: ClaudeRequest = {
 				user: learner.userId,
 				task: 'aside',
 				model: learner.teacherModel,
@@ -68,22 +74,20 @@ export const startAside = (lessonId: string, id: string) =>
 				once: true,
 				system: asidePrompt(learner),
 				prompt: [
-					`[The lesson]\n\n${context
-						.slice(-CONTEXT)
-						.map(({ author, text }) => `${author === 'teacher' ? 'Teacher' : 'Learner'}: ${text}`)
-						.join('\n\n')}`,
+					lesson,
 					...earlier.map(
 						({ question, answer }) => `[Asked before]\n${question}\n\n[Your answer]\n${answer}`
 					),
-					aside.quote && `[Marked]\n${aside.quote}`,
-					`[The question]\n${aside.question}`
+					question
 				]
 					.filter(Boolean)
 					.join('\n\n'),
 				web: learner.searchesWeb,
 				onSearch: () => report({ id, text: '', isSearching: true }),
 				onText: (text) => report({ id, text })
-			});
+			};
+			const isGood = ({ text }: { text: string }) => Boolean(text.trim());
+			const { text, sources } = await askOnce(courseId, request, isGood, `${lesson}\n\n${question}`);
 			if (!text.trim()) throw new ClaudeError('failed', 'The answer was empty');
 			await db.update(asides).set({ answer: text.trim(), sources }).where(eq(asides.id, id));
 		},

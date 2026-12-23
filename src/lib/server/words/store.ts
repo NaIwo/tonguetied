@@ -24,6 +24,9 @@ export type Word = typeof words.$inferSelect;
 export type Card = typeof cards.$inferSelect;
 export type Course = { courseId: string; learning: { code: string } };
 
+/** How many of their topics Claude is told. */
+export const TOPICS_SHOWN = 40;
+
 /** Enough for anyone, and few enough to look through in memory. */
 export const WORDS_MAX = 20_000;
 
@@ -630,14 +633,39 @@ export async function linksOf(ids: string[]) {
 	return rows.map(({ from, to, id, ...link }) => ({ of: id === from ? to : from, id, ...link }));
 }
 
-/** Terms the course already has, the latest first. */
-export const listTerms = (courseId: string, limit: number) =>
-	db
-		.select({ term: words.term, topic: words.topic })
+const longWords = (text: string) => text.toLowerCase().match(/[\p{L}\p{M}]{4,}/gu) ?? [];
+
+/**
+ * The words somebody has that are most likely to come up when they ask for new ones: about a topic of
+ * a similar name, with a similar meaning, about the topics of those, and then the latest.
+ */
+export async function listKnown(courseId: string, asked: string, limit: number) {
+	const all = await db
+		.select({ term: words.term, meaning: words.meaning, topic: words.topic })
 		.from(words)
 		.where(eq(words.courseId, courseId))
-		.orderBy(desc(words.id))
-		.limit(limit);
+		.orderBy(desc(words.id));
+	const wanted = longWords(asked);
+	const near = new Map<string, boolean>();
+	const isNear = (word: string) => {
+		const known = near.get(word);
+		if (known !== undefined) return known;
+		const found = wanted.some((one) => beginsLike({ key: one, article: '' }, { key: word, article: '' }));
+		near.set(word, found);
+		return found;
+	};
+	const isAbout = (text: string) => longWords(text).some(isNear);
+	const similar = new Set(all.filter(({ term, meaning }) => isAbout(`${term} ${meaning}`)));
+	const topics = new Set([...similar].map(({ topic }) => topic).filter(Boolean));
+	const closeness = (word: (typeof all)[number]) =>
+		isAbout(word.topic) ? 3 : similar.has(word) ? 2 : topics.has(word.topic) ? 1 : 0;
+	const terms = all
+		.map((word) => ({ term: word.term, close: closeness(word) }))
+		.sort((a, b) => b.close - a.close)
+		.slice(0, limit)
+		.map(({ term }) => term);
+	return { terms, isAll: terms.length === all.length };
+}
 
 /** Words that were saved as they were found and have to be completed, oldest first. */
 export const listDrafts = (courseId: string, limit: number) =>

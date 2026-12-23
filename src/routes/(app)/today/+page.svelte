@@ -48,7 +48,8 @@
 		<Due count={toReview} />
 	{/if}
 
-	{#if unfinished.length}
+	{#if unfinished.length || data.aloud}
+		{const aloud = $derived(data.aloud)}
 		<section aria-labelledby="open-title">
 			<h2 id="open-title">Go on</h2>
 			<ul class="rows">
@@ -68,6 +69,24 @@
 						</a>
 					</li>
 				{/each}
+				{#if aloud}
+					<li>
+						<Form action={aloud.action}>
+							{#snippet children()}
+								{#each Object.entries(aloud.fields) as [name, value] (name)}
+									<input type="hidden" {name} {value} />
+								{/each}
+								<button>
+									<Icon name="microphone" />
+									<span class="what">
+										Say it <small>{aloud.words} {aloud.words === 1 ? 'word' : 'words'}</small>
+									</span>
+									<span class="arrow"><Icon name="next" /></span>
+								</button>
+							{/snippet}
+						</Form>
+					</li>
+				{/if}
 			</ul>
 		</section>
 	{/if}

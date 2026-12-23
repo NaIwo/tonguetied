@@ -3,7 +3,9 @@
 // also only one attempt at a time.
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { claudeRefused, forgetRefusal, startClaude } from './claude.ts';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { claudeRefused, deleteSessions, forgetRefusal, startClaude } from './claude.ts';
 
 const ADDRESS_WAIT = 20_000;
 const CODE_WAIT = 45_000;
@@ -63,6 +65,36 @@ async function checkAccount() {
 	const found = /"loggedIn":\s*(true|false)/.exec(output)?.[1];
 	if (found) wasSignedIn = found === 'true';
 	return wasSignedIn;
+}
+
+/**
+ * Whether signing out leaves the app without an account. Without a folder of its own, Claude Code is
+ * the one that somebody uses on this computer, and a token stays in the environment.
+ */
+export const canSignOut = () =>
+	Boolean(process.env.CLAUDE_CONFIG_DIR) && !process.env.CLAUDE_CODE_OAUTH_TOKEN;
+
+/** Leaves nothing of the account and of what was said with it. */
+export async function signOut() {
+	const folder = process.env.CLAUDE_CONFIG_DIR;
+	if (!folder) return;
+	cancelLogin();
+	const child = startClaude(['auth', 'logout']);
+	child.stdin.end();
+	child.stdout.resume();
+	child.stderr.resume();
+	const timer = setTimeout(() => child.kill('SIGKILL'), ADDRESS_WAIT);
+	const code = await new Promise<number | null>((resolve) => {
+		child.on('error', () => resolve(null));
+		child.on('close', resolve);
+	});
+	clearTimeout(timer);
+	if (code !== 0) console.error(`Claude sign-out: exit ${code}`);
+	// It is gone already, unless Claude Code could not do it.
+	await rm(join(folder, '.credentials.json'), { force: true });
+	await deleteSessions(() => true);
+	forgetRefusal();
+	forgetConnection();
 }
 
 /** Where to sign in, while an attempt is going on. */

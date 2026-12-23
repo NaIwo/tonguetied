@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { azureKey, startFakeAzure } from './test/fake-azure.ts';
 import { GOOD_KEY, startFakeElevenLabs } from './test/fake-elevenlabs.ts';
 import { startFakeVoice } from './test/fake-voice.ts';
+import { recordingOf } from './test/recording.ts';
 
 const ORIGIN = 'http://localhost:3999';
 const PASSWORD = 'good-password';
@@ -56,7 +57,9 @@ class Browser {
 		const set = response.headers.get('set-cookie');
 		if (set) {
 			this.setCookie = set;
-			this.cookie = set.split(';')[0] ?? '';
+			const pairs = [this.cookie, ...response.headers.getSetCookie().map((one) => one.split(';')[0] ?? '')];
+			const all = pairs.join('; ').split('; ').filter(Boolean);
+			this.cookie = [...new Map(all.map((pair) => [pair.split('=')[0], pair])).values()].join('; ');
 		}
 		return {
 			status: response.status,
@@ -68,9 +71,12 @@ class Browser {
 	}
 
 	get = (path: string, headers = {}) => this.#request(path, { headers });
-	upload = (path: string, fields: Record<string, Blob>, fileName = 'deck.apkg') => {
+	upload = (path: string, fields: Record<string, Blob | string>, fileName = 'deck.apkg') => {
 		const body = new FormData();
-		for (const [name, file] of Object.entries(fields)) body.set(name, file, fileName);
+		for (const [name, field] of Object.entries(fields)) {
+			if (typeof field === 'string') body.set(name, field);
+			else body.set(name, field, fileName);
+		}
 		return this.#request(path, { method: 'POST', body });
 	};
 	async download(path: string, fields: Record<string, string>) {
@@ -124,7 +130,7 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path', '/settings/account', '/settings/language/delete'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, '/settings/practice', '/settings/listening?/connect', '/settings/listening?/save', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/next'])
+	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/tip', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/save', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -759,6 +765,80 @@ it('has Azure listen with a key of somebody’s own, which nobody ever sees agai
 	expect(seen.join('\n')).not.toContain(key);
 	// Trying a key out is free.
 	expect(azure.asked).toEqual([]);
+});
+
+it('listens to how somebody says something, if they want that', async () => {
+	const ola = await setUp();
+	const say = (text: string, recording: Uint8Array<ArrayBuffer> | null = recordingOf(1)) =>
+		ola.upload('/pronunciation', { text, ...(recording && { recording: new Blob([recording]) }) });
+	const answered = async (sent: ReturnType<typeof say>) => {
+		const { status, html } = await sent;
+		expect(status).toBe(200);
+		return JSON.parse(html);
+	};
+	const kind = 'value="aloud"';
+	const places = ['/practice', '/settings/practice'];
+	for (const place of places) expect((await ola.get(place)).html).not.toContain(kind);
+	expect(await answered(say('Hola'))).toEqual({ kind: 'unheard', why: 'down' });
+	expect(await ola.post('/practice?/start', { kind: 'aloud' })).toMatchObject({ status: 400 });
+	// What is not there stays as it was when the others are saved.
+	const settings = { mode: 'choose', length: '5', kind: 'gap' };
+	expect((await ola.post('/settings/practice', settings)).status).toBe(200);
+
+	await ola.post('/settings/listening?/connectAzure', { azureKey: azureKey(), region: 'westeurope' });
+	for (const place of places) expect((await ola.get(place)).html).toContain(kind);
+	expect((await ola.get('/settings/practice')).html).toMatch(/value="aloud"[^>]* checked/);
+
+	azure.troubles.perro = { score: 30, sounds: [{ score: 95 }, { score: 10 }] };
+	const heard = await answered(say('El perro come.'));
+	expect(heard).toMatchObject({ kind: 'heard', words: [{ verdict: 'fine' }, { word: 'perro', verdict: 'off' }, {}] });
+	expect(heard.words[1].start).toBe(3);
+	const tip = await ola.post('/pronunciation/tip', { word: 'perro' });
+	expect(JSON.parse(tip.html)).toEqual({ tip: 'Roll your tongue in **perro**.' });
+	expect((await ola.post('/pronunciation/tip', { word: 'come' })).status).toBe(404);
+	expect((await ola.post('/pronunciation/right', { word: 'perro' })).status).toBe(204);
+	expect(await answered(say('perro'))).toMatchObject({ words: [{ verdict: 'fine' }] });
+
+	// Listening spends minutes of theirs, so no other page may ask for it, whatever it sends.
+	azure.asked.length = 0;
+	const forged = new FormData();
+	forged.set('text', 'Hola');
+	forged.set('recording', new Blob([recordingOf(1)]), 'take.wav');
+	for (const [body, type] of [[forged], [recordingOf(1), 'audio/wav'], [recordingOf(1)]] as const) {
+		const headers = { origin: 'https://evil.example', cookie: ola.cookie, ...(type && { 'content-type': type }) };
+		const { status } = await fetch(`${ORIGIN}/pronunciation?text=Hola`, { method: 'POST', body, headers });
+		expect([400, 403]).toContain(status);
+	}
+	expect(azure.asked).toEqual([]);
+
+	// The longest recording fits, and nothing much longer.
+	expect(await answered(say('Hola', recordingOf(30)))).toMatchObject({ kind: 'heard' });
+	expect((await say('Hola', new Uint8Array(1_100_000))).status).toBe(413);
+	expect(await answered(say('Hola', new Uint8Array(100)))).toEqual({ kind: 'unheard', why: 'other' });
+	for (const text of ['', 'a'.repeat(501)]) expect((await say(text)).status).toBe(400);
+	expect((await say('Hola', null)).status).toBe(400);
+	expect((await ola.post('/pronunciation', { text: 'Hola', recording: 'x' })).status).toBe(400);
+
+	const { location: round, status } = await ola.post('/practice?/start', { kind: 'aloud' });
+	expect(status).toBe(303);
+	const page = (await ola.get(round ?? '')).html;
+	expect(page).toContain('Can’t talk now');
+	expect(page).not.toContain('I don’t know');
+	expect((await ola.post(`${round}?/answer`, { number: '1', answer: 'fine' })).status).toBe(200);
+	expect((await ola.post(`${round}?/answer`, { number: '2', answer: '0-3' })).status).toBe(200);
+	expect((await ola.get(round ?? '')).html).toMatch(/3 of \d/);
+	expect((await ola.post(`${round}?/dispute`, { number: '2' })).status).toBe(200);
+	expect((await ola.post(`${round}?/later`, { number: '3' })).status).toBe(200);
+	expect(ola.setCookie).toMatch(/^quiet=1;.*Max-Age=3600/);
+	expect((await ola.get(round ?? '')).html).toContain('All correct');
+
+	// Nobody listens any more, so what is left of it goes, too.
+	const next = await ola.post('/practice?/start', { kind: 'aloud', mode: 'type' });
+	await ola.post('/settings/listening?/judge', { judge: 'off' });
+	expect(await ola.get(next.location ?? '')).toMatchObject({ status: 303, location: '/practice' });
+	for (const place of places) expect((await ola.get(place)).html).not.toContain(kind);
+	azure.asked.length = 0;
+	azure.troubles = {};
 });
 
 it('saves how fast to read aloud', async () => {

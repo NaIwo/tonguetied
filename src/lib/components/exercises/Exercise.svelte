@@ -2,6 +2,7 @@
 	// One exercise, whatever its kind: the question, one button at the bottom that first checks and
 	// then goes on, and what was right and why. It posts to these actions of its page:
 	//   ?/answer (number, the answer, helped, skip)   ?/hint (number)   ?/dispute (number)
+	//   ?/later, when there is something to be said aloud
 	import { tick, type Component } from 'svelte';
 	import { hideAnswer } from '#lib/exercises/ask.ts';
 	import {
@@ -15,6 +16,7 @@
 	import Form from '../Form.svelte';
 	import Markdown from '../Markdown.svelte';
 	import Speak from '../Speak.svelte';
+	import Aloud from './Aloud.svelte';
 	import Build from './Build.svelte';
 	import Change from './Change.svelte';
 	import Details from './Details.svelte';
@@ -61,7 +63,8 @@
 		missing: Missing,
 		dictation: Dictation,
 		details: Details,
-		spot: Spot
+		spot: Spot,
+		aloud: Aloud
 	};
 	const NAMES = new Map<ExerciseKind, string>(
 		[...PRACTICE_KINDS, ...LISTENING_KINDS].map(({ kind, name }) => [kind, name])
@@ -80,6 +83,7 @@
 		asked.kind === 'build' && asked.isWord ? 'Build the word' : (NAMES.get(asked.kind) ?? '')
 	);
 	const rightLang = $derived(asked.kind === 'question' ? languages.explained : languages.learning);
+	const isAloud = $derived(asked.kind === 'aloud');
 	const canHelp = $derived(!exercise.result && exercise.canHelp);
 
 	let box = $state<HTMLElement>();
@@ -179,10 +183,12 @@
 				{#if !done}
 					{#if error}<p class="error" role="alert">{error}</p>{/if}
 					<div class="bar">
-						<!-- First, as it is what Enter presses without a script. -->
-						<button class={['button', 'try', { quiet: !isReady }]} data-main onclick={check}>
-							{pending ? 'Checking…' : 'Check'}
-						</button>
+						{#if !isAloud}
+							<!-- First, as it is what Enter presses without a script. -->
+							<button class={['button', 'try', { quiet: !isReady }]} data-main onclick={check}>
+								{pending ? 'Checking…' : 'Check'}
+							</button>
+						{/if}
 						<div class="help">
 							{#if canHelp && !exercise.result && !exercise.hint}
 								<button class="link" formaction={to('hint')}>Hint</button>
@@ -193,7 +199,11 @@
 									<b lang={languages.learning}>{exercise.hint}</b>
 								{/if}
 							</p>
-							<button class="link skip" name="skip" value="1">I don’t know</button>
+							{#if isAloud}
+								<button class="link skip" formaction={to('later')}>Can’t talk now</button>
+							{:else}
+								<button class="link skip" name="skip" value="1">I don’t know</button>
+							{/if}
 						</div>
 					</div>
 				{/if}
@@ -202,7 +212,10 @@
 	{/key}
 
 	<div class="outcome" role="status" bind:this={outcome}>
-		{#if done}
+		{#if done && isAloud}
+			<!-- What came of it is beside the microphone. -->
+			{#if error}<p class="error" role="alert">{error}</p>{/if}
+		{:else if done}
 			{const { checked, exercise: content, result, answer } = $derived(done)}
 			{const right = $derived(rightAnswer(content))}
 			<div class="verdict">
@@ -230,7 +243,7 @@
 					<Form action={to('dispute')}>
 						{#snippet children(pending)}
 							<input type="hidden" name="number" value={exercise.number} />
-							<button class="link">{pending ? 'Looking again…' : 'Mine is right too'}</button>
+							<button class="link">{pending ? 'Looking again…' : isAloud ? 'I said it right' : 'Mine is right too'}</button>
 						{/snippet}
 					</Form>
 				</div>

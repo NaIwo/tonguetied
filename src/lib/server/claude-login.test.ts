@@ -1,14 +1,16 @@
-import { mkdtemp } from 'node:fs/promises';
+import { access, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { askClaude, forgetRefusal } from './claude.ts';
 import {
 	cancelLogin,
+	canSignOut,
 	finishLogin,
 	forgetConnection,
 	getAttempt,
 	getConnection,
+	signOut,
 	startLogin
 } from './claude-login.ts';
 
@@ -63,6 +65,39 @@ it('notices an account that has stopped working', async () => {
 	expect(await getConnection()).toEqual({ state: 'refused', token: true });
 	await ask();
 	expect((await getConnection()).state).not.toBe('refused');
+});
+
+it('signs out, also when Claude Code does not do it', async () => {
+	await startLogin();
+	await finish('good#code');
+	const credentials = join(process.env.CLAUDE_CONFIG_DIR ?? '', '.credentials.json');
+	await writeFile(credentials, '{}');
+	await startLogin();
+	const installed = process.env.CLAUDE_BIN;
+	process.env.CLAUDE_BIN = '/nowhere/claude';
+	await signOut();
+	process.env.CLAUDE_BIN = installed;
+	expect(getAttempt()).toBeNull();
+	await expect(access(credentials)).rejects.toThrow();
+	await signOut();
+	expect((await getConnection()).state).toBe('signed-out');
+});
+
+it('only signs out of an account of its own', async () => {
+	expect(canSignOut()).toBe(true);
+	process.env.CLAUDE_CODE_OAUTH_TOKEN = 'x';
+	expect(canSignOut()).toBe(false);
+	delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+	delete process.env.CLAUDE_CONFIG_DIR;
+	expect(canSignOut()).toBe(false);
+	const installed = process.env.CLAUDE_BIN;
+	// Would leave a mark if it was started.
+	process.env.CLAUDE_BIN = '/nowhere/claude';
+	const said = vi.spyOn(console, 'error');
+	await signOut();
+	expect(said).not.toHaveBeenCalled();
+	said.mockRestore();
+	process.env.CLAUDE_BIN = installed;
 });
 
 it('says so when Claude Code cannot be started', async () => {

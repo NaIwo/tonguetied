@@ -77,6 +77,11 @@ when it starts.
   by default, then pronunciation shows up nowhere (`canJudge`). `azure.ts` is the only file that talks to
   Azure. Scores never leave it, only `fine`, `unsure` and `off`, as an invented mistake is worse than one
   that is missed. A recording comes from `recorder.ts` as a WAV, is judged and forgotten, never kept.
+- "Say it" (`SayIt.svelte`) opens the one sheet of the app for that (`say.svelte.ts`, `SaySheet.svelte`);
+  `Pronounce.svelte` is what is in it and in the exercise `aloud`. No scores, only what was surely off, and
+  "I said it right" always wins. `rememberSaid` in `learner.ts` keeps those words until they stay right;
+  `practice/aloud.ts` makes the exercises without Claude, and `aloudDue` tells Today. `ear/pairs.ts` has words
+  that differ in one sound. `quiet.ts` is "Can't talk now". A judge that does not answer is never a mistake.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
 - `src/lib/exercises/` says what an exercise is and whether an answer is right (`check.ts`, `compare.ts`),
   without Claude and the same in the browser and on the server. `spelling.ts` and `numbers.ts` know what
@@ -92,6 +97,11 @@ when it starts.
   heard by number.
 - `web: true` in a request to `claude.ts` lets Claude search the web and nothing else, never open pages, as that
   would reach the owner's network. `WEB_RULES` says when; `sources.ts` picks the links from what was found.
+- `server/answers.ts` keeps what Claude has answered, so that the same is not asked twice: `askOnce` for a
+  whole request, `inTurn` with `recall` and `remember` for the rest. Answers belong to a course and are never
+  shared, as one that comes at once tells what others have asked. What has to be new every time never goes
+  through it. `dictionary.ts` decides what a word is known to mean: anywhere once two answers agree, never
+  again after another meaning, and otherwise only in the same sentence.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`

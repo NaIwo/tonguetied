@@ -19,7 +19,8 @@ export default defineConfig({
 					// Svelte renders a few style attributes itself (e.g. the route announcer).
 					'style-src-attr': ['unsafe-inline'],
 					'img-src': ['self', 'data:'],
-					'media-src': ['self'],
+					// What somebody has just recorded, to hear themselves.
+					'media-src': ['self', 'blob:'],
 					'font-src': ['self'],
 					'connect-src': ['self'],
 					'object-src': ['none'],

@@ -280,6 +280,8 @@ export function answerOf(exercise: Exercise): string {
 			return `${exercise.lines.at(-1)?.text} – ${exercise.options.find(({ wrong }) => !wrong)?.text}`;
 		case 'pair':
 			return exercise.words.join(' / ');
+		case 'aloud':
+			return exercise.text;
 		default:
 			return 'accepted' in exercise ? (exercise.accepted[0] ?? '') : '';
 	}

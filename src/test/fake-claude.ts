@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stands in for Claude Code in tests: same options, same output, no account needed.
 import { randomUUID } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
@@ -18,6 +18,10 @@ async function signIn(command?: string) {
 		const loggedIn = token || !folder.includes('sign-in-test') || existsSync(file);
 		console.log(JSON.stringify({ loggedIn }, null, 2));
 		process.exit(loggedIn ? 0 : 1);
+	}
+	if (command === 'logout') {
+		rmSync(file, { force: true });
+		process.exit(0);
 	}
 	console.log("Opening browser to sign in…\nIf the browser didn't open, visit:");
 	process.stdout.write('https://claude.ai/oauth/');
@@ -143,6 +147,7 @@ function writeWords() {
 			exampleMeaning: 'Here it is.',
 			note: '',
 			related: [],
+			...(USUAL.includes(term) && { other: 'none' }),
 			...more
 		})}\n`;
 	if (system.includes('has saved words and phrases')) {
@@ -168,6 +173,8 @@ function writeWords() {
 			.map((term) => word(term))
 	]);
 }
+/** These mean the same everywhere. */
+const USUAL = ['la manzana', 'el gato'];
 /** What it knows, in an order that is a little wrong. */
 const GLOSSES: Record<string, string> = {
 	'se dio cuenta': 'darse cuenta | noticed',
@@ -186,7 +193,7 @@ function writeGlosses() {
 function lookUp() {
 	const word = prompt.split('[The word]\n')[1]?.split('\n')[0] ?? '';
 	const text = Object.keys(GLOSSES).find((one) => one.split(' ').includes(word));
-	if (text) write([`${text} | ${GLOSSES[text]}`]);
+	if (text) write([`${text} | ${GLOSSES[text]}${text === 'gato' ? ' | | none' : ''}`]);
 	else write([word === 'Ana' ? 'It is a name.' : `${word} | base ${word} | meaning of ${word} | `]);
 }
 /** A short script, and one exercise of every kind that is asked for. */
@@ -356,6 +363,8 @@ if (schema.includes('"greeting"')) {
 } else if (system.includes('read a text in')) {
 	const kind = /They want ([a-z ]+)|They ask/.exec(system)?.[1] ?? 'question';
 	write([`**${kind}** `, prompt.includes('[debug]') ? prompt : '> **mira bien** look well']);
+} else if (system.includes('Tell them how to say it')) {
+	write([`Roll your tongue in **${/Word: (.*)/.exec(prompt)?.[1]}**.`]);
 } else if (system.includes('on the side of a lesson')) {
 	write(['Because ', prompt.includes('[debug]') ? prompt : '**casa** is feminine.']);
 } else {

@@ -2,6 +2,7 @@
 // and what Claude Code keeps of the lessons goes with them.
 import { and, desc, eq, isNotNull, ne, type SQL } from 'drizzle-orm';
 import { deleteSessions } from './claude.ts';
+import { signOut } from './claude-login.ts';
 import { db } from './db.ts';
 import { verifyPassword } from './password.ts';
 import { courses, lessons, users } from './schema.ts';
@@ -41,10 +42,13 @@ export async function deleteLanguage(userId: string, language: string) {
 	);
 }
 
+export const isOnlyAccount = async (userId: string) =>
+	(await db.$count(users, ne(users.id, userId))) === 0;
+
 /** The next account would become the first one, and with it whose Claude everybody uses. */
 export async function canDeleteAccount(userId: string) {
 	if ((await getOwner())?.id !== userId) return true;
-	return (await db.$count(users, ne(users.id, userId))) === 0;
+	return isOnlyAccount(userId);
 }
 
 /** Returns false when the password is wrong. */
@@ -54,6 +58,8 @@ export async function deleteAccount(userId: string, password: string) {
 		.from(users)
 		.where(eq(users.id, userId));
 	if (!(await verifyPassword(user?.passwordHash, password))) return false;
+	// First, as whoever signs up next must never find somebody else's Claude.
+	if (await isOnlyAccount(userId)) await signOut();
 	await withSessions(eq(courses.userId, userId), () => db.delete(users).where(eq(users.id, userId)));
 	return true;
 }

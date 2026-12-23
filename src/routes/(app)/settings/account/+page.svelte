@@ -16,7 +16,11 @@
 		{#if data.canDelete}
 			<Form>
 				{#snippet children(pending)}
-					<p>All your lessons, words and progress are deleted for good.</p>
+					<p>
+						All your lessons, words and progress are deleted for good{data.signsOut
+							? ', and Claude is signed out'
+							: ''}.
+					</p>
 					<input
 						type="text"
 						name="username"

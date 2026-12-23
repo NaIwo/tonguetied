@@ -1,22 +1,28 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { readAnswer } from '#lib/exercises/check.ts';
+import { offIn } from '#lib/exercises/aloud.ts';
 import { ClaudeError, explainFailure } from '#lib/server/claude.ts';
+import { canJudge } from '#lib/server/ear/judge.ts';
 import { currentJob, lastFailure, onlyOnce } from '#lib/server/jobs.ts';
-import { explainedIn } from '#lib/server/learner.ts';
+import { explainedIn, trustWords } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import {
 	answerExercise,
+	dropAloud,
+	findDisputed,
 	findRound,
 	giveHint,
 	hasExercise,
 	readRound,
 	repeatRound,
 	roundJob,
+	settleDispute,
 	titleOf,
 	type Round
 } from '#lib/server/practice/rounds.ts';
 import { beginRound, judgeAnswer, startRound } from '#lib/server/practice/writer.ts';
 import { answerOf } from '#lib/server/practice/written.ts';
+import { beQuiet, isQuiet } from '#lib/server/quiet.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { nextStep } from '#lib/server/ways.ts';
@@ -46,7 +52,14 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const { learner, round } = await requireRound(locals, params.round);
 	const key = roundJob(round.id);
 	const job = currentJob(key);
-	const exercises = await readRound(round);
+	const { learning, userId } = learner;
+	let exercises = await readRound(round);
+	// Nobody listens any more.
+	const isWaiting = exercises.some((one) => !one.result && one.asked.kind === 'aloud');
+	if (isWaiting && !(await canJudge(userId, learning.code))) {
+		if (!(await dropAloud(round))) redirect(303, '/practice');
+		exercises = await readRound(round);
+	}
 	const isOver = !job && exercises.length > 0 && exercises.every(({ result }) => result);
 	const words = isOver
 		? exercises
@@ -66,7 +79,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		next: isOver ? await nextStep(learner, 'practice') : null,
 		words: offered.map((term) => ({ term, isSaved: saved.has(term) })),
 		languages: {
-			learning: learner.learning.code,
+			learning: learning.code,
 			native: learner.native.code,
 			explained: explainedIn(learner).code
 		}
@@ -90,10 +103,26 @@ export const actions: Actions = {
 		await giveHint(round, await numberIn(await readForm(request), round));
 	},
 
+	/** "Can't talk now." */
+	later: async ({ locals, params, cookies, url }) => {
+		const { round } = await requireRound(locals, params.round);
+		beQuiet(cookies, url);
+		if (!(await dropAloud(round))) redirect(303, '/practice');
+	},
+
 	/** "Mine is right too." */
 	dispute: async ({ request, locals, params }) => {
 		const { learner, round } = await requireRound(locals, params.round);
 		const answered = await numberIn(await readForm(request), round);
+		const disputed = await findDisputed(round, answered);
+		// Only they can know.
+		if (disputed?.exercise.kind === 'aloud') {
+			const { text } = disputed.exercise;
+			const off = offIn(text, disputed.answer) ?? [];
+			await trustWords(learner.courseId, off.map(({ start, end }) => text.slice(start, end)));
+			await settleDispute(round, answered, { isRight: true, why: '' });
+			return { answered };
+		}
 		if (!claudeLimit.hit(learner.userId))
 			return fail(429, { answered, error: TOO_MANY_REQUESTS });
 		try {
@@ -108,15 +137,21 @@ export const actions: Actions = {
 	/** Writes a round that could not be written. */
 	again: async ({ locals, params }) => {
 		const { learner, round } = await requireRound(locals, params.round);
+		if (round.kind === 'aloud') redirect(303, '/practice');
 		if ((await readRound(round)).length && !lastFailure(roundJob(round.id))) return;
 		if (!claudeLimit.hit(learner.userId)) return fail(429, { roundError: TOO_MANY_REQUESTS });
 		startRound(round);
 	},
 
-	more: async ({ locals, params }) => {
+	more: async ({ locals, params, cookies }) => {
 		const { learner, round } = await requireRound(locals, params.round);
-		if (!claudeLimit.hit(learner.userId)) return fail(429, { roundError: TOO_MANY_REQUESTS });
-		const id = await onlyOnce(`round after ${round.id}`, () => beginRound(learner, round));
+		if (round.kind !== 'aloud' && !claudeLimit.hit(learner.userId))
+			return fail(429, { roundError: TOO_MANY_REQUESTS });
+		const { about, kind, mode } = round;
+		const id = await onlyOnce(`round after ${round.id}`, () =>
+			beginRound(learner, { about, kind, mode, isQuiet: isQuiet(cookies) })
+		);
+		if (!id) return fail(400, { roundError: 'There is nothing to say.' });
 		redirect(303, `/practice/${id}`);
 	},
 

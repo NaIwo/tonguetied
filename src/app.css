@@ -278,7 +278,8 @@ summary::-webkit-details-marker {
 	border-top: 1px solid var(--separator);
 }
 
-.rows > li > a:only-child {
+.rows > li > a:only-child,
+.rows > li > form > button {
 	display: flex;
 	align-items: center;
 	gap: 1rem;
@@ -290,11 +291,22 @@ summary::-webkit-details-marker {
 	overflow-wrap: anywhere;
 }
 
-.rows > li > a:only-child:hover {
+.rows > li > form > button {
+	width: 100%;
+	border: 0;
+	background: none;
+	color: inherit;
+	font-size: inherit;
+	text-align: start;
+}
+
+.rows > li > a:only-child:hover,
+.rows > li > form > button:hover {
 	background: var(--raised);
 }
 
-.rows > li > a:focus-visible {
+.rows > li > a:focus-visible,
+.rows > li > form > button:focus-visible {
 	outline-offset: -3px;
 }
 

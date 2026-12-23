@@ -1,0 +1,69 @@
+// Pairs of words that differ in one sound only, for the sounds that people with another first language
+// mix up. The names are those of the contrasts that the judge on this computer looks at.
+import type { HeardSound } from '../../pronunciation.ts';
+
+type Pairs = {
+	contrast: string;
+	/** First languages in which the two sounds are not apart, or one of them is missing. */
+	hardFor: string;
+	/** The one with the sound in question first, then what it becomes. */
+	pairs: [string, string][];
+};
+
+const PAIRS: Record<string, Pairs[]> = {
+	en: [
+		{ contrast: 'en-ee-i', hardFor: 'es fr it pl', pairs: [['sheep', 'ship'], ['leave', 'live'], ['seat', 'sit'], ['feel', 'fill']] },
+		{ contrast: 'en-a-e', hardFor: 'de es fr it pl', pairs: [['bad', 'bed'], ['man', 'men'], ['sad', 'said'], ['pan', 'pen']] },
+		{ contrast: 'en-a-u', hardFor: 'de es fr it pl', pairs: [['cat', 'cut'], ['hat', 'hut'], ['cap', 'cup'], ['bag', 'bug']] },
+		{ contrast: 'en-th-t', hardFor: 'de fr it pl', pairs: [['three', 'tree'], ['thank', 'tank'], ['thin', 'tin'], ['both', 'boat']] },
+		{ contrast: 'en-th-s', hardFor: 'de fr it pl', pairs: [['think', 'sink'], ['thick', 'sick'], ['mouth', 'mouse'], ['path', 'pass']] },
+		{ contrast: 'en-w-v', hardFor: 'de pl', pairs: [['west', 'vest'], ['wine', 'vine'], ['wet', 'vet']] },
+		{ contrast: 'en-final-voice', hardFor: 'de pl', pairs: [['bag', 'back'], ['eyes', 'ice'], ['leave', 'leaf'], ['bed', 'bet']] },
+		{ contrast: 'en-ng', hardFor: 'es fr it pl', pairs: [['sing', 'sink'], ['thing', 'think'], ['wing', 'wink'], ['bang', 'bank']] },
+		{ contrast: 'en-h', hardFor: 'fr it', pairs: [['hair', 'air'], ['heart', 'art'], ['hill', 'ill'], ['hear', 'ear']] }
+	],
+	es: [
+		{ contrast: 'es-rr', hardFor: 'de en fr pl', pairs: [['perro', 'pero'], ['carro', 'caro'], ['cerro', 'cero'], ['corro', 'coro']] },
+		{ contrast: 'es-ny', hardFor: 'de en', pairs: [['uña', 'una'], ['caña', 'cana'], ['soñar', 'sonar'], ['peña', 'pena']] },
+		{ contrast: 'es-e-i', hardFor: 'en', pairs: [['peso', 'piso'], ['mesa', 'misa'], ['pesar', 'pisar']] },
+		{ contrast: 'es-p-b', hardFor: 'de en', pairs: [['peso', 'beso'], ['pata', 'bata'], ['poca', 'boca'], ['pino', 'vino']] }
+	],
+	de: [
+		{ contrast: 'de-ü-u', hardFor: 'en es it pl', pairs: [['Brüder', 'Bruder'], ['Mütter', 'Mutter'], ['würde', 'wurde'], ['drücken', 'drucken']] },
+		{ contrast: 'de-ö-o', hardFor: 'en es it pl', pairs: [['schön', 'schon'], ['Töchter', 'Tochter'], ['Vögel', 'Vogel'], ['Größe', 'große']] },
+		{ contrast: 'de-ü-i', hardFor: 'en es it pl', pairs: [['für', 'vier'], ['Tür', 'Tier'], ['spülen', 'spielen'], ['müssen', 'missen']] },
+		{ contrast: 'de-long', hardFor: 'es fr it pl', pairs: [['Staat', 'Stadt'], ['beten', 'Betten'], ['Miete', 'Mitte'], ['ihnen', 'innen']] },
+		{ contrast: 'de-ich-sch', hardFor: 'en es fr it pl', pairs: [['Kirche', 'Kirsche'], ['wichen', 'wischen'], ['Löcher', 'Löscher']] },
+		{ contrast: 'de-h-none', hardFor: 'es fr it', pairs: [['Haus', 'aus'], ['Hund', 'und'], ['halt', 'alt'], ['heiß', 'Eis']] }
+	],
+	fr: [
+		{ contrast: 'fr-u-ou', hardFor: 'en es it pl', pairs: [['tu', 'tout'], ['rue', 'roue'], ['vu', 'vous'], ['dessus', 'dessous']] },
+		{ contrast: 'fr-in-en', hardFor: 'de en es it pl', pairs: [['vin', 'vent'], ['bain', 'banc'], ['pain', 'pan']] },
+		{ contrast: 'fr-on-en', hardFor: 'de en es it pl', pairs: [['blond', 'blanc'], ['bon', 'banc'], ['long', 'lent'], ['son', 'sang']] },
+		{ contrast: 'fr-eu-e', hardFor: 'en es it pl', pairs: [['deux', 'des'], ['ceux', 'ces'], ['feu', 'fée']] },
+		{ contrast: 'fr-final-voice', hardFor: 'de pl', pairs: [['vide', 'vite'], ['cage', 'cache'], ['onze', 'once'], ['base', 'basse']] },
+		{ contrast: 'fr-z-s', hardFor: 'es', pairs: [['poison', 'poisson'], ['désert', 'dessert'], ['cousin', 'coussin']] }
+	],
+	it: [
+		{ contrast: 'it-double', hardFor: 'de en es fr pl', pairs: [['nonno', 'nono'], ['notte', 'note'], ['sette', 'sete'], ['palla', 'pala'], ['cappello', 'capello']] },
+		{ contrast: 'it-gli', hardFor: 'de en fr pl', pairs: [['gli', 'li'], ['figli', 'fili'], ['tagli', 'tali']] },
+		{ contrast: 'it-gn', hardFor: 'de en', pairs: [['campagna', 'campana'], ['sogno', 'sono'], ['regno', 'reno']] }
+	]
+};
+
+/** The word that this one becomes when these sounds are mixed up. */
+export function twinOf(language: string, word: string, sounds: HeardSound[]) {
+	const own = (PAIRS[language] ?? []).filter(({ contrast }) =>
+		sounds.some((sound) => sound.sure && sound.contrast === contrast)
+	);
+	const same = (one: string) => one.toLowerCase() === word.normalize('NFC').toLowerCase();
+	return own.flatMap(({ pairs }) => pairs).find(([right]) => same(right))?.[1];
+}
+
+export type SoundPair = { contrast: string; words: [string, string] };
+
+/** Every pair worth saying for somebody with this first language. */
+export const pairsFor = (language: string, native: string): SoundPair[] =>
+	(PAIRS[language] ?? []).flatMap(({ contrast, hardFor, pairs }) =>
+		hardFor.split(' ').includes(native) ? pairs.map((words) => ({ contrast, words })) : []
+	);

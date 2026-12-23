@@ -3,7 +3,9 @@
 //   gap, change, say, guess, dictation: the text   build: the words in order
 //   reply, question: the text of the option        fix: the place of the wrong word, what it should be
 //   pair, missing, details: a line for each gap    spot: the place of each changed word
+//   aloud: the place of each word that was off, see aloud.ts
 import type { Segment } from '../corrections.ts';
+import { offIn } from './aloud.ts';
 import { compare, isSame, wordsOf, type Match, type Rules } from './compare.ts';
 import { RESULTS, type AnswerMode, type Exercise, type Option, type Result } from './types.ts';
 
@@ -165,6 +167,11 @@ function partsOf(exercise: Exercise, answer: string, rules: Rules): Part[] {
 				compare(given[index] ?? '', accepted, rules, { isNote: true })
 			);
 		}
+		case 'aloud': {
+			const { text } = exercise;
+			const result = offIn(text, answer)?.length === 0 ? 'right' : 'wrong';
+			return [{ result, yours: [{ text }], right: text }];
+		}
 		case 'reply':
 		case 'question':
 			return checkPick(exercise.options, answer).parts;
@@ -208,6 +215,9 @@ export function accept<E extends Exercise>(exercise: E, answer: string): E | nul
 		case 'guess':
 		case 'dictation':
 			return { ...exercise, accepted: [...exercise.accepted, answer.trim()] };
+		case 'aloud':
+			// "I said it right": there is nothing to widen.
+			return offIn(exercise.text, answer) ? exercise : null;
 		case 'missing': {
 			const given = lines(answer).slice(0, exercise.gaps.length);
 			if (given.length < exercise.gaps.length || given.some(isEmpty)) return null;

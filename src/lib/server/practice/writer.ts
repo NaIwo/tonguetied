@@ -12,12 +12,15 @@ import { isTyped } from '../../exercises/check.ts';
 import { shuffled } from '../../exercises/ask.ts';
 import { LEVELS, type Level } from '../../levels.ts';
 import { findUnit } from '../../path.ts';
-import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
+import { askOnce } from '../answers.ts';
+import { askClaude, ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
 import { startJob } from '../jobs.ts';
 import { learnerOfCourse, listOpenMistakes, listSkills, type Learner } from '../learner.ts';
 import { describeUnit, getPath } from '../path.ts';
+import { canJudge } from '../ear/judge.ts';
 import { getPracticeSettings } from '../users.ts';
 import { wordsInProgress } from '../words/reviews.ts';
+import { aloudExercises, aloudInMix } from './aloud.ts';
 import { ownExercises } from './own.ts';
 import {
 	describeExercise,
@@ -50,11 +53,16 @@ const KINDS_AT_ONCE = 4;
 /** What can be about a mistake somebody has made. */
 const FOR_MISTAKES = new Set<PracticeKind>(['gap', 'build', 'fix', 'change', 'say']);
 
-/** The kinds that make sense at this level. */
-export const kindsFor = (level: Level, unwanted: readonly ExerciseKind[] = []) =>
+/** The kinds that make sense at this level. To say something aloud, somebody has to listen. */
+export const kindsFor = (level: Level, unwanted: readonly ExerciseKind[] = [], listens = false) =>
 	PRACTICE_KINDS.filter(
-		({ kind, from }) => LEVELS.indexOf(from) <= LEVELS.indexOf(level) && !unwanted.includes(kind)
+		({ kind, from }) =>
+			LEVELS.indexOf(from) <= LEVELS.indexOf(level) &&
+			!unwanted.includes(kind) &&
+			(listens || kind !== 'aloud')
 	);
+/** By Claude, that is. */
+export const isWritten = (kind: ExerciseKind): kind is PracticeKind => kind !== 'aloud';
 
 type Plan = {
 	level: Level;
@@ -70,11 +78,11 @@ type Plan = {
  * first in which there is less to do.
  */
 export function planKinds({ level, mode, kind, unwanted, length, onlyMistakes }: Plan): PracticeKind[] {
-	const all = kindsFor(level, unwanted).map(({ kind }) => kind);
+	const all = kindsFor(level, unwanted).map(({ kind }) => kind).filter(isWritten);
 	const fitting = onlyMistakes ? all.filter((one) => FOR_MISTAKES.has(one)) : all;
 	const open: PracticeKind[] = fitting.length ? fitting : ['gap'];
 	const only = PRACTICE_KINDS.find((one) => one.kind === kind)?.kind;
-	if (only) return Array<PracticeKind>(length).fill(only);
+	if (only && isWritten(only)) return Array<PracticeKind>(length).fill(only);
 
 	const chosen: PracticeKind[] = open.includes('gap') ? ['gap'] : [];
 	const add = (kinds: PracticeKind[], count: number) =>
@@ -227,11 +235,16 @@ export const startRound = (round: Round) =>
 		explainFailure
 	);
 
+export type NewRound = {
+	about: string;
+	kind: ExerciseKind | null;
+	mode: AnswerMode;
+	/** They cannot talk where they are now. */
+	isQuiet?: boolean;
+};
+
 /** Starts a round with what the app can make itself. The rest is for Claude, see `startRound`. */
-export async function newRound(
-	learner: Learner,
-	{ about, kind, mode }: { about: string; kind: ExerciseKind | null; mode: AnswerMode }
-) {
+export async function newRound(learner: Learner, { about, kind, mode, isQuiet = false }: NewRound) {
 	const { courseId, followPath } = learner;
 	// What they ask for themselves says nothing about the unit they are on.
 	const path = followPath && !about ? await getPath(learner) : null;
@@ -247,12 +260,39 @@ export async function newRound(
 	if (about && !isAboutMistakes) return id;
 	const kinds = kind ? [kind] : kindsFor(learner.level, settings.unwantedKinds).map((one) => one.kind);
 	const own = { mode, kinds, length: settings.roundLength, mistakes, recent };
-	await addExercises(id, await ownExercises(learner, own));
+	const speaks =
+		!about && !kind && !isQuiet && !settings.unwantedKinds.includes('aloud') && (await canListen(learner));
+	await addExercises(id, [
+		...(await ownExercises(learner, own)),
+		...(speaks ? await aloudExercises(learner, aloudInMix(settings.roundLength), recent) : [])
+	]);
 	return id;
 }
 
-/** Starts a round and has Claude write the rest of it. */
-export async function beginRound(learner: Learner, about: Parameters<typeof newRound>[1]) {
+const canListen = ({ userId, learning }: Learner) => canJudge(userId, learning.code);
+
+/** A round of things to say. Null if there is nothing to say yet, or nobody to listen. */
+async function aloudRound(learner: Learner, mode: AnswerMode) {
+	if (!(await canListen(learner))) return null;
+	const { courseId, userId } = learner;
+	const { roundLength } = await getPracticeSettings(userId);
+	const recent = await recentExercises(courseId, OWN_NOT_AGAIN);
+	const contents = await aloudExercises(learner, roundLength, recent);
+	if (!contents.length) return null;
+	const id = await createRound(courseId, { mode, kind: 'aloud' });
+	await addExercises(id, contents);
+	return id;
+}
+
+/** Starts a round and has Claude write the rest, if it needs one. Null if there is nothing to say aloud. */
+export async function beginRound(learner: Learner, about: NewRound) {
+	if (about.kind === 'aloud') return aloudRound(learner, about.mode);
+	if (!about.kind && !about.about && !about.isQuiet) {
+		const { unwantedKinds } = await getPracticeSettings(learner.userId);
+		const wanted = kindsFor(learner.level, unwantedKinds, true);
+		const id = wanted.every(({ kind }) => kind === 'aloud') && (await aloudRound(learner, about.mode));
+		if (id) return id;
+	}
 	const id = await newRound(learner, about);
 	const round = await findRound(learner.courseId, id);
 	if (round) startRound(round);
@@ -275,7 +315,7 @@ export async function judgeAnswer(learner: Learner, round: Round, number: number
 	const disputed = await findDisputed(round, number);
 	if (!disputed) return null;
 	const { exercise, answer } = disputed;
-	const { data } = await askClaude({
+	const request: ClaudeRequest = {
 		user: learner.userId,
 		task: 'verdict',
 		model: learner.helperModel,
@@ -285,7 +325,8 @@ export async function judgeAnswer(learner: Learner, round: Round, number: number
 			exercise.kind === 'fix' ? answer.split('\n')[1] : answer
 		}`,
 		schema: VERDICT_SCHEMA
-	});
+	};
+	const { data } = await askOnce(learner.courseId, request, () => true);
 	const { why, isRight } = data as { why: string; isRight: boolean };
 	const verdict = { isRight, why: why.trim().slice(0, WHY_MAX).toWellFormed() };
 	await settleDispute(round, number, verdict);

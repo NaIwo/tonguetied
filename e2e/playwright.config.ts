@@ -56,7 +56,7 @@ export default defineConfig({
 				VOICE_URL: `http://localhost:${VOICE_PORT}`,
 				ELEVENLABS_URL: `http://127.0.0.1:${NATURAL_PORT}`,
 				AZURE_SPEECH_URL: `http://127.0.0.1:${AZURE_PORT}`,
-				TONGUETIED_SECRET: 'only for tests'
+				TONGUETIED_SECRET: 'only for tests, and long enough to count'
 			}
 		}))
 	]

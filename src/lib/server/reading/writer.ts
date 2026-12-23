@@ -2,9 +2,20 @@
 // everything that takes long runs as a job.
 import { eq } from 'drizzle-orm';
 import { findUnit } from '../../path.ts';
-import type { Gloss } from '../../reading.ts';
-import { askClaude, ClaudeError, explainFailure, type ClaudeFile } from '../claude.ts';
+import { Glossary, type Gloss, type Passage } from '../../reading.ts';
+import { askOnce, inTurn, recall, remember, type Question } from '../answers.ts';
+import { askClaude, ClaudeError, explainFailure, type ClaudeFile, type ClaudeRequest } from '../claude.ts';
 import { db } from '../db.ts';
+import {
+	around,
+	learnMeaning,
+	meaningOf,
+	placeOf,
+	rememberPlaces,
+	sureMeaning,
+	type Meaning,
+	type Placed
+} from '../dictionary.ts';
 import { currentJob, hasJustFailed, startJob } from '../jobs.ts';
 import { describeLearner, learnerOfCourse, type Learner } from '../learner.ts';
 import { claudeLimit } from '../limits.ts';
@@ -78,7 +89,8 @@ export const startWriting = ({
 				if (!original) throw new NoTextError();
 				const system = easierPrompt(learner, easierLevel(learner, original));
 				const prompt = `[The text]\n# ${original.title}\n\n${await getBody(original.id)}`;
-				const { text } = await askClaude({ ...ask, system, prompt, onText, timeout: LONG });
+				const again = { ...ask, system, prompt, onText, timeout: LONG };
+				const { text } = await askOnce(courseId, again, ({ text }) => Boolean(readWritten(text).body));
 				return save(id, learner, text, original.sources);
 			}
 			const unit = findUnit(unitId ?? null);
@@ -118,7 +130,7 @@ export const startCopying = (id: string, courseId: string, files: ClaudeFile[], 
 		async (report) => {
 			const learner = await learnerOfCourse(courseId);
 			try {
-				const { text } = await askClaude({
+				const request: ClaudeRequest = {
 					user: learner.userId,
 					task: 'copy',
 					model: learner.helperModel,
@@ -129,8 +141,11 @@ export const startCopying = (id: string, courseId: string, files: ClaudeFile[], 
 					files,
 					timeout: LONG,
 					onText: reportTo(report)
-				});
-				if (text.replace(/[^\p{L}]/gu, '') === NOTHING) throw new NoTextError();
+				};
+				const isText = (text: string) =>
+					Boolean(text.trim()) && text.replace(/[^\p{L}]/gu, '') !== NOTHING;
+				const { text } = await askOnce(courseId, request, ({ text }) => isText(text));
+				if (!isText(text)) throw new NoTextError();
 				await save(id, learner, text);
 			} catch (error) {
 				if (!fallback) throw error;
@@ -143,23 +158,38 @@ export const startCopying = (id: string, courseId: string, files: ClaudeFile[], 
 const helper = ({ userId, helperModel }: Learner) =>
 	({ user: userId, model: helperModel, effort: 'low', once: true }) as const;
 
+/** The same page may come again, as when a text is imported twice. */
+const pageOf = (learner: Learner, { body }: TextPage): Question => ({
+	about: ['page', glossPrompt(learner), learner.helperModel, body],
+	courseId: learner.courseId
+});
+
 /** Explains the words of a page. */
 export const startGlosses = (learner: Learner, title: string, page: TextPage) =>
 	startJob<Gloss[]>(
 		glossJob(page.id),
 		'gloss',
 		async (report) => {
-			const { text } = await askClaude({
-				...helper(learner),
-				task: 'gloss',
-				system: glossPrompt(learner),
-				prompt: `[Title]\n${title}\n\n[The text]\n${page.body}`,
-				onText: (written) => {
-					const finished = written.slice(0, written.lastIndexOf('\n') + 1);
-					report(readGlosses(finished, page.body));
-				}
+			const { body } = page;
+			const question = pageOf(learner, page);
+			await inTurn([question], async () => {
+				const [same] = await recall<Gloss[]>([question]);
+				if (same) return addGlosses(page.id, same, true);
+				const { text } = await askClaude({
+					...helper(learner),
+					task: 'gloss',
+					system: glossPrompt(learner),
+					prompt: `[Title]\n${title}\n\n[The text]\n${body}`,
+					onText: (written) => {
+						const finished = written.slice(0, written.lastIndexOf('\n') + 1);
+						report(readGlosses(finished, body));
+					}
+				});
+				const glosses = readGlosses(text, body);
+				await addGlosses(page.id, glosses, true);
+				if (glosses.length) await remember([{ question, answer: glosses }]);
+				await rememberPlaces(learner, body, glosses);
 			});
-			await addGlosses(page.id, readGlosses(text, page.body), true);
 		},
 		explainFailure
 	);
@@ -174,24 +204,55 @@ export function ensureGlosses(learner: Learner, title: string, page: TextPage) {
 	if (claudeLimit.hit(learner.userId)) startGlosses(learner, title, page);
 }
 
-const AROUND = 300;
-type Found = { start: number; text: string };
-const lookingUp = new Map<string, Promise<Gloss | null>>();
-
-/** Explains one word, once for whoever taps it twice. Null if Claude could make nothing of it. */
-export function lookUp(learner: Learner, page: TextPage, word: Found) {
-	const key = `${page.id} ${word.start} ${word.text}`;
-	const already = lookingUp.get(key);
-	if (already) return already;
-	const started = askAbout(learner, page, word).finally(() => lookingUp.delete(key));
-	lookingUp.set(key, started);
-	return started;
+/** What the word means wherever it stands, or what it was found to mean in this very sentence. */
+function questionsAbout(learner: Learner, page: TextPage, word: Passage) {
+	const usual = meaningOf(learner, word.text);
+	const here = placeOf(learner, page.body, word);
+	return { usual, here };
 }
 
-async function askAbout(learner: Learner, page: TextPage, word: Found) {
-	const end = word.start + word.text.length;
-	const before = page.body.slice(Math.max(0, word.start - AROUND), word.start).toWellFormed();
-	const after = page.body.slice(end, end + AROUND).toWellFormed();
+/** Explains a word without Claude, if that is possible. */
+export async function findMeaning(learner: Learner, page: TextPage, word: Passage): Promise<Gloss | null> {
+	const { usual, here } = questionsAbout(learner, page, word);
+	const all = await recall([here, usual, pageOf(learner, page)]);
+	const [placed, meaning, glosses] = all as [Placed?, Meaning?, Gloss[]?];
+	if (glosses && !page.isExplained) {
+		await addGlosses(page.id, glosses, true);
+		const known = new Glossary(glosses).find(word.start, word.text);
+		if (known) return known;
+	}
+	if (placed) {
+		const { offset, ...found } = placed;
+		const start = word.start + offset;
+		if (page.body.startsWith(found.text, start)) return saveGloss(page, { start, ...found });
+	}
+	const sure = meaning && sureMeaning(meaning);
+	return sure ? saveGloss(page, { ...word, ...sure }) : null;
+}
+
+/** Explains one word, once for whoever taps it twice. Null if Claude could make nothing of it. */
+export function lookUp(learner: Learner, page: TextPage, word: Passage): Promise<Gloss | null> {
+	const { usual, here } = questionsAbout(learner, page, word);
+	return inTurn([usual, here], async () => {
+		const known = await findMeaning(learner, page, word);
+		if (known) return known;
+		const gloss = await askAbout(learner, page, word);
+		if (!gloss) return null;
+		const { isUsual: _, start, ...found } = gloss;
+		const placed: Placed = { ...found, offset: start - word.start };
+		await remember([{ question: here, answer: placed }]);
+		await learnMeaning(learner, word.text, gloss);
+		return saveGloss(page, { start, ...found });
+	});
+}
+
+async function saveGloss(page: TextPage, gloss: Gloss) {
+	await addGlosses(page.id, [gloss]);
+	return gloss;
+}
+
+async function askAbout(learner: Learner, page: TextPage, word: Passage) {
+	const [before, after] = around(page.body, word);
 	const { text } = await askClaude({
 		...helper(learner),
 		task: 'look-up',
@@ -199,9 +260,7 @@ async function askAbout(learner: Learner, page: TextPage, word: Found) {
 		system: lookUpPrompt(learner),
 		prompt: `[The text around it, with the word between >> and <<]\n${before}>>${word.text}<<${after}\n\n[The word]\n${word.text}`
 	});
-	const gloss = readGloss(text, page.body, word);
-	if (gloss) await addGlosses(page.id, [gloss]);
-	return gloss;
+	return readGloss(text, page.body, word);
 }
 
 const PASSAGE = (body: string, start: number, quote: string) =>
@@ -222,7 +281,8 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 				(one) => one.answer && one.start === start && one.quote === quote && one.id < id
 			);
 			const web = learner.searchesWeb && kind === 'question';
-			const { text, sources } = await askClaude({
+			const passage = PASSAGE(page.body, start, quote);
+			const request: ClaudeRequest = {
 				user: learner.userId,
 				task: 'note',
 				model: learner.teacherModel,
@@ -230,7 +290,7 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 				once: true,
 				system: notePrompt(learner, kind, web),
 				prompt: [
-					PASSAGE(page.body, start, quote),
+					passage,
 					...earlier.map(({ answer }) => `[You have already told them; do not repeat it]\n${answer}`),
 					question && `[The question]\n${question}`
 				]
@@ -239,7 +299,10 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 				web,
 				onSearch: () => report({ id, text: '', isSearching: true }),
 				onText: (text) => report({ id, text })
-			});
+			};
+			const isGood = ({ text }: { text: string }) => Boolean(text.trim());
+			const asked = `${passage}\n\n${question}`;
+			const { text, sources } = await askOnce(learner.courseId, request, isGood, asked);
 			if (!text.trim()) throw new ClaudeError('failed', 'The answer was empty');
 			await db.update(notes).set({ answer: text.trim(), sources }).where(eq(notes.id, id));
 		},

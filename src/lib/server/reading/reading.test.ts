@@ -2,6 +2,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { makePdf } from '../../../test/pdf.ts';
+import { trackUsage } from '../claude.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import { currentJob, jobFinished, lastFailure } from '../jobs.ts';
 import { currentLearner, describeLearner, type Learner } from '../learner.ts';
@@ -215,6 +216,35 @@ it('answers questions about a passage, knowing what was said before', async () =
 	expect(asked?.answer).toContain('do not repeat it]\n**the passage explained**');
 	await removeNote(page.id, first);
 	expect(await listNotes(page.id)).toHaveLength(1);
+});
+
+it('asks nothing again that was asked before: a passage, a question, an easier text', async () => {
+	let calls = 0;
+	trackUsage(({ task }) => (calls += Number(task === 'note' || task === 'text')));
+	try {
+		const body = 'El gato mira. Ana se dio cuenta.';
+		const about = async (questions: string[]) => {
+			const { id, page } = await open(body);
+			for (const question of questions) {
+				const kind = question ? 'question' : 'explain';
+				startNote(sam, id, page, await addNote(page.id, { start: 3, quote: 'gato', kind, question }));
+				await jobFinished(noteJob(id));
+			}
+			expect((await listNotes(page.id)).every(({ answer }) => answer)).toBe(true);
+			return id;
+		};
+		await about(['', 'why?', 'why?']);
+		expect(calls).toBe(2);
+		const id = await about(['why?', '']);
+		expect(calls).toBe(2);
+		await about(['who?']);
+		expect(calls).toBe(3);
+		const easier = [await write({ easier: id }), await write({ easier: id })];
+		expect(calls).toBe(4);
+		expect(await getPage(easier[1]!, 1)).toMatchObject({ body: (await getPage(easier[0]!, 1))!.body });
+	} finally {
+		trackUsage(() => {});
+	}
 });
 
 it('looks up what texts and questions are about, but not what a passage means', async () => {

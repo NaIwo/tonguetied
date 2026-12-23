@@ -1,5 +1,6 @@
 <script lang="ts">
 	// What came of an exercise, in short: what they wrote, what is right and why.
+	import { offIn, piecesOf } from '#lib/exercises/aloud.ts';
 	import type { Segment } from '#lib/corrections.ts';
 	import type { Shown } from '#lib/server/practice/rounds.ts';
 	import Markdown from '../Markdown.svelte';
@@ -11,6 +12,11 @@
 
 	const content = $derived(exercise.result ? exercise.exercise : null);
 	const parts = $derived(exercise.result ? exercise.checked.parts : []);
+	const said = $derived(
+		content?.kind === 'aloud' && exercise.result
+			? piecesOf(content.text, offIn(content.text, exercise.answer) ?? [])
+			: null
+	);
 	/** What was put into a gap, or what belongs there if nothing was. */
 	const put = (at: number): Segment[] => {
 		const part = parts[at];
@@ -54,14 +60,19 @@
 
 {#if exercise.result && content}
 	<div class="outcome">
-		{#if content.kind === 'build' || content.kind === 'say'}
+		{#if content.kind === 'build' || content.kind === 'say' || (content.kind === 'aloud' && content.meaning)}
 			<p class="muted" lang={languages.native} dir="auto">{content.meaning}</p>
 		{:else if content.kind === 'change'}
 			<p class="muted" lang={languages.learning} dir="auto">{content.source}</p>
 		{:else if content.kind === 'guess'}
 			<p class="muted" lang={languages.learning} dir="auto">{content.clues.at(-1)}</p>
 		{/if}
-		{#each sentences as segments, index (index)}
+		{#if said}
+			<p class="sentence" lang={languages.learning} dir="auto">
+				{#each said as { text, isOff }, index (index)}{#if isOff}<mark>{text}</mark>{:else}{text}{/if}{/each}
+			</p>
+		{/if}
+		{#each said ? [] : sentences as segments, index (index)}
 			<p class="sentence" lang={languages.learning} dir="auto"><Marked {segments} /></p>
 		{/each}
 		<div class="why" lang={languages.explained} dir="auto">
@@ -81,6 +92,11 @@
 	.sentence {
 		font-size: 1.15rem;
 		font-weight: 550;
+	}
+
+	mark {
+		background: none;
+		color: var(--error);
 	}
 
 	.why {

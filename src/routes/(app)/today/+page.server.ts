@@ -7,6 +7,7 @@ import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { explainedIn, type Learner } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { getPath, stateOf } from '#lib/server/path.ts';
+import { aloudDue } from '#lib/server/practice/aloud.ts';
 import { getOpening } from '#lib/server/teacher/lessons.ts';
 import { ensureOpening, openingJob, startOpening } from '#lib/server/teacher/teacher.ts';
 import { listUnfinished, type Unfinished } from '#lib/server/today.ts';
@@ -42,12 +43,13 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const isConnected = state !== 'signed-out';
 	if (state === 'connected') await ensureOpening(learner);
 	const job = currentJob(key);
-	const [opening, queue, path, owner, unfinished] = await Promise.all([
+	const [opening, queue, path, owner, unfinished, aloud] = await Promise.all([
 		getOpening(courseId),
 		getLimits(userId).then((limits) => getQueue(courseId, limits, clockFor(cookies))),
 		followPath ? getPath(learner) : null,
 		isConnected ? null : getOwner(),
-		listUnfinished(learner)
+		listUnfinished(learner),
+		aloudDue(learner, cookies)
 	]);
 	const { left } = queue;
 	const { unit, ...where } = path ?? { unit: null, shown: [], begun: [] };
@@ -64,6 +66,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		failure: lastFailure(key),
 		toReview: left.new + left.learning + left.review,
 		unfinished,
+		aloud,
 		unit: unit ? await describe(learner, { ...where, unit }, unfinished) : null,
 		/** Offered once everything of their level is over. */
 		nextLevel: path && !unit ? nextLevel(learner.level) : null

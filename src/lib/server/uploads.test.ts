@@ -13,6 +13,8 @@ it('allows long bodies only for the action that takes files', () => {
 	// The first one runs.
 	expect(to('/(app)/words/anki', '/words/anki?/import&/upload')).toBeNull();
 	expect(to('/(app)/words', '/words?/import')).toBeNull();
+	expect(to('/(app)/pronunciation', '/pronunciation')).toBeGreaterThan(960_000);
+	expect(to('/(app)/pronunciation', '/pronunciation?/import')).toBeNull();
 });
 
 it('holds only as many files as there is room for', () => {
