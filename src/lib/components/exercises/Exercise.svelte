@@ -4,18 +4,28 @@
 	//   ?/answer (number, the answer, helped, skip)   ?/hint (number)   ?/dispute (number)
 	import type { Component } from 'svelte';
 	import { hideAnswer } from '#lib/exercises/ask.ts';
-	import { PRACTICE_KINDS, type AnswerMode, type ExerciseKind } from '#lib/exercises/types.ts';
+	import {
+		LISTENING_KINDS,
+		PRACTICE_KINDS,
+		type AnswerMode,
+		type ExerciseKind
+	} from '#lib/exercises/types.ts';
 	import type { Shown } from '#lib/server/practice/rounds.ts';
 	import Form from '../Form.svelte';
 	import Build from './Build.svelte';
 	import Change from './Change.svelte';
+	import Details from './Details.svelte';
+	import Dictation from './Dictation.svelte';
 	import Fix from './Fix.svelte';
 	import Gap from './Gap.svelte';
 	import Guess from './Guess.svelte';
-	import type { KindProps, Languages } from './kinds.ts';
+	import type { Hear, KindProps, Languages } from './kinds.ts';
+	import Missing from './Missing.svelte';
 	import Pair from './Pair.svelte';
+	import Question from './Question.svelte';
 	import Reply from './Reply.svelte';
 	import Say from './Say.svelte';
+	import Spot from './Spot.svelte';
 
 	type Props = {
 		exercise: Shown;
@@ -25,11 +35,13 @@
 		error?: string;
 		/** Where it goes on. */
 		next: { href: string; name: string; onclick?: (event: MouseEvent) => void };
+		/** Needed when it is about something to listen to. */
+		hear?: Hear;
 	};
-	let { exercise, mode, languages, error, next }: Props = $props();
+	let { exercise, mode, languages, error, next, hear }: Props = $props();
 
 	/** The component of a kind only ever gets exercises of that kind. */
-	const COMPONENTS: Partial<Record<ExerciseKind, unknown>> = {
+	const COMPONENTS: Record<ExerciseKind, unknown> = {
 		gap: Gap,
 		build: Build,
 		reply: Reply,
@@ -37,9 +49,16 @@
 		change: Change,
 		say: Say,
 		guess: Guess,
-		pair: Pair
+		pair: Pair,
+		question: Question,
+		missing: Missing,
+		dictation: Dictation,
+		details: Details,
+		spot: Spot
 	};
-	const NAMES = new Map<ExerciseKind, string>(PRACTICE_KINDS.map(({ kind, name }) => [kind, name]));
+	const NAMES = new Map<ExerciseKind, string>(
+		[...PRACTICE_KINDS, ...LISTENING_KINDS].map(({ kind, name }) => [kind, name])
+	);
 
 	const done = $derived(exercise.result ? exercise : null);
 	const asked = $derived(exercise.result ? hideAnswer(exercise.exercise, mode) : exercise.asked);
@@ -80,7 +99,7 @@
 		const parts = data.filter(([name, value]) => name.startsWith('answer') && value);
 		if (parts.length) return;
 		event.preventDefault();
-		form.querySelector<HTMLElement>('input:not([type="hidden"]), [data-key]')?.focus();
+		form.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, [data-key]')?.focus();
 	}
 </script>
 
@@ -92,7 +111,7 @@
 		<Form action="?/answer">
 			{#snippet children(pending)}
 				<input type="hidden" name="number" value={exercise.number} />
-				<div class="question"><Kind {asked} {done} {languages} /></div>
+				<div class="question"><Kind {asked} {done} {languages} {hear} /></div>
 				{#if !done}
 					{#if error}<p class="error" role="alert">{error}</p>{/if}
 					<div class="bar">
@@ -121,7 +140,9 @@
 			{#if checked.reason}
 				<p lang={languages.explained} dir="auto">{checked.reason}</p>
 			{/if}
-			<p lang={languages.explained} dir="auto">{content.verdict ?? content.why}</p>
+			{#if content.verdict || content.why}
+				<p lang={languages.explained} dir="auto">{content.verdict ?? content.why}</p>
+			{/if}
 		{/if}
 	</div>
 	{#if done}
@@ -140,12 +161,13 @@
 </div>
 
 <style>
-	/* As high as the page, so that the button stays where the thumb is. */
+	/* As high as the page, so that the button stays where the thumb is. `--dock` is what a page keeps
+	   at the bottom. */
 	.exercise {
 		display: flex;
 		flex-direction: column;
 		gap: 1rem;
-		min-height: calc(100svh - 11rem - var(--tabs));
+		min-height: calc(100svh - 11rem - var(--tabs) - var(--dock, 0rem));
 	}
 
 	.exercise > :global(form:first-of-type) {
@@ -204,7 +226,7 @@
 	.bar {
 		position: sticky;
 		z-index: 1;
-		bottom: 0;
+		bottom: var(--dock, 0rem);
 		display: grid;
 		gap: 0.35rem;
 		margin-top: auto;

@@ -4,14 +4,19 @@
 
 	let { lang }: { lang: string } = $props();
 
+	type Field = HTMLInputElement | HTMLTextAreaElement;
+	const isField = (target: unknown): target is Field =>
+		target instanceof HTMLTextAreaElement ||
+		(target instanceof HTMLInputElement && target.type === 'text');
+
 	let row = $state<HTMLElement>();
-	let field: HTMLInputElement | null = null;
+	let field: Field | null = null;
 	const letters = $derived(LETTERS[lang] ?? []);
 
 	$effect(() => {
 		const form = row?.closest('form');
 		const remember = ({ target }: Event) => {
-			if (target instanceof HTMLInputElement && target.type === 'text') field = target;
+			if (isField(target)) field = target;
 		};
 		form?.addEventListener('focusin', remember);
 		return () => form?.removeEventListener('focusin', remember);
@@ -20,7 +25,7 @@
 	function write(letter: string) {
 		const into = field?.isConnected
 			? field
-			: row?.closest('form')?.querySelector<HTMLInputElement>('input[type="text"]');
+			: row?.closest('form')?.querySelector<Field>('input[type="text"], textarea');
 		if (!into) return;
 		into.focus();
 		into.setRangeText(letter, into.selectionStart ?? 0, into.selectionEnd ?? 0, 'end');

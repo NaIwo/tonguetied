@@ -1,5 +1,5 @@
 // What a page gets to know about an exercise before it is answered: everything but the answer.
-import { isTyped } from './check.ts';
+import { CORE, isTyped } from './check.ts';
 import type {
 	AnswerMode,
 	Build,
@@ -23,7 +23,7 @@ type Shown<E extends Exercise, K extends keyof E> = Pick<E, K | Extract<'kind', 
 export type Asked =
 	| Shown<Gap, 'before' | 'after' | 'meaning' | 'cue' | 'options'>
 	| Shown<Build, 'meaning' | 'tiles'>
-	| (Shown<Reply, 'situation' | 'lines'> & { options: string[] })
+	| (Shown<Reply, 'situation' | 'lines' | 'line'> & { options: string[] })
 	| Shown<Fix, 'words' | 'meaning' | 'options'>
 	| Shown<Change, 'source' | 'instruction' | 'tiles'>
 	| Shown<Say, 'meaning' | 'situation' | 'use' | 'tiles'>
@@ -46,8 +46,8 @@ export function hideAnswer(exercise: Exercise, mode: AnswerMode): Asked {
 		case 'build':
 			return { kind: 'build', meaning: exercise.meaning, tiles: exercise.tiles };
 		case 'reply': {
-			const { kind, situation, lines, options } = exercise;
-			return { kind, situation, lines, options: texts(options) };
+			const { kind, situation, lines, line, options } = exercise;
+			return { kind, situation, lines, line, options: texts(options) };
 		}
 		case 'fix': {
 			const { kind, words, meaning, options } = exercise;
@@ -75,7 +75,7 @@ export function hideAnswer(exercise: Exercise, mode: AnswerMode): Asked {
 			return { kind: 'dictation', line: exercise.line };
 		case 'missing': {
 			const { kind, line, words, gaps, options } = exercise;
-			const left = words.map((word, index) => (gaps.includes(index) ? '' : word));
+			const left = words.map((word, index) => (gaps.includes(index) ? word.replace(CORE, '_') : word));
 			return { kind, line, words: left, gaps, options: mode === 'type' ? [] : options };
 		}
 		case 'spot':

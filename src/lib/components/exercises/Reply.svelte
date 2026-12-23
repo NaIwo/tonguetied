@@ -2,7 +2,7 @@
 	import { picked, type KindProps } from './kinds.ts';
 	import Options from './Options.svelte';
 
-	let { asked, done, languages }: KindProps<'reply'> = $props();
+	let { asked, done, languages, hear }: KindProps<'reply'> = $props();
 </script>
 
 <div class="text">
@@ -10,6 +10,7 @@
 	{#each asked.lines as { speaker, text }, index (index)}
 		<p class="line" lang={languages.learning} dir="auto"><b>{speaker}</b> {text}</p>
 	{/each}
+	{#if asked.line !== undefined}{@render hear?.(asked.line, done ? 'text' : 'button')}{/if}
 </div>
 <Options
 	options={asked.options}
