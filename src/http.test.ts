@@ -611,7 +611,7 @@ it('practises', async () => {
 	expect((await browser.post('/practice?/start', { about: 'x'.repeat(300) })).status).toBe(400);
 	const round = (await browser.post('/practice?/start', { mode: 'type' })).location ?? '';
 	expect(round).toMatch(/^\/practice\//);
-	await settles(browser, round, '1 / 5');
+	await settles(browser, round, '1 of 5');
 	const number = /name="number" value="(\d+)"/.exec((await browser.get(round)).html)?.[1] ?? '';
 	const answer = (fields: Record<string, string>) => browser.post(`${round}?/answer`, { number, ...fields });
 	// The answer is not on the page before it is given.
@@ -631,7 +631,9 @@ it('practises', async () => {
 	for (const action of ['answer', 'hint', 'dispute', 'again', 'more', 'repeat', 'save'])
 		expect((await stranger.post(`${round}?/${action}`, { number, answer: 'soy' })).status).toBe(404);
 
+	// What comes back does not make the round longer.
 	const { html } = await answer({ answer: 'vale' });
+	expect(html).toContain('1 of 5');
 	expect(html).toContain('Not quite');
 	expect(html).toContain('soy');
 	expect((await browser.post(`${round}?/dispute`, { number })).html).toContain('People say both.');
@@ -643,7 +645,7 @@ it('practises', async () => {
 		if (!number) break;
 		await browser.post(`${round}?/answer`, { number, skip: '1' });
 	}
-	expect((await browser.get(round)).html).toContain('To look at again');
+	expect((await browser.get(round)).html).toContain('Went wrong');
 	expect((await browser.post(`${round}?/save`, { term: 'la palabra' })).status).toBe(200);
 	await settles(browser, round, 'saved');
 	expect((await browser.post(`${round}?/repeat`, {})).location).toMatch(/^\/practice\//);
@@ -652,6 +654,7 @@ it('practises', async () => {
 
 it('has something to listen to, with exercises', async () => {
 	const browser = await setUp();
+	await browser.post('/settings/practice', { mode: 'type', length: '12', kind: 'reply' });
 	expect((await browser.get('/listening')).html).toContain('First words');
 	const tooLong = await browser.post('/listening', { about: 'x'.repeat(201), form: 'story' });
 	expect(tooLong.status).toBe(400);
@@ -694,7 +697,9 @@ it('has something to listen to, with exercises', async () => {
 	expect((await browser.get(clip)).html).toContain('Dictation');
 	expect((await answer({ number: '4', answer: 'vale vale' })).html).toContain('Mine is right too');
 	expect((await browser.post(`${clip}?/dispute`, { number: '4' })).html).toContain('People say both.');
-	expect((await browser.get('/listening')).html).toContain('4 of 6');
+	const home = (await browser.get('/listening')).html;
+	expect(home).toContain('4 of 6');
+	expect(home).toContain('Go on');
 
 	const read = await browser.post(`${clip}?/transcript`, {});
 	expect(read).toMatchObject({ status: 303, location: `${clip}?transcript` });
