@@ -194,6 +194,15 @@ describe('exercises about a script', () => {
 		});
 	});
 
+	it('have the words of a dictation to pick from, which do not tell their order', () => {
+		const dictation = only('dictation', { dictation: 4 });
+		const words = ['a', 'cerca', 'de', 'la', 'las', 'nueve', 'ventana', 'y'];
+		expect(dictation.tiles).toEqual(expect.arrayContaining(words));
+		expect(dictation.tiles?.length).toBeGreaterThan(words.length);
+		const answer = 'a las nueve y cerca de la ventana';
+		expect(check(dictation, answer, { language: 'es', strictAccents: true }).result).toBe('right');
+	});
+
 	it('use a line only once', () => {
 		const { exercises } = read([
 			...[HEAD, ...LINES, { missing: 5, words: ['problema'], decoys: ['poema'] }],

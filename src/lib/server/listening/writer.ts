@@ -7,7 +7,7 @@ import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
 import { startJob } from '../jobs.ts';
 import { learnerOfCourse } from '../learner.ts';
 import { describeUnit, getPath } from '../path.ts';
-import { addExercises, createRound, finishRound } from '../practice/rounds.ts';
+import { createRound } from '../practice/rounds.ts';
 import { getPracticeSettings } from '../users.ts';
 import { isVoiceUp, prepareSounds } from '../voice/voice.ts';
 import { wordsInProgress } from '../words/reviews.ts';
@@ -106,13 +106,7 @@ async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
 	const script = readScript(text, asker);
 	if (!script.title || script.lines.length < 2)
 		throw new ClaudeError('failed', `Nothing to listen to in the answer: ${text.slice(0, 200)}`);
-	// Before the script, as a clip with a script is finished.
-	if (round) {
-		const exercises = complete(script, plan);
-		await addExercises(round.id, exercises);
-		if (!exercises.length) await finishRound(round.id);
-	}
-	await fillClip(clip.id, script);
+	await fillClip(clip.id, script, round, complete(script, plan));
 }
 
 /** Writes a clip that has been asked for. */
