@@ -25,7 +25,11 @@ Words, examples and passages can be read aloud, by voices that run on your compu
 downloads them (130 MB). They need up to 500 MB of memory; on a small server `docker compose up --build -d app`
 leaves them out, and browsers read aloud if they can. The voices are
 [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), under the
-[OpenRAIL-M licence](voice/LICENSE-MODEL), which has rules for their use.
+[OpenRAIL-M licence](voice/LICENSE-MODEL), which has rules for their use. If others use your server, they have to be bound by these rules as well.
+
+With a key for [ElevenLabs](https://elevenlabs.io), entered under _Settings → Listening_, people get more
+natural voices. Everybody uses and pays for their own. Keys are encrypted in the database; what reads them is
+in the volume `secret`, or `TONGUETIED_SECRET` in `.env`. Without it they have to be entered again.
 
 ## Anki
 

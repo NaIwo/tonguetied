@@ -5,7 +5,8 @@ RUN apk add --no-cache bash \
 	&& npm cache clean --force
 # Its sign-in and sessions; compose.yaml keeps them in a volume.
 ENV CLAUDE_CONFIG_DIR=/claude
-RUN mkdir /claude && chown node:node /claude
+# What encrypts the keys people enter, likewise.
+RUN mkdir -m 700 /claude /secret && chown node:node /claude /secret
 
 FROM node:24-alpine AS deps
 WORKDIR /app
