@@ -7,8 +7,9 @@ has to be enough. Everything is in English: interface, addresses, code, comments
 
 SvelteKit 3 (Svelte 5 runes, adapter-node), TypeScript, Postgres 18, Drizzle ORM, Docker Compose.
 Nothing has to be installed on the host except Docker. Lessons come from Claude Code in the app
-container, run as `claude -p`. The one other provider is ElevenLabs, for natural voices and for talking: it
-is optional, everybody uses their own key, and the app has to be whole without it.
+container, run as `claude -p`. The only other providers are ElevenLabs, for
+natural voices and for talking, and Azure, for judging pronunciation: both are optional, everybody uses
+their own key, and the app has to be whole without them.
 
 | Task                  | Command                                                                     |
 | --------------------- | --------------------------------------------------------------------------- |
@@ -72,6 +73,10 @@ when it starts.
   never write down ids of voices or models elsewhere. The settings are `/settings/listening`.
 - `server/secrets.ts` encrypts what people entrust to us; the key for it is not in the database. A secret
   never goes to the browser, into an address or a log, and one that cannot be read counts as not there.
+- `server/ear/judge.ts` decides who listens to how somebody says something, and is the only way in: nobody
+  by default, then pronunciation shows up nowhere (`canJudge`). `azure.ts` is the only file that talks to
+  Azure. Scores never leave it, only `fine`, `unsure` and `off`, as an invented mistake is worse than one
+  that is missed. A recording comes from `recorder.ts` as a WAV, is judged and forgotten, never kept.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
 - `src/lib/exercises/` says what an exercise is and whether an answer is right (`check.ts`, `compare.ts`),
   without Claude and the same in the browser and on the server. `spelling.ts` and `numbers.ts` know what
@@ -90,9 +95,10 @@ when it starts.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
-  and `listening.ts` judge exercises. Run the one that fits after changing a prompt.
+  and `listening.ts` judge exercises. `ear.ts` has the judges of pronunciation hear the same recordings. Run the one that fits after changing a prompt.
 - Tests use `src/test/fake-claude.ts` in place of Claude Code and `src/test/fake-voice.ts` and
-  `fake-elevenlabs.ts` in place of the voices. Never call the real ElevenLabs in a test.
+  `fake-elevenlabs.ts` in place of the voices. `fake-azure.ts` listens in place of Azure. Never call the
+  real ones in a test.
 
 ## How we work
 

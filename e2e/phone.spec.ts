@@ -708,6 +708,34 @@ test('voices of ElevenLabs', async ({ page }) => {
 	await expect(page.getByRole('button', { name: 'Connect' })).toBeVisible();
 });
 
+test('who listens to pronunciation', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/listening');
+	const section = page.getByRole('region', { name: 'Pronunciation' });
+	const connect = async (key: string) => {
+		await page.getByLabel('Region').selectOption('North Europe');
+		await page.getByLabel('Azure key', { exact: true }).fill(key.padEnd(32, '0'));
+		await section.getByRole('button', { name: 'Connect' }).tap();
+	};
+	await page.getByText('Have Azure listen').tap();
+	await expectComfortable(page);
+	await connect('testunknown');
+	await expect(page.getByText('Azure does not know this key in this region.')).toBeVisible();
+	await expect(page.getByLabel('Region')).toHaveValue('northeurope');
+	await connect('testgood');
+	await expect(page.getByRole('radio', { name: 'Azure' })).toBeChecked();
+	await page.getByLabel('Limit in minutes a month').fill('90');
+	await page.getByText('Use another key').tap();
+	await expectComfortable(page);
+	await section.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await page.getByRole('radio', { name: 'Off' }).tap();
+	await expect(page.getByLabel('Limit in minutes a month')).toHaveCount(0);
+	await page.getByText('Remove the key').tap();
+	await page.getByRole('button', { name: 'Remove for good' }).tap();
+	await expect(page.getByText('Have Azure listen')).toBeVisible();
+});
+
 test('a round of exercises', async ({ page }) => {
 	// Every answer is looked at for a moment.
 	test.slow();

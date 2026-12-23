@@ -19,6 +19,7 @@
 	import { SPEEDS, speedName } from '#lib/speech.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { PageProps } from './$types';
+	import Pronunciation from './Pronunciation.svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -207,6 +208,8 @@
 			where you trust whoever runs the server.
 		</p>
 	</section>
+
+	<Pronunciation {data} {form} />
 
 	{#if !data.voice.isNatural}
 		<p class="muted">

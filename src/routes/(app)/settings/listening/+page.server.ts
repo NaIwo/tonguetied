@@ -21,6 +21,7 @@ import {
 import { isSpeed } from '#lib/speech.ts';
 import { field } from '#lib/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { describePronunciation, pronunciationActions } from './pronunciation.ts';
 
 /** Suggests somebody else for those whose voice has gone from the account. */
 function stillThere(cast: Cast, voices: AccountVoice[], language: string): Cast {
@@ -47,11 +48,12 @@ async function describe(userId: string, language: string) {
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const { userId, learning } = await requireLearner(locals);
-	const [speed, natural] = await Promise.all([
+	const [speed, natural, pronunciation] = await Promise.all([
 		getListeningSpeed(userId),
-		describe(userId, learning.code)
+		describe(userId, learning.code),
+		describePronunciation(userId)
 	]);
-	return { speed, learning, natural };
+	return { speed, learning, natural, pronunciation };
 };
 
 const KEY_ERRORS: Partial<Record<ElevenLabsError['failure'], string>> = {
@@ -61,6 +63,7 @@ const KEY_ERRORS: Partial<Record<ElevenLabsError['failure'], string>> = {
 };
 
 export const actions: Actions = {
+	...pronunciationActions,
 	save: async ({ request, locals }) => {
 		const { userId, learning } = await requireLearner(locals);
 		const data = await readForm(request);
