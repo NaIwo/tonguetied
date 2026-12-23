@@ -58,7 +58,7 @@
 	};
 	const NAMES = new Map<ExerciseKind, string>(
 		[...PRACTICE_KINDS, ...LISTENING_KINDS].map(({ kind, name }) => [kind, name])
-	);
+	).set('question', 'Question');
 
 	const done = $derived(exercise.result ? exercise : null);
 	const asked = $derived(exercise.result ? hideAnswer(exercise.exercise, mode) : exercise.asked);
@@ -66,6 +66,16 @@
 	const canHelp = $derived(!exercise.result && exercise.canHelp);
 
 	let box = $state<HTMLElement>();
+	let outcome = $state<HTMLElement>();
+	/** The one that has been on the page without an answer. */
+	let open = 0;
+	$effect(() => {
+		if (!done) open = exercise.number;
+		else if (open === exercise.number) {
+			open = 0;
+			outcome?.scrollIntoView({ block: 'nearest' });
+		}
+	});
 	const isWriting = (target: EventTarget | null) =>
 		target instanceof HTMLInputElement && target.type === 'text';
 
@@ -133,7 +143,7 @@
 		</Form>
 	{/key}
 
-	<div class="outcome" role="status">
+	<div class="outcome" role="status" bind:this={outcome}>
 		{#if done}
 			{const { checked, exercise: content, result } = $derived(done)}
 			<p class={['verdict', result]}>{result === 'wrong' ? 'Not quite' : 'Right'}</p>
@@ -204,6 +214,11 @@
 		line-height: 1.5;
 		overflow-wrap: anywhere;
 		text-wrap: pretty;
+	}
+
+	/* Not behind the buttons when it is scrolled to. */
+	.outcome {
+		scroll-margin-bottom: calc(8rem + var(--dock, 0rem));
 	}
 
 	.outcome:not(:empty) {

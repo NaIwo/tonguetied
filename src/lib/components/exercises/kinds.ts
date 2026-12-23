@@ -15,8 +15,9 @@ export type KindProps<K extends ExerciseKind> = {
 	hear?: Hear | undefined;
 };
 
-/** Plays a line of the recording: a button, only its icon, or with what is said in the line. */
-export type Hear = Snippet<[line: number, look?: 'button' | 'icon' | 'text']>;
+/** Plays a line of the recording: a button, only its icon, with what is said in the line, or only with
+    what it means, when the line is there already. */
+export type Hear = Snippet<[line: number, look?: 'button' | 'icon' | 'text' | 'meaning']>;
 
 /** What a list of options shows once one is picked. */
 export const picked = (done: { answer: string; checked: Checked } | null) =>

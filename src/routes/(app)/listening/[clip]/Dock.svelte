@@ -13,8 +13,10 @@
 		isGrowing: boolean;
 		/** The speed from the settings. */
 		usual: number;
+		/** There is something else to press first. */
+		quiet: boolean;
 	};
-	let { tape, speakers, isGrowing, usual }: Props = $props();
+	let { tape, speakers, isGrowing, usual, quiet }: Props = $props();
 
 	const line = $derived(tape.current);
 	const isAlone = $derived(new Set(speakers).size < 2);
@@ -35,13 +37,6 @@
 
 <section class="dock" aria-label="Player">
 	<div class="inside">
-		<p class="where">
-			<span>{line >= 0 && !isAlone ? speakers[line] : ''}</span>
-			<span>
-				<span class="visually-hidden">Line</span>
-				{tape.at + 1} <span class="of">/ {tape.length}{isGrowing ? '…' : ''}</span>
-			</span>
-		</p>
 		<div class="lines" aria-hidden="true">
 			{#each speakers as _, index (index)}
 				<i class={{ over: index < tape.at, now: index === tape.at }}></i>
@@ -59,7 +54,7 @@
 			</button>
 			<button
 				type="button"
-				class={['play', { busy: tape.state === 'waiting' }]}
+				class={['play', { quiet, busy: tape.state === 'waiting' }]}
 				aria-label={tape.isOn ? 'Pause' : 'Play'}
 				onclick={() => tape.toggle()}
 			>
@@ -74,6 +69,13 @@
 			>
 				<Icon name="following" />
 			</button>
+			<p class="where">
+				{#if line >= 0 && !isAlone}<span>{speakers[line]}</span>{/if}
+				<span>
+					<span class="visually-hidden">Line</span>
+					{tape.at + 1} <span class="of">/ {tape.length}{isGrowing ? '…' : ''}</span>
+				</span>
+			</p>
 		</div>
 		{#if tape.state === 'failed'}
 			<p class="error" role="alert">There is no sound right now. Try again.</p>
@@ -86,6 +88,7 @@
 		position: sticky;
 		z-index: 2;
 		bottom: 0;
+		margin-top: auto;
 		margin-inline: calc(-1 * var(--gutter));
 		padding: 0.6rem var(--gutter) calc(0.6rem + env(safe-area-inset-bottom));
 		border-top: 1px solid var(--separator);
@@ -94,20 +97,26 @@
 
 	.inside {
 		display: grid;
-		gap: 0.35rem;
-		width: min(100%, 26rem);
+		gap: 0.6rem;
+		width: min(100%, 30rem);
 		margin-inline: auto;
 	}
 
 	.where {
-		display: flex;
-		justify-content: space-between;
-		gap: 1rem;
-		min-height: 1.4rem;
+		display: grid;
+		justify-items: end;
+		min-width: 0;
 		font-size: 0.95rem;
 		font-weight: 600;
-		line-height: 1.4rem;
+		line-height: 1.3;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.where > span {
+		overflow: hidden;
+		max-width: 100%;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.of {
@@ -138,9 +147,9 @@
 
 	.controls {
 		display: grid;
-		grid-template-columns: 1fr auto auto auto 1fr;
+		grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr);
 		align-items: center;
-		gap: clamp(0.5rem, 4vw, 1.25rem);
+		gap: clamp(0.25rem, 2.5vw, 1.25rem);
 	}
 
 	.round {
@@ -167,8 +176,8 @@
 		position: relative;
 		display: grid;
 		place-items: center;
-		width: 4rem;
-		height: 4rem;
+		width: 3.75rem;
+		height: 3.75rem;
 		padding: 0;
 		border: 0;
 		border-radius: 50% 50% 50% 0.6rem;
@@ -176,6 +185,11 @@
 		color: var(--on-accent);
 		font-size: 1.7rem;
 		cursor: pointer;
+	}
+
+	.quiet {
+		background: var(--text);
+		color: var(--ground);
 	}
 
 	.play :global(path) {
@@ -205,6 +219,13 @@
 			turn 0.9s linear infinite,
 			appear 0.2s 0.3s backwards;
 		content: '';
+	}
+
+	@media (min-width: 64rem) {
+		.dock {
+			border: 0;
+			border-radius: var(--bubble-large) var(--bubble-large) 0 0;
+		}
 	}
 
 	/* It cannot do anything without a script; the lines are on the page then. */

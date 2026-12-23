@@ -22,7 +22,7 @@
 			</li>
 		{/each}
 	</ul>
-	{@render hear?.(asked.line, 'text')}
+	{@render hear?.(asked.line, 'meaning')}
 {:else}
 	{@render hear?.(asked.line)}
 	<fieldset lang={languages.learning}>

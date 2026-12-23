@@ -15,7 +15,7 @@
 
 {#if done}
 	<Written {done} lang={languages.learning} />
-	{@render hear?.(asked.line, 'text')}
+	{@render hear?.(asked.line, 'meaning')}
 {:else}
 	{@render hear?.(asked.line)}
 	<div class="text">

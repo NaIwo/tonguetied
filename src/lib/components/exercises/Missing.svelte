@@ -60,7 +60,7 @@
 	{/each}
 </p>
 {#if done}
-	{@render hear?.(asked.line, 'text')}
+	{@render hear?.(asked.line, 'meaning')}
 {:else if asked.options.length}
 	<div class="bank" role="group" aria-label="Words" {lang}>
 		{#each asked.options as option, index (index)}

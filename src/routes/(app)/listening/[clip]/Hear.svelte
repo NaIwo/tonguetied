@@ -8,7 +8,7 @@
 		tape: Tape;
 		index: number;
 		line: Line | undefined;
-		look: 'button' | 'icon' | 'text';
+		look: 'button' | 'icon' | 'text' | 'meaning';
 		canPlay: boolean;
 		lang: string;
 		native: string;
@@ -19,11 +19,11 @@
 	const icon = $derived(isOn ? 'stop' : 'speak');
 </script>
 
-{#if look === 'text'}
+{#if look === 'text' || look === 'meaning'}
 	<div class="line">
 		{@render button()}
 		<div>
-			<p {lang} dir="auto">{line?.text}</p>
+			{#if look === 'text'}<p class="said" {lang} dir="auto">{line?.text}</p>{/if}
 			<p class="muted" lang={native} dir="auto">{line?.meaning}</p>
 		</div>
 	</div>
@@ -58,7 +58,7 @@
 
 	.line {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		gap: 0.9rem;
 	}
 
@@ -67,7 +67,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	.line p:first-child {
+	.said {
 		font-weight: 550;
 	}
 </style>
