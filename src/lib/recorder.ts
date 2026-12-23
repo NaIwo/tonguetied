@@ -1,4 +1,5 @@
 // Records what somebody says, as a WAV that every judge can read. It never leaves the browser from here.
+import { levelOf } from './moment.ts';
 import { RECORDING_MAX } from './pronunciation.ts';
 import { RATE, writeWav } from './wav.ts';
 
@@ -30,6 +31,16 @@ const PROBLEMS: Record<string, RecorderProblem> = {
 const problemOf = (error: unknown) =>
 	new RecorderError(PROBLEMS[error instanceof Error ? error.name : ''] ?? 'failed');
 
+const SENTENCES: Record<RecorderProblem, string> = {
+	insecure: 'Browsers allow the microphone only over https.',
+	refused: 'Allow the microphone for this page in your browser.',
+	missing: 'There is no microphone.',
+	taken: 'Another app is using the microphone.',
+	failed: 'This browser could not record.'
+};
+export const explainRecorder = (error: unknown) =>
+	SENTENCES[error instanceof RecorderError ? error.problem : 'failed'];
+
 export type Take = { wav: Blob; seconds: number };
 export type Recording = {
 	/** Ends it. Nobody is listened to any more once this is called. */
@@ -45,23 +56,20 @@ type Options = {
 	onfull?: () => void;
 };
 
-/** How loud speech looks: next to nothing is 0, and normal speech is well above the middle. */
-export function levelOf(samples: Float32Array) {
-	const power = samples.reduce((sum, sample) => sum + sample * sample, 0) / (samples.length || 1);
-	const decibels = 10 * Math.log10(power || 1e-12);
-	return Math.max(0, Math.min(1, (decibels + 60) / 50));
+/** Opens the microphone. What makes a call pleasant takes away the ends of words, so there is less of it. */
+export async function getMicrophone(echoCancellation: boolean) {
+	if (!window.isSecureContext) throw new RecorderError('insecure');
+	if (!navigator.mediaDevices?.getUserMedia) throw new RecorderError('failed');
+	const audio = { channelCount: 1, echoCancellation, noiseSuppression: false, autoGainControl: true };
+	return navigator.mediaDevices.getUserMedia({ audio }).catch((error) => {
+		throw problemOf(error);
+	});
 }
 
 /** Call it right in the tap. Throws a RecorderError. */
 export async function startRecording({ onlevel, onfull }: Options = {}): Promise<Recording> {
-	if (!window.isSecureContext) throw new RecorderError('insecure');
-	if (!navigator.mediaDevices?.getUserMedia || !('MediaRecorder' in window))
-		throw new RecorderError('failed');
-	// What makes a call pleasant takes away the ends of words.
-	const audio = { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true };
-	const stream = await navigator.mediaDevices.getUserMedia({ audio }).catch((error) => {
-		throw problemOf(error);
-	});
+	if (window.isSecureContext && !('MediaRecorder' in window)) throw new RecorderError('failed');
+	const stream = await getMicrophone(false);
 	let context: AudioContext | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let frame = 0;

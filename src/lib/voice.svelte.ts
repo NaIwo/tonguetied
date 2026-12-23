@@ -17,6 +17,8 @@ const AHEAD = 3000;
 const SKIP = 250;
 /** What is paid for does not go on for ever, once nobody has touched anything for so long. */
 const ALONE = 30 * 60_000;
+/** How loud it still is while somebody may be about to speak. */
+const QUIETER = 0.3;
 /** How long the voices of the app are left alone after they have not answered. */
 const REST = 60_000;
 
@@ -106,8 +108,11 @@ class Player {
 		return () => stop.abort();
 	}
 	/** So long that nobody may be there any more. */
+	get isUntouched() {
+		return Date.now() - this.#touchedAt > ALONE;
+	}
 	get isLeftAlone() {
-		return this.#isPaid && Date.now() - this.#touchedAt > ALONE;
+		return this.#isPaid && this.isUntouched;
 	}
 
 	/**
@@ -161,6 +166,16 @@ class Player {
 		clearTimeout(this.#timer);
 		this.#audio?.pause();
 		this.state = 'paused';
+	}
+
+	/** How much of the line that is on has been heard, from 0 to 1. */
+	get share() {
+		const { currentTime = 0, duration = 0 } = this.#audio ?? {};
+		return duration > 0 ? currentTime / duration : 0;
+	}
+	/** Makes room for somebody who may be about to say something. A phone does not let a page do that. */
+	duck(isOn: boolean) {
+		if (this.#audio) this.#audio.volume = isOn ? QUIETER : 1;
 	}
 
 	/** Goes on after a pause. */

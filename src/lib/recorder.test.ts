@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECORDING_MAX } from './pronunciation.ts';
-import { levelOf, startRecording } from './recorder.ts';
+import { startRecording } from './recorder.ts';
 import { RATE, readWav, writeWav } from './wav.ts';
 
 describe('a WAV', () => {
@@ -31,15 +31,6 @@ describe('a WAV', () => {
 		wav[at] = value;
 		return wav;
 	}
-});
-
-it('shows how loud it is', () => {
-	expect(levelOf(new Float32Array(100))).toBe(0);
-	expect(levelOf(new Float32Array())).toBe(0);
-	expect(levelOf(new Float32Array(100).fill(1))).toBe(1);
-	const quiet = levelOf(new Float32Array(100).fill(0.01));
-	expect(quiet).toBeGreaterThan(0.2);
-	expect(levelOf(new Float32Array(100).fill(0.1))).toBeGreaterThan(quiet);
 });
 
 describe('recording', () => {

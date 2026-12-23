@@ -22,6 +22,7 @@ import {
 } from '#lib/server/teacher/lessons.ts';
 import {
 	lessonJob,
+	letFinish,
 	putRight,
 	sendMessage,
 	startReply,
@@ -99,6 +100,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		/** The message that may have been heard wrongly. */
 		lastSaid: lastSaid(lesson, messages)?.id ?? null,
 		learning: learner.learning,
+		level: learner.level,
 		lessonLanguage: explainedIn(learner).code,
 		character: learner.teacherStyle,
 		job,
@@ -152,6 +154,8 @@ export const actions: Actions = {
 		const lesson = await requireLesson(locals, params.lesson);
 		if (!claudeLimit.hit(requireUser(locals).id))
 			return fail(429, { text: '', error: TOO_MANY_REQUESTS });
+		// Whoever talks can end it at any time.
+		await letFinish(lesson.id);
 		if (!startReview(lesson.id, lesson.courseId)) return fail(409, { text: '', error: WAIT });
 	},
 

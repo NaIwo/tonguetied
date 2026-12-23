@@ -1,5 +1,6 @@
 // Plays lines one by one, with the one player of the app: a recording, or what the teacher says. It
 // can start while the last lines are still being written.
+import { heardOf } from '#lib/cut-off.ts';
 import { SPEEDS, type Spoken } from '#lib/speech.ts';
 import { player } from '#lib/voice.svelte.ts';
 
@@ -15,6 +16,8 @@ export class Tape {
 	#isComplete = false;
 	/** Whether the whole of it was playing a moment ago. */
 	#wasOn = false;
+	/** The last line they have got to, also when they hear it again from the beginning. */
+	#reached = 0;
 
 	/** Called when the last line is over, unless somebody has stopped it before. */
 	onend = () => {};
@@ -31,6 +34,8 @@ export class Tape {
 	readonly #isOurs = $derived(this.#isWhole || (player.lines.length > 0 && player.lines === this.#single));
 	readonly state = $derived(this.#isAhead ? 'waiting' : this.#isOurs ? player.state : 'idle');
 	readonly isOn = $derived(this.state === 'playing' || this.state === 'waiting');
+	/** Something of it was heard already. */
+	hasBegun = $state(false);
 	/** The line one hears now, or -1. */
 	readonly current = $derived(this.isOn || this.state === 'paused' ? this.at : -1);
 
@@ -42,10 +47,9 @@ export class Tape {
 		if (!this.#isAhead) return;
 		if (this.at + 1 < this.length) this.#play(this.at + 1);
 		else if (isComplete) {
-			this.#isAhead = false;
-			this.at = 0;
 			// What was heard last was the end, although nobody knew then.
-			if (this.length) this.onend();
+			this.#isAhead = false;
+			this.#end();
 		}
 	}
 
@@ -77,6 +81,8 @@ export class Tape {
 		if (this.#isWhole && player.index >= 0) {
 			if (player.index !== this.at) this.#startedAt = Date.now();
 			this.at = player.index;
+			this.#reached = Math.max(this.#reached, this.at);
+			if (player.state === 'playing') this.hasBegun = true;
 			this.#wasOn = true;
 		} else if (this.#wasOn && player.lines.length) {
 			// Something else is heard now.
@@ -86,11 +92,15 @@ export class Tape {
 			// Whoever leaves the page in the middle of the last line has not come to the end.
 			if (!player.hasEnded) return;
 			if (!this.#isComplete) this.#isAhead = true;
-			else {
-				this.at = 0;
-				this.onend();
-			}
+			else this.#end();
 		}
+	}
+
+	#end() {
+		this.at = 0;
+		if (!this.length) return;
+		this.#reached = this.length;
+		this.onend();
 	}
 
 	/** The browser has one voice, so two people sound the same. */
@@ -126,6 +136,13 @@ export class Tape {
 	pause() {
 		if (this.isOn) this.toggle();
 	}
+	/** Stops the sound, for as long as nothing is filled in, and goes on with `resume`. */
+	hold() {
+		if (!this.#isAhead) this.pause();
+	}
+	resume() {
+		if (this.state === 'paused') this.toggle();
+	}
 	back() {
 		const isNew = Date.now() - this.#startedAt < JUST_STARTED || !this.isOn;
 		this.#play(Math.max(0, this.at - (isNew ? 1 : 0)), true);
@@ -142,6 +159,12 @@ export class Tape {
 		this.at = index;
 		this.#single = [line];
 		player.play(this.#single);
+	}
+	/** The beginning of the reply that is read out, as far as it was heard. Null if that is all of it. */
+	heardOf(text: string) {
+		if (this.current < 0 || this.#reached >= this.length) return null;
+		const isFurther = this.#reached > this.current;
+		return heardOf(text, this.#lines, Math.max(this.#reached, this.current), isFurther ? 0 : player.share);
 	}
 	/** One line, for whoever wants to say it, too. */
 	lineAt(index: number) {
