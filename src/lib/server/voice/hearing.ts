@@ -4,10 +4,20 @@ import { PROBLEMS } from '../../natural.ts';
 import type { Recorded } from '../ear/recording.ts';
 import { ElevenLabsError, hear } from '../elevenlabs.ts';
 import { Memory } from '../memory.ts';
-import { giveBack, reserve } from './costs.ts';
-import { canHear, getNatural, log, note } from './natural.ts';
+import { costOf, giveBack, reserve } from './costs.ts';
+import { canHear, getNatural, log, modelOf, note, type Natural } from './natural.ts';
 
 const MODEL = 'scribe_v3';
+/** What an hour of talking takes, more or less: replies of 20 words, and most of what they say heard twice. */
+const AN_HOUR = { characters: 18_000, seconds: 40 * 60 };
+/** To ten cents, in millionths of a dollar. */
+export function costOfAnHour(natural: Natural) {
+	const { characters, seconds } = AN_HOUR;
+	const model = modelOf(natural);
+	const cost = costOf({ model: MODEL, seconds }) + (model ? costOf({ model, characters }) : 0);
+	return Math.round(cost / 100_000) * 100_000;
+}
+
 /** How long somebody may take to send a recording again. */
 const KEPT = 60 * 60_000;
 

@@ -79,13 +79,16 @@ export type Said = {
  * while the teacher is writing. Returns false when the teacher or a review is still busy.
  */
 export async function sendMessage(lessonId: string, text: string, said?: Said) {
-	const saved = Promise.withResolvers<string>();
-	const before = async () => {
-		const { heard = null, afterwards } = said ?? {};
+	const saved = Promise.withResolvers<{ id: string; heard: string | null }>();
+	const { heard = null, afterwards } = said ?? {};
+	const save = async () => {
 		const isCut = heard !== null && (await cutLastReply(lessonId, heard));
-		saved.resolve(addLearnerMessage(lessonId, text, said?.takeId));
-		const id = await saved.promise;
-		return { heard: isCut ? heard : null, afterwards: afterwards && (() => afterwards(id)) };
+		return { id: await addLearnerMessage(lessonId, text, said?.takeId), heard: isCut ? heard : null };
+	};
+	const before = async () => {
+		saved.resolve(save());
+		const { id, heard } = await saved.promise;
+		return { heard, afterwards: afterwards && (() => afterwards(id)) };
 	};
 	const started = startReply(lessonId, { before, isAloud: said?.isAloud });
 	if (started) await saved.promise;

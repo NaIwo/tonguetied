@@ -9,6 +9,7 @@ import { apiKeys, naturalVoices, purchases, sounds, users } from '../schema.ts';
 import { seal } from '../secrets.ts';
 import { castFor, narratorOf } from './cast.ts';
 import { costOf, giveBack, reserve, spentThisMonth } from './costs.ts';
+import { costOfAnHour } from './hearing.ts';
 import {
 	buy,
 	getAccount,
@@ -392,6 +393,12 @@ describe('the limit', () => {
 		expect(costOf({ model: 'scribe_v3', seconds: 3600 })).toBe(200_000);
 		expect(costOf({ model: 'gone', characters: 10 })).toBe(800);
 		expect(await reserve(await somebody(), tenth)).toBe(false);
+	});
+
+	it('knows about what an hour of talking costs', async () => {
+		const natural = { ...(await getNatural(await somebody(GOOD_KEY)))!, problem: null };
+		const costs = (['best', 'cheap', 'off'] as const).map((quality) => costOfAnHour({ ...natural, quality }) / 1_000_000);
+		expect(costs).toEqual([1.6, 0.9, 0.1]);
 	});
 });
 

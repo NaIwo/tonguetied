@@ -787,8 +787,13 @@ it('has a lesson in which one talks', async () => {
 	const browser = await setUp();
 	const quiet = new Blob([recordingOf(1, 0)]);
 	const recording = new Blob([recordingOf(30)]);
-	const say = async (take: string, lesson: string, { wav = recording, cookie = browser.cookie, origin = ORIGIN } = {}) => {
+	const say = async (
+		take: string,
+		lesson: string,
+		{ wav = recording, cookie = browser.cookie, origin = ORIGIN, more = {} } = {}
+	) => {
 		const body = new FormData();
+		for (const [name, value] of Object.entries(more)) body.set(name, String(value));
 		body.set('take', take);
 		body.set('lesson', lesson);
 		body.set('recording', wav, 'take.wav');
@@ -798,7 +803,13 @@ it('has a lesson in which one talks', async () => {
 	const take = (last: number) => `01a29ee7-6456-7a1f-ae02-a97d0eeb582${last}`;
 	// Without a key, nothing speaks of it.
 	expect((await browser.get('/settings/teacher')).html).not.toContain('name="aloud"');
-	const path = (await browser.post('/lessons?/start&aloud', { about: 'Food' })).location ?? '';
+	// The address says that they talk there.
+	const begin = async (who: Browser, asked: Record<string, string>) => {
+		const { location = '' } = await who.post('/lessons?/start&aloud', asked);
+		expect(location).toMatch(/^\/lessons\/[^?]+\?aloud$/);
+		return location?.replace('?aloud', '') ?? '';
+	};
+	const path = await begin(browser, { about: 'Food' });
 	const lesson = path.split('/').at(-1) ?? '';
 	await settles(browser, path, 'Hola</strong>');
 	expect(await say(take(0), lesson)).toMatchObject({ status: 422, problem: expect.stringContaining('key') });
@@ -823,7 +834,7 @@ it('has a lesson in which one talks', async () => {
 	expect(await say(take(1), lesson)).toMatchObject({ status: 200, job: { kind: 'reply' } });
 	await settles(browser, path, 'I said something else');
 	// It has arrived, although their phone may not know that.
-	expect(await say(take(1), lesson)).toEqual({ status: 200, job: null });
+	expect(await say(take(1), lesson)).toEqual({ status: 200, job: null, text: 'son la una' });
 	expect(natural.heard).toHaveLength(1);
 	expect((await browser.get(path)).html).toMatch(/son.*es.*la una/s);
 
@@ -851,37 +862,62 @@ it('has a lesson in which one talks', async () => {
 	expect((await say(take(1), lesson, { cookie: other.cookie })).status).toBe(404);
 	expect((await other.post(`${path}?/putRight`, { message, text: 'x' })).status).toBe(404);
 
-	// One recording at a time, and none of the rest of the app waits for it.
+	// They stop in the middle, are answered, and go on after all. That is still one message.
+	const part = (part: number, transcript: string, more = {}) => {
+		natural.transcript = transcript;
+		return say(take(7), lesson, { more: { part, open: '', ...more } });
+	};
+	expect(await part(1, 'Yo quiero un')).toEqual({ status: 200, is: 'open', text: 'Yo quiero un' });
+	expect(await part(2, 'Yo quiero un café.')).toMatchObject({ status: 200, job: { kind: 'reply' } });
+	const whole = await part(3, 'y un poco de agua.', { before: 'Yo quiero un café' });
+	expect(whole).toMatchObject({ status: 200, job: { kind: 'reply' }, text: 'Yo quiero un café y un poco de agua.' });
+	await settles(browser, path, 'un poco de agua');
+	expect((await browser.get(path)).html).not.toContain('Yo quiero un café.');
+	// They cut in, and what they have not heard is not there any more.
+	const upTo = (heard: string, transcript: string, last: number) => {
+		natural.transcript = transcript;
+		return say(take(last), lesson, { more: { heard } });
+	};
+	expect(await upTo('Hola', 'Mhm', 8)).toEqual({ status: 200, is: 'nothing', text: 'Mhm' });
+	expect(await upTo('**Hola**', 'Espera, por favor.', 9)).toMatchObject({ status: 200, job: { kind: 'reply' } });
+	await settles(browser, path, 'Espera');
+	expect((await browser.get(path)).html).toContain('Hola</strong>…');
+	for (const more of [{ part: 'x' }, { part: 0 }, { before: 'a'.repeat(5000) }])
+		expect((await say(take(9), lesson, { more })).status).toBe(400);
+
+	// Some more may come while one is being heard, but only so much, and none of the rest of the app waits for it.
 	const listening = Promise.withResolvers<void>();
 	natural.until = listening.promise;
 	natural.heard.length = 0;
-	const first = say(take(3), lesson);
-	await vi.waitFor(() => expect(natural.heard).toHaveLength(1));
-	const more = await Promise.all([4, 5, 6].map((last) => say(take(last), lesson)));
-	expect(more.map(({ status }) => status)).toEqual([429, 429, 429]);
-	expect(more[0].problem).toBe('Something you said is still on its way.');
+	const heard = [say(take(3), lesson), say(take(4), lesson), say(take(5), lesson)];
+	// The third waits its turn at ElevenLabs.
+	await vi.waitFor(() => expect(natural.heard).toHaveLength(2));
+	const more = await say(take(6), lesson);
+	expect(more).toEqual({ status: 429, problem: 'Something you said is still on its way.' });
 	// The lesson goes while it is being heard.
 	await browser.post(`${path}?/delete`, {});
 	listening.resolve();
-	expect(await first).toEqual({ status: 404, problem: 'This lesson is gone.', isFinal: true });
+	for (const one of heard)
+		expect(await one).toEqual({ status: 404, problem: 'This lesson is gone.', isFinal: true });
 	natural.until = Promise.resolve();
 
 	// What they have read is something to talk about, and only for themselves.
 	const text = (await browser.post('/reading?/start', { unit: 'first-words' })).location ?? '';
 	await settles(browser, text, 'El gato');
 	const topic = `text:${text.split('/').at(-1)}`;
-	const about = (await browser.post('/lessons?/start&aloud', { topic })).location ?? '';
-	expect((await browser.post('/lessons?/start&aloud', { topic })).location).toBe(about);
+	const about = await begin(browser, { topic });
+	expect(await begin(browser, { topic })).toBe(about);
 	await settles(browser, about, 'there&lt;');
-	const theirs = (await other.post('/lessons?/start&aloud', { topic })).location ?? '';
+	const theirs = await begin(other, { topic });
 	// For somebody else it is the lesson of their unit.
 	expect((await other.get(theirs)).html).toContain('First words');
 
 	// And so does the account.
 	const again = Promise.withResolvers<void>();
 	natural.until = again.promise;
-	const last = say(take(7), about.split('/').at(-1) ?? '');
-	await vi.waitFor(() => expect(natural.heard).toHaveLength(2));
+	natural.heard.length = 0;
+	const last = say(take(0), about.split('/').at(-1) ?? '');
+	await vi.waitFor(() => expect(natural.heard).toHaveLength(1));
 	expect((await browser.post('/settings/account', { password: PASSWORD })).status).toBe(303);
 	again.resolve();
 	natural.until = Promise.resolve();

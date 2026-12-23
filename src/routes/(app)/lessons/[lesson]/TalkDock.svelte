@@ -133,7 +133,7 @@
 	}
 
 	/* It is over in a moment. */
-	.dock:has(form[aria-busy='true']) > .button {
+	.dock:has(:global(form[aria-busy='true'])) > .button {
 		visibility: hidden;
 	}
 
