@@ -15,7 +15,7 @@ A web app that runs on your own computer or server.
 [![MIT licence](https://img.shields.io/badge/Licence-MIT-f4634e?style=flat-square&labelColor=171515)](LICENSE)
 [![Anki](https://img.shields.io/badge/Anki_import_and_export-171515?style=flat-square&logo=anki&logoColor=f4634e)](#anki)
 
-<img src="docs/learn.png" width="860" alt="Three phones: a lesson in which two mistakes are put right inside the sentence, a text with the word “enfrente” tapped and explained, and a flashcard.">
+<img src="docs/learn.png" width="860" alt="Three phones: a lesson in which a mistake is put right inside the sentence, a text with the word “enfrente” tapped and explained, and a flashcard.">
 
 </div>
 
@@ -24,11 +24,18 @@ A web app that runs on your own computer or server.
 - **Have lessons.** You write with a teacher about what you like. Mistakes are put right inside your own sentence, with the reason below it.
   What you can do and what keeps going wrong shapes the next lessons.
 - **Read.** Have a text written about anything, or bring a PDF, photos of a page or a text of your own.
-  Tap a word for what it means there, save it, or ask about the sentence.
+  Tap a word for what it means there, save it, or ask about the sentence. Any text can be read to you, a
+  conversation with a voice for everybody.
 - **Listen.** Short recordings with questions, missing words and dictation, at your speed.
+- **Talk.** With a key for ElevenLabs you speak with the teacher instead of typing. With one for Azure you
+  can say a word or a sentence and see which sounds were off.
 - **Practise.** Fill gaps, find mistakes, build sentences and answer people. The exercises are made
   from your level, your words and your mistakes.
 - **Keep words.** Flashcards with the same scheduling as Anki, and a way there and back.
+
+<div align="center">
+<img src="docs/read.png" width="860" alt="A text on a computer, read aloud: the sentence being read is lit up, and the words of the page with their meanings are beside it.">
+</div>
 
 A path of small topics from A1 to C2 says what could come next. You can leave it at any time, and
 nothing is locked.
@@ -59,7 +66,7 @@ that can do it, so make it yours.
 
 Ports, addresses and the database password are in [.env.example](.env.example).
 
-## Voices
+## Voices and talking
 
 Voices that run on your computer read words, texts and recordings aloud. The first build downloads them
 (130 MB), and they need up to 500 MB of memory. On a small server, leave them out, and browsers read
@@ -69,8 +76,15 @@ aloud if they can:
 docker compose up --build -d app
 ```
 
-[ElevenLabs](https://elevenlabs.io) has more natural ones. Everybody can add a key of their own under
-_Settings → Voice_, and pays for what they use. Keys are encrypted in the database. What reads them is in the volume `secret`, or `TONGUETIED_SECRET` in
+Two services can do more. Both are optional, and everybody adds a key of their own under
+_Settings → Voice_ and pays for what they use:
+
+| | For |
+| --- | --- |
+| [ElevenLabs](https://elevenlabs.io) | More natural voices, and talking in lessons |
+| [Azure Speech](https://azure.microsoft.com/en-us/products/ai-foundry/tools/speech) | Checking pronunciation |
+
+Keys are encrypted in the database. What reads them is in the volume `secret`, or `TONGUETIED_SECRET` in
 `.env`. Without it they have to be entered again.
 
 The built-in voices are [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), under the
