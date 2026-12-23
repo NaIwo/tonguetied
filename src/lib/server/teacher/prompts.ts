@@ -194,7 +194,7 @@ It may be read days later, so mention no time of day and do not count days. Addr
 
 # "ideas"
 
-Three things they could answer with one tap, two to five words each, worded so that they make sense as their own message.
+Three things they could answer with one tap, in ${explain}, two to five words each, worded so that they make sense as their own message.
 ${rules.ideas}
 - Each fits a conversation of fifteen minutes: "Telling the time", not "Verbs".
 - Not what they already know: the lists of skills decide about that. And not a repetition of the last lessons as a whole.

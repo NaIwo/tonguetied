@@ -267,7 +267,7 @@
 
 	/* About as much room as what is being written will take, so that nothing below it moves. */
 	.waiting {
-		min-height: 5.2em;
+		min-height: 6.4em;
 	}
 
 	.no-ideas {
@@ -335,6 +335,14 @@
 		.today {
 			grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
 			gap: 1.1rem;
+		}
+
+		.waiting {
+			min-height: 3.9em;
+		}
+
+		.no-ideas {
+			min-height: 2.75rem;
 		}
 
 		.today > section {
