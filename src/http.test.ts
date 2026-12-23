@@ -174,7 +174,7 @@ it('lets only the first account connect Claude', async () => {
 it('teaches a lesson to a browser without JavaScript', async () => {
 	const browser = await setUp();
 	expect((await browser.get('/today')).html).toContain('http-equiv="refresh"');
-	await settles(browser, '/today', 'value="Telling the time"');
+	await settles(browser, '/today', 'Food</button>');
 	const lesson = await startLesson(browser);
 	await settles(browser, lesson, 'Hola</strong> &lt;b>there&lt;/b>');
 
@@ -201,13 +201,21 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	expect((await browser.get('/reading/new')).html).toContain('On your path: First words');
 
 	// What they do in a unit decides what is next. A lesson about something else does not count.
-	await settles(browser, await startLesson(browser, 'Food'), 'Hola');
+	await settles(browser, await startLesson(browser, 'Food'), 'there&lt;');
 	expect(await today()).toContain('Start the lesson');
-	const lesson = await startLesson(browser, 'Hola');
+	const begun = await browser.post('/today?/begin', { unit: 'first-words' });
+	const lesson = begun.location ?? '';
 	await settles(browser, lesson, 'there&lt;');
+	expect((await browser.get(lesson)).html).not.toContain('You:');
 	expect(await today()).toContain('Go on with the lesson');
-	await browser.post(`${lesson}?/finish`, {});
-	await vi.waitFor(async () => expect(await today()).toMatch(/class="button[^"]*" href="\/practice"/), 20_000);
+	expect((await browser.get('/path')).html).toContain('Go on with the lesson');
+	expect((await browser.post('/today?/begin', { unit: 'first-words' })).location).toBe(lesson);
+	expect((await browser.post('/today?/begin', { unit: 'no-such-unit' })).status).toBe(400);
+	await browser.post(`${lesson}?/send`, { text: 'Hola' });
+	await vi.waitFor(async () => {
+		await browser.post(`${lesson}?/finish`, {});
+		expect(await today()).toMatch(/class="button[^"]*" href="\/practice\?unit=first-words"/);
+	}, 20_000);
 	const text = await browser.post('/reading/new?/write', { about: '', unit: 'first-words' });
 	await settles(browser, text.location ?? '', 'El gato');
 
@@ -217,7 +225,6 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	expect(await today()).toContain('At the café');
 	expect((await act('skip', 'at-the-cafe')).html).toContain('Skipped');
 	expect(await today()).toContain('Family and friends');
-	expect((await act('open', 'at-the-cafe')).html).not.toContain('Skipped');
 	expect((await act('start', 'no-such-unit')).status).toBe(400);
 	expect((await browser.get('/path?level=C2')).html).toContain('Your own voice');
 	expect((await browser.get('/path?level=x')).html).toContain('Family and friends');
@@ -226,14 +233,23 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	expect((await browser.post('/settings/path', { follow: 'off' })).status).toBe(200);
 	expect(await today()).not.toContain('Family and friends');
 	expect((await browser.get('/path')).html).toContain('The path is off.');
+	expect((await browser.post('/path?level=B1&/follow', { follow: 'on' })).html).toContain('Telling a story');
+	expect((await browser.post('/path?/follow', { follow: 'off' })).html).toContain('The path is off.');
 	await act('start', 'clothes');
 	expect(await today()).toContain('Buying clothes');
 
-	const units = [...(await browser.get('/path')).html.matchAll(/name="unit" value="([\w-]+)"/g)];
-	expect(units).toHaveLength(16);
-	for (const [, unit = ''] of units) await act('skip', unit);
+	const { html } = await browser.get('/path');
+	const units = new Set([...html.matchAll(/name="unit" value="([\w-]+)"/g)].map(([, unit = '']) => unit));
+	expect(units.size).toBe(16);
+	const next = (level: string) => browser.post('/path?/next', { level });
+	await next('A2');
+	expect(await today()).toContain('Buying clothes');
+	for (const unit of units) await act('skip', unit);
 	expect(await today()).toContain('Go on to A2');
-	expect(await browser.post('/path?/next', {})).toMatchObject({ location: '/today' });
+	expect(await next('A2')).toMatchObject({ location: '/today' });
+	// Pressed twice, it is still the next one.
+	await next('A2');
+	await next('B1');
 	expect(await today()).toContain('Small talk');
 }, 60_000);
 

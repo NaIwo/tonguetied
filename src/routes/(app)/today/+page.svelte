@@ -240,7 +240,7 @@
 
 	/* About as much room as what is being written will take, so that nothing below it moves. */
 	.waiting {
-		min-height: 6.4em;
+		min-height: 6.75em;
 	}
 
 	.no-ideas {
@@ -311,7 +311,7 @@
 		}
 
 		.waiting {
-			min-height: 3.9em;
+			min-height: 4.05em;
 		}
 
 		.no-ideas {

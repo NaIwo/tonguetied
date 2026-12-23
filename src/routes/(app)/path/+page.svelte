@@ -221,6 +221,10 @@
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 
+		.button {
+			padding-inline: 0.6rem;
+		}
+
 		/* The first of three. */
 		.button:nth-last-child(3) {
 			grid-column: 1 / -1;
