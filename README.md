@@ -9,10 +9,10 @@ You need [Docker](https://docs.docker.com/get-docker/) and a Claude plan that in
 
 ```sh
 docker compose up --build -d
-docker compose exec app claude auth login
 ```
 
-Then open <http://localhost:3000>.
+Open <http://localhost:3000>, create an account and connect Claude there. The first account is the one
+that can do it, so make it yours.
 
 ## Reading
 
@@ -21,7 +21,7 @@ text file. Longer PDFs need text that can be selected; up to 15 pages can be sca
 
 ## Anki
 
-Words go to Anki and back under _Words → Anki_, with their progress. When you import the file, tick
+Words go to Anki and back under _Words → ⋯ → Anki_, with their progress. When you import the file, tick
 _Import any learning progress_. Cards that are in Anki already keep the progress they have there.
 
 ## Good to know

@@ -13,7 +13,6 @@ container, run as `claude -p`; there are no API keys and no other providers.
 | --------------------- | --------------------------------------------------------------------------- |
 | Run the app (:3000)   | `docker compose up --build`                                                 |
 | Hot reload (:5173)    | `docker compose -f compose.dev.yaml up --build`                             |
-| Sign in to Claude     | `docker compose exec app claude auth login`                                 |
 | Tests                 | `docker compose -f compose.dev.yaml run --rm --build test`                  |
 | Tests on phones       | `docker compose -f compose.dev.yaml run --rm --build phone`                 |
 | Type check            | `docker compose -f compose.dev.yaml run --rm --build --no-deps test npm run check` |
@@ -25,11 +24,16 @@ when it starts.
 ## Structure
 
 - `src/lib/server/claude.ts` runs Claude Code and `jobs.ts` runs anything slow in the background.
-  Neither knows about lessons.
+  Neither knows about lessons. `claude-login.ts` signs Claude Code in from `/settings/claude`; only
+  the first account may do it, as everybody uses the same Claude.
+- The places of the app are in `src/lib/modes.ts`: Today, Lessons, Reading, Words, and Settings. Today
+  (`/today`) is home and only shows what to do next; what belongs to a place stays under its address.
+- What has to be chosen before the first lesson is in `src/lib/choices.ts`. `requireLearner` sends
+  people there, one question at a time, and the same pages are in the settings.
 - `learner.ts` holds what the app knows about a person: level, interests, skills, mistakes. Every
   way of learning reads and updates it there.
 - `teacher/` is the first way of learning. Its prompts are in `prompts.ts`. A new one gets a folder
-  next to it, a route in `(app)` and a line in `src/lib/modes.ts`, which can also give it a page in the settings.
+  next to it, a route in `(app)` and a line in `src/lib/modes.ts`.
 - `reading/` is the second: texts that Claude writes or people import, kept in pages. `layout.ts` makes
   paragraphs and pages, `glosses.ts` finds the explained words in them, `writer.ts` has all the jobs.
   What the browser needs too is in `src/lib/reading.ts`; places in a text are offsets in the page's body.
@@ -61,9 +65,15 @@ when it starts.
 
 ## Design
 
-The motif is a speech bubble: rounded shapes with one square corner. Dark only, like the
-inside of a mouth: wine ground and surfaces, tongue coral as the single accent. Gabarito for headings,
-Onest for text. Tokens live in `src/app.css`.
+The motif is a speech bubble: rounded shapes with one square corner. Dark only: almost black, bone
+for text and for what matters most on a page, and one coral, kept for what to press. Strong contrasts,
+no tinted greys, no second accent. Gabarito for headings, Onest for text. Tokens and everything that
+looks the same everywhere (buttons, chips, panels, rows, fields) live in `src/app.css`; a page only
+styles what it alone has.
+Every page is a `Page`: a title, the way back when it is below another one, and at most one main button
+at the top right. What is needed now and then goes into a `Menu` behind three dots. Lists are `.rows`,
+forms sit on a `.panel`. The menu is at the bottom on a phone and at the side on a computer; pages for
+one thing at a time (`FULL_SCREEN` in `modes.ts`) hide it on a phone.
 The teacher is a bubble with a face (`Face.svelte`), one for each character. In a lesson only the
 learner's messages are bubbles; the teacher's text has the whole width, and what there is to learn
 (examples, tables) sits on a card. Mistakes are put right inside the learner's own sentence.

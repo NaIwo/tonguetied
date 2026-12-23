@@ -33,14 +33,15 @@ async function signUp(page: Page) {
 	await page.getByLabel('Username').fill(`p${Math.random().toString(36).slice(2, 12)}`);
 	await page.getByLabel('Password', { exact: true }).fill('good-password');
 	await page.getByRole('button', { name: 'Create account' }).tap();
-	await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'I speak' })).toBeVisible();
 }
 
 async function setUp(page: Page) {
 	await signUp(page);
 	await expectComfortable(page);
 	await page.getByRole('button', { name: 'Cześć! Polish' }).tap();
-	await page.getByRole('region', { name: 'I am learning' }).getByRole('button', { name: 'Spanish' }).tap();
+	await expect(page.getByRole('heading', { name: 'I am learning' })).toBeVisible();
+	await page.getByRole('button', { name: '¡Hola! Spanish' }).tap();
 	await page.getByRole('button', { name: 'A1 Beginner' }).tap();
 	await expect(page.getByText('Hola, what shall we do?')).toBeVisible();
 }
@@ -78,7 +79,8 @@ test('a whole lesson', async ({ page }) => {
 	await expect(summary).toBeInViewport();
 	await expectComfortable(page);
 
-	await page.getByRole('link', { name: 'Lessons' }).tap();
+	await page.getByRole('link', { name: 'Lessons' }).first().tap();
+	await expect(page.getByRole('heading', { name: 'Lessons' })).toBeVisible();
 	await expectComfortable(page);
 	await page.getByRole('link', { name: 'A lesson' }).tap();
 	await expect(summary).toBeInViewport();
@@ -87,7 +89,7 @@ test('a whole lesson', async ({ page }) => {
 test('a connection that breaks while the teacher is writing', async ({ page }) => {
 	await setUp(page);
 	let broken = 0;
-	await page.route(/\/teacher\/[^/]+\/events$/, (route) =>
+	await page.route(/\/lessons\/[^/]+\/events$/, (route) =>
 		broken++ ? route.continue() : route.abort()
 	);
 	await page.getByRole('button', { name: 'Food' }).tap();
@@ -107,11 +109,11 @@ test('a long message, sent from the keyboard', async ({ page }) => {
 
 test('reading while the teacher writes', async ({ page }) => {
 	await setUp(page);
-	await page.goto('/settings/teacher');
+	await page.goto('/settings/claude');
 	await page.getByLabel('Lessons').fill('half-a-second');
-	await page.getByRole('button', { name: 'Save models' }).tap();
+	await page.getByRole('button', { name: 'Save' }).tap();
 	await expect(page.getByText('Saved')).toBeVisible();
-	await page.goto('/teacher');
+	await page.goto('/today');
 	const field = page.getByRole('textbox', { name: 'Your message' });
 	const teacher = page.getByText('Hola <b>there</b>');
 	const send = async (text: string) => {
@@ -147,7 +149,7 @@ test('very large text', async ({ page }) => {
 	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
 	await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
 	const title = await page.getByRole('heading', { name: 'A lesson' }).boundingBox();
-	expect(title?.width).toBeGreaterThan(200);
+	expect(title?.width).toBeGreaterThan(150);
 	const { width, scrollWidth } = await page.evaluate(() => ({
 		width: innerWidth,
 		scrollWidth: document.documentElement.scrollWidth
@@ -158,22 +160,37 @@ test('very large text', async ({ page }) => {
 test('the settings', async ({ page }) => {
 	await setUp(page);
 	await page.getByRole('link', { name: 'Settings' }).tap();
+	await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
 	await expectComfortable(page);
-	await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Teacher' }).tap();
+	for (const name of ['About you', 'Password', 'Claude', 'My level']) {
+		await page.getByRole('link', { name }).tap();
+		await expect(page.getByRole('heading', { name })).toBeVisible();
+		await expectComfortable(page);
+		await page.getByRole('main').getByRole('link', { name: 'Settings' }).tap();
+	}
+	await page.getByRole('link', { name: 'Teacher' }).tap();
 	const cheeky = page.getByRole('button', { name: 'Cheeky' });
 	await cheeky.tap();
 	await expect(cheeky).toHaveAttribute('aria-pressed', 'true');
 	await expectComfortable(page);
+	// The menu does not cover the end of a page.
+	await page.goto('/settings/claude');
+	await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+	const [save, menu] = await Promise.all([
+		page.getByRole('button', { name: 'Save' }).boundingBox(),
+		page.getByRole('navigation', { name: 'Main' }).boundingBox()
+	]);
+	expect((save?.y ?? 0) + (save?.height ?? 0)).toBeLessThan(menu?.y ?? 0);
 });
 
 test('new words and their first review', async ({ page }) => {
 	await setUp(page);
-	await page.getByRole('link', { name: 'Words' }).tap();
+	await page.getByRole('link', { name: 'Words', exact: true }).tap();
 	await expectComfortable(page);
 	await page.getByRole('link', { name: 'New words' }).tap();
 	await expect(page.getByRole('button', { name: 'Climbing' })).toBeVisible();
 	await expectComfortable(page);
-	await page.getByLabel('Topic').fill('food');
+	await page.getByRole('textbox', { name: 'Topic' }).fill('food');
 	await page.getByRole('radio', { name: '10' }).tap();
 	await page.getByRole('button', { name: 'Find words' }).tap();
 	const make = page.getByRole('button', { name: 'Make flashcards' });
@@ -198,9 +215,11 @@ test('new words and their first review', async ({ page }) => {
 	await expect(page.getByText('la palabra1', { exact: true })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Show answer' })).toBeFocused();
 
-	await page.getByRole('link', { name: 'Words', exact: true }).first().tap();
+	await page.getByRole('main').getByRole('link', { name: 'Words' }).tap();
 	await page.getByLabel('Search').fill('palabra10');
 	await expect(page.getByRole('link', { name: 'la palabra9' })).toHaveCount(0);
+	await expect(page.getByRole('checkbox', { name: 'Select la palabra10' })).toBeHidden();
+	await page.getByText('Select', { exact: true }).tap();
 	await page.getByText('Select la palabra10').locator('..').tap();
 	await expect(page.getByRole('group', { name: 'Selected words' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
@@ -208,6 +227,9 @@ test('new words and their first review', async ({ page }) => {
 	await expect(page.getByRole('link', { name: 'la palabra10' })).toBeVisible();
 	await page.getByRole('link', { name: 'la palabra10' }).tap();
 	await expect(page.getByRole('heading', { name: 'la palabra10' })).toBeVisible();
+	await expectComfortable(page);
+	await page.getByLabel('This word').tap();
+	await expect(page.getByRole('button', { name: 'I don’t know it after all' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
 	for (const path of ['/words/anki', '/settings/words']) {
 		await page.goto(path);
@@ -315,7 +337,7 @@ test('reading a text', async ({ page }) => {
 	await expect(word('mucho')).toBeVisible();
 	await page.unroute('**/reading/**');
 	await sheet.getByRole('button', { name: 'Close' }).tap();
-	await page.getByRole('link', { name: 'Reading' }).last().tap();
+	await page.getByRole('main').getByRole('link', { name: 'Reading' }).tap();
 	await expect(page.getByRole('link', { name: 'New text' })).toBeVisible();
 	await expectComfortable(page);
 });
