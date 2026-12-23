@@ -59,7 +59,7 @@ function openUnits(level: Level, chosen: string | null, isOver: (id: string) => 
 }
 
 /** What Claude has thought of ahead, made again when it is needed. */
-const NOTHING_PREPARED = { opening: null, topics: null, textIdeas: null };
+const NOTHING_PREPARED = { opening: null, topics: null };
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 

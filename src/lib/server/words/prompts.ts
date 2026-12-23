@@ -123,15 +123,15 @@ const topics = (guidance: Guidance, level: Level) =>
 		none: `- two about their interests, each about another side of them, or about everyday life if none are known,
 - two from situations in which somebody at level ${level} is still short of words,
 - one that would help with something they get wrong or are working on,
-- one that nobody would expect, but that they could use tomorrow.`,
+- one for something that happens to everybody sooner or later and that no course prepares for, such as a cancelled flight, a pay rise or a break-up.`,
 		some: `- first two for the unit they are on: words one needs to do what it is for,
 - one for what comes after it, or for what is worth coming back to,
 - one about one of their interests, or about everyday life if none are known,
 - one that would help with something they get wrong or are working on,
-- one that nobody would expect, but that they could use tomorrow.`,
+- one for something that happens to everybody sooner or later and that no course prepares for, such as a cancelled flight, a pay rise or a break-up.`,
 		all: `- first three for the unit they are on: words one needs to do what it is for, the most basic ones first,
-- then three for the units after it, in their order.
-Nothing about their interests: they need the basics first.`
+- then two for the units after it, in their order,
+- one about one of their interests, with the words one needs there first, or for another unit after it if none are known.`
 	})[guidance];
 
 export function topicsPrompt(learner: Learner, guidance: Guidance) {
