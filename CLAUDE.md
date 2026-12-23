@@ -66,9 +66,9 @@ when it starts.
   `rounds.ts` is the only way to the tables, `writer.ts` has Claude write them, `written.ts` drops what
   does not add up. `components/exercises/` shows one exercise, whatever its kind and wherever it is.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
-- `evals/` tries out the prompts: simulated learners take lessons and another Claude judges them, and
-  `evals/practice.ts` does so with exercises.
-  Run it after changing a prompt.
+- `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
+  them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
+  and `listening.ts` judge exercises. Run the one that fits after changing a prompt.
 - Tests use `src/test/fake-claude.ts` in place of Claude Code and `src/test/fake-voice.ts` in place of the
   voices.
 

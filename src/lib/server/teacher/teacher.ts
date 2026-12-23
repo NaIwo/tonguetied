@@ -246,7 +246,7 @@ async function prepareOpening(courseId: string) {
 		user: learner.userId,
 		task: 'opening',
 		model: learner.helperModel,
-		effort: 'medium',
+		effort: 'low',
 		system: openingPrompt(learner, guidance),
 		prompt: [await describeLearner(learner), path].filter(Boolean).join('\n\n'),
 		schema: OPENING_SCHEMA
