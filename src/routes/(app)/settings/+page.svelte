@@ -27,7 +27,8 @@
 		],
 		[
 			['you', 'About you', settings.name],
-			['password', 'Password', '']
+			['password', 'Password', ''],
+			['account', 'Delete account', '']
 		]
 	]);
 </script>

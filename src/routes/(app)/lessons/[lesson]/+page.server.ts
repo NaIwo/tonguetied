@@ -1,4 +1,5 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { deleteLesson } from '#lib/server/delete.ts';
 import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { explainedIn, learnerOfCourse } from '#lib/server/learner.ts';
 import { examplesIn, phrasesIn, sentenceWith } from '#lib/phrases.ts';
@@ -100,6 +101,11 @@ export const actions: Actions = {
 		if (!claudeLimit.hit(requireUser(locals).id))
 			return fail(429, { text: '', error: TOO_MANY_REQUESTS });
 		if (!startReview(lesson.id, lesson.courseId)) return fail(409, { text: '', error: WAIT });
+	},
+
+	delete: async ({ locals, params }) => {
+		await deleteLesson((await requireLesson(locals, params.lesson)).id);
+		redirect(303, '/lessons');
 	},
 
 	/** Saves a word or phrase from a message. */

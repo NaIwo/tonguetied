@@ -1,0 +1,159 @@
+// What is deleted: by itself after a while, and because somebody wants it gone.
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { cleanUp } from './clean-up.ts';
+import { closeDb, db, migrate } from './db.ts';
+import { canDeleteAccount, deleteAccount, deleteLanguage, deleteLesson } from './delete.ts';
+import { currentLearner } from './learner.ts';
+import { cards, courses, imports, lessons, messages, mistakes, reviews, users, words } from './schema.ts';
+import { createUser, getSettings, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
+import { addWords, findWord } from './words/store.ts';
+
+const DAY = 24 * 60 * 60_000;
+const PASSWORD = 'good-password';
+const SESSIONS = ['a', 'b', 'c'].map((letter) => `${letter.repeat(8)}-0000-4000-8000-000000000000`);
+
+const home = mkdtempSync(join(tmpdir(), 'claude-config-'));
+const before = process.env.CLAUDE_CONFIG_DIR;
+let folder = '';
+
+function keepSession(id: string, daysAgo = 0) {
+	const file = join(folder, `${id}.jsonl`);
+	writeFileSync(file, '{}');
+	const at = new Date(Date.now() - daysAgo * DAY);
+	utimesSync(file, at, at);
+}
+const sessionsLeft = () => readdirSync(folder).sort();
+
+async function newLearner(username: string, language = 'es') {
+	const user = await createUser(username, PASSWORD);
+	await setNativeLanguage(user!.id, 'pl');
+	return learn(user!.id, language);
+}
+
+async function learn(userId: string, language: string) {
+	await setLearningLanguage(userId, language);
+	await setLevel(userId, language, 'A1');
+	return (await currentLearner(userId))!;
+}
+
+async function addLesson(courseId: string, claudeSession: string) {
+	const [lesson] = await db.insert(lessons).values({ courseId, claudeSession }).returning();
+	const [message] = await db
+		.insert(messages)
+		.values({ lessonId: lesson!.id, author: 'learner', text: 'Hola' })
+		.returning();
+	const mistake = { courseId, messageId: message!.id, wrong: 'a', right: 'b', why: 'c' };
+	await db.insert(mistakes).values(mistake);
+	keepSession(claudeSession);
+	return lesson!.id;
+}
+
+beforeAll(async () => {
+	if (process.env.PGHOST !== 'test-db' && !process.env.PGDATABASE?.startsWith('test_'))
+		throw new Error('Run the tests with compose.dev.yaml');
+	await migrate();
+	process.env.CLAUDE_CONFIG_DIR = home;
+	const path = join(realpathSync(tmpdir()), 'tonguetied-claude');
+	folder = join(home, 'projects', path.replace(/[^a-zA-Z0-9]/g, '-'));
+});
+beforeEach(async () => {
+	await db.delete(users);
+	rmSync(folder, { recursive: true, force: true });
+	mkdirSync(folder, { recursive: true });
+});
+afterAll(async () => {
+	if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+	else process.env.CLAUDE_CONFIG_DIR = before;
+	rmSync(home, { recursive: true, force: true });
+	await closeDb();
+});
+
+it('lets go of what nobody can use any more', async () => {
+	const sam = await newLearner('Sam');
+	const { courseId } = sam;
+	const [word] = await addWords(sam, [{ term: 'uno', meaning: 'jeden' }]);
+	const [card] = await db
+		.insert(cards)
+		.values({ wordId: word!.id!, direction: 'produce' })
+		.onConflictDoUpdate({ target: [cards.wordId, cards.direction], set: { reps: 1 } })
+		.returning();
+	const undoable = {
+		...{ state: 'new' as const, interval: 0, stability: null, difficulty: null, step: 0, reps: 0, lapses: 0 },
+		...{ due: new Date().toISOString(), lastReview: null }
+	};
+	const review = { cardId: card!.id, rating: 3, state: 'new' as const, interval: 0, before: undoable };
+	await db.insert(reviews).values([
+		{ ...review, at: new Date(Date.now() - 3 * DAY) },
+		{ ...review, at: new Date(Date.now() - DAY) }
+	]);
+	await db.insert(imports).values({
+		...{ courseId, name: 'deck.apkg', createdAt: new Date(Date.now() - 6 * DAY) },
+		...{ summary: {} as never, content: {} as never }
+	});
+	keepSession(SESSIONS[0]!, 31);
+	keepSession(SESSIONS[1]!, 29);
+	writeFileSync(join(folder, 'settings.jsonl'), '');
+	utimesSync(join(folder, 'settings.jsonl'), 0, 0);
+
+	await cleanUp();
+	const kept = await db.select({ before: reviews.before }).from(reviews).orderBy(reviews.at);
+	expect(kept).toEqual([{ before: null }, { before: undoable }]);
+	expect(await db.$count(imports)).toBe(1);
+	expect(sessionsLeft()).toEqual([`${SESSIONS[1]}.jsonl`, 'settings.jsonl']);
+
+	await cleanUp(Date.now() + 2 * DAY);
+	expect(await db.$count(imports)).toBe(0);
+});
+
+it('deletes a lesson with its mistakes and its session, but keeps the words', async () => {
+	const { courseId } = await newLearner('Sam');
+	const lesson = await addLesson(courseId, SESSIONS[0]!);
+	const other = await addLesson(courseId, SESSIONS[1]!);
+	const [word] = await db
+		.insert(words)
+		.values({ courseId, term: 'uno', key: 'uno', lessonId: lesson })
+		.returning();
+	await deleteLesson(lesson);
+	expect((await db.select().from(lessons)).map(({ id }) => id)).toEqual([other]);
+	expect(await db.$count(mistakes)).toBe(1);
+	expect(await findWord(courseId, word!.id)).not.toBeNull();
+	expect(sessionsLeft()).toEqual([`${SESSIONS[1]}.jsonl`]);
+});
+
+it('deletes a language, and goes on with another one if there is one', async () => {
+	const { userId, courseId } = await newLearner('Sam');
+	await addLesson(courseId, SESSIONS[0]!);
+	const french = await learn(userId, 'fr');
+	await addLesson(french.courseId, SESSIONS[1]!);
+	const eva = await newLearner('Eva', 'fr');
+
+	await deleteLanguage(userId, 'fr');
+	expect(await currentLearner(userId)).toMatchObject({ courseId, learning: { code: 'es' } });
+	expect(sessionsLeft()).toEqual([`${SESSIONS[0]}.jsonl`]);
+	// Again, as from a page that was left open.
+	await deleteLanguage(userId, 'fr');
+	await deleteLanguage(userId, 'es');
+	expect(await getSettings(userId)).toMatchObject({ learningLanguage: null, nativeLanguage: 'pl' });
+	expect((await db.select({ id: courses.id }).from(courses)).map(({ id }) => id)).toEqual([eva.courseId]);
+});
+
+it('deletes an account with everything in it, and the first one only when it is alone', async () => {
+	const owner = await newLearner('Sam');
+	const eva = await newLearner('Eva');
+	await addLesson(owner.courseId, SESSIONS[0]!);
+	await addLesson(eva.courseId, SESSIONS[1]!);
+	expect(await canDeleteAccount(owner.userId)).toBe(false);
+	expect(await canDeleteAccount(eva.userId)).toBe(true);
+
+	expect(await deleteAccount(eva.userId, 'wrong-password')).toBe(false);
+	expect(await db.$count(users)).toBe(2);
+	expect(await deleteAccount(eva.userId, PASSWORD)).toBe(true);
+	expect(await db.$count(users, eq(users.id, eva.userId))).toBe(0);
+	expect(await db.$count(lessons)).toBe(1);
+	expect(sessionsLeft()).toEqual([`${SESSIONS[0]}.jsonl`]);
+	expect(await canDeleteAccount(owner.userId)).toBe(true);
+});

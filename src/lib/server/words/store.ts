@@ -489,6 +489,15 @@ export const editWord = ({ courseId, learning }: Course, id: string, text: WordT
 		return null;
 	});
 
+export async function hasWords(courseId: string) {
+	const some = await db
+		.select({ id: words.id })
+		.from(words)
+		.where(eq(words.courseId, courseId))
+		.limit(1);
+	return some.length > 0;
+}
+
 /** The whole vocabulary, for the list. */
 export async function listWords(courseId: string): Promise<ListedWord[]> {
 	const [rows, theirCards] = await Promise.all([

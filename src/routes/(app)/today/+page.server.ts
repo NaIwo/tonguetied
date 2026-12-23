@@ -7,9 +7,9 @@ import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { explainedIn, type Learner } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { getPath } from '#lib/server/path.ts';
-import { listTexts } from '#lib/server/reading/store.ts';
+import { latestText } from '#lib/server/reading/store.ts';
 import { readForm, readMessage } from '#lib/server/request.ts';
-import { getOpening, listLessons } from '#lib/server/teacher/lessons.ts';
+import { getOpening, hasLessons } from '#lib/server/teacher/lessons.ts';
 import {
 	beginLesson,
 	ensureOpening,
@@ -22,7 +22,7 @@ import { requireLearner } from '#lib/server/user.ts';
 import { getOwner } from '#lib/server/users.ts';
 import { nextIn } from '#lib/server/ways.ts';
 import { getLimits, getQueue } from '#lib/server/words/reviews.ts';
-import { listWords } from '#lib/server/words/store.ts';
+import { hasWords } from '#lib/server/words/store.ts';
 import { field } from '#lib/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -49,11 +49,11 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const isConnected = state !== 'signed-out';
 	if (state === 'connected') await ensureOpening(learner);
 	const job = currentJob(key);
-	const [opening, lessons, texts, words, queue, path, owner, open] = await Promise.all([
+	const [opening, someLessons, text, someWords, queue, path, owner, open] = await Promise.all([
 		getOpening(courseId),
-		listLessons(courseId),
-		listTexts(courseId),
-		listWords(courseId),
+		hasLessons(courseId),
+		latestText(courseId),
+		hasWords(courseId),
 		getLimits(userId).then((limits) => getQueue(courseId, limits, clockFor(cookies))),
 		followPath ? getPath(learner) : null,
 		isConnected ? null : getOwner(),
@@ -77,9 +77,9 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		nextLevel: path && !path.unit ? nextLevel(learner.level) : null,
 		/** To go on with. The unit has its own way back into its lesson. */
 		lesson: open.find(({ id, isAnswered }) => isAnswered && id !== unit?.openLesson) ?? null,
-		hasLessons: lessons.length > 0,
-		text: texts.find(({ title }) => title) ?? null,
-		words: words.length,
+		hasLessons: someLessons,
+		text,
+		hasWords: someWords,
 		toReview: left.new + left.learning + left.review
 	};
 };

@@ -1,5 +1,5 @@
 // The texts of a course, their pages, and what has been explained and asked on each of them.
-import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ne, sql, type SQL } from 'drizzle-orm';
 import type { Gloss, NoteKind } from '../../reading.ts';
 import { db } from '../db.ts';
 import { notes, textPages, texts, type TextRequest } from '../schema.ts';
@@ -11,7 +11,7 @@ export type TextPage = typeof textPages.$inferSelect;
 export type Note = typeof notes.$inferSelect;
 
 /** With how many pages there are; none while a text is still being written. */
-export const listTexts = (courseId: string) =>
+const textsWhere = (which: SQL | undefined) =>
 	db
 		.select({
 			...{ id: texts.id, title: texts.title, position: texts.position },
@@ -20,9 +20,22 @@ export const listTexts = (courseId: string) =>
 		})
 		.from(texts)
 		.leftJoin(textPages, eq(textPages.textId, texts.id))
-		.where(eq(texts.courseId, courseId))
+		.where(which)
 		.groupBy(texts.id)
 		.orderBy(desc(texts.id));
+
+export const listTexts = (courseId: string) => textsWhere(eq(texts.courseId, courseId));
+
+/** The latest one that is written. */
+export async function latestText(courseId: string) {
+	const latest = db
+		.select({ id: texts.id })
+		.from(texts)
+		.where(and(eq(texts.courseId, courseId), ne(texts.title, '')))
+		.orderBy(desc(texts.id))
+		.limit(1);
+	return (await textsWhere(eq(texts.id, latest)))[0] ?? null;
+}
 
 export const countTexts = (courseId: string) => db.$count(texts, eq(texts.courseId, courseId));
 

@@ -8,6 +8,7 @@
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import LearnerMessage from '#lib/components/LearnerMessage.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import type { AsideSoFar } from '#lib/server/teacher/asides.ts';
 	import type { Reply } from '#lib/server/teacher/reply.ts';
 	import type { PageProps } from './$types';
@@ -122,6 +123,14 @@
 					{#snippet children()}<button class="button quiet">Finish</button>{/snippet}
 				</Form>
 			{/if}
+			<Menu label="This lesson">
+				<details>
+					<summary class="item">Delete</summary>
+					<Form action="?/delete">
+						{#snippet children()}<button class="item danger">Delete for good</button>{/snippet}
+					</Form>
+				</details>
+			</Menu>
 		{/snippet}
 
 		{#snippet above()}

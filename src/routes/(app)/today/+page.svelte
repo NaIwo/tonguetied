@@ -78,7 +78,7 @@
 		{:else}
 			<a class="card" href="/words/new{unit ? `?unit=${unit.id}` : ''}">
 				<Icon name="words" />
-				<span>{data.words ? 'New words' : 'Pick your first words'}</span>
+				<span>{data.hasWords ? 'New words' : 'Pick your first words'}</span>
 			</a>
 		{/if}
 
@@ -134,8 +134,7 @@
 				{#if data.text}
 					{const { id, title, opening, position, pages } = $derived(data.text)}
 					<li>
-						<!-- Opening a text has its words explained, so not on the way of the mouse. -->
-						<a href="/reading/{id}" data-sveltekit-preload-data="false">
+						<a href="/reading/{id}">
 							<Icon name="reading" />
 							<span class="what" lang={data.learning.code} dir="auto">
 								{title}

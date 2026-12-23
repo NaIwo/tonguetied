@@ -2,8 +2,9 @@
 // It is only used to write text: every tool is off, and it starts in an empty directory with an
 // environment that contains none of the app's secrets.
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync } from 'node:fs';
+import { readdir, rm, stat } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CLAUDE_SIGNED_OUT } from '../failures.ts';
@@ -190,13 +191,36 @@ export async function askClaude(request: ClaudeRequest): Promise<ClaudeAnswer> {
 	}
 }
 
+/** Empty. Claude Code keeps the sessions of each directory apart, by its path. */
+function workingDirectory() {
+	const path = join(tmpdir(), 'tonguetied-claude');
+	mkdirSync(path, { recursive: true });
+	return realpathSync(path);
+}
+
+const SESSION = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jsonl$/;
+
+/**
+ * Deletes sessions, whose files Claude Code would keep for good. Lessons go on without theirs, from
+ * the saved messages. Only touches what the app has started.
+ */
+export async function deleteSessions(isOver: (session: { id: string; usedAt: Date }) => boolean) {
+	const home = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+	const folder = join(home, 'projects', workingDirectory().replace(/[^a-zA-Z0-9]/g, '-'));
+	const names = await readdir(folder).catch(() => []);
+	for (const name of names.filter((name) => SESSION.test(name))) {
+		const file = join(folder, name);
+		// One may be gone in the meantime.
+		const usedAt = (await stat(file).catch(() => null))?.mtime;
+		if (usedAt && isOver({ id: name.slice(0, -'.jsonl'.length), usedAt })) await rm(file, { force: true });
+	}
+}
+
 /** Runs Claude Code in an empty directory, until it ends or the app does. */
 export function startClaude(args: string[], env: Record<string, string> = {}) {
 	if (stopping) throw new ClaudeError('failed', 'The app is stopping');
-	const cwd = join(tmpdir(), 'tonguetied-claude');
-	mkdirSync(cwd, { recursive: true });
 	const child = spawn(process.env.CLAUDE_BIN || 'claude', args, {
-		cwd,
+		cwd: workingDirectory(),
 		env: { ...environment(), ...env },
 		stdio: ['pipe', 'pipe', 'pipe']
 	});

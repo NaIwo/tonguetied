@@ -83,6 +83,15 @@ export async function findLesson(userId: string, id: string): Promise<Lesson | n
 	return row?.lesson ?? null;
 }
 
+export async function hasLessons(courseId: string) {
+	const some = await db
+		.select({ id: lessons.id })
+		.from(lessons)
+		.where(eq(lessons.courseId, courseId))
+		.limit(1);
+	return some.length > 0;
+}
+
 /** Most recently used first. */
 export async function listLessons(courseId: string) {
 	const rows = await db
