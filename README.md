@@ -22,7 +22,7 @@ text file. Longer PDFs need text that can be selected; up to 15 pages can be sca
 ## Listening
 
 Words, examples and passages can be read aloud, by voices that run on your computer. The first build
-downloads them (130 MB). They need about 400 MB of memory; on a small server `docker compose up --build -d app`
+downloads them (130 MB). They need up to 500 MB of memory; on a small server `docker compose up --build -d app`
 leaves them out, and browsers read aloud if they can. The voices are
 [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), under the
 [OpenRAIL-M licence](voice/LICENSE-MODEL), which has rules for their use.

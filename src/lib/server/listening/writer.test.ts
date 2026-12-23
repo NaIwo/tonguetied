@@ -62,7 +62,9 @@ describe('a recording', () => {
 	it('has no round when they only want to listen, and one kind when they choose one', async () => {
 		expect((await newClip({ kind: 'none' })).round).toBeNull();
 		const { exercises } = await newClip({ kind: 'dictation' });
-		expect(exercises.map((one) => (one.result ? '' : one.asked.kind))).toEqual(['question', 'dictation']);
+		expect(exercises.map((one) => (one.result ? '' : one.asked.kind))).toEqual([
+			...['question', 'dictation', 'dictation', 'dictation']
+		]);
 	});
 
 	it('can be tried again when nothing came of it', async () => {

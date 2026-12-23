@@ -28,7 +28,7 @@ describe('what is asked about a recording', () => {
 		const five = { ...settings, roundLength: 5 };
 		expect(planFor('B1', 'dictation', five).exercises).toEqual({ question: 1, dictation: 3 });
 		expect(planFor('A1', 'details', five).exercises).toEqual({ question: 1, details: 1 });
-		expect(planFor('A1', 'question', five).exercises).toEqual({ question: 5 });
+		expect(planFor('A1', 'question', five).exercises).toEqual({ question: 4 });
 	});
 
 	it('is nothing when they only want to listen', () => {

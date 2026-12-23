@@ -69,8 +69,6 @@ services:
     read_only: true
     mem_limit: 1g
     pids_limit: 128
-    # When there is much to do, everything else comes first.
-    cpu_shares: 256
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
