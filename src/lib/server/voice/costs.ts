@@ -8,6 +8,8 @@ import { naturalVoices, purchases } from '../schema.ts';
 /** In millionths of a dollar. https://elevenlabs.io/pricing/api, December 2026. */
 const PRICES: Record<string, { character?: number; second?: number }> = {
 	eleven_v4: { character: 80 },
+	eleven_v4_turbo: { character: 40 },
+	/** Until December 2026, what "Half price" was. */
 	eleven_flash_v2_5: { character: 40 },
 	scribe_v3: { second: 200_000 / 3600 }
 };

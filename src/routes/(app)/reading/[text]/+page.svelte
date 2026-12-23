@@ -138,11 +138,11 @@
 
 	const tape = new Tape();
 	/** What is read aloud of the page. */
-	const told = $derived(page ? toldIn(page.paragraphs, data.speakers, lang) : []);
+	const told = $derived(page ? toldIn(page.paragraphs, data.speakers, lang, page.tones) : []);
 	// Every form sent brings the same page again, which must not stop anything.
 	const body = $derived(page && `${page.number} ${page.body}`);
 	$effect(() => {
-		if (body) untrack(() => tape.change(told.map(({ text, voice }) => ({ text, voice, language: lang }))));
+		if (body) untrack(() => tape.change(told.map(({ text, voice, tone, toneAt }) => ({ text, voice, tone, toneAt, language: lang }))));
 	});
 	$effect(() => tape.follow());
 	$effect(() => () => tape.stop());
@@ -172,9 +172,11 @@
 		if (!passage) return '[]';
 		const end = passage.start + passage.text.length;
 		return JSON.stringify(
-			told.flatMap(({ start, text, voice }) => {
+			told.flatMap(({ start, text, voice, tone, toneAt }) => {
 				const part = text.slice(Math.max(0, passage.start - start), Math.max(0, end - start));
-				return speakable(part) ? [{ text: part.trim(), voice, language: lang }] : [];
+				// A whole sentence is the one that may have been bought already. A word is there to be copied.
+				const how = part === text ? { tone, toneAt } : {};
+				return speakable(part) ? [{ text: part.trim(), voice, language: lang, ...how }] : [];
 			})
 		);
 	});

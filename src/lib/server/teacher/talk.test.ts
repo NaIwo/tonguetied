@@ -7,7 +7,7 @@ import { recordingOf } from '../../../test/recording.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import { connectAzure } from '../ear/judge.ts';
 import { readRecording } from '../ear/recording.ts';
-import { jobFinished } from '../jobs.ts';
+import { followJob, jobFinished } from '../jobs.ts';
 import { currentLearner, listHardWords, listOpenMistakes, trustWords, type Learner } from '../learner.ts';
 import { apiKeys, messages, naturalVoices, purchases, users } from '../schema.ts';
 import { createUser, setCorrectionSettings, setLearningLanguage, setLevel, setModels, setNativeLanguage } from '../users.ts';
@@ -83,6 +83,22 @@ describe('saying something', () => {
 		expect(conversation[0]).toMatchObject({ corrections: [{ right: 'es la una', isHeld: false }] });
 		expect(natural.heard).toMatchObject([{ language_code: 'es', no_verbatim: 'false' }, {}]);
 		expect(await bought()).toEqual([{ purpose: 'hearing', calls: 2, seconds: 5 }]);
+	});
+
+	it('is answered in a tone that only the voice gets to know', async () => {
+		const learner = await newLearner();
+		const id = await newLesson(learner);
+		await say(learner, id, newTake());
+		const events = await followJob(lessonJob(id)).text();
+		expect(events).toContain('"tone":"amused"');
+		expect(JSON.stringify(await listMessages(id))).not.toContain('amused');
+		// What they write is not read out.
+		await sendMessage(id, 'Hola');
+		expect(await followJob(lessonJob(id)).text()).not.toContain('amused');
+		// The built-in voice could do nothing with it.
+		await setNatural(learner.userId, { language: 'es', quality: 'off' });
+		await say(learner, id, newTake());
+		expect(await followJob(lessonJob(id)).text()).not.toContain('amused');
 	});
 
 	it('neither pays nor answers twice when the same recording comes again', async () => {

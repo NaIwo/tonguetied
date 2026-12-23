@@ -88,11 +88,14 @@
 
 	/** What the teacher says, as it is read out to those who talk. */
 	let answer = $state.raw<Tape | null>(null);
+	/** How it begins. Only the voice gets to know, and only while the reply is new. */
+	let tone = $state('');
 	/** Which reply that is: first the one being written, and then the message it has become. */
 	let heard = { job: '', message: '' };
 	function readOut(begins: boolean) {
 		// Nobody wants to hear the end of an answer to something else.
 		answer?.stop();
+		tone = '';
 		answer = new Tape();
 		answer.onend = () => dock?.listen();
 		if (begins) answer.expect();
@@ -124,7 +127,7 @@
 		});
 	});
 	$effect(() => {
-		const lines = aloud(written, lang, data.lessonLanguage).filter(({ language }) => player.can(language));
+		const lines = aloud(written, lang, data.lessonLanguage, tone).filter(({ language }) => player.can(language));
 		answer?.fill(isWhole ? lines : lines.slice(0, -1), isWhole);
 	});
 	$effect(() => answer?.follow());
@@ -228,7 +231,10 @@
 <JobWatcher
 	{job}
 	url="/lessons/{data.lessonId}/events"
-	onprogress={(progress: ReplySoFar | null) => (live = progress)}
+	onprogress={(progress: ReplySoFar | null) => {
+		live = progress;
+		if (progress?.tone) tone = progress.tone;
+	}}
 />
 
 <JobWatcher

@@ -1,8 +1,15 @@
 import type { Correction } from '../../corrections.ts';
+import { toneIn } from '../tones.ts';
 
 /** `small` if they are understood in spite of it and have not made it before. */
 type Found = Correction & { small?: true };
-export type Reply = { title: string | null; corrections: Found[]; text: string };
+export type Reply = {
+	title: string | null;
+	corrections: Found[];
+	text: string;
+	/** How the first sentence is said, if it is read aloud. */
+	tone?: string;
+};
 /** What the page is told while the teacher is writing. */
 export type ReplySoFar = Reply & {
 	isSearching?: boolean;
@@ -17,18 +24,20 @@ const OPEN = '<reply>';
 const CLOSE = '</reply>';
 
 /**
- * Reads what the teacher writes: `<title>` and `<mistakes>`, both optional, and `<reply>`, which comes
- * first when it is read out. Works while it is still being written. Anything around the blocks, such as
- * notes the model makes for itself, is not for the learner.
+ * Reads what the teacher writes: `<title>`, `<mistakes>` and `<tone>`, all optional, and `<reply>`,
+ * which comes before the first two when it is read out. Works while it is still being written. Anything
+ * around the blocks, such as notes the model makes for itself, is not for the learner.
  */
 export function parseReply(written: string, finished = false): Reply {
 	const start = written.indexOf(OPEN);
 	const around = start < 0 ? written : written.slice(0, start) + written.slice(endOf(written, start));
 	const mistakes = block(around, 'mistakes');
+	const tone = toneIn(block(around, 'tone') ?? '');
 	return {
 		title: block(around, 'title')?.trim().slice(0, 80) || null,
 		corrections: mistakes === null ? [] : parseCorrections(mistakes, finished),
-		text: replyText(written, start, finished)
+		text: replyText(written, start, finished),
+		...(tone && { tone })
 	};
 }
 
@@ -49,7 +58,7 @@ export const isWhole = (written: string) => {
 function replyText(written: string, start: number, finished: boolean) {
 	if (start < 0) {
 		// Better than no answer at all, but only once it is certain that no <reply> will follow.
-		return finished ? written.replace(/^[\s\S]*<\/(title|mistakes)>/, '').trim() : '';
+		return finished ? written.replace(/^[\s\S]*<\/(title|mistakes|tone)>/, '').trim() : '';
 	}
 	const text = written.slice(start + OPEN.length, endOf(written, start));
 	if (finished || isWhole(written)) return text.trim();

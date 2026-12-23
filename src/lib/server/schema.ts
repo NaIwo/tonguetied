@@ -31,7 +31,7 @@ import {
 	type HeardSound,
 	type PronunciationProblem
 } from '../pronunciation.ts';
-import { NOTE_KINDS, type Gloss, type Ease, type Kind, type Length } from '../reading.ts';
+import { NOTE_KINDS, type Cue, type Gloss, type Ease, type Kind, type Length } from '../reading.ts';
 import { TEACHER_STYLES } from '../teacher-styles.ts';
 import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
 import { CARD_STATES, DIRECTIONS, LINKS, WORD_KINDS } from '../words.ts';
@@ -402,6 +402,8 @@ export const textPages = pgTable(
 		body: text().notNull(),
 		/** What the words mean, in the order they were explained in. */
 		glosses: jsonb().$type<Gloss[]>().notNull().default([]),
+		/** How what is said on it sounds, for voices that can act. */
+		tones: jsonb().$type<Cue[]>().notNull().default([]),
 		/** Whether Claude has gone through the whole page, and not only single words. */
 		isExplained: boolean().notNull().default(false)
 	},

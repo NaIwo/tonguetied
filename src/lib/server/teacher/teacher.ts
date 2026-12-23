@@ -47,7 +47,8 @@ import {
 	type Lesson,
 	type Noted
 } from './lessons.ts';
-import { notesFor, openingPrompt, reviewPrompt, teacherPrompt } from './prompts.ts';
+import { takesTones } from '../voice/natural.ts';
+import { notesFor, openingPrompt, reviewPrompt, teacherPrompt, toneNote } from './prompts.ts';
 import { isWhole, parseReply, type Reply, type ReplySoFar } from './reply.ts';
 import { saidThemselves } from './shown.ts';
 import { describeTopic, transcript, type Topic } from './topics.ts';
@@ -228,7 +229,8 @@ export const startReply = (lessonId: string, { before, isAloud = false }: Answer
 			// Before they have said anything, there is nothing to correct.
 			const inWriting = said ? correctsInWriting : 'all';
 			const notes = notesFor(learner, isSpoken, inWriting, correctsAloud, isSaid);
-			const news = [notes, said || (topic ? BEGIN_ABOUT : BEGIN)].filter(Boolean).join('\n\n');
+			const tones = isSaid && (await takesTones(learner.userId)) && toneNote(learner);
+			const news = [notes, tones, said || (topic ? BEGIN_ABOUT : BEGIN)].filter(Boolean).join('\n\n');
 			const read = (written: string, finished?: boolean) => {
 				const { corrections, ...reply } = parseReply(written, finished);
 				return { ...reply, corrections: corrections.map((one) => note(one, correctsInWriting)) };

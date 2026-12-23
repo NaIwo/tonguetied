@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressOf, aloud, linesOf, sentencesIn, speakable, SPEECH_MAX } from './speech.ts';
+import { addressOf, aloud, isTone, linesOf, sentencesIn, speakable, SPEECH_MAX } from './speech.ts';
 
 describe('speakable', () => {
 	it('leaves out what is only for the eye', () => {
@@ -48,6 +48,15 @@ it('has an address for every line', () => {
 		'/voice/es/other-man?text=%C2%BFQu%C3%A9+%26+c%C3%B3mo%3F'
 	);
 	expect(addressOf({ text: 'a', language: 'fr' })).toBe('/voice/fr/woman?text=a');
+	const said = { text: 'Dice: no', language: 'es', tone: 'a little sad' };
+	expect(addressOf(said, 'x')).toBe('/voice/es/woman?text=Dice%3A+no&tone=a+little+sad&v=x');
+	expect(addressOf({ ...said, toneAt: 6 })).toBe('/voice/es/woman?text=Dice%3A+no&tone=a+little+sad&at=6');
+});
+
+it('knows a tone from anything else', () => {
+	for (const tone of ['sighs', 'a little annoyed']) expect(isTone(tone)).toBe(true);
+	for (const other of ['', 'x', 'Angry', 'sad]', '[sad', 'sad\n', ' sad', 'very  sad', 'one two three four', 'zażenowany', 'a'.repeat(31)])
+		expect(isTone(other)).toBe(false);
 });
 
 describe('aloud', () => {
@@ -72,6 +81,16 @@ describe('aloud', () => {
 		]);
 		expect(lines.map(({ by }) => by ?? '-').join()).toBe('es,es,-,es,-,es,-,es,-');
 		expect(lines.map(({ isJoined = false }) => Number(isJoined)).join('')).toBe('001011110');
+	});
+
+	it('has a tone for the first sentence alone', () => {
+		const tones = aloud('Vale. Entonces **fuiste** al cine. ¿Con quién?', 'es', 'es', 'amused').map(({ tone }) => tone);
+		expect(tones).toEqual(['amused', undefined]);
+		// All of it, whatever language its parts are in, but nobody sighs twice.
+		const how = (text: string, tone: string) => aloud(text, 'es', 'pl', tone).map(({ tone }) => tone ?? '-').join(' ');
+		expect(how('Och, **lo siento**, Robin. I co teraz?', 'gently')).toBe('gently gently gently -');
+		expect(how('Och, **lo siento**, Robin. I co teraz?', 'sighs')).toBe('sighs - - -');
+		expect(how('Och\nI co?', 'gently')).toBe('gently -');
 	});
 
 	it('reads one language in one go', () => {

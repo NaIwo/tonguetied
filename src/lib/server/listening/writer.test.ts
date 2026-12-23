@@ -99,6 +99,8 @@ describe('a recording', () => {
 		expect(unseen([line], 'es', false)).toEqual([{ ...line, text: '', spoken: 'A las 9.', meaning: '' }]);
 		expect(unseen([line], 'es', true)).toEqual([{ ...line, text: '', spoken: '', meaning: '' }]);
 		expect(unseen([line], 'pl', true)[0]?.spoken).toBe('A las 9.');
+		// Which would tell how they feel about it.
+		expect(unseen([{ ...line, tone: 'sad' }], 'es', true)[0]).not.toHaveProperty('tone');
 	});
 
 	it('can be tried again when nothing came of it', async () => {
@@ -146,5 +148,6 @@ describe('a recording', () => {
 		const line = { speaker: 'Ana', voice: 'woman', text: 'A las 9.', meaning: '' } as const;
 		expect(spokenOf({ ...line, spoken: 'A las nueve.' }, 'es').text).toBe('A las nueve.');
 		expect(spokenOf({ ...line, spoken: '' }, 'es').text).toBe('A las 9.');
+		expect(spokenOf({ ...line, spoken: '', tone: 'sad' }, 'es').tone).toBe('sad');
 	});
 });

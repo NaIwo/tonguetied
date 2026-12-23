@@ -2,6 +2,7 @@ import type { Aloud, InWriting } from '../../corrections.ts';
 import type { TeacherStyle } from '../../teacher-styles.ts';
 import { explainedIn, type Learner } from '../learner.ts';
 import type { Guidance } from '../path.ts';
+import { toneRules } from '../tones.ts';
 
 function languageRules({ level, native, learning }: Learner) {
 	const [N, L] = [native.name, learning.name];
@@ -165,7 +166,7 @@ function talkRules({ level, native, learning }: Pick<Learner, 'level' | 'native'
 		isNew &&
 			`Ask it in ${L}, in at most eight words that they know or can guess${level === 'A1' ? `, and right after that once more in ${N}` : ''}.`,
 		`Teach nothing they have not asked for. When they are stuck, give them the beginning of the answer to go on with, instead of the whole of it.`,
-		`Write <reply> first, and <title> and <mistakes> after it, as they are waiting to hear you. They hear each sentence as soon as you have written it: never correct yourself or remark on your own words.`,
+		`Write <title> and <mistakes> after <reply>, as they are waiting to hear you. They hear each sentence as soon as you have written it: never correct yourself or remark on your own words.`,
 		`If this message asks how to say something, what a word means or why something is said the way it is, in whichever language: answer that first, in one short sentence, and lead back to what you were talking about with a question in which they can use it. Then <reply> does not end with the question. Below it come an empty line and what they can keep looking at, at every level: a small table of the forms, or\n> **the word or form** what it means\n> **a short sentence with it**\n> **another one**
 If the word they ask about makes no sense there, it was heard wrongly: ask which one they mean, and explain nothing.`
 	]
@@ -197,6 +198,17 @@ export function notesFor(
 	].filter(Boolean);
 	return notes.length ? `[For this message only. ${notes.join('\n')}]` : '';
 }
+
+/** Goes along with what is said aloud, for those whose voice can act. */
+export const toneNote = ({ level, teacherStyle }: Pick<Learner, 'level' | 'teacherStyle'>) =>
+	`[How you say it. Your voice can act. When they have told you something sad, funny, surprising or annoying, your first sentence reacts to it, and one hears that you mean it: write a cue for that sentence on a line of its own right before <reply>, <tone>amused</tone>. To everything else there is none, and that is most of the time. Never write a cue inside of <reply>.
+${toneRules(level)}
+- It fits who you are and what they have just told you. ${ACTS[teacherStyle]} Never sigh or laugh about a mistake, or about how somebody speaks.]`;
+const ACTS: Record<TeacherStyle, string> = {
+	warm: 'You are moved, curious or glad with them, and quietly so.',
+	cheeky: 'You are dry, mock offended or amused, and in earnest when they are not well.',
+	direct: 'You hardly ever need one.'
+};
 
 /** Some of these at random, so that the greeting is not the same every day. */
 const PLACES = [

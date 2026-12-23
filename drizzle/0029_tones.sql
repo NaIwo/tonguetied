@@ -1,0 +1,1 @@
+ALTER TABLE "text_pages" ADD COLUMN "tones" jsonb DEFAULT '[]'::jsonb NOT NULL;

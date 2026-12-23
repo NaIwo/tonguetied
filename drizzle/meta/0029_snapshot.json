@@ -1,5 +1,5 @@
 {
-  "id": "719007af-a58e-45e0-a106-c349993efb64",
+  "id": "43ca8e60-5c56-44ce-b6c0-e5fbb29edf93",
   "prevId": "829ded83-c3f8-4f2b-9f3f-408814dec3c2",
   "version": "7",
   "dialect": "postgresql",
@@ -1110,19 +1110,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "topic": {
-          "name": "topic",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ideas": {
-          "name": "ideas",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
         },
         "claude_session": {
           "name": "claude_session",
@@ -2243,6 +2230,13 @@
         },
         "glosses": {
           "name": "glosses",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "tones": {
+          "name": "tones",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,

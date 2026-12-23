@@ -185,8 +185,9 @@ test('progress', async ({ page }) => {
 	const did = page.getByRole('region', { name: 'What you did' });
 	await expect(did.getByRole('link', { name: /Lessons/ })).toContainText('message');
 	// What was pointed at stays when the finger is gone.
-	const bars = (await did.locator('.bars').first().boundingBox())!;
-	await page.touchscreen.tap(bars.x + bars.width - 4, bars.y + 20);
+	const bars = did.locator('.bars').first();
+	const { width } = (await bars.boundingBox())!;
+	await bars.tap({ position: { x: width - 4, y: 20 } });
 	await expect(did.locator('.head')).toContainText(/Today\s+\d+ message/);
 	await did.getByText('Day by day').tap();
 	await expect(did.getByRole('term')).toHaveText('Today');

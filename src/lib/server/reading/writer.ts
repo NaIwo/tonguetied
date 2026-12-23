@@ -21,6 +21,8 @@ import { describeLearner, isCurrent, learnerOfCourse, type Learner } from '../le
 import { claudeLimit } from '../limits.ts';
 import { describeUnit } from '../path.ts';
 import { courses, notes, type TextRequest } from '../schema.ts';
+import { withoutCues } from '../tones.ts';
+import { takesTones } from '../voice/natural.ts';
 import { readGloss, readGlosses } from './glosses.ts';
 import { cleanText, readWritten, splitTitle } from './layout.ts';
 import {
@@ -59,10 +61,12 @@ class NoTextError extends Error {}
 const explain = (error: unknown) =>
 	error instanceof NoTextError ? 'There is no text in it.' : explainFailure(error);
 
-async function save(textId: string, learner: Learner, written: string, sources: string[] = []) {
+type More = { sources?: string[]; hasCues?: boolean };
+
+async function save(textId: string, learner: Learner, written: string, more: More = {}) {
 	const { title, body } = readWritten(cleanText(written));
 	if (!body) throw new ClaudeError('failed', 'The text was empty');
-	await fillText(textId, learner, { title, body, sources });
+	await fillText(textId, learner, { title: more.hasCues ? withoutCues(title) : title, body, ...more });
 }
 
 const reportTo = (report: (progress: TextSoFar) => void) => (text: string) =>
@@ -83,16 +87,18 @@ export const startWriting = ({
 			if (!request) return;
 			const { userId, teacherModel: model } = learner;
 			const ask = { user: userId, task: 'text', model, effort: 'low', once: true } as const;
-			const onText = reportTo(report);
+			const hasCues = await takesTones(userId);
+			const show = reportTo(report);
+			const onText = hasCues ? (text: string) => show(withoutCues(text)) : show;
 			if ('easier' in request) {
 				const original = await findText(courseId, request.easier);
 				if (!original) throw new NoTextError();
-				const system = easierPrompt(learner, easierLevel(learner, original));
+				const system = easierPrompt(learner, easierLevel(learner, original), hasCues);
 				const prompt = `[The text]\n# ${original.title}\n\n${await getBody(original.id)}`;
 				const again = { ...ask, system, prompt, onText, timeout: LONG };
 				const isGood = ({ text }: { text: string }) => Boolean(readWritten(text).body);
 				const { text } = await askOnce(courseId, again, isGood, { textId: id });
-				return save(id, learner, text, original.sources);
+				return save(id, learner, text, { sources: original.sources, hasCues });
 			}
 			const before = request.after ? await storySoFar(courseId, request.after) : '';
 			// The story goes on by itself, whatever they are learning.
@@ -105,7 +111,8 @@ export const startWriting = ({
 				system: writerPrompt(learner, { ...request, after: before && request.after }, {
 					hasUnit: Boolean(unit),
 					hasWish: Boolean(request.about),
-					web
+					web,
+					hasCues
 				}),
 				prompt: [
 					`[About the learner]\n${await describeLearner(learner)}`,
@@ -120,7 +127,7 @@ export const startWriting = ({
 				onSearch: () => report({ title: '', body: '', isSearching: true }),
 				onText
 			});
-			await save(id, learner, text, sources);
+			await save(id, learner, text, { sources, hasCues });
 		},
 		explain
 	);
