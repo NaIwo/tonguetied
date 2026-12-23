@@ -16,7 +16,7 @@
 <Page {title} back={{ href: '/settings/start-over', name: 'Start over' }} narrow>
 	<section class="panel" aria-label={title}>
 		<p>You go back to the first stop of {data.level}, “{data.first}”.</p>
-		<GoesAndStays goes={data.path} stays={[...data.things, 'Your level and your mistakes']} />
+		<GoesAndStays goes={data.path} stays={[...data.things, data.level === 'A1' ? 'Your level and your mistakes' : 'Your mistakes']} />
 		<Form>
 			{#snippet children(pending, choice)}
 				<input type="hidden" name="language" value={data.language} />

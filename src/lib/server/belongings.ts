@@ -30,9 +30,7 @@ export async function listBelongings(learner: Pick<Learner, 'courseId' | 'level'
 		getPath(learner)
 	]);
 	const states = [...path.states.values()];
-	const shown = [...path.progress.values()].flat().length;
-	const isAtStart =
-		path.unit === unitsOf(level)[0] && !states.length && !shown && !path.begunIn.size;
+	const countIn = (places: Map<string, number[]>) => [...places.values()].flat().length;
 	return {
 		words: theirWords,
 		things: [
@@ -42,15 +40,14 @@ export async function listBelongings(learner: Pick<Learner, 'courseId' | 'level'
 			...some(theirClips, 'recording'),
 			...some(theirRounds, 'round of exercises', 'rounds of exercises')
 		],
-		/** Empty when they are at its first stop and have not shown anything yet. */
-		path: isAtStart
-			? []
-			: [
-					...(path.unit ? [`Your place: ${path.unit.title}`] : []),
-					...some(states.filter((state) => state !== 'skipped').length, 'finished stop'),
-					...some(states.filter((state) => state === 'skipped').length, 'skipped stop'),
-					...some(shown, 'thing you have shown you can do', 'things you have shown you can do')
-				]
+		/** Empty when they are at the first stop of their level and have not shown anything yet. */
+		path: [
+			...(path.unit && path.unit !== unitsOf(level)[0] ? [`Your place: ${path.unit.title}`] : []),
+			...some(states.filter((state) => state !== 'skipped').length, 'finished stop'),
+			...some(states.filter((state) => state === 'skipped').length, 'skipped stop'),
+			...some(countIn(path.progress), 'thing you have shown you can do', 'things you have shown you can do'),
+			...some(countIn(path.begunIn), 'thing you have shown once', 'things you have shown once')
+		]
 	};
 }
 
