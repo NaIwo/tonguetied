@@ -23,7 +23,13 @@ import { ANSWER_MODES, RESULTS, type Exercise, type ExerciseKind } from '../exer
 import { CLIP_FORMS, type Line } from '../listening.ts';
 import { LEVELS } from '../levels.ts';
 import { PURPOSES, QUALITIES, type Cast, type Problem } from '../natural.ts';
-import { JUDGES, PRONUNCIATION_LIMIT, type AzureRegion, type PronunciationProblem } from '../pronunciation.ts';
+import {
+	JUDGES,
+	PRONUNCIATION_LIMIT,
+	type AzureRegion,
+	type HeardSound,
+	type PronunciationProblem
+} from '../pronunciation.ts';
 import { NOTE_KINDS, type Gloss, type Length } from '../reading.ts';
 import { TEACHER_STYLES } from '../teacher-styles.ts';
 import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
@@ -300,6 +306,52 @@ export const mistakes = pgTable(
 		fixedAt: timestamp({ withTimezone: true })
 	},
 	(table) => [index().on(table.courseId), index().on(table.messageId)]
+);
+
+/** Words that sounded like something else when a learner said them. The recording is never kept. */
+export const hardWords = pgTable(
+	'hard_words',
+	{
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		/** In small letters. */
+		word: text().notNull(),
+		/** What they were saying the last time it went wrong. */
+		said: text().notNull(),
+		/** What was off then, as far as the judge knew. */
+		sounds: jsonb().$type<HeardSound[]>().notNull().default([]),
+		times: integer().notNull().default(1),
+		/** How often it has been fine since, each time after a longer while. */
+		step: smallint().notNull().default(0),
+		dueAt: timestamp({ withTimezone: true }).notNull(),
+		/** They say that it was right, so it is not mentioned again. */
+		isFine: boolean().notNull().default(false),
+		updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow()
+	},
+	(table) => [primaryKey({ columns: [table.courseId, table.word] })]
+);
+
+/** How to make a sound, as Claude explained it once. The same for everybody. */
+export const soundTips = pgTable(
+	'sound_tips',
+	{
+		language: text()
+			.notNull()
+			.references(() => languages.code),
+		/** The language it is explained in, and the one of the learner, whose sounds are the ones they know. */
+		explained: text()
+			.notNull()
+			.references(() => languages.code),
+		native: text()
+			.notNull()
+			.references(() => languages.code),
+		/** The sounds it is about, or the word if they are not known. */
+		about: text().notNull(),
+		tip: text().notNull(),
+		createdAt: createdAt()
+	},
+	(table) => [primaryKey({ columns: [table.language, table.explained, table.native, table.about] })]
 );
 
 /** What Claude was asked to write, or which text to make easier. */

@@ -101,4 +101,9 @@ export async function startFakeAzure(port = 0) {
 	return fake;
 }
 
-if (import.meta.main) await startFakeAzure(Number(process.argv[2]));
+if (import.meta.main) {
+	const { troubles } = await startFakeAzure(Number(process.argv[2]));
+	// For trying out what happens then.
+	troubles.perro = { score: 30, sounds: [{ score: 95 }, { score: 10 }] };
+	troubles.calle = { score: 30, sounds: [{ name: 'k', score: 95 }, { name: 'ʎ', score: 10, heard: 'l' }] };
+}
