@@ -23,6 +23,14 @@ describe('what there is to say', () => {
 		expect(plan.every(({ kind, why }) => kind === 'aloud' && !why)).toBe(true);
 	});
 
+	it('has only what is due, if that is asked for', () => {
+		const material = { ...nothing, words: [word('la calle')], isOnlyDue: true };
+		const both = [hard('perro'), hard('zapato', { isDue: false })];
+		expect(textsOf(planAloud(8, { ...material, hard: both }))).toEqual(['perro']);
+		// They have said all of it since the page was loaded.
+		expect(textsOf(planAloud(8, { ...material, hard: [] }))).toContain('la calle');
+	});
+
 	it('puts a word into its sentence once it works alone, unless that is long', () => {
 		const said = 'Der Hund schläft.';
 		const material = { ...nothing, language: 'de' };

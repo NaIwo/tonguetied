@@ -143,8 +143,11 @@ describe('a round', () => {
 		await answerExercise(round, 1, 'soy');
 		expect(await unfinishedRound(sam.courseId)).toEqual({
 			...{ id: round.id, title: 'About me', done: 1, total: 2 },
-			...{ unit: 'about-me', usedAt: expect.any(Date) }
+			...{ unit: 'about-me', kind: null, usedAt: expect.any(Date) }
 		});
+		// What comes back at the end is not one more.
+		await answerExercise(round, 2, 'es');
+		expect(await unfinishedRound(sam.courseId)).toMatchObject({ done: 2, total: 2 });
 		const other = await newRound([gap('soy')]);
 		await answerExercise(other, 1, 'soy');
 		expect(await unfinishedRound(sam.courseId)).toBeNull();

@@ -382,11 +382,12 @@ export async function unfinishedRound(courseId: string) {
 	const round = await latestRound(courseId);
 	if (!round || round.finishedAt) return null;
 	const rows = await listRows(round.id);
-	const left = rows.filter(({ result }) => !result).length;
-	if (!left && !currentJob(roundJob(round.id))) return null;
+	if (rows.every(({ result }) => result) && !currentJob(roundJob(round.id))) return null;
+	// What comes back at the end does not count, as on its page.
+	const own = rows.filter(({ content }) => !content.again);
 	return {
-		...{ id: round.id, title: titleOf(round), done: rows.length - left, total: rows.length },
-		unit: round.unit,
+		...{ id: round.id, title: titleOf(round), kind: round.kind, unit: round.unit },
+		...{ done: own.filter(({ result }) => result).length, total: own.length },
 		usedAt: rows.findLast(({ answeredAt }) => answeredAt)?.answeredAt ?? round.createdAt
 	};
 }

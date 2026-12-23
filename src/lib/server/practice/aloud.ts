@@ -17,6 +17,8 @@ import { isQuiet } from '../quiet.ts';
 import { wordsForPractice } from '../words/reviews.ts';
 
 const WORDS_MAX = 12;
+/** Of what is due, in one round. */
+const DUE_MAX = 20;
 /** One of so many is a pair, for each sound they mix up. In fewer than that there is one now and then. */
 const PER_PAIR = 4;
 /** In a mix with other kinds. */
@@ -49,13 +51,15 @@ type Material = {
 	/** What they should have said. */
 	corrected: string[];
 	recent: Exercise[];
+	/** Nothing else, as long as there is any. */
+	isOnlyDue?: boolean;
 	language: string;
 	native: string;
 };
 
 /** The exercises for a round, with the most pressing first. There may be fewer. */
 export function planAloud(count: number, material: Material): Aloud[] {
-	const { hard, words, corrected, recent, language, native } = material;
+	const { hard, words, corrected, recent, isOnlyDue, language, native } = material;
 	const same = (one: string, other: string) => isSame(one, other, language);
 	const had = recent.flatMap((one) => (one.kind === 'aloud' ? one.text : []));
 	const isNew = (one: Aloud) => !had.some((text) => same(text, one.text));
@@ -98,6 +102,10 @@ export function planAloud(count: number, material: Material): Aloud[] {
 		}
 	};
 	const [newSentences, newTerms] = [sentences.filter(isNew), terms.filter(isNew)];
+	if (isOnlyDue && due.length) {
+		add(due);
+		return chosen;
+	}
 	add(due, Math.max(1, count - twins.length));
 	add(twins);
 	const half = Math.ceil((count - chosen.length) / 2);
@@ -108,7 +116,12 @@ export function planAloud(count: number, material: Material): Aloud[] {
 	return chosen;
 }
 
-export async function aloudExercises(learner: Learner, count: number, recent: Exercise[]) {
+export async function aloudExercises(
+	learner: Learner,
+	count: number,
+	recent: Exercise[],
+	isOnlyDue = false
+) {
 	const { courseId, learning, native } = learner;
 	const [hard, words, mistakes] = await Promise.all([
 		listHardWords(courseId),
@@ -116,15 +129,17 @@ export async function aloudExercises(learner: Learner, count: number, recent: Ex
 		listOpenMistakes(courseId)
 	]);
 	const corrected = mistakes.flatMap(({ isFromLesson, right }) => (isFromLesson ? right : []));
-	return planAloud(count, { hard, words, corrected, recent, language: learning.code, native: native.code });
+	const languages = { language: learning.code, native: native.code };
+	const material = { hard, words, corrected, recent, isOnlyDue, ...languages };
+	return planAloud(isOnlyDue ? Math.max(count, DUE_MAX) : count, material);
 }
 
 /**
  * What there is to say again today: how many words were off and are due, and the form that starts a
- * round with them. Null when there are none, nobody listens or they cannot talk now.
+ * round with only them. Null when there are none, nobody listens or they cannot talk now.
  */
 export async function aloudDue({ userId, courseId, learning }: Learner, cookies: Cookies) {
 	if (isQuiet(cookies) || !(await canJudge(userId, learning.code))) return null;
 	const words = await countDueWords(courseId);
-	return words ? { words, action: '/practice?/start', fields: { kind: 'aloud' } } : null;
+	return words ? { words, action: '/practice?/start', fields: { kind: 'aloud', only: 'due' } } : null;
 }

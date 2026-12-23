@@ -55,8 +55,9 @@ export const actions: Actions = {
 		if (isAloud) canTalkAgain(cookies, url);
 		// Those are made without Claude.
 		else if (!claudeLimit.hit(userId)) return fail(429, { about, mode, error: TOO_MANY_REQUESTS });
-		const id = await onlyOnce(`round ${courseId} ${kind} ${mode} ${about}`, () =>
-			beginRound(learner, { about, kind, mode, isQuiet: isQuiet(cookies) })
+		const isOnlyDue = field(data, 'only') === 'due';
+		const id = await onlyOnce(`round ${courseId} ${kind} ${isOnlyDue} ${mode} ${about}`, () =>
+			beginRound(learner, { about, kind, mode, isQuiet: isQuiet(cookies), isOnlyDue })
 		);
 		if (!id) return fail(400, { about, mode, error: 'Save some words first.' });
 		redirect(303, `/practice/${id}`);

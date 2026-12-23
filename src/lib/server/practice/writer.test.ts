@@ -258,7 +258,9 @@ describe('something to say aloud', () => {
 		await rememberSaid(sam.courseId, 'perro', { kind: 'heard', words: [word] });
 		expect(await due()).toBeNull();
 		await db.update(hardWords).set({ dueAt: new Date(Date.now() - 1000) });
-		expect(await due()).toEqual({ words: 1, action: '/practice?/start', fields: { kind: 'aloud' } });
+		expect(await due()).toEqual({ words: 1, action: '/practice?/start', fields: { kind: 'aloud', only: 'due' } });
+		const texts = (await contentsOf((await begin({ kind: 'aloud', isOnlyDue: true })) ?? '')).map((one) => one.kind === 'aloud' && one.text);
+		expect(texts).toEqual(['perro']);
 		expect(await due('1')).toBeNull();
 		listens = false;
 		expect(await due()).toBeNull();

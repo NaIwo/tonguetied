@@ -241,6 +241,8 @@ export type NewRound = {
 	mode: AnswerMode;
 	/** They cannot talk where they are now. */
 	isQuiet?: boolean;
+	/** Of what there is to say, only what was off before and is due. */
+	isOnlyDue?: boolean;
 };
 
 /** Starts a round with what the app can make itself. The rest is for Claude, see `startRound`. */
@@ -272,12 +274,12 @@ export async function newRound(learner: Learner, { about, kind, mode, isQuiet = 
 const canListen = ({ userId, learning }: Learner) => canJudge(userId, learning.code);
 
 /** A round of things to say. Null if there is nothing to say yet, or nobody to listen. */
-async function aloudRound(learner: Learner, mode: AnswerMode) {
+async function aloudRound(learner: Learner, mode: AnswerMode, isOnlyDue = false) {
 	if (!(await canListen(learner))) return null;
 	const { courseId, userId } = learner;
 	const { roundLength } = await getPracticeSettings(userId);
 	const recent = await recentExercises(courseId, OWN_NOT_AGAIN);
-	const contents = await aloudExercises(learner, roundLength, recent);
+	const contents = await aloudExercises(learner, roundLength, recent, isOnlyDue);
 	if (!contents.length) return null;
 	const id = await createRound(courseId, { mode, kind: 'aloud' });
 	await addExercises(id, contents);
@@ -286,7 +288,7 @@ async function aloudRound(learner: Learner, mode: AnswerMode) {
 
 /** Starts a round and has Claude write the rest, if it needs one. Null if there is nothing to say aloud. */
 export async function beginRound(learner: Learner, about: NewRound) {
-	if (about.kind === 'aloud') return aloudRound(learner, about.mode);
+	if (about.kind === 'aloud') return aloudRound(learner, about.mode, about.isOnlyDue);
 	if (!about.kind && !about.about && !about.isQuiet) {
 		const { unwantedKinds } = await getPracticeSettings(learner.userId);
 		const wanted = kindsFor(learner.level, unwantedKinds, true);
