@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { canDeleteAccount, deleteAccount } from '#lib/server/delete.ts';
+import { canSignOut } from '#lib/server/claude-login.ts';
+import { canDeleteAccount, deleteAccount, isOnlyAccount } from '#lib/server/delete.ts';
 import { passwordChangeLimit, TOO_MANY_ATTEMPTS } from '#lib/server/limits.ts';
 import { readForm } from '#lib/server/request.ts';
 import { clearSessionCookie } from '#lib/server/session.ts';
@@ -9,7 +10,11 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const { id, username } = requireUser(locals);
-	return { username, canDelete: await canDeleteAccount(id) };
+	return {
+		username,
+		canDelete: await canDeleteAccount(id),
+		signsOut: canSignOut() && (await isOnlyAccount(id))
+	};
 };
 
 export const actions: Actions = {

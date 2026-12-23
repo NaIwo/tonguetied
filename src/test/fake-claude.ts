@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stands in for Claude Code in tests: same options, same output, no account needed.
 import { randomUUID } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
@@ -18,6 +18,10 @@ async function signIn(command?: string) {
 		const loggedIn = token || !folder.includes('sign-in-test') || existsSync(file);
 		console.log(JSON.stringify({ loggedIn }, null, 2));
 		process.exit(loggedIn ? 0 : 1);
+	}
+	if (command === 'logout') {
+		rmSync(file, { force: true });
+		process.exit(0);
 	}
 	console.log("Opening browser to sign in…\nIf the browser didn't open, visit:");
 	process.stdout.write('https://claude.ai/oauth/');

@@ -1,5 +1,5 @@
 // What is deleted: by itself after a while, and because somebody wants it gone.
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
@@ -151,9 +151,22 @@ it('deletes an account with everything in it, and the first one only when it is 
 
 	expect(await deleteAccount(eva.userId, 'wrong-password')).toBe(false);
 	expect(await db.$count(users)).toBe(2);
+	writeFileSync(join(home, '.credentials.json'), '{}');
 	expect(await deleteAccount(eva.userId, PASSWORD)).toBe(true);
+	expect(existsSync(join(home, '.credentials.json'))).toBe(true);
 	expect(await db.$count(users, eq(users.id, eva.userId))).toBe(0);
 	expect(await db.$count(lessons)).toBe(1);
 	expect(sessionsLeft()).toEqual([`${SESSIONS[0]}.jsonl`]);
 	expect(await canDeleteAccount(owner.userId)).toBe(true);
+
+	// With the last one goes Claude's account, and every session.
+	const credentials = join(home, '.credentials.json');
+	writeFileSync(credentials, '{}');
+	keepSession(SESSIONS[2]!);
+	expect(await deleteAccount(owner.userId, 'wrong-password')).toBe(false);
+	expect(existsSync(credentials)).toBe(true);
+	expect(await deleteAccount(owner.userId, PASSWORD)).toBe(true);
+	expect(await db.$count(users)).toBe(0);
+	expect(existsSync(credentials)).toBe(false);
+	expect(sessionsLeft()).toEqual([]);
 });
