@@ -14,6 +14,7 @@
 
 	const MOST = 5;
 	const at = $derived(Math.max(0, stops.findIndex(({ state }) => state === 'now')));
+	const over = $derived(stops.filter(({ state }) => state === 'done' || state === 'claimed').length);
 	const { from, shown } = $derived(around(stops, at, MOST));
 	const isWalked = $derived(walked(stops.map(({ state }) => state)));
 	/** On a field of 100 by 100, one after the other a little higher and a little lower. */
@@ -32,7 +33,8 @@
 	});
 </script>
 
-<a class="piece" {href} aria-label="Path, {at + 1} of {stops.length}">
+<a {href} aria-label="Path{over ? `, ${over} of ${stops.length}` : ''}">
+<div class="piece">
 	<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
 		<!-- In one piece, as there would be seams. -->
 		<path d="{lines[0]?.from}{lines.map(({ to }) => to).join('')}" />
@@ -52,19 +54,43 @@
 			{/if}
 		</span>
 	{/each}
+</div>
+<p><strong>Path</strong>{#if over}<span>{over} of {stops.length}</span>{/if}<Icon name="next" /></p>
 </a>
 
 <style>
-	.piece {
-		position: relative;
+	a {
 		display: block;
-		height: 6.2rem;
-		overflow: hidden;
 		color: var(--muted);
 		text-decoration: none;
 	}
 
-	svg {
+	.piece {
+		position: relative;
+		height: 6.2rem;
+		overflow: hidden;
+	}
+
+	p {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.5rem;
+		padding-inline: clamp(1.1rem, 4vw, 1.75rem);
+		font-weight: 500;
+		line-height: 1.4;
+	}
+
+	strong {
+		color: var(--text);
+		font-weight: 650;
+	}
+
+	a:hover strong {
+		text-decoration: underline;
+	}
+
+	.piece > svg {
 		position: absolute;
 		inset: 0;
 		width: 100%;
@@ -73,8 +99,9 @@
 
 	path {
 		fill: none;
-		stroke: var(--raised);
-		stroke-width: 2.1rem;
+		stroke: var(--ahead);
+		/* Very large text must not make it wider than it is long. */
+		stroke-width: min(2.1rem, 11.5vw);
 		vector-effect: non-scaling-stroke;
 	}
 
@@ -91,10 +118,10 @@
 		position: absolute;
 		display: grid;
 		place-items: center;
-		width: 2.1rem;
-		height: 2.1rem;
+		width: min(2.1rem, 11.5vw);
+		height: min(2.1rem, 11.5vw);
 		border-radius: 50%;
-		font: 700 1.05rem / 1 var(--display);
+		font: 700 min(1.05rem, 6vw) / 1 var(--display);
 		translate: -50% -50%;
 	}
 
@@ -108,7 +135,7 @@
 	}
 
 	.now {
-		width: 3.4rem;
+		width: min(3.4rem, 18.5vw);
 		height: auto;
 		margin-top: -0.2rem;
 		border-radius: 0;

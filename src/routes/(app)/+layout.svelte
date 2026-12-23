@@ -298,7 +298,7 @@
 		}
 
 		.place :global(svg) {
-			width: 3.4rem;
+			width: min(3.4rem, 100%);
 			height: 1.85rem;
 			padding: 0.2rem;
 		}

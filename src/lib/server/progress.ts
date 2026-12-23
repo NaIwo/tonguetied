@@ -1,14 +1,14 @@
 // What somebody has done and what has come of it, in numbers. Only what is known for sure.
-import { and, eq, gt, gte, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, exists, gt, gte, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
 import { LEVELS } from '../levels.ts';
 import { unitsOf } from '../path.ts';
 import { HARD_AFTER, LEVELS_OF_WORDS, type WordLevel } from '../words.ts';
 import type { Clock } from './day.ts';
 import { db } from './db.ts';
-import { listOpenMistakes, type Learner } from './learner.ts';
+import type { Learner } from './learner.ts';
 import type { Path } from './path.ts';
-import { cards, courses, exercises, lessons, messages, mistakes, reviews, rounds, texts, words } from './schema.ts';
+import { cards, courses, exercises, lessons, messages, reviews, rounds, texts, words } from './schema.ts';
 
 const WEEK = 7;
 const WEEKS_SHOWN = 5;
@@ -16,6 +16,23 @@ const WEEKS_SHOWN = 5;
 /** How many days to look back on: whole weeks, and none from before there was anything. */
 export const daysToShow = (startedAt: Date, { daysSince }: Pick<Clock, 'daysSince'>) =>
 	WEEK * Math.min(WEEKS_SHOWN, Math.max(1, Math.ceil((daysSince(startedAt) + 1) / WEEK)));
+
+/** No more bars than there are weeks in a year. */
+const BARS_MOST = 52;
+
+/**
+ * The moments at which the bars of the chart begin, the last of them with today in it: one for each of
+ * the last days, or for all there has been, one for so many weeks. `step` is how many days are in each.
+ */
+export function barsFor(startedAt: Date, clock: Pick<Clock, 'daysSince' | 'startOfDay'>, isAll = false) {
+	const days = daysToShow(startedAt, clock);
+	const weeks = Math.ceil((clock.daysSince(startedAt) + 1) / WEEK);
+	const hasMore = weeks > WEEKS_SHOWN;
+	const step = isAll && hasMore ? WEEK * Math.ceil(weeks / BARS_MOST) : 1;
+	const bars = step === 1 ? days : Math.ceil((weeks * WEEK) / step);
+	const starts = Array.from({ length: bars }, (_, index) => clock.startOfDay(step * (index - bars) + 1));
+	return { starts, step, hasMore };
+}
 
 export async function startOf(courseId: string) {
 	const [course] = await db
@@ -29,12 +46,12 @@ export const DOINGS = ['lesson', 'practice', 'listening', 'reading', 'words'] as
 export type Doing = (typeof DOINGS)[number];
 
 /**
- * What they did on each of the last days, today last: messages they wrote or said in lessons,
- * exercises, exercises about recordings, texts read to the end, and answers to flashcards. `extra`
- * adds up what else there is to say: messages that were said, and the time cards took, in milliseconds.
+ * What they did from each of these moments to the next, and since the last: messages they wrote or said
+ * in lessons, exercises, exercises about recordings, texts read to the end, and answers to flashcards.
+ * `extra` adds up what else there is to say: messages that were said, exercises that were right, and the
+ * time the answers took, in milliseconds. Exercises that came back are left out, as they had seen the answer.
  */
-export async function listDays(courseId: string, { startOfDay }: Clock, days: number) {
-	const starts = Array.from({ length: days }, (_, index) => startOfDay(index + 1 - days));
+export async function listDays(courseId: string, starts: Date[]) {
 	const since = starts[0]!;
 	const edges = sql.join(starts.map((start) => sql`${start.toISOString()}::timestamptz`), sql`, `);
 	// Counted from 1.
@@ -47,7 +64,13 @@ export async function listDays(courseId: string, { startOfDay }: Clock, days: nu
 	});
 	const answered = (doing: Doing, isAboutClip: boolean) =>
 		db
-			.select(what(doing, exercises.answeredAt))
+			.select(
+				what(
+					doing,
+					exercises.answeredAt,
+					sql`count(*) filter (where ${exercises.result} in ('right', 'close'))`
+				)
+			)
 			.from(exercises)
 			.innerJoin(rounds, eq(rounds.id, exercises.roundId))
 			.where(
@@ -55,6 +78,7 @@ export async function listDays(courseId: string, { startOfDay }: Clock, days: nu
 					eq(rounds.courseId, courseId),
 					gte(exercises.answeredAt, since),
 					isNotNull(exercises.result),
+					sql`${exercises.content} ->> 'again' is null`,
 					isAboutClip ? isNotNull(rounds.clipId) : isNull(rounds.clipId)
 				)
 			)
@@ -97,6 +121,86 @@ export async function listDays(courseId: string, { startOfDay }: Clock, days: nu
 			extra: sum('extra')
 		};
 	});
+}
+
+const LONG = 21;
+type Change = { word: string; card: string; at: Date; isLong: boolean };
+
+/**
+ * How many more words were known at each of these moments than at the first: a word is, as long as none of
+ * its cards that were ever asked comes back sooner than in three weeks. `changes` are in their order.
+ */
+export function countGained(changes: Change[], moments: Date[]) {
+	const words = new Map<string, Map<string, boolean>>();
+	let known = 0;
+	let next = 0;
+	const counts = moments.map((moment) => {
+		for (; next < changes.length && changes[next]!.at <= moment; next++) {
+			const { word, card, isLong } = changes[next]!;
+			const cards = words.get(word) ?? new Map<string, boolean>();
+			const isKnown = () => cards.size > 0 && [...cards.values()].every(Boolean);
+			const before = isKnown();
+			words.set(word, cards.set(card, isLong));
+			known += Number(isKnown()) - Number(before);
+		}
+		return known;
+	});
+	return counts.map((count) => count - (counts[0] ?? 0));
+}
+
+/**
+ * How many words they knew at each of these moments and how many they do now, `known`. It is counted back
+ * from now, as for some words nobody knows since when: those are known since they were saved.
+ */
+export async function listKnown(courseId: string, moments: Date[], known: number, now = new Date()) {
+	const isLong = sql<boolean>`${reviews.interval} >= ${LONG}`;
+	const own = and(eq(words.courseId, courseId), eq(words.known, false));
+	const all = db.$with('all_reviews').as(
+		db
+			.select({
+				word: sql<string>`${words.id}`.as('word'),
+				card: sql<string>`${cards.id}`.as('card'),
+				at: reviews.at,
+				isLong: isLong.as('is_long'),
+				wasLong: sql<boolean | null>`lag(${isLong}) over (partition by ${cards.id} order by ${reviews.at})`.as('was_long')
+			})
+			.from(reviews)
+			.innerJoin(cards, eq(cards.id, reviews.cardId))
+			.innerJoin(words, eq(words.id, cards.wordId))
+			.where(own)
+	);
+	const wasReviewed = db
+		.select({ id: reviews.id })
+		.from(reviews)
+		.innerJoin(cards, eq(cards.id, reviews.cardId))
+		.where(eq(cards.wordId, words.id));
+	const isLongNow = db
+		.select({ id: cards.id })
+		.from(cards)
+		.where(and(eq(cards.wordId, words.id), gte(cards.interval, LONG)));
+	const [changes, others] = await Promise.all([
+		db
+			.with(all)
+			.select({ word: all.word, card: all.card, at: all.at, isLong: all.isLong })
+			.from(all)
+			.where(sql`${all.isLong} is distinct from ${all.wasLong}`)
+			.orderBy(all.at),
+		db
+			.select({ at: words.createdAt })
+			.from(words)
+			.where(
+				and(
+					eq(words.courseId, courseId),
+					gt(words.createdAt, moments[0] ?? now),
+					or(words.known, and(exists(isLongNow), notExists(wasReviewed)))
+				)
+			)
+	]);
+	const times = [...moments, now];
+	const gained = countGained(changes, times).map(
+		(gain, index) => gain + others.filter(({ at }) => at <= times[index]!).length
+	);
+	return gained.map((gain) => Math.max(0, known - (gained.at(-1) ?? 0) + gain));
 }
 
 /** As `countLevels(await listWords(…))`, without reading all of them. */
@@ -144,41 +248,19 @@ export async function countWords(courseId: string) {
 }
 
 /**
- * What they can do of each level: `shown` by what they did, `claimed` because they say they know the
- * unit. Their own level, and all others in which there is something.
+ * What they can do of each level: `shown` by what they did, `begun` when that was only once yet, and
+ * `claimed` because they say they know the unit. Their own level, and all others in which there is something.
  */
-export const countCanDos = ({ progress, states }: Pick<Path, 'progress' | 'states'>, own: Learner['level']) =>
+export const countCanDos = ({ progress, begunIn, states }: Pick<Path, 'progress' | 'begunIn' | 'states'>, own: Learner['level']) =>
 	LEVELS.map((level) => {
 		const units = unitsOf(level).map(({ id, can }) => {
 			const shown = progress.get(id)?.length ?? 0;
-			return { of: can.length, shown, claimed: states.get(id) === 'claimed' ? can.length - shown : 0 };
+			const isClaimed = states.get(id) === 'claimed';
+			return {
+				...{ of: can.length, shown, begun: isClaimed ? 0 : (begunIn.get(id)?.length ?? 0) },
+				claimed: isClaimed ? can.length - shown : 0
+			};
 		});
-		const sum = (of: 'of' | 'shown' | 'claimed') => units.reduce((sum, unit) => sum + unit[of], 0);
-		return { level, of: sum('of'), shown: sum('shown'), claimed: sum('claimed') };
-	}).filter(({ level, shown, claimed }) => level === own || shown || claimed);
-
-/** Mistakes to come back to, without those they only want to see once the lesson is over. */
-export async function listMistakesToShow(courseId: string, most: number) {
-	const [open, held] = await Promise.all([
-		listOpenMistakes(courseId),
-		db
-			.select({ id: mistakes.id })
-			.from(mistakes)
-			.innerJoin(messages, eq(messages.id, mistakes.messageId))
-			.innerJoin(lessons, eq(lessons.id, messages.lessonId))
-			.where(
-				and(
-					eq(mistakes.courseId, courseId),
-					isNull(mistakes.fixedAt),
-					mistakes.isHeld,
-					or(isNull(lessons.reviewedUpTo), gt(messages.id, lessons.reviewedUpTo))
-				)
-			)
-	]);
-	const hidden = new Set(held.map(({ id }) => id));
-	return open
-		.map(({ ids, ...mistake }) => ({ ...mistake, times: ids.filter((id) => !hidden.has(id)).length }))
-		.filter(({ times }) => times)
-		.slice(0, most)
-		.map(({ wrong, right, why, times }) => ({ wrong, right, why, times }));
-}
+		const sum = (of: 'of' | 'shown' | 'begun' | 'claimed') => units.reduce((sum, unit) => sum + unit[of], 0);
+		return { level, of: sum('of'), shown: sum('shown'), begun: sum('begun'), claimed: sum('claimed') };
+	}).filter(({ level, shown, begun, claimed }) => level === own || shown || begun || claimed);

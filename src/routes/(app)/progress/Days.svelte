@@ -1,46 +1,59 @@
 <script lang="ts">
-	// What was done on each of the last days: a row for every way of learning, each with a scale of its
-	// own, as a message and a flashcard are not the same amount. A day without anything is just empty.
+	// What was done on each of the last days, or in each week since the beginning: a row for every way of
+	// learning. Each has a scale of its own, as a message and a flashcard are not the same amount, with the
+	// most there was beside it. A day without anything is just empty.
 	import type { IconName } from '#lib/icons.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Doing } from '#lib/server/progress.ts';
 
 	type Props = {
-		days: Date[];
+		/** The first day of each bar, in UTC. */
+		starts: Date[];
+		/** How many days are in a bar. */
+		step: number;
 		doings: { doing: Doing; days: number[]; total: number; extra: number }[];
+		/** Whether there is more than the last weeks, and whether that is here. */
+		hasMore: boolean;
+		isAll: boolean;
 	};
-	let { days, doings }: Props = $props();
+	let { starts, step, doings, hasMore, isAll }: Props = $props();
 
 	const NAMES: Record<Doing, { name: string; href: string; icon: IconName; one: string; many: string }> = {
 		lesson: { name: 'Lessons', href: '/lessons', icon: 'lessons', one: 'message', many: 'messages' },
 		practice: { name: 'Practice', href: '/practice', icon: 'practice', one: 'exercise', many: 'exercises' },
 		listening: { name: 'Listening', href: '/listening', icon: 'listening', one: 'question', many: 'questions' },
 		reading: { name: 'Reading', href: '/reading', icon: 'reading', one: 'text read', many: 'texts read' },
-		words: { name: 'Words', href: '/words', icon: 'words', one: 'card', many: 'cards' }
+		words: { name: 'Words', href: '/words', icon: 'words', one: 'answer', many: 'answers' }
 	};
 	const say = (doing: Doing, times: number) =>
 		`${times} ${times === 1 ? NAMES[doing].one : NAMES[doing].many}`;
 	const MINUTE = 60_000;
+	const DAY = 24 * 60 * MINUTE;
 	/** What else is known about it. */
-	const more = (doing: Doing, extra: number) =>
+	const more = (doing: Doing, extra: number, total: number) =>
 		doing === 'lesson' && extra
 			? `${extra} said aloud`
 			: doing === 'words' && extra >= MINUTE
 				? `${Math.round(extra / MINUTE)} min`
-				: '';
+				: doing === 'practice' || doing === 'listening'
+					? `${Math.round((extra / total) * 100)}% right`
+					: '';
 
 	const done = $derived(doings.filter(({ total }) => total));
-	const dayName = new Intl.DateTimeFormat('en', { weekday: 'short', day: 'numeric', month: 'short' });
-	const shortName = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
-	/** A day begins at four; at noon it has the same name on a server elsewhere. */
-	const noonOf = (index: number) => (days[index]?.getTime() ?? 0) + 8 * 60 * MINUTE;
-	const nameOf = (index: number) =>
-		index === days.length - 1 ? 'Today' : dayName.format(noonOf(index));
+	const inUtc = { day: 'numeric', month: 'short', timeZone: 'UTC' } as const;
+	const dayName = new Intl.DateTimeFormat('en', { ...inUtc, weekday: 'short' });
+	const shortName = new Intl.DateTimeFormat('en', inUtc);
+	const dateName = $derived(isAll ? new Intl.DateTimeFormat('en', { ...inUtc, year: 'numeric' }) : shortName);
+	const nameOf = (index: number) => {
+		const from = starts[index] ?? new Date();
+		if (step > 1) return shortName.formatRange(from, new Date(from.getTime() + (step - 1) * DAY));
+		return index === starts.length - 1 ? 'Today' : dayName.format(from);
+	};
 	const didOn = (index: number) =>
 		done.flatMap(({ doing, days }) => (days[index] ? say(doing, days[index]) : []));
 	/** The latest first. */
 	const list = $derived(
-		days
+		starts
 			.map((_, index) => ({ index, did: didOn(index) }))
 			.filter(({ did }) => did.length)
 			.reverse()
@@ -51,21 +64,28 @@
 	function point({ clientX, currentTarget }: PointerEvent & { currentTarget: HTMLElement }) {
 		const plot = currentTarget.querySelector('.bars')?.getBoundingClientRect();
 		if (!plot) return;
-		const index = Math.floor(((clientX - plot.left) / plot.width) * days.length);
-		at = index >= 0 && index < days.length ? index : null;
+		const index = Math.floor(((clientX - plot.left) / plot.width) * starts.length);
+		at = index >= 0 && index < starts.length ? index : null;
 	}
 </script>
 
 <div class="head">
-	<h2>Last {days.length} days</h2>
+	<h2>{isAll ? 'Since the beginning' : `Last ${starts.length} days`}</h2>
+	{#if hasMore}
+		<a class="chip" href={isAll ? '/progress' : '/progress?since=start'} data-sveltekit-noscroll>
+			{isAll ? 'Last weeks' : 'All'}
+		</a>
+	{/if}
 	<p class="muted" aria-hidden="true">
 		{#if at !== null}<strong>{nameOf(at)}</strong> {didOn(at).join(', ') || '–'}{/if}
 	</p>
 </div>
 
-<!-- For the mouse and the finger only: all of it is in the list below too. -->
+<!-- What a finger has pointed at stays. For the mouse and the finger only: all of it is in the list below too. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="chart" onpointermove={point} onpointerdown={point} onpointerleave={() => (at = null)}>
+<div class="chart" onpointermove={point} onpointerdown={point} 
+	onpointerleave={({ pointerType }) => pointerType === 'mouse' && (at = null)}
+>
 	<ul>
 		{#each done as { doing, days: times, total, extra } (doing)}
 			{const { name, href, icon } = $derived(NAMES[doing])}
@@ -74,23 +94,26 @@
 				<a {href}>
 					<Icon name={icon} />
 					<span class="name">{name}</span>
-					<small>{say(doing, total)}{#if more(doing, extra)}<span>{more(doing, extra)}</span>{/if}</small>
+					<small>{say(doing, total)}{#if more(doing, extra, total)}<span>{more(doing, extra, total)}</span>{/if}</small>
 				</a>
-				<div class="bars" aria-hidden="true">
+				<div class="plot" aria-hidden="true">
+				<div class="bars">
 					{#each times as some, index (index)}
 						<i class={{ some, aside: at !== null && at !== index }} style:height="{(some / most) * 100}%"></i>
 					{/each}
+				</div>
+				<small>{most}</small>
 				</div>
 			</li>
 		{/each}
 	</ul>
 	<p class="axis muted" aria-hidden="true">
-		<span>{shortName.format(noonOf(0))}</span><span>Today</span>
+		<span>{dateName.format(starts[0])}</span><span>Today</span>
 	</p>
 </div>
 
 <details>
-	<summary class="link">Day by day</summary>
+	<summary class="link">{step > 1 ? 'In numbers' : 'Day by day'}</summary>
 	<dl>
 		{#each list as { index, did } (index)}
 			<div>
@@ -112,6 +135,7 @@
 
 	/* The room for it is always there, so that nothing moves. */
 	.head p {
+		flex-basis: 100%;
 		min-height: 1.5em;
 		font-size: 0.95rem;
 	}
@@ -121,6 +145,8 @@
 	}
 
 	.chart {
+		--scale: 2.3rem;
+
 		touch-action: pan-y;
 	}
 
@@ -156,11 +182,25 @@
 		content: '·';
 	}
 
+	/* The most there was, where the highest bar ends. */
+	.plot {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) var(--scale);
+		align-items: start;
+	}
+
+	.plot small {
+		padding-inline-start: 0.4rem;
+		font-size: 0.85rem;
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
+	}
+
 	.bars {
 		display: flex;
 		align-items: flex-end;
 		height: 2.6rem;
-		border-bottom: 1px solid var(--separator);
+		border-block: 1px solid var(--separator);
 	}
 
 	/* A gap between them, and no wider than it takes to see it. */
@@ -190,7 +230,7 @@
 	.axis {
 		display: flex;
 		justify-content: space-between;
-		margin-top: 0.4rem;
+		margin: 0.4rem var(--scale) 0 0;
 		font-size: 0.95rem;
 	}
 

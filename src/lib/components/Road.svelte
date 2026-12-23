@@ -97,7 +97,7 @@
 				{/if}
 			{/each}
 			{#if isOpen}
-				<section class="panel" aria-label={title}>{@render children(id)}</section>
+				<section class="panel" {id} aria-label={title}>{@render children(id)}</section>
 			{/if}
 		</li>
 	{/each}
@@ -139,7 +139,7 @@
 	}
 
 	i {
-		background: var(--raised);
+		background: var(--ahead);
 	}
 
 	.stop {
@@ -260,7 +260,7 @@
 		justify-self: end;
 		width: var(--turn);
 		margin: var(--above) calc(-1 * var(--thick)) calc(-1 * (var(--above) + var(--thick))) 0;
-		border: solid var(--raised);
+		border: solid var(--ahead);
 		border-width: var(--thick) var(--thick) var(--thick) 0;
 		border-radius: 0 var(--turn) var(--turn) 0;
 		background: none;
@@ -281,7 +281,7 @@
 	.rest {
 		height: var(--thick);
 		margin: var(--above) var(--cut) 0 0;
-		background: var(--raised);
+		background: var(--ahead);
 	}
 
 	.rest.back {
@@ -314,6 +314,8 @@
 		grid-column: 1 / -1;
 		margin-block: 0.2rem 1.4rem;
 		margin-inline: var(--open-2);
+		/* Its stop stays in sight above it. */
+		scroll-margin-top: 10rem;
 		border-radius: var(--bubble-large);
 		animation: open 0.25s ease-out;
 	}

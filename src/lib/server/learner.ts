@@ -1,13 +1,13 @@
 // What the app knows about a person learning a language. Shared by every way of learning.
 import { isDeepStrictEqual } from 'node:util';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, not, or, sql } from 'drizzle-orm';
 import { alias, type PgColumn } from 'drizzle-orm/pg-core';
 import { INTERESTS_MAX } from '../validation.ts';
 import type { Level } from '../levels.ts';
 import type { HeardWord, Judgement } from '../pronunciation.ts';
 import { db } from './db.ts';
 import type { TeacherStyle } from '../teacher-styles.ts';
-import { courses, hardWords, languages, lessons, mistakes, skills, texts, users } from './schema.ts';
+import { courses, hardWords, languages, lessons, messages, mistakes, skills, texts, users } from './schema.ts';
 import { wordsInProgress } from './words/reviews.ts';
 
 export type Skill = Pick<typeof skills.$inferSelect, 'name' | 'mastery' | 'note'>;
@@ -207,8 +207,33 @@ const FORGOTTEN_AFTER = 120;
 /** In days. A mistake counts half after this time, so that both how often and how lately matter. */
 const HALF_LIFE = 14;
 
-/** Mistakes to come back to, the most pressing first; optionally only from before a message. */
-export async function listOpenMistakes(courseId: string, beforeMessage?: string): Promise<OpenMistake[]> {
+/** Kept for the end of a lesson that is still going on. */
+const isHeldBack = () =>
+	and(
+		mistakes.isHeld,
+		exists(
+			db
+				.select({ id: messages.id })
+				.from(messages)
+				.innerJoin(lessons, eq(lessons.id, messages.lessonId))
+				.where(
+					and(
+						eq(messages.id, mistakes.messageId),
+						or(isNull(lessons.reviewedUpTo), gt(messages.id, lessons.reviewedUpTo))
+					)
+				)
+		)
+	)!;
+
+/**
+ * Mistakes to come back to, the most pressing first; optionally only from before a message, or without
+ * those the learner is not to see yet.
+ */
+export async function listOpenMistakes(
+	courseId: string,
+	beforeMessage?: string,
+	hidesHeld = false
+): Promise<OpenMistake[]> {
 	// The ids tell when they were made.
 	const age = sql`extract(epoch from now() - uuid_extract_timestamp(${mistakes.id})) / 86400`;
 	const latest = (column: PgColumn) =>
@@ -226,6 +251,7 @@ export async function listOpenMistakes(courseId: string, beforeMessage?: string)
 			and(
 				eq(mistakes.courseId, courseId),
 				isNull(mistakes.fixedAt),
+				hidesHeld ? not(isHeldBack()) : undefined,
 				beforeMessage
 					? or(isNull(mistakes.messageId), lt(mistakes.messageId, beforeMessage))
 					: undefined

@@ -5,14 +5,16 @@
 	/** `begun` has gone well before, but not often enough to be sure of it. */
 	type State = 'open' | 'begun' | 'shown';
 	let { can }: { can: { text: string; state: State }[] } = $props();
-	const NAMES: Record<State, string> = { open: '', begun: ', shown once', shown: ', shown' };
 </script>
 
 <ul>
 	{#each can as { text, state } (text)}
 		<li class={state}>
 			{#if state === 'shown'}<Icon name="check" />{:else}<i></i>{/if}
-			<span>{text}<span class="visually-hidden">{NAMES[state]}</span></span>
+			<span>
+				{text}
+				{#if state === 'begun'}<small>once</small>{:else if state === 'shown'}<span class="visually-hidden">, shown</span>{/if}
+			</span>
 		</li>
 	{/each}
 </ul>

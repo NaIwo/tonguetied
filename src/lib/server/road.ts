@@ -1,5 +1,5 @@
 // The path as a road: every stop of a level, what somebody has shown there and what they did.
-import { and, eq, inArray, isNull, max, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
 import type { IconName } from '../icons.ts';
 import { LEVELS, type Level } from '../levels.ts';
 import { toLearner, unitsOf } from '../path.ts';
@@ -60,14 +60,22 @@ export async function listTraces(courseId: string, units: string[]) {
 			.leftJoin(rounds, eq(rounds.clipId, clips.id))
 			.leftJoin(exercises, eq(exercises.roundId, rounds.id))
 			.where(and(eq(clips.courseId, courseId), ne(clips.title, ''), inArray(clips.unit, units)))
-			.groupBy(clips.id),
+			.groupBy(clips.id)
+			.having(({ answered }) => sql`${answered} > 0`),
 		db
 			.select({
 				...{ id: texts.id, title: texts.title, unit: texts.unit, createdAt: texts.createdAt },
 				...{ readAt: texts.readAt, finishedAt: texts.finishedAt }
 			})
 			.from(texts)
-			.where(and(eq(texts.courseId, courseId), ne(texts.title, ''), inArray(texts.unit, units)))
+			.where(
+				and(
+					eq(texts.courseId, courseId),
+					ne(texts.title, ''),
+					inArray(texts.unit, units),
+					or(isNotNull(texts.readAt), isNotNull(texts.finishedAt))
+				)
+			)
 	]);
 	const result = ({ answered, right, total }: { answered: number; right: number; total: number }) =>
 		answered && answered === total ? `${right} of ${total} right` : placeIn(answered, total);
@@ -83,7 +91,7 @@ export async function listTraces(courseId: string, units: string[]) {
 		})),
 		...theirClips.map(({ id, title, unit, at, createdAt, ...round }) => ({
 			...{ unit, href: `/listening/${id}`, icon: 'listening' as const, isLearned: true },
-			...{ title, detail: result({ ...round, total: round.answered && round.total }), at: at ?? createdAt }
+			...{ title, detail: result(round), at: at ?? createdAt }
 		})),
 		...theirTexts.map(({ id, title, unit, readAt, finishedAt, createdAt }) => ({
 			...{ unit, href: `/reading/${id}`, icon: 'reading' as const, isLearned: true, title },
@@ -115,9 +123,10 @@ export const stopsOf = (path: Path, learner: Follower, level: Level) =>
 		}))
 	}));
 
-/** How far they are in each level. */
+/** How far they are in each level. What was left out is not something they have done. */
 export const levelsOf = ({ states }: Path) =>
 	LEVELS.map((level) => {
-		const units = unitsOf(level);
-		return { level, of: units.length, over: units.filter(({ id }) => states.has(id)).length };
+		const theirs = unitsOf(level).map(({ id }) => states.get(id));
+		const skipped = theirs.filter((state) => state === 'skipped').length;
+		return { level, of: theirs.length, over: theirs.filter(Boolean).length - skipped, skipped };
 	});

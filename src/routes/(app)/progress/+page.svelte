@@ -7,6 +7,7 @@
 	import SayIt from '#lib/components/SayIt.svelte';
 	import { LEVEL_NAMES, LEVELS_OF_WORDS } from '#lib/words.ts';
 	import type { PageProps } from './$types';
+	import Curve from './Curve.svelte';
 	import Days from './Days.svelte';
 
 	let { data }: PageProps = $props();
@@ -23,7 +24,7 @@
 	<div class="columns">
 		{#if hasDone}
 			<section class="panel" aria-label="What you did">
-				<Days days={data.days} doings={data.doings} />
+				<Days starts={data.starts} step={data.step} doings={data.doings} hasMore={data.hasMore} isAll={data.isAll} />
 			</section>
 		{:else}
 			<section class="panel">
@@ -34,19 +35,21 @@
 
 		<div class="beside">
 			<section class="panel" aria-labelledby="can-title">
-				<h2 id="can-title">What you can do</h2>
+				<h2 id="can-title">Skills</h2>
 				<ul class="levels">
-					{#each data.canDos as { level, of, shown, claimed } (level)}
+					{#each data.canDos as { level, of, shown, begun, claimed } (level)}
 						<li>
 							<a href="/path?level={level}">
 								<strong>{level}</strong>
 								<span class="meter" aria-hidden="true">
 									<i style:width={part(shown, of)}></i>
+									<i class="begun" style:width={part(begun, of)}></i>
 									<i class="claimed" style:width={part(claimed, of)}></i>
 								</span>
 								<small>
 									<span><b>{shown}</b> of {of} shown</span>
-									{#if claimed}<span class="key"><b>{claimed}</b> known before</span>{/if}
+									{#if begun}<span class="key begun"><b>{begun}</b> shown once</span>{/if}
+									{#if claimed}<span class="key claimed"><b>{claimed}</b> known</span>{/if}
 								</small>
 							</a>
 						</li>
@@ -57,6 +60,7 @@
 			<section class="panel" aria-labelledby="words-title">
 				<h2 id="words-title">Words</h2>
 				{#if data.words.all}
+					<Curve starts={data.starts} counts={data.words.over} />
 					<ul class="words">
 						{#each LEVELS_OF_WORDS.toReversed() as level (level)}
 							{#if data.words.levels[level]}
@@ -242,7 +246,7 @@
 		gap: 2px;
 		height: 0.6rem;
 		border-radius: 1rem;
-		background: var(--raised);
+		background: var(--ahead);
 		overflow: hidden;
 	}
 
@@ -251,8 +255,13 @@
 	}
 
 	.meter .claimed,
-	.key::before {
+	.claimed::before {
 		background: var(--line);
+	}
+
+	.meter .begun,
+	.begun::before {
+		background: repeating-linear-gradient(-55deg, var(--text) 0 2px, transparent 2px 5px);
 	}
 
 	.key::before {

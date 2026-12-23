@@ -3,15 +3,17 @@
 	import type { Trace } from '#lib/server/road.ts';
 	import Icon from './Icon.svelte';
 
-	let { traces, lang }: { traces: Trace[]; lang: string } = $props();
+	let { traces, lang }: { traces: Dated[]; lang: string } = $props();
 
+	/** `day` is a day on the calendar of the learner, in UTC. */
+	type Dated = Trace & { day: Date };
 	const FIRST = 4;
-	const date = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
+	const date = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 </script>
 
-{#snippet rows(some: Trace[])}
+{#snippet rows(some: Dated[])}
 	<ul>
-		{#each some as { href, icon, title, isLearned, detail, at } (href)}
+		{#each some as { href, icon, title, isLearned, detail, at, day } (href)}
 			<li>
 				<!-- Opening a text has its words explained, so it must not happen on the way of the mouse. -->
 				<a {href} data-sveltekit-preload-data="tap">
@@ -20,7 +22,7 @@
 						<span lang={isLearned ? lang : undefined} dir="auto">{title}</span>
 						{#if detail}<small>{detail}</small>{/if}
 					</span>
-					<small><time datetime={at.toISOString()}>{date.format(at)}</time></small>
+					<small><time datetime={at.toISOString()}>{date.format(day)}</time></small>
 				</a>
 			</li>
 		{/each}
@@ -30,7 +32,7 @@
 {@render rows(traces.slice(0, FIRST))}
 {#if traces.length > FIRST}
 	<details>
-		<summary class="link">{traces.length - FIRST} more</summary>
+		<summary class="link">Earlier</summary>
 		{@render rows(traces.slice(FIRST))}
 	</details>
 {/if}
@@ -42,8 +44,9 @@
 
 	a {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.8rem;
+		gap: 0 0.8rem;
 		min-height: 2.9rem;
 		padding-block: 0.45rem;
 		font-weight: 600;
@@ -61,7 +64,7 @@
 
 	.what {
 		display: flex;
-		flex: 1;
+		flex: 1 1 7rem;
 		flex-wrap: wrap;
 		gap: 0 0.7rem;
 		min-width: 0;

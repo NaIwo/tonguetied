@@ -119,7 +119,7 @@ test('a whole lesson', async ({ page }) => {
 
 test('the path', async ({ page }) => {
 	await setUp(page);
-	await page.getByRole('link', { name: 'Path, 1 of 16' }).tap();
+	await page.getByRole('main').getByRole('link', { name: 'Path', exact: true }).tap();
 	await expect(page.getByRole('heading', { name: 'Path' })).toBeVisible();
 	const stop = (name: string) => page.getByRole('link', { name: new RegExp(`^\\W*\\d*\\W*${name}`) });
 	const inside = (name: string) => page.getByRole('region', { name, exact: true });
@@ -131,6 +131,11 @@ test('the path', async ({ page }) => {
 	await inside('First words').getByRole('button', { name: 'I know this' }).tap();
 	await expect(inside('First words').getByText('Known')).toBeVisible();
 	await expect(stop('About me')).toHaveAttribute('aria-current', 'step');
+	// A slip of the thumb is taken back in place.
+	await inside('First words').getByRole('button', { name: 'Undo' }).tap();
+	await expect(stop('First words')).toHaveAttribute('aria-current', 'step');
+	await inside('First words').getByRole('button', { name: 'I know this' }).tap();
+	await expect(page.getByText('1 of 16')).toBeVisible();
 
 	// Any other opens under the thumb, and the one before closes.
 	await stop('Buying clothes').scrollIntoViewIfNeeded();
@@ -179,6 +184,10 @@ test('progress', async ({ page }) => {
 	await open();
 	const did = page.getByRole('region', { name: 'What you did' });
 	await expect(did.getByRole('link', { name: /Lessons/ })).toContainText('message');
+	// What was pointed at stays when the finger is gone.
+	const bars = (await did.locator('.bars').first().boundingBox())!;
+	await page.touchscreen.tap(bars.x + bars.width - 4, bars.y + 20);
+	await expect(did.locator('.head')).toContainText(/Today\s+\d+ message/);
 	await did.getByText('Day by day').tap();
 	await expect(did.getByRole('term')).toHaveText('Today');
 	await expectComfortable(page);

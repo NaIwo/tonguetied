@@ -7,6 +7,8 @@
 	--muted: #ada5a2;
 	--line: #7f7573;
 	--separator: #2d2828;
+	/* The road that is still ahead, and what is missing in a meter. */
+	--ahead: #3b3534;
 	--accent: #f4634e;
 	--accent-lighter: #ff7f6b;
 	--on-accent: #170403;

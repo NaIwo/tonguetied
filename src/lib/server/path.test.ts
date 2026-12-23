@@ -5,6 +5,7 @@ import { db, migrate } from './db.ts';
 import { currentLearner } from './learner.ts';
 import {
 	chooseUnit,
+	reopenUnit,
 	getPath,
 	pathFor,
 	recordEvidence,
@@ -114,6 +115,9 @@ it('leaves the choice to the learner', async () => {
 	expect((await pathFor(learner)).guidance).toBe('none');
 	await chooseUnit(learner.courseId, findUnit('first-words')!);
 	expect(await getPath(learner)).toMatchObject({ unit: { id: 'first-words' }, next: [] });
+	// Taking back what they have marked does not move them.
+	await reopenUnit(learner.courseId, findUnit('numbers')!);
+	expect(await getPath(learner)).toMatchObject({ unit: { id: 'first-words' }, next: [{ id: 'numbers' }] });
 	await chooseUnit(learner.courseId, findUnit('trips')!);
 	expect((await getPath(learner)).unit?.id).toBe('trips');
 
@@ -229,8 +233,8 @@ it('leads on from what is over', async () => {
 		turn: { done: 'First words', next: 'About me' }
 	});
 	expect((await nextStep(learner, 'practice'))?.turn).toBeNull();
-	await setUnitState(learner.courseId, 'first-words', 'skipped');
-	expect((await nextStep(learner, 'practice', 'first-words'))?.turn).toEqual({ done: null, next: 'About me' });
+	await setUnitState(learner.courseId, 'numbers', 'skipped');
+	expect((await nextStep(learner, 'practice', 'numbers'))?.turn).toEqual({ done: null, next: 'About me' });
 });
 
 it('tells what has gone well once from what is sure', async () => {
@@ -290,17 +294,22 @@ it('counts occasions from the last one that counted', async () => {
 	expect(await minutes(30)).toBe(3);
 });
 
-it('has a unit that is done shown all over again', async () => {
+it('never forgets what was shown', async () => {
 	const learner = await newLearner('path-again');
 	const all = [wrote(0), wrote(1), wrote(2)];
 	await recordEvidence(learner.courseId, all, Date.now() - DAY);
 	await recordEvidence(learner.courseId, all);
 	expect((await getPath(learner)).unit?.id).toBe('about-me');
+	// Whatever is pressed, on a page that was left open too, and after a mistake.
 	await chooseUnit(learner.courseId, findUnit('first-words')!);
-	expect(await getPath(learner)).toMatchObject({ unit: { id: 'first-words' }, shown: [] });
+	await reopenUnit(learner.courseId, findUnit('first-words')!);
+	await setUnitState(learner.courseId, 'first-words', 'skipped');
 	await recordEvidence(learner.courseId, [{ ...wrote(0), right: false }]);
-	await recordEvidence(learner.courseId, [wrote(1)]);
-	expect((await getPath(learner)).unit?.id).toBe('first-words');
+	const path = await getPath(learner);
+	expect(path.unit?.id).toBe('about-me');
+	expect(path.states.get('first-words')).toBe('done');
+	expect(path.progress.get('first-words')).toEqual([0, 1, 2]);
+	expect(path.begunIn.size).toBe(0);
 
 	// What they have shown so far of one they skipped is kept.
 	await recordEvidence(learner.courseId, [{ ...wrote(1), unit: 'numbers' }], Date.now() - DAY);

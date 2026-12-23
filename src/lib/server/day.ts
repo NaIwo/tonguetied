@@ -9,6 +9,8 @@ export type Clock = {
 	now: Date;
 	/** Of the day with this number, counted from today. */
 	startOfDay: (daysFromNow?: number) => Date;
+	/** The day the moment belongs to, as midnight in UTC: a name for it that is the same everywhere. */
+	dateOf: (moment: Date) => Date;
 	/** How many days before today the moment was. */
 	daysSince: (moment: Date) => number;
 	/** Minutes to add to UTC to get the time where the learner is. */
@@ -45,6 +47,7 @@ export function clockIn(timeZone: string, now = new Date()): Clock {
 			const guess = new Date(local - offsetAt(now, timeZone) * MINUTE);
 			return new Date(local - offsetAt(guess, timeZone) * MINUTE);
 		},
+		dateOf: (moment) => new Date(dayOf(moment) * DAY),
 		daysSince: (moment) => today - dayOf(moment),
 		utcOffset: offsetAt(now, timeZone)
 	};

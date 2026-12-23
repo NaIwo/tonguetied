@@ -22,11 +22,13 @@
 	const first = $derived((data.level, untrack(() => data.current)));
 	const open = $derived(page.url.searchParams.get('stop') ?? first);
 	/** The level and the stop on the page stay the same after a form, without JavaScript too. */
-	const hrefTo = (stop: string | null) => `/path?level=${data.level}&stop=${stop ?? ''}`;
+	const hrefTo = (stop: string | null) =>
+		`/path?level=${data.level}&stop=${stop ?? ''}${stop ? `#${stop}` : ''}`;
 
 	const at = $derived(LEVELS.indexOf(data.level));
-	const over = $derived(data.levels[at]?.over ?? 0);
-	const isReached = $derived(over === data.stops.length);
+	const isReached = $derived(data.levels[at]?.over === data.stops.length);
+	const count = ({ over, of, skipped }: (typeof data.levels)[number]) =>
+		`${over} of ${of}${skipped ? `, ${skipped} skipped` : ''}`;
 
 	/** What they have tapped stays under the thumb, although something above it has closed. */
 	let tapped: { stop: HTMLElement; top: number } | null = null;
@@ -56,7 +58,7 @@
 </svelte:head>
 
 {#snippet level(index: number)}
-	{const { level, of, over } = $derived(data.levels[index]!)}
+	{const { level, of, over, skipped } = $derived(data.levels[index]!)}
 	<li class={{ passed: over === of }}>
 		<a href="/path?level={level}">
 			<strong>{level}</strong>
@@ -64,7 +66,7 @@
 				{LEVEL_NAMES[level]}
 				<small>{CHECKPOINTS[level]}</small>
 			</span>
-			<small class="count">{over ? `${over} of ${of}` : of}<span class="visually-hidden">{over ? ' over' : ' units'}</span></small>
+			<small class="count">{over || skipped ? count(data.levels[index]!) : of}<span class="visually-hidden"> stops</span></small>
 		</a>
 	</li>
 {/snippet}
@@ -102,7 +104,7 @@
 	<section class="level" aria-labelledby="level-title">
 		<header>
 			<h2 id="level-title">{data.level} <span>{LEVEL_NAMES[data.level]}</span></h2>
-			<p class="muted">{over} of {data.stops.length}</p>
+			<p class="muted">{count(data.levels[at]!)}<span class="visually-hidden"> stops</span></p>
 		</header>
 
 		<Road stops={data.stops} {open} {hrefTo} character={data.character} onopen={hold}>
@@ -118,31 +120,41 @@
 					<div class="todo">
 						<CanDos {can} />
 						{#if data.isConnected}
-							<Ways unit={id} next={state === 'now' ? data.next : null} />
+							<Ways
+								unit={id}
+								next={state === 'now' ? data.next : null}
+								begun={state === 'now' ? data.begun : null}
+							/>
 						{:else}
-							<p class="muted">Claude is not connected. <a href="/settings/claude">Connect</a></p>
+							<p class="muted">
+								Claude is not connected.
+								{#if data.owner}Only {data.owner} can connect it.{:else}<a href="/settings/claude">Connect</a>{/if}
+							</p>
 						{/if}
 					</div>
 					<div class="more">
 						{#if traces.length}
 							<section aria-label="Done here"><Traces {traces} lang={data.learning} /></section>
 						{/if}
-						<Form>
-							{#snippet children()}
-								<input type="hidden" name="unit" value={id} />
-								<div class="buttons">
-									{#if state !== 'now'}
-										<button class="chip" formaction="?/start" data-next={state || undefined}>
-											{state === 'done' ? 'Start over' : 'Go on from here'}
-										</button>
-									{/if}
-									{#if !isOver(state)}
-										<button class="chip" formaction="{here}&/know">I know this</button>
-										<button class="chip" formaction="{here}&/skip">Skip</button>
-									{/if}
-								</div>
-							{/snippet}
-						</Form>
+						{#if state !== 'done'}
+							<Form>
+								{#snippet children()}
+									<input type="hidden" name="unit" value={id} />
+									<div class="buttons">
+										{#if isOver(state)}
+											<button class="chip" formaction="{here}&/undo" data-next>Undo</button>
+										{/if}
+										{#if state !== 'now'}
+											<button class="chip" formaction="?/start">Go on from here</button>
+										{/if}
+										{#if !isOver(state)}
+											<button class="chip" formaction="{here}&/know">I know this</button>
+											<button class="chip" formaction="{here}&/skip">Skip</button>
+										{/if}
+									</div>
+								{/snippet}
+							</Form>
+						{/if}
 					</div>
 				</div>
 			{/snippet}
@@ -271,6 +283,10 @@
 		color: var(--ground);
 	}
 
+	.reached :focus-visible {
+		outline-color: var(--ground);
+	}
+
 	.reached > :global(svg) {
 		width: 2rem;
 		height: 2rem;
@@ -328,7 +344,7 @@
 		position: absolute;
 		inset: 0 auto 0 1.05rem;
 		width: 2.25rem;
-		background: var(--raised);
+		background: var(--ahead);
 		content: '';
 	}
 

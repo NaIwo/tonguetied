@@ -173,7 +173,8 @@
 				<h2 id="unit-title">{unit.title}</h2>
 				{#if unit.level}<small>{unit.level}</small>{/if}
 			</div>
-			<CanDos can={unit.can} />
+			<!-- Only when this is what to do now. They are on the road too. -->
+			{#if first === 'unit'}<CanDos can={unit.can} />{/if}
 		{/if}
 
 		{#if !data.isConnected}
@@ -213,6 +214,8 @@
 					{/if}
 					{#if data.numbers.can?.shown}
 						<span>{data.numbers.can.shown} of {data.numbers.can.of} skills</span>
+					{:else if data.numbers.can?.begun}
+						<span>{data.numbers.can.begun} {data.numbers.can.begun === 1 ? 'skill' : 'skills'} begun</span>
 					{/if}
 				</small>
 				<span class="arrow"><Icon name="next" /></span>
@@ -249,9 +252,14 @@
 		display: block;
 	}
 
+	/* With very large text, what is beside the name goes below it. */
+	.rows a {
+		flex-wrap: wrap;
+	}
+
 	.arrow {
 		display: grid;
-		margin-inline-end: -0.35rem;
+		margin-inline: auto -0.35rem;
 		color: var(--line);
 	}
 
@@ -273,14 +281,8 @@
 		font-size: 1.6rem;
 	}
 
-	/* The name stays in one piece next to them. */
-	.what:has(+ .numbers) {
-		min-width: min(5.2rem, 30vw);
-	}
-
 	.numbers {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
 		margin-inline: -0.5rem;
 		text-align: end;
 		line-height: 1.35;
@@ -315,7 +317,7 @@
 
 	.ways {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.2rem), 1fr));
 		gap: 0.5rem;
 	}
 

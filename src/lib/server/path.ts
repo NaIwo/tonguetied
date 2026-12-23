@@ -135,7 +135,7 @@ export async function recordEvidence(courseId: string, evidence: Evidence[], now
 	});
 }
 
-/** Closes a unit. `chooseUnit` opens it again. */
+/** Closes a unit. `reopenUnit` and `chooseUnit` open it again. */
 export const setUnitState = (courseId: string, unit: string, state: UnitState) =>
 	change(courseId, (tx) =>
 		tx
@@ -143,22 +143,29 @@ export const setUnitState = (courseId: string, unit: string, state: UnitState) =
 			.values({ courseId, unit, state })
 			.onConflictDoUpdate({
 				target: [unitStates.courseId, unitStates.unit],
-				set: { state, at: new Date() }
+				set: { state, at: new Date() },
+				// From a page that was left open.
+				setWhere: ne(unitStates.state, 'done')
 			})
 	);
 
-/** The unit to go on from, even if it was over. One that is done has to be shown again then. */
-export const chooseUnit = (courseId: string, { id: unit, can }: Unit) =>
+/** Takes back that they know it or leave it out. What they have shown all of stays done. */
+async function open(tx: Transaction, courseId: string, { id: unit, can }: Unit) {
+	const theirs = and(eq(canDos.courseId, courseId), eq(canDos.unit, unit));
+	const shown = (await tx.select().from(canDos).where(theirs)).filter(isShown);
+	const state = and(eq(unitStates.courseId, courseId), eq(unitStates.unit, unit));
+	if (shown.length === can.length) await tx.update(unitStates).set({ state: 'done' }).where(state);
+	else await tx.delete(unitStates).where(and(state, ne(unitStates.state, 'done')));
+}
+
+export const reopenUnit = (courseId: string, unit: Unit) =>
+	change(courseId, (tx) => open(tx, courseId, unit));
+
+/** The unit to go on from. One that is done stays so, and the next one after it comes up. */
+export const chooseUnit = (courseId: string, unit: Unit) =>
 	change(courseId, async (tx) => {
-		const theirs = and(eq(canDos.courseId, courseId), eq(canDos.unit, unit));
-		const [closed] = await tx
-			.delete(unitStates)
-			.where(and(eq(unitStates.courseId, courseId), eq(unitStates.unit, unit)))
-			.returning();
-		const shown = (await tx.select().from(canDos).where(theirs)).filter(isShown);
-		if (closed?.state === 'done' || shown.length === can.length)
-			await tx.delete(canDos).where(theirs);
-		await tx.update(courses).set({ unit }).where(eq(courses.id, courseId));
+		await open(tx, courseId, unit);
+		await tx.update(courses).set({ unit: unit.id }).where(eq(courses.id, courseId));
 	});
 
 /** Whether the path decides what comes next, in every language they learn. */
@@ -210,8 +217,12 @@ export async function getPath({ courseId, level }: Pick<Learner, 'courseId' | 'l
 		for (const { unit, can } of some) places.set(unit, [...(places.get(unit) ?? []), can]);
 		return places;
 	};
-	const progress = placesOf(rows.filter(isShown));
-	const begunIn = placesOf(rows.filter((row) => row.occasions && row.score && !isShown(row)));
+	const isDone = ({ unit }: CanDo) => states.get(unit) === 'done';
+	const progress = placesOf(rows.filter((row) => isShown(row) && !isDone(row)));
+	// What is done stays shown. A mistake only brings it back sooner.
+	for (const { unit, state } of over)
+		if (state === 'done') progress.set(unit, findUnit(unit)?.can.map((_, can) => can) ?? []);
+	const begunIn = placesOf(rows.filter((row) => row.occasions && row.score && !isShown(row) && !isDone(row)));
 	const [unit = null, ...next] = openUnits(level, course?.unit ?? null, (id) => states.has(id));
 	const [due] = rows
 		.filter((row) => row.due && row.due.getTime() <= now && row.unit !== unit?.id)
