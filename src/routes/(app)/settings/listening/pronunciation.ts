@@ -66,7 +66,7 @@ export const pronunciationActions = {
 		if (!isAzureKey(key)) return fail(400, { azureError: KEY_ERRORS.key, region });
 		if (!keyLimit.hit(id)) return fail(429, { azureError: TOO_MANY_REQUESTS, region });
 		if (!canKeepSecrets())
-			return fail(500, { azureError: 'This server cannot keep a key safe. Set TONGUETIED_SECRET.', region });
+			return fail(500, { azureError: 'This server cannot keep a key safe. Set a TONGUETIED_SECRET of at least 32 characters.', region });
 		try {
 			await connectAzure(id, { key, region });
 		} catch (error) {

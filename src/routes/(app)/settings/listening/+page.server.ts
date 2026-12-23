@@ -104,7 +104,7 @@ export const actions: Actions = {
 		if (!isKey(key)) return fail(400, { keyError: KEY_ERRORS.key });
 		if (!keyLimit.hit(userId)) return fail(429, { keyError: TOO_MANY_REQUESTS });
 		if (!canKeepSecrets())
-			return fail(500, { keyError: 'This server cannot keep a key safe. Set TONGUETIED_SECRET.' });
+			return fail(500, { keyError: 'This server cannot keep a key safe. Set a TONGUETIED_SECRET of at least 32 characters.' });
 		try {
 			await saveKey(userId, key, learning.code);
 		} catch (error) {

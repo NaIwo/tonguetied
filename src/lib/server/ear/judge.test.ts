@@ -34,7 +34,7 @@ beforeAll(async () => {
 	await migrate();
 	azure = await startFakeAzure();
 	vi.stubEnv('AZURE_SPEECH_URL', azure.url);
-	vi.stubEnv('TONGUETIED_SECRET', 'only for tests');
+	vi.stubEnv('TONGUETIED_SECRET', 'only for tests, and long enough to count');
 });
 beforeEach(async () => {
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -95,11 +95,11 @@ describe('a key', () => {
 
 	it('has to be entered again when it cannot be read any more', async () => {
 		await connect(sam);
-		vi.stubEnv('TONGUETIED_SECRET', 'another');
+		vi.stubEnv('TONGUETIED_SECRET', 'another one, also long enough to count');
 		expect((await getPronunciation(sam)).azure).toEqual({ key: null, region: 'westeurope' });
 		expect(await canJudge(sam, 'es')).toBe(false);
 		expect(await say()).toEqual({ kind: 'unheard', why: 'key' });
-		vi.stubEnv('TONGUETIED_SECRET', 'only for tests');
+		vi.stubEnv('TONGUETIED_SECRET', 'only for tests, and long enough to count');
 	});
 
 	it('is only used for whose it is', async () => {

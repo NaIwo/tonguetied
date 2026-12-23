@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startFakeVoice } from '../../../test/fake-voice.ts';
 import { closeDb, db, migrate } from '../db.ts';
-import { sounds } from '../schema.ts';
+import { sounds, users } from '../schema.ts';
 import { SoundCache } from './cache.ts';
 import { partOf } from './range.ts';
 import { isLocalUp } from './local.ts';
@@ -219,12 +219,14 @@ describe('SoundCache', () => {
 	});
 
 	it('keeps what was paid for longer than what was not', async () => {
+		const ola = randomUUID();
+		await db.insert(users).values({ id: ola, username: ola, usernameKey: ola, name: 'Ola', passwordHash: 'x' });
 		const cache = new SoundCache(100);
-		await cache.write('paid', Buffer.alloc(40), true);
+		await cache.write('paid', Buffer.alloc(40), ola);
 		await lastUsed('paid', 1);
 		await cache.write('free', Buffer.alloc(40));
 		await lastUsed('free', 2);
-		await cache.write('new', Buffer.alloc(40), true);
+		await cache.write('new', Buffer.alloc(40), ola);
 		expect(await names()).toEqual(['new', 'paid']);
 	});
 
