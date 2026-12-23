@@ -1,8 +1,6 @@
 // Has lines read aloud by the service in `voice/`. It does one at a time, so the order is decided
 // here. The app works without it: then a browser reads, or nobody.
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { speakable, type Spoken } from '../../speech.ts';
 import { voiceLimit } from '../limits.ts';
 import { describeError } from '../log.ts';
@@ -29,9 +27,7 @@ type Task = {
 };
 
 const service = () => process.env.VOICE_URL ?? '';
-let cache: SoundCache | undefined;
-const sounds = () =>
-	(cache ??= new SoundCache(process.env.VOICE_CACHE || join(tmpdir(), 'tonguetied-voice')));
+const sounds = new SoundCache();
 
 export const keyOf = ({ text, language, voice = 'woman' }: Spoken) =>
 	createHash('sha256').update(JSON.stringify([MODEL, language, voice, text])).digest('hex');
@@ -76,7 +72,7 @@ function addTask(key: string, line: Spoken, userId: string | null) {
 		drop = reject;
 	}).then(async () => {
 		const sound = await synthesise(line);
-		await sounds()
+		await sounds
 			.write(key, sound)
 			.catch((error) => console.error(`Sounds cannot be kept: ${describeError(error)}`));
 		return sound;
@@ -97,7 +93,7 @@ export type Unheard = 'busy' | 'silent';
 /** The sound of a line somebody waits for, as an MP3. The text has to be `speakable`. */
 export async function soundOf(userId: string, line: Spoken): Promise<Buffer | Unheard> {
 	const key = keyOf(line);
-	const kept = await sounds().read(key);
+	const kept = await sounds.read(key);
 	if (kept) return kept;
 	if (!service()) return 'silent';
 
@@ -137,7 +133,7 @@ export async function prepareSounds(lines: Spoken[]) {
 		const spoken = { ...line, text: speakable(text) };
 		const key = keyOf(spoken);
 		if (!spoken.text || tasks.has(key) || prepared.length >= PREPARED_MAX) continue;
-		if (await sounds().read(key)) continue;
+		if (await sounds.has(key)) continue;
 		if (tasks.has(key)) continue;
 		const task = addTask(key, spoken, null);
 		task.sound.catch((error) => console.error(`Not prepared: ${describeError(error)}`));

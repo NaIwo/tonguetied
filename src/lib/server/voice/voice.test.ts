@@ -1,26 +1,23 @@
-import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startFakeVoice } from '../../../test/fake-voice.ts';
+import { closeDb, db, migrate } from '../db.ts';
+import { sounds } from '../schema.ts';
 import { SoundCache } from './cache.ts';
 import { partOf } from './range.ts';
 import { isVoiceUp, prepareSounds, soundOf } from './voice.ts';
 
 let voice: Awaited<ReturnType<typeof startFakeVoice>>;
-let folder: string;
 
 beforeAll(async () => {
-	folder = await mkdtemp(join(tmpdir(), 'voice-test-'));
+	await migrate();
 	voice = await startFakeVoice();
 	process.env.VOICE_URL = voice.url;
-	process.env.VOICE_CACHE = join(folder, 'sounds');
 });
 afterAll(async () => {
 	delete process.env.VOICE_URL;
-	delete process.env.VOICE_CACHE;
 	await voice.close();
-	await rm(folder, { recursive: true });
+	await closeDb();
 });
 beforeEach(() => {
 	voice.heard.length = 0;
@@ -133,28 +130,44 @@ it('knows whether the voice answers', async () => {
 });
 
 describe('SoundCache', () => {
+	beforeEach(async () => void (await db.delete(sounds)));
+	const names = async () => (await db.select({ key: sounds.key }).from(sounds).orderBy(sounds.key)).map(({ key }) => key);
+	const lastUsed = (key: string, day: number) =>
+		db.update(sounds).set({ usedAt: new Date(2020, 0, day) }).where(eq(sounds.key, key));
+
+	it('gives back what it was given', async () => {
+		const sound = Buffer.from([0, 255, 92, 39, 10, 128]);
+		await new SoundCache().write('a', sound);
+		expect(await new SoundCache().read('a')).toEqual(sound);
+		expect(await new SoundCache().has('a')).toBe(true);
+		expect(await new SoundCache().has('b')).toBe(false);
+	});
+
 	it('throws away what nobody has listened to for the longest time', async () => {
-		const own = join(folder, 'small');
-		const cache = new SoundCache(own, 100);
+		const cache = new SoundCache(100);
 		for (const [index, name] of ['a', 'b', 'c'].entries()) {
 			await cache.write(name, Buffer.alloc(30));
-			await utimes(join(own, name), index + 1, index + 1);
+			await lastUsed(name, index + 1);
 		}
 		await cache.read('a');
 		await vi.waitFor(async () => {
-			await cache.write('d', Buffer.alloc(30));
-			expect((await readdir(own)).toSorted()).toEqual(['a', 'c', 'd']);
+			const [a] = await db.select().from(sounds).where(eq(sounds.key, 'a'));
+			expect(a!.usedAt.getFullYear()).toBeGreaterThan(2020);
 		});
+		await cache.write('d', Buffer.alloc(30));
+		expect(await names()).toEqual(['a', 'c', 'd']);
 		expect(await cache.read('b')).toBeNull();
 	});
 
-	it('counts what is there from before, without what was not finished', async () => {
-		const own = join(folder, 'old');
-		await new SoundCache(own, 100).write('old', Buffer.alloc(80));
-		await utimes(join(own, 'old'), 1, 1);
-		await writeFile(join(own, 'x.part'), 'half');
-		await new SoundCache(own, 100).write('new', Buffer.alloc(80));
-		expect(await readdir(own)).toEqual(['new']);
+	it('counts what is there from before, and the same sound once', async () => {
+		await new SoundCache(100).write('old', Buffer.alloc(40));
+		await lastUsed('old', 1);
+		const cache = new SoundCache(100);
+		await Promise.all([cache.write('new', Buffer.alloc(40)), cache.write('new', Buffer.alloc(40))]);
+		await cache.write('new', Buffer.alloc(40));
+		expect(await names()).toEqual(['new', 'old']);
+		await cache.write('newer', Buffer.alloc(40));
+		expect(await names()).toEqual(['new', 'newer']);
 	});
 });
 

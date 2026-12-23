@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
 	boolean,
+	customType,
 	date,
 	doublePrecision,
 	index,
@@ -26,6 +27,8 @@ import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
 import { CARD_STATES, DIRECTIONS, LINKS, WORD_KINDS } from '../words.ts';
 import type { PackageSummary } from './anki/describe.ts';
 import type { AnkiPackage } from './anki/types.ts';
+
+const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 
 const id = () =>
 	uuid()
@@ -588,4 +591,18 @@ export const usage = pgTable(
 		output: integer().notNull().default(0)
 	},
 	(table) => [primaryKey({ columns: [table.userId, table.day, table.task, table.model] })]
+);
+
+/** What has been read aloud, so that nothing is spoken, or paid for, twice. See `voice/cache.ts`. */
+export const sounds = pgTable(
+	'sounds',
+	{
+		/** Made of the voice, the language and the text. */
+		key: text().primaryKey(),
+		sound: bytes().notNull(),
+		size: integer().notNull(),
+		/** Right to about a day. */
+		usedAt: timestamp({ withTimezone: true }).notNull().defaultNow()
+	},
+	(table) => [index().on(table.usedAt)]
 );

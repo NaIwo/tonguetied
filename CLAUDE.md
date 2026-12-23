@@ -7,7 +7,8 @@ has to be enough. Everything is in English: interface, addresses, code, comments
 
 SvelteKit 3 (Svelte 5 runes, adapter-node), TypeScript, Postgres 18, Drizzle ORM, Docker Compose.
 Nothing has to be installed on the host except Docker. Lessons come from Claude Code in the app
-container, run as `claude -p`; there are no API keys and no other providers.
+container, run as `claude -p`. The one other provider is ElevenLabs, for natural voices and for talking: it
+is optional, everybody uses their own key, and the app has to be whole without it.
 
 | Task                  | Command                                                                     |
 | --------------------- | --------------------------------------------------------------------------- |
@@ -56,7 +57,7 @@ when it starts.
   the cards people have.
 - `voice/` is a service of its own that turns a line into an MP3 (Supertonic 3 with sherpa-onnx), without a
   network and without a published port. `server/voice/` asks it for lines, one at a time and what was
-  tapped last first, and keeps the sounds on a volume; the app has to work when it is missing, slow or
+  tapped last first, and keeps the sounds in the database; the app has to work when it is missing, slow or
   broken. `/voice/[language]/[voice]?text=` has the sound of a line. `voice.svelte.ts` is the one player
   of the app, `Speak.svelte` the button for a text. Speed is a matter of playing, never of a second sound.
   Change `MODEL` in `server/voice/voice.ts` with anything that changes how lines sound.
