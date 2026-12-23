@@ -51,8 +51,8 @@ async function newLearner(username: string): Promise<Learner> {
 	return (await currentLearner(user.id))!;
 }
 
-const useHelper = async (model: string) => {
-	await setModels(sam.userId, 'opus', model);
+const useHelper = async (model: string, teacher = 'opus') => {
+	await setModels(sam.userId, teacher, model);
 	sam = (await currentLearner(sam.userId))!;
 };
 
@@ -297,7 +297,7 @@ it('has ideas ready until they are used up', async () => {
 });
 
 it('does not ask again at once when there are no ideas in the answer', async () => {
-	await useHelper('no-ideas');
+	await useHelper('sonnet', 'no-ideas');
 	await ensureIdeas(sam);
 	await jobFinished(ideasJob(sam.courseId));
 	expect(await getIdeas(sam.courseId)).toBeNull();
