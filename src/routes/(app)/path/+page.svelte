@@ -80,6 +80,7 @@
 						<button class="item" name="follow" value="off">Turn the path off</button>
 					{/snippet}
 				</Form>
+				<a class="item" href="/settings/start-over">Start over</a>
 			</Menu>
 		{/if}
 	{/snippet}

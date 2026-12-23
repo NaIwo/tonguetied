@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { askClaude } from './claude.ts';
 import { cleanUp } from './clean-up.ts';
 import { closeDb, db, migrate } from './db.ts';
-import { canDeleteAccount, deleteAccount, deleteLanguage, deleteLesson } from './delete.ts';
+import { canDeleteAccount, deleteAccount, deleteLanguage, deleteLesson, startFromZero } from './delete.ts';
 import { currentJob } from './jobs.ts';
 import { currentLearner } from './learner.ts';
 import { cards, courses, imports, lessons, messages, mistakes, reviews, users, words } from './schema.ts';
@@ -146,6 +146,28 @@ it('deletes a language, and goes on with another one if there is one', async () 
 	await deleteLanguage(userId, 'es');
 	expect(await getSettings(userId)).toMatchObject({ learningLanguage: null, nativeLanguage: 'pl' });
 	expect((await db.select({ id: courses.id }).from(courses)).map(({ id }) => id)).toEqual([eva.courseId]);
+});
+
+it('starts a language from zero, and touches nothing else', async () => {
+	const { userId, courseId } = await newLearner('Sam');
+	await addLesson(courseId, SESSIONS[0]!);
+	await db.insert(words).values({ courseId, term: 'uno', key: 'uno' });
+	const french = await learn(userId, 'fr');
+	await addLesson(french.courseId, SESSIONS[1]!);
+	const eva = await newLearner('Eva', 'fr');
+
+	await startFromZero(userId, 'fr');
+	expect(await getSettings(userId)).toMatchObject({ learningLanguage: 'fr', level: null });
+	expect(await currentLearner(userId)).toBeNull();
+	expect(sessionsLeft()).toEqual([`${SESSIONS[0]}.jsonl`]);
+	expect((await db.select().from(words)).map((word) => word.courseId)).toEqual([courseId]);
+	// Again, as from a page that was left open.
+	await startFromZero(userId, 'fr');
+	expect(await db.$count(courses, eq(courses.id, eva.courseId))).toBe(1);
+
+	const again = await learn(userId, 'fr');
+	expect(again.courseId).not.toBe(french.courseId);
+	expect(await db.$count(lessons, eq(lessons.courseId, again.courseId))).toBe(0);
 });
 
 it('deletes an account with everything in it, and the first one only when it is alone', async () => {

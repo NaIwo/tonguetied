@@ -73,6 +73,13 @@ export async function deleteLanguage(userId: string, language: string) {
 	);
 }
 
+/** They go on learning it, so their level is asked for next, as in the beginning. */
+export async function startFromZero(userId: string, language: string) {
+	const course = and(eq(courses.userId, userId), eq(courses.language, language));
+	const [found] = await db.select({ id: courses.id }).from(courses).where(course);
+	if (found) await withSessions(found.id, course, () => db.delete(courses).where(course));
+}
+
 export const isOnlyAccount = async (userId: string) =>
 	(await db.$count(users, ne(users.id, userId))) === 0;
 

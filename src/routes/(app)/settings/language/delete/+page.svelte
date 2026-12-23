@@ -1,11 +1,11 @@
 <script lang="ts">
-	import Form from '#lib/components/Form.svelte';
+	import DeleteCourse from '#lib/components/DeleteCourse.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const title = $derived(`Delete ${data.name}`);
+	const title = $derived(`Delete ${data.course.name}`);
 </script>
 
 <svelte:head>
@@ -13,20 +13,11 @@
 </svelte:head>
 
 <Page {title} back={{ href: '/settings/language', name: 'I am learning' }} narrow>
-	<section class="panel" aria-label={title}>
-		<Form>
-			{#snippet children(pending)}
-				<p>All your lessons, words and progress in {data.name} are deleted for good.</p>
-				<button class="button danger" name="language" value={data.code}>
-					{pending ? 'Deleting…' : 'Delete for good'}
-				</button>
-			{/snippet}
-		</Form>
-	</section>
+	<DeleteCourse course={data.course} {title} button="Delete for good">
+		<p>
+			You stop learning {data.course.name}. This cannot be undone. To go on learning it, <a
+				href="/settings/start-over">start over</a
+			> instead.
+		</p>
+	</DeleteCourse>
 </Page>
-
-<style>
-	button {
-		justify-self: start;
-	}
-</style>
