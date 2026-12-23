@@ -26,7 +26,16 @@
 
 {#if !done}<input type="hidden" name="answer" value={answer} bind:this={field} />{/if}
 {#key isTrusted}
-	<Pronounce text={asked.text} language={languages.learning} {off} main={!done} quiet={!!done} {onheard}>
+	<Pronounce
+		text={asked.text}
+		language={languages.learning}
+		{off}
+		main={!done}
+		quiet={!!done}
+		right={done?.checked.result === 'right'}
+		filled
+		{onheard}
+	>
 		{#if asked.meaning}<p class="muted" lang={languages.native} dir="auto">{asked.meaning}</p>{/if}
 	</Pronounce>
 {/key}

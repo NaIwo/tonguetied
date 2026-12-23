@@ -24,11 +24,15 @@
 		main?: boolean;
 		/** They have said it, and something else is what to press now. */
 		quiet?: boolean;
+		/** It was right before, until they say it again here. */
+		right?: boolean;
+		/** It has the page to itself: big in the middle, with the microphone where the thumb is. */
+		filled?: boolean;
 		/** Gets what was heard. Without it, they can say here that they were right. */
 		onheard?: (words: HeardWord[]) => void;
 		children?: Snippet;
 	};
-	let { text, language, model, off = [], main = false, quiet = false, onheard, children }: Props = $props();
+	let { text, language, model, off = [], main = false, quiet = false, right = false, filled = false, onheard, children }: Props = $props();
 
 	let judgement = $state.raw<Judgement | null>(null);
 	let isJudging = $state(false);
@@ -38,10 +42,19 @@
 	const isOwnOn = $derived(
 		player.lines === own && (player.state === 'waiting' || player.state === 'playing')
 	);
-	const words = $derived(judgement?.kind === 'heard' ? judgement.words.filter(isOff) : []);
+	/** What was off, each word once. */
+	const words = $derived.by(() => {
+		const off = judgement?.kind === 'heard' ? judgement.words.filter(isOff) : [];
+		const names = off.map(({ word }) => word.toLowerCase());
+		return off.filter((_, index) => names.indexOf(names[index] ?? '') === index);
+	});
 	const marked = $derived(
 		judgement?.kind === 'heard' ? (offIn(text, answerFrom(judgement.words)) ?? []) : off
 	);
+
+	const isRight = $derived(judgement ? judgement.kind === 'heard' && !words.length : right);
+	/** From so many characters on it is smaller. */
+	const LONG = 18;
 
 	/** By word, as they are asked for. */
 	let tips = $state<Record<string, { tip?: string; error?: string } | 'coming'>>({});
@@ -75,21 +88,13 @@
 	}
 </script>
 
-<div class="pronounce">
-	<div class="text">
-		<p class="sentence" lang={language} dir="auto">
-			{#each piecesOf(text, marked) as piece, index (index)}{#if piece.isOff}<mark>{piece.text}</mark
-				>{:else}{piece.text}{/if}{/each}
-		</p>
-		{@render children?.()}
-	</div>
-
+{#snippet controls()}
 	<div class="controls">
 		<div class="side">
 			<Speak {text} {language} {model} />
 			{#if player.can(language)}<small aria-hidden="true">Listen</small>{/if}
 		</div>
-		<Microphone label="Say it" large {main} {quiet} busy={isJudging} {ontake} onproblem={(sentence) => (problem = sentence)} />
+		<Microphone label={quiet ? 'Say it again' : 'Say it'} large {main} {quiet} busy={isJudging} {ontake} onproblem={(sentence) => (problem = sentence)} />
 		<div class="side">
 			{#if own.length}
 				<button
@@ -104,13 +109,14 @@
 			{/if}
 		</div>
 	</div>
-
+{/snippet}
+{#snippet result()}
 	{#if problem}<p class="error" role="alert">{problem}</p>{/if}
 	<div class="result" role="status">
 		{#if judgement?.kind === 'unheard'}
 			<p>{UNHEARD[judgement.why]}</p>
 		{:else if judgement && !words.length}
-			<p>Nothing to correct.</p>
+			<p class={{ 'visually-hidden': filled }}>Nothing to correct.</p>
 		{:else if words.length}
 			<ul>
 				{#each words as { word, start, isMissing, like, sounds } (start)}
@@ -150,6 +156,24 @@
 			</ul>
 		{/if}
 	</div>
+{/snippet}
+
+<div class={['pronounce', { filled, long: text.length > LONG }]}>
+	<div class="text">
+		<p class={['said', { right: isRight }]} lang={language} dir="auto">
+			{#each piecesOf(text, marked) as piece, index (index)}{#if piece.isOff}<mark>{piece.text}</mark
+				>{:else}{piece.text}{/if}{/each}
+		</p>
+		{@render children?.()}
+	</div>
+
+	{#if filled}
+		<div class="answer">{@render result()}</div>
+		{@render controls()}
+	{:else}
+		{@render controls()}
+		{@render result()}
+	{/if}
 	{#if words.length && !onheard}
 		<button type="button" class="link" onclick={insist}>I said it right</button>
 	{/if}
@@ -163,7 +187,7 @@
 		gap: 0.6rem;
 	}
 
-	.sentence {
+	.said {
 		font-size: 1.4rem;
 		font-weight: 550;
 		line-height: 1.5;
@@ -177,6 +201,56 @@
 		text-decoration: underline;
 		text-decoration-thickness: 2px;
 		text-underline-offset: 0.25em;
+	}
+
+	.right {
+		color: var(--success);
+	}
+
+	.filled {
+		grid-template-rows: 1fr auto auto;
+		height: 100%;
+		text-align: center;
+	}
+
+	.filled > .text {
+		align-content: center;
+	}
+
+	.filled .said {
+		font: 700 clamp(2.4rem, 12vw, 3.5rem) / 1.15 var(--display);
+		text-wrap: balance;
+	}
+
+	.filled.long .said {
+		font-size: clamp(1.7rem, 7.5vw, 2.5rem);
+	}
+
+	.filled li {
+		text-align: start;
+	}
+
+	@media (min-width: 64rem) {
+		.filled > .text {
+			min-height: 14rem;
+		}
+	}
+
+	/* A phone on its side: next to each other. */
+	@media (max-height: 30rem) and (min-width: 40rem) {
+		.filled {
+			grid-template: 1fr auto / minmax(0, 1fr) 17rem;
+			column-gap: 1.5rem;
+		}
+
+		.filled > .controls {
+			grid-area: 1 / 2;
+			align-self: center;
+		}
+
+		.filled.long .said {
+			font-size: 1.7rem;
+		}
 	}
 
 	/* The microphone stays in the middle, whatever is beside it. */

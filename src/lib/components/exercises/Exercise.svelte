@@ -38,6 +38,8 @@
 		exercise: Shown;
 		mode: AnswerMode;
 		languages: Languages;
+		/** The title of the page. A kind with the same name does not say it once more. */
+		title?: string;
 		/** Why it was not taken, or why nobody could look at it again. */
 		error?: string;
 		/** Where it goes on. */
@@ -47,7 +49,7 @@
 		/** Needed when it is about something to listen to. */
 		hear?: Hear;
 	};
-	let { exercise, mode, languages, error, next, hear, to = (action) => `?/${action}` }: Props = $props();
+	let { exercise, mode, languages, title, error, next, hear, to = (action) => `?/${action}` }: Props = $props();
 
 	/** The component of a kind only ever gets exercises of that kind. */
 	const COMPONENTS: Record<ExerciseKind, unknown> = {
@@ -173,9 +175,9 @@
 
 <svelte:window {onkeydown} />
 
-<div class={['exercise', { answered: done, picked: isPicked }]} bind:this={box}>
+<div class={['exercise', { aloud: isAloud, answered: done, picked: isPicked }]} bind:this={box}>
 	{#key exercise.number}
-		<h2 tabindex="-1">{name}</h2>
+		<h2 class={{ 'visually-hidden': name === title }} tabindex="-1">{name}</h2>
 		<Form action={to('answer')}>
 			{#snippet children(pending)}
 				<input type="hidden" name="number" value={exercise.number} />
@@ -364,6 +366,17 @@
 		padding-bottom: 0;
 	}
 
+	/* What is to be said has the room, and the microphone stays where it is. */
+	.aloud > :global(form:first-of-type) {
+		flex: 1;
+		grid-template-rows: 1fr auto;
+	}
+
+	.aloud .question {
+		align-content: stretch;
+		padding-bottom: 0;
+	}
+
 	.help {
 		display: flex;
 		flex-wrap: wrap;
@@ -425,6 +438,13 @@
 
 		.help {
 			order: 0;
+		}
+	}
+
+	@media (max-width: 63.99rem) and (min-height: 42.01rem) {
+		.aloud .bar {
+			align-content: end;
+			min-height: 7.1rem;
 		}
 	}
 
