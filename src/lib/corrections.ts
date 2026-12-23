@@ -8,11 +8,11 @@ export const IN_WRITING_NAMES: Record<InWriting, string> = {
 };
 
 /** Which mistakes the teacher talks about when they talk to each other. */
-export const ALOUD = ['matters', 'all', 'never'] as const;
+export const ALOUD = ['all', 'matters', 'never'] as const;
 export type Aloud = (typeof ALOUD)[number];
 export const ALOUD_NAMES: Record<Aloud, string> = {
-	matters: 'What matters',
 	all: 'All',
+	matters: 'What matters',
 	never: 'None'
 };
 
