@@ -1,14 +1,15 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { nextLevel } from '#lib/levels.ts';
 import { endingOf } from '#lib/phrases.ts';
-import { toLearner, unitsOf, type Unit } from '#lib/path.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
 import { clockFor } from '#lib/server/day.ts';
 import { currentJob, lastFailure } from '#lib/server/jobs.ts';
-import { explainedIn, type Learner } from '#lib/server/learner.ts';
+import { explainedIn } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
-import { getPath, stateOf } from '#lib/server/path.ts';
+import { getPath } from '#lib/server/path.ts';
 import { aloudDue } from '#lib/server/practice/aloud.ts';
+import { countCanDos, countWords } from '#lib/server/progress.ts';
+import { stopsOf } from '#lib/server/road.ts';
 import { findLesson, getGreeting, getOpening, listMessages } from '#lib/server/teacher/lessons.ts';
 import { WAIT } from '#lib/server/teacher/talk.ts';
 import {
@@ -19,31 +20,13 @@ import {
 	sendMessage,
 	startOpening
 } from '#lib/server/teacher/teacher.ts';
-import { listUnfinished, type Unfinished } from '#lib/server/today.ts';
+import { listUnfinished } from '#lib/server/today.ts';
 import { readMessage } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getOwner } from '#lib/server/users.ts';
 import { nextIn } from '#lib/server/ways.ts';
 import { getLimits, getQueue, SET } from '#lib/server/words/reviews.ts';
 import type { Actions, PageServerLoad } from './$types';
-
-type OnPath = { unit: Unit; shown: number[]; begun: number[] };
-
-/** The unit they are on, and what to do in it. */
-async function describe({ courseId, level }: Learner, { unit, shown, begun }: OnPath, open: Unfinished[]) {
-	const units = unitsOf(unit.level);
-	return {
-		id: unit.id,
-		title: unit.title,
-		/** Only when it is not the level of the course, which is above it already. */
-		level: unit.level === level ? null : unit.level,
-		place: units.indexOf(unit) + 1,
-		of: units.length,
-		can: unit.can.map((text, index) => ({ text: toLearner(text), state: stateOf(index, shown, begun) })),
-		// What they are in the middle of is above it already.
-		...(await nextIn(courseId, unit.id, open.filter((one) => one.unit === unit.id).map(({ way }) => way)))
-	};
-}
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const learner = await requireLearner(locals);
@@ -54,18 +37,23 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	if (state === 'connected') await ensureOpening(learner);
 	const job = currentJob(key);
 	const path = followPath ? await getPath(learner) : null;
-	const [opening, queue, owner, unfinished, aloud] = await Promise.all([
+	const [opening, queue, owner, unfinished, aloud, words] = await Promise.all([
 		getOpening(courseId),
 		getLimits(userId).then((limits) => getQueue(courseId, limits, clockFor(cookies))),
 		isConnected ? null : getOwner(),
 		listUnfinished(learner, (unit) => path?.states.has(unit) ?? false),
-		aloudDue(learner, cookies)
+		aloudDue(learner, cookies),
+		countWords(courseId)
 	]);
 	const { left } = queue;
-	const { unit, ...where } = path ?? { unit: null, shown: [], begun: [] };
-	const [greeting, open] = await Promise.all([
+	const unit = path?.unit ?? null;
+	const stops = path && unit ? stopsOf(path, learner, unit.level) : [];
+	// What they are in the middle of is above it already.
+	const begun = unfinished.filter((one) => one.unit === unit?.id).map(({ way }) => way);
+	const [greeting, open, next] = await Promise.all([
 		getGreeting(courseId, unit?.id ?? null),
-		unit && findOpenLesson(courseId, unit.id)
+		unit && findOpenLesson(courseId, unit.id),
+		unit && nextIn(courseId, unit.id, begun)
 	]);
 	const lastSaid = open && (await listMessages(open.id)).at(-1);
 	return {
@@ -91,7 +79,19 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		unfinished,
 		// They are in the middle of it.
 		aloud: unfinished.some(({ isAloud }) => isAloud) ? null : aloud,
-		unit: unit ? await describe(learner, { ...where, unit }, unfinished) : null,
+		unit: unit &&
+			next && {
+				...{ id: unit.id, title: unit.title, ...next },
+				/** Only when it is not the level of the course, which is above it already. */
+				level: unit.level === learner.level ? null : unit.level,
+				can: stops.find(({ id }) => id === unit.id)?.can ?? []
+			},
+		/** The road they are on. */
+		stops: stops.map(({ id, title, state }) => ({ id, title, state })),
+		numbers: {
+			words: words.levels.known,
+			can: path && countCanDos(path, learner.level).find(({ level }) => level === learner.level)
+		},
 		/** Offered once everything of their level is over. */
 		nextLevel: path && !unit ? nextLevel(learner.level) : null
 	};
