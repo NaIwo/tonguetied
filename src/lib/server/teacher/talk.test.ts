@@ -132,6 +132,20 @@ describe('saying something', () => {
 		expect(await bought()).toMatchObject([{ calls: 2 }]);
 	});
 
+	it('does not take a recording that somebody else has sent, nor pay for it', async () => {
+		const [sam, take] = [await newLearner(), newTake()];
+		await answered(await say(sam, null, take));
+		const other = await createUser('Ida', 'good-password');
+		await setLearningLanguage(other!.id, 'es');
+		await setNativeLanguage(other!.id, 'pl');
+		await setLevel(other!.id, 'es', 'A1');
+		await saveKey(other!.id, GOOD_KEY, 'es');
+		const ida = (await currentLearner(other!.id)) as Learner;
+		natural.heard.length = 0;
+		await expect(say(ida, null, take)).rejects.toMatchObject({ status: 400 });
+		expect(natural.heard).toEqual([]);
+	});
+
 	it.each([
 		['sk_test_no_credits', /credits/],
 		['sk_test_no_reading', /Speech to Text/],
