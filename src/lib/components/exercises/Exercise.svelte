@@ -4,19 +4,29 @@
 	//   ?/answer (number, the answer, helped, skip)   ?/hint (number)   ?/dispute (number)
 	import type { Component } from 'svelte';
 	import { hideAnswer } from '#lib/exercises/ask.ts';
-	import { PRACTICE_KINDS, type AnswerMode, type ExerciseKind } from '#lib/exercises/types.ts';
+	import {
+		LISTENING_KINDS,
+		PRACTICE_KINDS,
+		type AnswerMode,
+		type ExerciseKind
+	} from '#lib/exercises/types.ts';
 	import type { Shown } from '#lib/server/practice/rounds.ts';
 	import Form from '../Form.svelte';
 	import Markdown from '../Markdown.svelte';
 	import Build from './Build.svelte';
 	import Change from './Change.svelte';
+	import Details from './Details.svelte';
+	import Dictation from './Dictation.svelte';
 	import Fix from './Fix.svelte';
 	import Gap from './Gap.svelte';
 	import Guess from './Guess.svelte';
-	import type { KindProps, Languages } from './kinds.ts';
+	import type { Hear, KindProps, Languages } from './kinds.ts';
+	import Missing from './Missing.svelte';
 	import Pair from './Pair.svelte';
+	import Question from './Question.svelte';
 	import Reply from './Reply.svelte';
 	import Say from './Say.svelte';
+	import Spot from './Spot.svelte';
 
 	type Props = {
 		exercise: Shown;
@@ -26,11 +36,15 @@
 		error?: string;
 		/** Where it goes on. */
 		next: { href: string; name: string; onclick?: (event: MouseEvent) => void };
+		/** The address of an action, when the page has something else in its address. */
+		to?: (action: string) => string;
+		/** Needed when it is about something to listen to. */
+		hear?: Hear;
 	};
-	let { exercise, mode, languages, error, next }: Props = $props();
+	let { exercise, mode, languages, error, next, hear, to = (action) => `?/${action}` }: Props = $props();
 
 	/** The component of a kind only ever gets exercises of that kind. */
-	const COMPONENTS: Partial<Record<ExerciseKind, unknown>> = {
+	const COMPONENTS: Record<ExerciseKind, unknown> = {
 		gap: Gap,
 		build: Build,
 		reply: Reply,
@@ -38,9 +52,16 @@
 		change: Change,
 		say: Say,
 		guess: Guess,
-		pair: Pair
+		pair: Pair,
+		question: Question,
+		missing: Missing,
+		dictation: Dictation,
+		details: Details,
+		spot: Spot
 	};
-	const NAMES = new Map<ExerciseKind, string>(PRACTICE_KINDS.map(({ kind, name }) => [kind, name]));
+	const NAMES = new Map<ExerciseKind, string>(
+		[...PRACTICE_KINDS, ...LISTENING_KINDS].map(({ kind, name }) => [kind, name])
+	).set('question', 'Question');
 
 	const done = $derived(exercise.result ? exercise : null);
 	const asked = $derived(exercise.result ? hideAnswer(exercise.exercise, mode) : exercise.asked);
@@ -99,7 +120,7 @@
 		const lists = [...form.querySelectorAll('fieldset')];
 		const open = lists.find((list) => !list.querySelector(':checked'));
 		if (parts.length && open) return open.querySelector<HTMLElement>('[data-key]')?.focus();
-		form.querySelector<HTMLElement>('input:not([type="hidden"]), [data-key]')?.focus();
+		form.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, [data-key]')?.focus();
 	}
 </script>
 
@@ -108,10 +129,10 @@
 <div class="exercise" bind:this={box}>
 	{#key exercise.number}
 		<h2 tabindex="-1">{name}</h2>
-		<Form action="?/answer">
+		<Form action={to('answer')}>
 			{#snippet children(pending)}
 				<input type="hidden" name="number" value={exercise.number} />
-				<div class="question"><Kind {asked} {done} {languages} /></div>
+				<div class="question"><Kind {asked} {done} {languages} {hear} /></div>
 				{#if !done}
 					{#if error}<p class="error" role="alert">{error}</p>{/if}
 					<div class="bar">
@@ -122,7 +143,7 @@
 									<b lang={languages.learning}>{exercise.hint}</b>
 								</p>
 							{:else if canHelp}
-								<button class="link" formaction="?/hint">Hint</button>
+								<button class="link" formaction={to('hint')}>Hint</button>
 							{/if}
 							<button class="link" name="skip" value="1">I don’t know</button>
 						</div>
@@ -150,7 +171,7 @@
 	{#if done}
 		<div class="bar">
 			{#if done.canDispute}
-				<Form action="?/dispute">
+				<Form action={to('dispute')}>
 					{#snippet children(pending)}
 						<input type="hidden" name="number" value={exercise.number} />
 						<button class="link">{pending ? 'Looking again…' : 'Mine is right too'}</button>
@@ -163,12 +184,13 @@
 </div>
 
 <style>
-	/* As high as the page and without the space below it, so that the button stays where the thumb is. */
+	/* As high as the page and without the space below it, so that the button stays where the thumb is.
+	   `--dock` is what a page keeps at the bottom. */
 	.exercise {
 		display: flex;
 		flex-direction: column;
-		min-height: calc(100svh - 5.75rem - var(--tabs));
-		margin-bottom: -3rem;
+		min-height: calc(100svh - 5.75rem - var(--tabs) - var(--dock, 0rem));
+		margin-bottom: calc(-3rem + min(3rem, var(--dock, 0rem)));
 	}
 
 	.exercise > :global(form:first-of-type) {
@@ -210,7 +232,7 @@
 
 	/* Not behind the buttons when it is scrolled to. */
 	.outcome {
-		scroll-margin-bottom: 8rem;
+		scroll-margin-bottom: calc(8rem + var(--dock, 0rem));
 	}
 
 	.outcome:not(:empty) {
@@ -234,7 +256,7 @@
 	.bar {
 		position: sticky;
 		z-index: 1;
-		bottom: 0;
+		bottom: var(--dock, 0rem);
 		display: grid;
 		gap: 0.35rem;
 		margin-top: auto;

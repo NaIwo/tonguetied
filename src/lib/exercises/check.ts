@@ -17,6 +17,9 @@ export type Checked = {
 	reason: string;
 };
 
+/** A word without the marks around it, such as a comma or "¿". */
+export const CORE = /[\p{L}\p{N}](?:.*[\p{L}\p{N}])?/u;
+
 export const ANSWER_MAX = 1000;
 
 const PARTS_MAX = 30;
@@ -123,7 +126,7 @@ function partsOf(exercise: Exercise, answer: string, rules: Rules): Part[] {
 		case 'missing': {
 			const given = lines(answer);
 			return exercise.gaps.map((gap, index) =>
-				partFor(given[index], exercise.words[gap] ?? '', rules, exercise.options)
+				partFor(given[index], CORE.exec(exercise.words[gap] ?? '')?.[0] ?? '', rules, exercise.options)
 			);
 		}
 		case 'spot': {

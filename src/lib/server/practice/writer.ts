@@ -258,8 +258,11 @@ const VERDICT_SCHEMA = {
 };
 const WHY_MAX = 300;
 
-/** Looks again at an answer that was wrong. Returns null if there is nothing to look at. */
-export async function judgeAnswer(learner: Learner, round: Round, number: number) {
+/**
+ * Looks again at an answer that was wrong. Returns null if there is nothing to look at. `heard` is
+ * the script, if it is about a recording.
+ */
+export async function judgeAnswer(learner: Learner, round: Round, number: number, heard = '') {
 	const disputed = await findDisputed(round, number);
 	if (!disputed) return null;
 	const { exercise, answer } = disputed;
@@ -269,7 +272,7 @@ export async function judgeAnswer(learner: Learner, round: Round, number: number
 		model: learner.helperModel,
 		effort: 'low',
 		system: verdictPrompt(learner),
-		prompt: `[The exercise]\n${describeExercise(exercise)}\n\n[The learner's answer]\n${
+		prompt: `${heard && `[What they have listened to]\n${heard}\n\n`}[The exercise]\n${describeExercise(exercise)}\n\n[The learner's answer]\n${
 			exercise.kind === 'fix' ? answer.split('\n')[1] : answer
 		}`,
 		schema: VERDICT_SCHEMA

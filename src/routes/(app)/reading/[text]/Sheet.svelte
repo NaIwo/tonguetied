@@ -4,6 +4,7 @@
 	import type { ComponentProps } from 'svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Speak from '#lib/components/Speak.svelte';
 	import {
 		NOTE_NAMES,
 		QUESTION_MAX,
@@ -100,7 +101,10 @@
 	<div class="top">
 		<div class="head" aria-live="polite">
 			{#if gloss}
-				<p class="term" {lang} dir="auto" tabindex="-1" data-head>{gloss.base}</p>
+				<div class="said">
+					<p class="term" {lang} dir="auto" tabindex="-1" data-head>{gloss.base}</p>
+					<Speak text={gloss.base} language={lang} />
+				</div>
 				<p lang={native} dir="auto">{gloss.meaning}</p>
 				{#if gloss.note || isOtherForm}
 					<p class="form">
@@ -110,9 +114,12 @@
 					</p>
 				{/if}
 			{:else}
-				<p class={quote.length > 40 ? 'passage' : 'term'} {lang} dir="auto" tabindex="-1" data-head>
-					{quote}
-				</p>
+				<div class="said">
+					<p class={quote.length > 40 ? 'passage' : 'term'} {lang} dir="auto" tabindex="-1" data-head>
+						{quote}
+					</p>
+					<Speak text={quote} language={lang} />
+				</div>
 				{#if looking}
 					<p class="muted">Looking it up…</p>
 				{:else if lookError}
@@ -295,6 +302,17 @@
 
 	.term {
 		font: 650 1.4rem / 1.3 var(--display);
+	}
+
+	.said {
+		display: flex;
+		align-items: start;
+		gap: 0.25rem;
+	}
+
+	/* As high as the button, but only one line of it. */
+	.said :global(button) {
+		margin-block: -0.45rem;
 	}
 
 	.passage {

@@ -120,6 +120,7 @@
 						design={data.design}
 						lang={data.lang}
 						native={data.native}
+						speak
 					/>
 				</div>
 			{/key}

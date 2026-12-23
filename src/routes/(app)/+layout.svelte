@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { afterNavigate, beforeNavigate, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import { FULL_SCREEN, MODES } from '#lib/modes.ts';
+	import { player } from '#lib/voice.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -18,6 +20,16 @@
 	$effect(() => {
 		const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
 		document.cookie = `tz=${zone}; path=/; max-age=31536000; samesite=lax`;
+	});
+
+	$effect(() => player.setUp(data.voice));
+	$effect(() => player.watchBrowser());
+	beforeNavigate(({ from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) player.stop();
+	});
+	// The voices take longer to start than the app.
+	afterNavigate(({ type }) => {
+		if (type !== 'enter' && !data.voice.isUp) void invalidate('app:voice');
 	});
 
 	let content: HTMLElement;

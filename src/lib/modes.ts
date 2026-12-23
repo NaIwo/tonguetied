@@ -22,8 +22,8 @@ export const MODES: Mode[] = [
 /** Pages that fill a phone, so that the menu makes room for them. Their own way back stays. */
 export const FULL_SCREEN = [
 	'/lessons/[lesson]',
-	'/practice/[round]',
 	'/listening/[clip]',
+	'/practice/[round]',
 	'/reading/[text]',
 	'/words/review'
 ];

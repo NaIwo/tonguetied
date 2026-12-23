@@ -1,0 +1,63 @@
+// Text that is read aloud: what can be, how it is cut, and where its sound is.
+import type { Voice } from './listening.ts';
+
+/** One line to read aloud. The same text always sounds the same, so its sound is kept. */
+export type Spoken = {
+	text: string;
+	/** The code of its language, such as "es". */
+	language: string;
+	/** A woman if left out. */
+	voice?: Voice;
+};
+
+/** The languages the voices in `voice/` can speak well enough. */
+export const SPOKEN_LANGUAGES = ['en', 'es', 'de', 'fr', 'it'];
+
+/** How fast it is played, in percent. The voices themselves always speak at the same speed. */
+export const SPEEDS = [60, 80, 100, 120] as const;
+export type Speed = (typeof SPEEDS)[number];
+export const isSpeed = (value: number): value is Speed => SPEEDS.some((speed) => speed === value);
+/** "0.8×" */
+export const speedName = (speed: number) => `${speed / 100}×`;
+
+/** The longest line. Longer text has to be cut, see `linesOf`. */
+export const SPEECH_MAX = 600;
+
+/** A text as it goes to a voice: without what is only for the eye. Empty if nothing is left to say. */
+export function speakable(text: string) {
+	const plain = text
+		.normalize('NFC')
+		.replace(/\p{Cf}+/gu, '')
+		.replace(/[\p{Cc}\p{Cs}\p{Extended_Pictographic}*_`#<>|~[\]{}\\]+/gu, ' ')
+		// Two forms of a word, such as "el/la".
+		.replace(/\s*[/·•]\s*/g, ', ')
+		.replace(/\s+/g, ' ')
+		.trim();
+	return /[\p{L}\p{N}]/u.test(plain) ? plain : '';
+}
+
+/** Where the sound of a line is. */
+export const addressOf = ({ text, language, voice = 'woman' }: Spoken) =>
+	`/voice/${language}/${voice}?${new URLSearchParams({ text })}`;
+
+/** Long enough to sound like one thought, short enough not to wait long for the first one. */
+const LINE_LENGTH = 220;
+
+/** Cuts a longer text into lines between its sentences. */
+export function linesOf(text: string, language: string): string[] {
+	const lines: string[] = [];
+	const add = (part: string) => {
+		const last = lines.at(-1);
+		if (last !== undefined && last.length + part.length <= LINE_LENGTH) lines[lines.length - 1] += part;
+		else lines.push(part);
+	};
+	for (const paragraph of text.split(/\n+/)) {
+		const sentences = new Intl.Segmenter(language, { granularity: 'sentence' }).segment(paragraph);
+		for (const { segment } of sentences) {
+			if (segment.length <= SPEECH_MAX) add(segment);
+			else for (const part of segment.match(/.{1,200}(?:\s|$)|.{1,200}/gsu) ?? []) add(part);
+		}
+		add(' ');
+	}
+	return lines.map((line) => line.replace(/\s+/g, ' ').trim()).filter((line) => /[\p{L}\p{N}]/u.test(line));
+}

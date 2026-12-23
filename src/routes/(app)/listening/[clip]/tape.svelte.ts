@@ -1,0 +1,109 @@
+// Plays a recording line by line, with the one player of the app. It can start while the last lines
+// are still being written.
+import { SPEEDS, type Spoken } from '#lib/speech.ts';
+import { player } from '#lib/voice.svelte.ts';
+
+/** Within this time of its beginning, going back means the line before. In milliseconds. */
+const JUST_STARTED = 1500;
+
+export class Tape {
+	/** Always the same array, as the player looks into it for the next line. */
+	#lines: Spoken[] = [];
+	/** The one line that is heard on its own. */
+	#single: Spoken[] = [];
+	#startedAt = 0;
+	#isComplete = false;
+	/** Whether the whole of it was playing a moment ago. */
+	#wasOn = false;
+
+	length = $state(0);
+	/** The line that is on, or was last; it goes on from here. */
+	at = $state(0);
+	/** It has come to the end of what is written so far, and goes on as soon as there is more. */
+	#isAhead = $state(false);
+	/** One voice of the browser for everybody. */
+	#isStandIn = $state(false);
+
+	readonly #isWhole = $derived(player.lines === this.#lines);
+	readonly #isOurs = $derived(this.#isWhole || (player.lines.length > 0 && player.lines === this.#single));
+	readonly state = $derived(this.#isAhead ? 'waiting' : this.#isOurs ? player.state : 'idle');
+	readonly isOn = $derived(this.state === 'playing' || this.state === 'waiting');
+	/** The line one hears now, or -1. */
+	readonly current = $derived(this.isOn || this.state === 'paused' ? this.at : -1);
+
+	/** Tells it what is written by now. */
+	fill(lines: Spoken[], isComplete: boolean) {
+		this.#isComplete = isComplete;
+		for (const line of lines.slice(this.#lines.length)) this.#lines.push(this.#voiced(line));
+		this.length = this.#lines.length;
+		if (!this.#isAhead) return;
+		if (this.at + 1 < this.length) this.#play(this.at + 1);
+		else if (isComplete) this.#isAhead = false;
+	}
+
+	/** Keeps up with the player. Call it in an effect. */
+	follow() {
+		if (this.#isWhole && player.index >= 0) {
+			if (player.index !== this.at) this.#startedAt = Date.now();
+			this.at = player.index;
+			this.#wasOn = true;
+		} else if (this.#wasOn && player.state === 'idle') {
+			this.#wasOn = false;
+			// Only the end of the last line leaves it like this.
+			if (this.at < this.length - 1) return;
+			if (this.#isComplete) this.at = 0;
+			else this.#isAhead = true;
+		}
+	}
+
+	/** The browser has one voice, so two people sound the same. */
+	useStandIn() {
+		this.#isStandIn = true;
+		this.#lines.splice(0, Infinity, ...this.#lines.map((line) => this.#voiced(line)));
+		this.#play(this.at);
+	}
+	#voiced(line: Spoken): Spoken {
+		return this.#isStandIn ? { ...line, voice: 'woman' } : line;
+	}
+
+	#play(index: number) {
+		this.#isAhead = false;
+		this.at = index;
+		this.#startedAt = Date.now();
+		player.play(this.#lines, index);
+	}
+
+	toggle() {
+		if (this.#isAhead) this.#isAhead = false;
+		else if (this.isOn) player.pause();
+		else if (this.state === 'paused') player.resume();
+		else this.#play(this.at);
+	}
+	back() {
+		const isNew = Date.now() - this.#startedAt < JUST_STARTED || !this.isOn;
+		this.#play(Math.max(0, this.at - (isNew ? 1 : 0)));
+	}
+	forward() {
+		if (this.at + 1 < this.length) this.#play(this.at + 1);
+	}
+	/** Plays one line and stops. */
+	hear(index: number) {
+		const line = this.#lines[index];
+		if (!line) return;
+		if (this.isHearing(index)) return player.stop();
+		this.#isAhead = this.#wasOn = false;
+		this.at = index;
+		this.#single = [line];
+		player.play(this.#single);
+	}
+	/** Whether this line is being heard on its own. */
+	isHearing(index: number) {
+		return this.isOn && !this.#isWhole && this.at === index;
+	}
+
+	/** One step slower, and from the slowest back to the speed they like best. */
+	slow(usual: number) {
+		const slower = SPEEDS.filter((speed) => speed < player.speed).at(-1);
+		player.speed = slower ?? usual;
+	}
+}

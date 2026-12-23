@@ -1,5 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { CardDesign } from '../card-designs.ts';
+import type { Speed } from '../speech.ts';
 import { usernameKey } from '../validation.ts';
 import { db } from './db.ts';
 import type { Level } from '../levels.ts';
@@ -75,6 +76,14 @@ export const setInterests = (id: string, interests: string) =>
 
 export const setTeacherStyle = (id: string, teacherStyle: TeacherStyle) =>
 	db.update(users).set({ teacherStyle }).where(eq(users.id, id));
+
+export async function getListeningSpeed(id: string) {
+	const [user] = await db.select({ speed: users.listeningSpeed }).from(users).where(eq(users.id, id));
+	return user?.speed ?? 100;
+}
+
+export const setListeningSpeed = (id: string, listeningSpeed: Speed) =>
+	db.update(users).set({ listeningSpeed }).where(eq(users.id, id));
 
 export type WordSettings = Pick<
 	typeof users.$inferSelect,

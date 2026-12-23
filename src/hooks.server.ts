@@ -11,10 +11,13 @@ import {
 } from '#lib/server/session.ts';
 import { uploadMax } from '#lib/server/uploads.ts';
 import { keepUsage } from '#lib/server/usage.ts';
+import { isVoiceUp } from '#lib/server/voice/voice.ts';
 
 export const init: ServerInit = async () => {
 	await migrate();
 	keepUsage();
+	// The answer is there when the first page needs it.
+	isVoiceUp();
 	// Open database connections would otherwise keep the process alive until it is killed.
 	process.on('sveltekit:shutdown', closeDb);
 	// Replies in progress keep pages connected, and the server waits for those before it stops.
@@ -71,7 +74,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	response.headers.set('X-Frame-Options', 'DENY');
 	response.headers.set('Referrer-Policy', 'same-origin');
 	response.headers.set('Permissions-Policy', 'camera=(), geolocation=(), microphone=()');
-	// Pages depend on who is signed in, so nothing may keep a copy.
-	response.headers.set('Cache-Control', 'no-store');
+	// Pages depend on who is signed in, so nothing may keep a copy. Only sounds are always the same.
+	if (response.headers.get('Content-Type') !== 'audio/mpeg')
+		response.headers.set('Cache-Control', 'no-store');
 	return response;
 };

@@ -1,5 +1,17 @@
+import type { LISTENING_KINDS } from './exercises/types.ts';
+
 export const CLIP_FORMS = ['conversation', 'message', 'announcement', 'story', 'interview'] as const;
 export type ClipForm = (typeof CLIP_FORMS)[number];
+export const FORM_NAMES: Record<ClipForm, string> = {
+	conversation: 'Conversation',
+	message: 'Voice message',
+	announcement: 'Announcement',
+	story: 'Story',
+	interview: 'Interview'
+};
+
+/** One kind of exercises for a whole recording, or none at all. */
+export type ClipKind = (typeof LISTENING_KINDS)[number]['kind'] | 'none';
 
 export type Line = {
 	/** Who says it, as written in the script. The same name has the same voice. */

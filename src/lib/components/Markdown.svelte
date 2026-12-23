@@ -3,6 +3,7 @@
 	// in it can run; links and images come out as plain text.
 	import { lexer, type Token, type Tokens } from 'marked';
 	import { settled } from '#lib/live-markdown.ts';
+	import Speak from './Speak.svelte';
 
 	type Props = {
 		text: string;
@@ -19,6 +20,14 @@
 	);
 
 	const childrenOf = (token: Token): Token[] => ('tokens' in token && token.tokens) || [];
+
+	/** Only the words, without any marks. */
+	const plain = (token: Token): string =>
+		childrenOf(token).length
+			? childrenOf(token).map(plain).join('')
+			: 'text' in token
+				? String(token.text)
+				: token.raw;
 
 	/** The lines of a quote: each is an example, usually a phrase in bold and its translation. */
 	function linesOf(quote: Token) {
@@ -73,6 +82,9 @@
 			<li>
 				{#if phrase}<strong lang={boldLang}>{@render inline(childrenOf(phrase))}</strong>{/if}
 				{#if rest.length}<span>{@render inline(rest)}</span>{/if}
+				{#if phrase && boldLang && !live}
+					<div class="speak"><Speak text={plain(phrase)} language={boldLang} /></div>
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -178,8 +190,18 @@
 	}
 
 	.examples li {
+		position: relative;
 		display: grid;
 		padding-block: 0.6rem;
+	}
+
+	.examples li:has(.speak > :global(*)) {
+		padding-inline-end: 2.5rem;
+	}
+
+	.speak {
+		position: absolute;
+		inset: 0.45rem -0.6rem auto auto;
 	}
 
 	.examples li + li {
