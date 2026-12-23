@@ -178,6 +178,8 @@ function writeWords() {
 			.map((term) => word(term))
 	]);
 }
+/** What people say instead, with some that are of no use. */
+const MIX_UPS: Record<string, string> = { perro: '**pero**, perro, перо, un pero', guitarra: 'guitara', rojo: 'roco' };
 /** These mean the same everywhere. */
 const USUAL = ['la manzana', 'el gato'];
 /** What it knows, in an order that is a little wrong. */
@@ -372,6 +374,14 @@ if (schema.includes('"greeting"')) {
 } else if (system.includes('read a text in')) {
 	const kind = /They want ([a-z ]+)|They ask/.exec(system)?.[1] ?? 'question';
 	write([`**${kind}** `, prompt.includes('[debug]') ? prompt : '> **mira bien** look well']);
+} else if (system.includes('how it comes out when they get a sound of it wrong')) {
+	const lines = [...prompt.matchAll(/^(\d+)\. (.+)$/gm)].filter(([, , word]) => word !== 'xyzzy');
+	write([
+		'Here they are:\n',
+		// Thinks better of it.
+		...(prompt.includes('perro') ? ['1 | tos | Cough.\n', '1 | | …\n'] : []),
+		...lines.map(([, number, word = '']) => `${number} | ${MIX_UPS[word] ? `${MIX_UPS[word]} | Roll the **r** of **${word}**.` : '|'}\n`)
+	]);
 } else if (system.includes('Tell them how to say it')) {
 	write([`Roll your tongue in **${/Word: (.*)/.exec(prompt)?.[1]}**.`]);
 } else if (system.includes('on the side of a lesson')) {

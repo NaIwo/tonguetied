@@ -1,10 +1,12 @@
 // What there is to say aloud in a round: words they have trouble with, pairs of words that differ in
-// one sound, and words and sentences they are learning anyway. All of it is made here, for nothing.
+// one sound, and words and sentences they are learning anyway. All of it is made here, for nothing. Only
+// what the words are mixed up with is asked for, which nobody waits for.
 import type { Cookies } from '@sveltejs/kit';
 import { shuffled } from '../../exercises/ask.ts';
 import { isSame, withoutArticle } from '../../exercises/compare.ts';
 import type { Aloud, Exercise } from '../../exercises/types.ts';
 import { canJudge } from '../ear/judge.ts';
+import { prepareMixUps } from '../ear/mix-ups.ts';
 import { pairsFor, type SoundPair } from '../ear/pairs.ts';
 import {
 	countDueWords,
@@ -131,7 +133,9 @@ export async function aloudExercises(
 	const corrected = mistakes.flatMap(({ isFromLesson, right }) => (isFromLesson ? right : []));
 	const languages = { language: learning.code, native: native.code };
 	const material = { hard, words, corrected, recent, isOnlyDue, ...languages };
-	return planAloud(isOnlyDue ? Math.max(count, DUE_MAX) : count, material);
+	const plan = planAloud(isOnlyDue ? Math.max(count, DUE_MAX) : count, material);
+	await prepareMixUps(learner, plan.map(({ text }) => text));
+	return plan;
 }
 
 /**

@@ -272,7 +272,7 @@ const HOUR = 60 * 60_000;
 const COMES_BACK = [16 * HOUR, 3 * 24 * HOUR, 8 * 24 * HOUR];
 const HARD_WORDS_SHOWN = 30;
 
-export type HardWord = Pick<typeof hardWords.$inferSelect, 'word' | 'said' | 'sounds' | 'step'> & {
+export type HardWord = Pick<typeof hardWords.$inferSelect, 'word' | 'said' | 'sounds' | 'like' | 'step'> & {
 	isDue: boolean;
 };
 export const keyOfWord = (word: string) => word.normalize('NFC').toLowerCase();
@@ -303,7 +303,8 @@ export async function rememberSaid(courseId: string, text: string | null, judgem
 		const place = and(eq(hardWords.courseId, courseId), eq(hardWords.word, word));
 		if (off) {
 			const sounds = off.sounds.filter(({ sure }) => sure);
-			const latest = { said: text ?? off.word, sounds, step: 0, dueAt: back(0), updatedAt: new Date(now) };
+			const heardAs = { sounds, like: off.like ?? null };
+			const latest = { said: text ?? off.word, ...heardAs, step: 0, dueAt: back(0), updatedAt: new Date(now) };
 			await db
 				.insert(hardWords)
 				.values({ courseId, word, ...latest })
@@ -328,7 +329,8 @@ const isHard = (courseId: string) =>
 export const listHardWords = (courseId: string): Promise<HardWord[]> =>
 	db
 		.select({
-			...{ word: hardWords.word, said: hardWords.said, sounds: hardWords.sounds, step: hardWords.step },
+			...{ word: hardWords.word, said: hardWords.said, sounds: hardWords.sounds, like: hardWords.like },
+			step: hardWords.step,
 			isDue: sql<boolean>`${hardWords.dueAt} <= now()`
 		})
 		.from(hardWords)
@@ -339,12 +341,24 @@ export const listHardWords = (courseId: string): Promise<HardWord[]> =>
 export async function findHardWord(courseId: string, word: string): Promise<HardWord | null> {
 	const [found] = await db
 		.select({
-			...{ word: hardWords.word, said: hardWords.said, sounds: hardWords.sounds, step: hardWords.step },
+			...{ word: hardWords.word, said: hardWords.said, sounds: hardWords.sounds, like: hardWords.like },
+			step: hardWords.step,
 			isDue: sql<boolean>`${hardWords.dueAt} <= now()`
 		})
 		.from(hardWords)
 		.where(and(isHard(courseId), eq(hardWords.word, keyOfWord(word))));
 	return found ?? null;
+}
+
+/** What they have said instead of words, until those stay right. The latest first. */
+export async function listSaidInstead(courseId: string) {
+	const rows = await db
+		.select({ word: hardWords.word, like: hardWords.like })
+		.from(hardWords)
+		.where(isHard(courseId))
+		.orderBy(desc(hardWords.updatedAt))
+		.limit(HARD_WORDS_SHOWN);
+	return rows.flatMap(({ word, like }) => (like ? { word, like } : []));
 }
 
 export const countDueWords = (courseId: string) =>

@@ -6,7 +6,7 @@
 	import { answerFrom, isOff, offIn, piecesOf, type Place } from '#lib/exercises/aloud.ts';
 	import { UNHEARD, type HeardWord, type Judgement } from '#lib/pronunciation.ts';
 	import type { Take } from '#lib/recorder.ts';
-	import { askTip, judgeTake, trust } from '#lib/say.svelte.ts';
+	import { askTip, judgeTake, prepareTake, trust } from '#lib/say.svelte.ts';
 	import type { Spoken } from '#lib/speech.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import Icon from './Icon.svelte';
@@ -66,6 +66,8 @@
 
 	/** By word, as they are asked for. */
 	let tips = $state<Record<string, { tip?: string; error?: string } | 'coming'>>({});
+
+	$effect(() => void prepareTake(text));
 
 	const forget = () => {
 		if (player.lines === own) player.stop();

@@ -25,6 +25,9 @@ async function post(address: string, fields: Record<string, string | string[] | 
 	return response;
 }
 
+/** They are about to say this, so whoever listens can find out what it is mixed up with. */
+export const prepareTake = (text: string) => post('/pronunciation/soon', { text }).catch(() => {});
+
 /** Whatever happens to the network, there is a judgement. */
 export const judgeTake = (text: string, recording: Blob): Promise<Judgement> =>
 	post('/pronunciation', { text, recording })

@@ -211,7 +211,7 @@ describe('something to say aloud', () => {
 	const aloudIn = async (id: string) => (await contentsOf(id)).filter(({ kind }) => kind === 'aloud').length;
 	const mixed = { about: '', kind: null, mode: 'choose' } as const;
 
-	it('is a round of its own, for which nobody asks Claude', async () => {
+	it('is a round of its own, for which nobody waits for Claude', async () => {
 		expect(await begin({ kind: 'aloud' })).toBeNull();
 		listens = true;
 		await setModels(sam.userId, 'crash', 'crash');

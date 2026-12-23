@@ -13,6 +13,7 @@ import {
 import { lettersOf } from './letters.ts';
 import { contrastOf } from './pairs.ts';
 import type { Recorded } from './recording.ts';
+import { placesIn, type Place } from './words.ts';
 
 export type AzureFailure =
 	/** Wrong, taken back, or from another region. */
@@ -34,8 +35,16 @@ export class AzureError extends Error {
 }
 export type Account = { key: string; region: AzureRegion };
 
-const LOCALES: Record<string, string> = { en: 'en-US', es: 'es-ES', de: 'de-DE', fr: 'fr-FR', it: 'it-IT' };
-/** Only here Azure says which sound it is about and what it heard instead. */
+/**
+ * All that Azure can judge, whether somebody can learn it here yet or not. One accent for each, as it says
+ * nothing about others. https://learn.microsoft.com/azure/ai-services/speech-service/language-support?tabs=pronunciation-assessment
+ */
+const LOCALES: Record<string, string> = {
+	...{ en: 'en-US', es: 'es-ES', de: 'de-DE', fr: 'fr-FR', it: 'it-IT', pt: 'pt-BR', nl: 'nl-NL', ca: 'ca-ES' },
+	...{ sv: 'sv-SE', nb: 'nb-NO', da: 'da-DK', fi: 'fi-FI', pl: 'pl-PL', ru: 'ru-RU', ar: 'ar-SA', hi: 'hi-IN' },
+	...{ ta: 'ta-IN', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR', vi: 'vi-VN', th: 'th-TH', ms: 'ms-MY' }
+};
+/** Only here Azure says in IPA which sound it is about, and what it heard instead. */
 const NAMES_SOUNDS = 'en-US';
 export const AZURE_LANGUAGES = Object.keys(LOCALES);
 
@@ -143,8 +152,8 @@ export async function assess(account: Account, { language, text, recording }: As
 	return readAnswer(answer, text, language);
 }
 
-/** How well each word fitted, for `weigh`. Kept in here, see above. */
-const fits = new WeakMap<HeardWord, number>();
+/** How well each word fitted, and the worst of its sounds. Kept in here, see above. */
+const fits = new WeakMap<HeardWord, { all: number; worst: number }>();
 /**
  * The other word has to have fitted so much better, of 100. Tried out with 170 recordings, 82 of them with
  * a mistake: it finds 38 instead of 11, and is wrong about 6 of 490 good words instead of 2.
@@ -152,16 +161,43 @@ const fits = new WeakMap<HeardWord, number>();
 const BETTER = { unsure: 3, fine: 7 };
 
 /**
+ * The places of the words about which `weigh` could still find something else, the one with the worst
+ * sound first. Nothing can fit better than a word that was nearly perfect, so asking would be in vain.
+ */
+export const inDoubt = (words: HeardWord[]) =>
+	words
+		.flatMap((word, index) => {
+			const fit = fits.get(word);
+			if (!fit || word.isMissing || word.verdict === 'off') return [];
+			if (word.verdict === 'fine' && fit.all + BETTER.fine >= 100) return [];
+			return { index, worst: fit.worst, isUnsure: word.verdict === 'unsure' };
+		})
+		.toSorted((a, b) => Number(b.isUnsure) - Number(a.isUnsure) || a.worst - b.worst)
+		.map(({ index }) => index);
+
+/** How well a part of the text fitted, if it was judged by itself. */
+function fitOf(judgement: Judgement, start: number, end: number) {
+	const words = judgement.kind === 'heard' ? judgement.words : [];
+	const inside = words.filter((word) => word.start < end && word.end > start);
+	const all = inside.map((word) => fits.get(word)?.all);
+	if (!inside.length || inside.some((word) => word.start < start || word.end > end)) return;
+	return all.every((fit) => fit !== undefined) ? Math.min(...all) : undefined;
+}
+
+/**
  * The same recording, held against another text in which one word is what they may have said instead.
  * Tells which of the two it was, if that is clear.
  */
 export function weigh(heard: HeardWord[], index: number, rival: string, other: Judgement): HeardWord[] {
-	const [mine, its] = [heard[index], other.kind === 'heard' ? other.words[index] : undefined];
-	const [fit, itsFit] = [mine && fits.get(mine), its && fits.get(its)];
-	if (!mine || mine.verdict === 'off' || fit === undefined || itsFit === undefined) return heard;
+	const mine = heard[index];
+	const known = mine && fits.get(mine);
+	if (!known || mine.verdict === 'off') return heard;
+	const fit = known.all;
+	const itsFit = fitOf(other, mine.start, mine.start + rival.length);
+	if (itsFit === undefined) return heard;
 	const change = (verdict: HeardWord['verdict'], more: Partial<HeardWord>) => {
 		const word = { ...mine, verdict, ...more };
-		fits.set(word, fit);
+		fits.set(word, known);
 		return heard.with(index, word);
 	};
 	if (itsFit > fit + BETTER[mine.verdict]) return change('off', { like: rival });
@@ -196,14 +232,14 @@ export function readAnswer(answer: string, text: string, language: string): Judg
 	const said = list(best?.Words).filter((word) => typeof word.Word === 'string');
 	if (status !== 'Success' || !said.length) throw new AzureError('down', 'no words in the answer', true);
 	const isNoisy = (numberOf(all.SNR) ?? Infinity) < NOISY;
-	const words = placed(text, said).map((word) => judged(word, isNoisy, language));
+	const words = placed(placesIn(text, language), said).map((word) => judged(word, isNoisy, language));
 	// They have said something else, and that is no matter of pronunciation.
 	if (words.filter(({ isMissing }) => isMissing).length * 2 > words.length)
 		return { kind: 'unheard', why: 'other' };
 	return { kind: 'heard', words };
 }
 
-type Placed = { word: string; start: number; end: number; said: Fields[] };
+type Placed = Place & { said: Fields[] };
 
 const charactersOf = (text: string) => [...text.normalize('NFC').toLowerCase().matchAll(/[\p{L}\p{N}]/gu)];
 
@@ -211,13 +247,8 @@ const charactersOf = (text: string) => [...text.normalize('NFC').toLowerCase().m
  * Finds the words of the text in the answer, which writes them in its own way and may cut them
  * elsewhere ("peut-être"). What is written very differently ("8:30") finds nothing.
  */
-function placed(text: string, said: Fields[]): Placed[] {
-	const words: Placed[] = [...text.matchAll(/\S+/g)].flatMap(({ 0: raw, index }) => {
-		const core = /[\p{L}\p{N}](?:.*[\p{L}\p{N}])?\p{M}*/u.exec(raw);
-		if (!core) return [];
-		const start = index + core.index;
-		return [{ word: core[0], start, end: start + core[0].length, said: [] }];
-	});
+function placed(places: Place[], said: Fields[]): Placed[] {
+	const words: Placed[] = places.map((place) => ({ ...place, said: [] }));
 	const ours = words.flatMap(({ word }, index) => charactersOf(word).map(([letter]) => ({ letter, index })));
 	const kept = said.filter((word) => assessed(word).ErrorType !== 'Insertion');
 	const theirs = kept.flatMap((word, index) =>
@@ -277,9 +308,11 @@ function soundsOf(word: Fields, offset: number): HeardSound[] {
 		if (score === null || score >= SOUND_DOUBT) return [];
 		const at = offset + index;
 		const expected = String(sound.Phoneme ?? '');
-		// In most languages Azure only knows that something is off, but not what.
-		if (!expected) return [{ at, sure: score < SOUND_OFF }];
-		const [likely] = list(NBestPhonemes).toSorted((a, b) => (numberOf(b.Score) ?? 0) - (numberOf(a.Score) ?? 0));
+		const all = list(NBestPhonemes);
+		// In most languages Azure only knows that something is off, but not what. In Chinese it names what
+		// should be there, in its own way, and never what was.
+		if (!expected || !all.length) return [{ at, sure: score < SOUND_OFF }];
+		const [likely] = all.toSorted((a, b) => (numberOf(b.Score) ?? 0) - (numberOf(a.Score) ?? 0));
 		const heard = String(likely?.Phoneme ?? '');
 		if (heard && isAccent(expected, heard)) return [];
 		const isNamed = heard && heard !== expected && (numberOf(likely?.Score) ?? 0) >= HEARD_FROM;
@@ -322,6 +355,10 @@ function judged({ word, start, end, said }: Placed, isNoisy: boolean, language: 
 		from: milliseconds(spoken[0]?.Offset),
 		to: milliseconds((numberOf(last?.Offset) ?? 0) + (numberOf(last?.Duration) ?? 0))
 	};
-	if (!isUnknown) fits.set(heard, Math.min(...scores.map((score) => score ?? 0)));
+	if (!isUnknown) {
+		const all = Math.min(...scores.map((score) => score ?? 0));
+		const every = spoken.flatMap((one) => list(one.Phonemes).map((sound) => numberOf(assessed(sound).AccuracyScore)));
+		fits.set(heard, { all, worst: Math.min(all, ...every.map((score) => score ?? all)) });
+	}
 	return heard;
 }

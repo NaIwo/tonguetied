@@ -335,6 +335,8 @@ export const hardWords = pgTable(
 		said: text().notNull(),
 		/** What was off then, as far as the judge knew. */
 		sounds: jsonb().$type<HeardSound[]>().notNull().default([]),
+		/** The word that it sounded like then, if that is known. */
+		like: text(),
 		times: integer().notNull().default(1),
 		/** How often it has been fine since, each time after a longer while. */
 		step: smallint().notNull().default(0),

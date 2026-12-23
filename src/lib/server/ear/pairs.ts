@@ -1,5 +1,5 @@
 // Pairs of words that differ in one sound only, for the sounds that people with another first language
-// mix up. The names are those of the contrasts that the judge on this computer looks at.
+// mix up. They are for practice, in the languages that have some; what any word is mixed up with, see mix-ups.ts.
 import type { HeardSound } from '../../pronunciation.ts';
 
 type Pairs = {

@@ -14,11 +14,17 @@ import { describeError } from '../log.ts';
 import { apiKeys, pronunciation, purchases } from '../schema.ts';
 import { seal, unseal } from '../secrets.ts';
 import { add, DAY } from '../voice/costs.ts';
-import { assess, AZURE_LANGUAGES, AzureError, tryAccount, weigh, type Account } from './azure.ts';
+import { assess, AZURE_LANGUAGES, AzureError, tryAccount } from './azure.ts';
 import { readRecording, type Recorded } from './recording.ts';
-import { rivalsOf } from './rivals.ts';
+import { askAgain, NO_MIX_UPS, rivalsOf, type MixUps } from './rivals.ts';
 
-type Asked = { language: string; text: string; recording: Recorded };
+type Asked = {
+	language: string;
+	text: string;
+	recording: Recorded;
+	/** What the words are mixed up with. Asked for as late as possible, as it may only just be found out. */
+	mixUps?: (() => Promise<MixUps>) | undefined;
+};
 
 const PROVIDER = 'azure';
 const placeOf = (userId: string) => ({ userId, purpose: PROVIDER });
@@ -140,26 +146,6 @@ const note = (userId: string, problem: PronunciationProblem | null) =>
 		.set({ problem })
 		.where(and(eq(pronunciation.userId, userId), sql`${pronunciation.problem} is distinct from ${problem}`));
 
-/** Whether it was rather one of the words that it is mixed up with. What was heard first always stands. */
-async function askAgain(userId: string, account: Account, asked: Asked, first: Judgement): Promise<Judgement> {
-	if (first.kind !== 'heard') return first;
-	let { words } = first;
-	for (const { index, word, text } of rivalsOf(asked.language, asked.text, words)) {
-		// What was found out about it stands.
-		if (words[index]?.verdict === 'off') continue;
-		if (!(await reserve(userId, asked.recording.seconds))) break;
-		try {
-			words = weigh(words, index, word, await assess(account, { ...asked, text }));
-		} catch (error) {
-			if (!(error instanceof AzureError)) throw error;
-			console.error(error.message);
-			if (!error.mayBePaid) await add(db, userId, purchaseOf(asked.recording.seconds), -1);
-			break;
-		}
-	}
-	return { kind: 'heard', words };
-}
-
 async function askAzure(userId: string, { azure, problem }: Pronunciation, asked: Asked): Promise<Judgement> {
 	if (!azure?.key || problem === 'key') return { kind: 'unheard', why: 'key' };
 	const rest = resting.get(userId);
@@ -167,10 +153,26 @@ async function askAzure(userId: string, { azure, problem }: Pronunciation, asked
 	resting.delete(userId);
 	const { seconds } = asked.recording;
 	if (!(await reserve(userId, seconds))) return { kind: 'unheard', why: 'limit' };
+	const account = { key: azure.key, region: azure.region };
+	/** Whatever happens then, what was heard first stands. */
+	const listenAgain = async (text: string) => {
+		if (!(await reserve(userId, seconds))) return null;
+		try {
+			return await assess(account, { ...asked, text });
+		} catch (error) {
+			if (!(error instanceof AzureError)) throw error;
+			console.error(error.message);
+			if (!error.mayBePaid) await add(db, userId, purchaseOf(seconds), -1);
+			return null;
+		}
+	};
 	try {
-		const judgement = await assess({ key: azure.key, region: azure.region }, asked);
+		const judgement = await assess(account, asked);
 		if (problem) await note(userId, null);
-		return await askAgain(userId, { key: azure.key, region: azure.region }, asked, judgement);
+		if (judgement.kind !== 'heard') return judgement;
+		const mixUps = (await asked.mixUps?.()) ?? NO_MIX_UPS;
+		const rivals = rivalsOf(asked.language, asked.text, judgement.words, mixUps);
+		return { kind: 'heard', words: await askAgain(judgement.words, rivals, listenAgain) };
 	} catch (error) {
 		if (!(error instanceof AzureError)) throw error;
 		console.error(error.message);
@@ -187,16 +189,15 @@ async function askAzure(userId: string, { azure, problem }: Pronunciation, asked
 /** Listens to a recording, as `recorder.ts` makes them, of somebody saying a text. */
 export async function judge(
 	userId: string,
-	{ language, text, recording: bytes }: { language: string; text: string; recording: Uint8Array }
+	{ recording: bytes, ...said }: Omit<Asked, 'recording'> & { recording: Uint8Array }
 ): Promise<Judgement> {
 	const recording = readRecording(bytes);
 	if (recording === 'short' || recording === 'quiet') return { kind: 'unheard', why: recording };
-	if (!recording || text.length > SAID_MAX || !/\p{L}/u.test(text)) return { kind: 'unheard', why: 'other' };
+	if (!recording || said.text.length > SAID_MAX || !/\p{L}/u.test(said.text)) return { kind: 'unheard', why: 'other' };
 	try {
 		const settings = await getPronunciation(userId);
-		const asked = { language, text, recording };
-		if (settings.judge === 'azure' && AZURE_LANGUAGES.includes(language))
-			return await askAzure(userId, settings, asked);
+		if (settings.judge === 'azure' && AZURE_LANGUAGES.includes(said.language))
+			return await askAzure(userId, settings, { ...said, recording });
 	} catch (error) {
 		console.error(`Pronunciation: ${describeError(error)}`);
 	}
