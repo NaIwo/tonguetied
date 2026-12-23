@@ -1,7 +1,7 @@
 import type { Level } from '../../levels.ts';
 import { explainedIn, type Learner } from '../learner.ts';
 import type { Guidance } from '../path.ts';
-import { notTheOwner } from '../teacher/prompts.ts';
+import { NO_OWNER, notTheOwner } from '../teacher/prompts.ts';
 
 /** How an entry of the vocabulary looks, whatever it is written for. */
 function entryRules(learner: Learner) {
@@ -18,6 +18,7 @@ function entryRules(learner: Learner) {
 "exampleMeaning": that sentence in natural ${N}.
 "note": what usually goes wrong with this word, at most 15 words in ${N}, and only if there is something: an irregular form, a plural or gender nobody would guess, a preposition it takes, a false friend of a ${N} word. Otherwise "", also when it would only repeat the article or the meaning. Only what you are certain of.
 "related": words from the learner's vocabulary or from your own list that are worth seeing next to this one, at most three, each as {"term": the word exactly as it is listed, "how": "family" for the same root, "similar" if one could take the place of the other in a sentence, "opposite", or "confusable" if they look or sound almost the same}. Being about the same topic is not enough. Usually [].
+"other": what else the word, written without its article, stands for in everyday texts, at most four words of English: another meaning that would need another ${N} word, another word, or a form of another word. For the "match" of two teams it is "for lighting a fire". "none" if there is nothing, or only what is rare, technical, regional or a figure of speech.
 
 Every ${L} word has to exist, be spelled with all its accents and be in use today. Check gender, forms and translations before you write them down. Use the standard variety, and no vulgar words unless they are asked for.
 
@@ -53,7 +54,7 @@ export function proposalRequest(
 	topic: string,
 	count: number,
 	given: {
-		has: string[];
+		has: { terms: string[]; isAll: boolean };
 		uses: string[];
 		rejected: string[];
 		topics: string[];
@@ -65,7 +66,7 @@ export function proposalRequest(
 	return [
 		`[About the learner]\n${given.about}`,
 		list('Their topics', given.topics),
-		list('Words they have', given.has),
+		list(given.has.isAll ? 'Words they have' : 'Some of the words they have', given.has.terms),
 		list('Words they already use on their own', given.uses),
 		given.rejected.length && list('You have just written these; choose others', given.rejected),
 		`[Topic the learner asks for]\n${topic}`,
@@ -90,7 +91,7 @@ export function completionPrompt(learner: Learner) {
 
 ${entryRules(learner)}
 
-${notTheOwner(learner)}`;
+${NO_OWNER}`;
 }
 
 export function completionRequest(

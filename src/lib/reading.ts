@@ -102,9 +102,11 @@ export class Glossary {
 	find(start: number, text: string) {
 		const end = start + text.length;
 		const covers = (gloss: Gloss) => gloss.start <= start && gloss.start + gloss.text.length >= end;
-		// Of a word and an expression it is part of, the expression says more.
+		// Of a word and an expression it is part of, the expression says more. What was said last was
+		// said about this very place.
 		const here = this.#glosses
 			.filter(covers)
+			.reverse()
 			.sort((one, other) => other.text.length - one.text.length)[0];
 		const known = here ?? this.#byText.get(same(text));
 		if (known || !APOSTROPHE.test(text)) return known ?? null;

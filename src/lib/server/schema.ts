@@ -687,3 +687,21 @@ export const purchases = pgTable(
 	},
 	(table) => [primaryKey({ columns: [table.userId, table.day, table.purpose, table.model] })]
 );
+
+/** What Claude has answered, so that the same is not asked twice. See `answers.ts`. */
+export const answers = pgTable(
+	'answers',
+	{
+		/** Made of the question and everything else the answer depends on. */
+		key: text().primaryKey(),
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		answer: jsonb().notNull(),
+		/** Right to about a day. */
+		usedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+		/** For what does not stay true, such as something from the web. */
+		expiresAt: timestamp({ withTimezone: true })
+	},
+	(table) => [index().on(table.usedAt), index().on(table.courseId)]
+);

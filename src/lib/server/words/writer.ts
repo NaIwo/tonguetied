@@ -2,8 +2,10 @@
 // here runs as a job, like in teacher.ts.
 import { and, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
+import { inTurn } from '../answers.ts';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
 import { db } from '../db.ts';
+import { questionsOf, recallEntries, rememberEntries, rememberProposed } from '../dictionary.ts';
 import { currentJob, hasJustFailed, startJob } from '../jobs.ts';
 import { describeLearner, learnerOfCourse, type Learner } from '../learner.ts';
 import { claudeLimit } from '../limits.ts';
@@ -27,7 +29,8 @@ import {
 	indexWords,
 	listDrafts,
 	listRelatives,
-	listTerms,
+	listKnown,
+	TOPICS_SHOWN,
 	listTopics,
 	makeCards,
 	WordIndex,
@@ -41,9 +44,8 @@ export const topicsJob = (courseId: string) => `topics:${courseId}`;
 /** What a job tells the page while words are being written. */
 export type WordsSoFar = { topic: string; count: number; words: { term: string; meaning: string }[] };
 
-/** Claude can take in thousands of words, but not without end. All of them are checked here. */
-const TERMS_SHOWN = 2000;
-const TOPICS_SHOWN = 40;
+/** Every one is paid for with every question. All of them are checked here. */
+const TERMS_SHOWN = 300;
 const ROUNDS = 3;
 
 /** Words the learner has used at least twice in lessons. */
@@ -72,9 +74,9 @@ async function propose(
 	report: (progress: WordsSoFar) => void
 ) {
 	const { courseId, learning } = learner;
-	const [taken, terms, topics, uses, about] = await Promise.all([
+	const [taken, has, topics, uses, about] = await Promise.all([
 		indexWords(courseId),
-		listTerms(courseId, TERMS_SHOWN),
+		listKnown(courseId, `${topic} ${unit?.title ?? ''}`, TERMS_SHOWN),
 		listTopics(courseId, TOPICS_SHOWN),
 		wordsUsed(courseId),
 		describeLearner(learner)
@@ -112,8 +114,9 @@ async function propose(
 			effort: 'low',
 			once: true,
 			system: proposalPrompt(learner),
-			prompt: proposalRequest(topic, missing, {
-				has: terms.map(({ term }) => term),
+			// Some will be among the words it has not been shown.
+			prompt: proposalRequest(topic, has.isAll ? missing : missing + Math.ceil(missing / 2) + 1, {
+				has,
 				uses,
 				rejected: [...rejected, ...chosen.map(({ term }) => term)],
 				topics,
@@ -126,6 +129,7 @@ async function propose(
 				report({ topic, count, words: words.map(({ term, meaning }) => ({ term, meaning })) });
 			}
 		});
+		await rememberProposed(learner, readWords(text));
 		const { fresh, known } = pick(text);
 		chosen.push(...fresh.slice(0, missing));
 		rejected.push(...known);
@@ -219,6 +223,57 @@ async function collect(courseId: string) {
 	collecting.delete(courseId);
 }
 
+type Draft = Awaited<ReturnType<typeof listDrafts>>[number];
+/** `about`: the only word of the last question, which was not answered. */
+type Asking = { isCounted: boolean; about: string };
+
+/** Completes words, with what is known of them or by asking. Returns false if nothing more may be asked. */
+async function complete(learner: Learner, drafts: Draft[], ask: Asking) {
+	const { courseId, userId } = learner;
+	// What Claude could make nothing of stays as it is, or it would be asked for ever.
+	const finish = async (id: string, word?: WordDraft) => {
+		if (!word || !(await completeWord(learner, id, word))) await leaveAsIs(id);
+	};
+	const entries = await recallEntries(learner, drafts);
+	const open: Draft[] = [];
+	for (const [index, draft] of drafts.entries()) {
+		const entry = entries[index];
+		if (entry) await finish(draft.id, entry);
+		else open.push(draft);
+	}
+	const [first, ...others] = open;
+	if (!first) return true;
+	if (!ask.isCounted && !claudeLimit.hit(userId)) return false;
+	ask.isCounted = false;
+	const [has, topics] = await Promise.all([
+		listRelatives(learner, open.map(({ id }) => id), RELATIVES_SHOWN),
+		listTopics(courseId, TOPICS_SHOWN)
+	]);
+	const { text } = await askClaude({
+		user: userId,
+		task: 'word-details',
+		model: learner.helperModel,
+		effort: 'low',
+		once: true,
+		system: completionPrompt(learner),
+		prompt: completionRequest(open, { has, topics })
+	});
+	const written = new Map(readWords(text).map((word) => [word.number, word]));
+	const answered = open.findLastIndex((_, index) => written.has(index + 1)) + 1;
+	if (!answered) {
+		if (others.length) throw noWords(text);
+		// Claude leaves out what is not a word. To be sure, it is asked twice.
+		if (ask.about === first.id) await leaveAsIs(first.id);
+		ask.about = first.id;
+		return true;
+	}
+	// The answer may have ended early. What comes after it is asked for again.
+	const done = open.slice(0, answered).map((draft, index) => ({ draft, word: written.get(index + 1) }));
+	for (const { draft, word } of done) await finish(draft.id, word);
+	await rememberEntries(learner, done.flatMap(({ draft, word }) => (word ? [{ draft, word }] : [])));
+	return true;
+}
+
 /** Completes the words the learner has saved as they found them, at once or when they are all there. */
 export function startCompletion(courseId: string, waits = false) {
 	if (!waits) collecting.get(courseId)?.enough();
@@ -228,41 +283,15 @@ export function startCompletion(courseId: string, waits = false) {
 		async () => {
 			if (waits) await collect(courseId);
 			const learner = await learnerOfCourse(courseId);
-			let asked = '';
-			for (let round = 0; ; round++) {
+			// The first question was counted by the caller.
+			const ask: Asking = { isCounted: true, about: '' };
+			for (;;) {
 				const drafts = await listDrafts(courseId, DRAFTS_AT_ONCE);
 				if (!drafts.length) return;
-				// The first question was counted by the caller. The rest is for later, see below.
-				if (round && !claudeLimit.hit(learner.userId)) return;
-				const [has, topics] = await Promise.all([
-					listRelatives(learner, drafts.map(({ id }) => id), RELATIVES_SHOWN),
-					listTopics(courseId, TOPICS_SHOWN)
-				]);
-				const { text } = await askClaude({
-					user: learner.userId,
-					task: 'word-details',
-					model: learner.helperModel,
-					effort: 'low',
-					once: true,
-					system: completionPrompt(learner),
-					prompt: completionRequest(drafts, { has, topics })
-				});
-				const written = new Map(readWords(text).map((word) => [word.number, word]));
-				const answered = drafts.findLastIndex((_, index) => written.has(index + 1)) + 1;
-				if (!answered) {
-					const [only, ...others] = drafts;
-					if (!only || others.length) throw noWords(text);
-					// Claude leaves out what is not a word. To be sure, it is asked twice.
-					if (asked === only.id) await leaveAsIs(only.id);
-					asked = only.id;
-					continue;
-				}
-				// The answer may have ended early. What comes after it is asked for again.
-				for (const [index, draft] of drafts.slice(0, answered).entries()) {
-					const word = written.get(index + 1);
-					// What Claude could make nothing of stays as it is, or it would be asked for ever.
-					if (!word || !(await completeWord(learner, draft.id, word))) await leaveAsIs(draft.id);
-				}
+				// Somebody else may be asking about one of them right now.
+				const goesOn = await inTurn(questionsOf(learner, drafts), () => complete(learner, drafts, ask));
+				// The rest is for later, see below.
+				if (!goesOn) return;
 			}
 		},
 		explainFailure
