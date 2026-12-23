@@ -12,14 +12,22 @@ export type Target = {
 	name: string;
 	/** The place of a can-do in the unit of the round. */
 	can?: number;
+	/** The unit that has the can-do, when it is not the one of the round. */
+	unit?: string;
 	/** Mistakes of the learner that it comes back to. */
 	mistakes?: string[];
+	/** A word in it that is worth a flashcard, as in a dictionary. */
+	word?: string;
 };
 
 type Base = {
 	target: Target;
 	/** One line in the language of explanations: why the answer is what it is. */
 	why: string;
+	/** It went wrong a moment ago and comes back. */
+	again?: true;
+	/** What Claude said about an answer the learner thought was right too. */
+	verdict?: string;
 };
 
 /** An option to pick, and why it is wrong. Empty for the right one. */
@@ -66,6 +74,8 @@ export type Fix = Base & {
 	words: string[];
 	wrong: number;
 	meaning: string;
+	/** Shown when it is picked; the first of `accepted` is among them. */
+	options: string[];
 	/** What the word should be. */
 	accepted: string[];
 };
@@ -76,6 +86,8 @@ export type Change = Base & {
 	source: string;
 	/** In the language of explanations. */
 	instruction: string;
+	/** For whoever would rather not type: the words of the first of `accepted`, mixed up. */
+	tiles: string[];
 	accepted: string[];
 };
 
@@ -87,6 +99,8 @@ export type Say = Base & {
 	situation: string;
 	/** A word the answer has to have. Or empty. */
 	use: string;
+	/** As in `Change`. */
+	tiles: string[];
 	accepted: string[];
 };
 
@@ -95,6 +109,8 @@ export type Guess = Base & {
 	kind: 'guess';
 	/** From the hardest to the easiest, in the language they learn. */
 	clues: string[];
+	/** Shown when it is picked; the first of `accepted` is among them. */
+	options: string[];
 	accepted: string[];
 };
 

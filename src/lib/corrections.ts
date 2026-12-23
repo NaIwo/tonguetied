@@ -1,5 +1,5 @@
 export type Correction = { wrong: string; right: string; why: string };
-/** A piece of a message; with `right`, it is a mistake. */
+/** A piece of a message; with `right`, it is a mistake. One of the two may be empty: a word too few or too many. */
 export type Segment = { text: string; right?: string };
 
 type Place = { start: number; end: number; right: string };
