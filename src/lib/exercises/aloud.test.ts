@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { HeardWord } from '../pronunciation.ts';
 import { answerFrom, offIn, piecesOf } from './aloud.ts';
-import { accept, check, mistakeIn } from './check.ts';
+import { accept, check, mistakeIn, readAnswer } from './check.ts';
 import type { Aloud } from './types.ts';
 
 const TEXT = 'El perro cruza la calle.';
@@ -19,7 +19,9 @@ it('says which words were off, in the order of the text', () => {
 		heard('perro', { isMissing: true }),
 		heard('cruza', { verdict: 'unsure' })
 	]);
-	const off = offIn(TEXT, answer) ?? [];
+	const sent = new FormData();
+	sent.set('answer', answer);
+	const off = offIn(TEXT, readAnswer(sent)) ?? [];
 	expect(piecesOf(TEXT, off)).toEqual([
 		{ text: 'El ', isOff: false },
 		{ text: 'perro', isOff: true },
@@ -32,9 +34,9 @@ it('says which words were off, in the order of the text', () => {
 
 it('does not believe everything a form sends', () => {
 	for (const answer of ['', 'yes', '5-3', '0-999', '-1-2', '1.5-2', 'El perro']) expect(offIn(TEXT, answer)).toBeNull();
-	expect(offIn(TEXT, '3-8\n0-999')).toEqual([{ start: 3, end: 8 }]);
+	expect(offIn(TEXT, '3-8 0-999')).toEqual([{ start: 3, end: 8 }]);
 	// The same place twice is there once.
-	expect(piecesOf(TEXT, offIn(TEXT, '3-8\n3-8') ?? []).filter(({ isOff }) => isOff)).toHaveLength(1);
+	expect(piecesOf(TEXT, offIn(TEXT, '3-8 3-8') ?? []).filter(({ isOff }) => isOff)).toHaveLength(1);
 });
 
 it('is right when nothing was off, a doubt included', () => {
