@@ -96,7 +96,7 @@
 						<span class="muted">{pending || preparing ? '' : 'PDF, photos or a text file'}</span>
 						{#if pending || preparing}<span class="muted" role="status">Opening…</span>{/if}
 					</div>
-					<Field name="text" label="Or paste it" rows={6} value={form?.pasted ?? ''} />
+					<Field name="text" label="Or paste it" rows={6} value={form?.pasted} />
 					{#if form?.importError}
 						<p class="error" id="import-error" role="alert">{form.importError}</p>
 					{/if}

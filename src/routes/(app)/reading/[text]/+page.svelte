@@ -361,7 +361,7 @@
 						<Field
 							name="question"
 							label="Your question"
-							value={failedNote?.question ?? ''}
+							value={failedNote?.question}
 							error={failedNote?.questionError}
 							autocomplete="off"
 							required={false}

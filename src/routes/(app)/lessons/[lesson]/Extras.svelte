@@ -124,7 +124,7 @@
 							name="question"
 							aria-label="Ask about this"
 							placeholder="Ask about this"
-							value={failed?.question ?? ''}
+							value={failed?.question}
 							maxlength="500"
 							autocomplete="off"
 							enterkeyhint="send"
