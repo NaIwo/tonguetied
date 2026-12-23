@@ -244,6 +244,7 @@
 />
 
 {#snippet failure()}
+	{#if isTalking && form?.error}<p class="error" role="alert">{form.error}</p>{/if}
 	{#if !job && (data.failure || data.waitsForReply)}
 		<Failure reason={data.failure ?? 'The teacher has not answered yet.'}>
 			{#if data.waitsForReply}
