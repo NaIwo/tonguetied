@@ -6,6 +6,7 @@ import { clockFor } from '#lib/server/day.ts';
 import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { explainedIn } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
+import { ensureNotes } from '#lib/server/meanwhile.ts';
 import { getPath } from '#lib/server/path.ts';
 import { aloudDue } from '#lib/server/practice/aloud.ts';
 import { countCanDos, countWords } from '#lib/server/progress.ts';
@@ -34,7 +35,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const key = openingJob(courseId);
 	const { state } = await getConnection();
 	const isConnected = state !== 'signed-out';
-	if (state === 'connected') await ensureOpening(learner);
+	if (state === 'connected') await Promise.all([ensureOpening(learner), ensureNotes(learner)]);
 	const job = currentJob(key);
 	const path = followPath ? await getPath(learner) : null;
 	const [opening, queue, owner, unfinished, aloud, words] = await Promise.all([

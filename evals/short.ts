@@ -14,6 +14,7 @@ import { closeDb, db, migrate } from '../src/lib/server/db.ts';
 import { jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
 import { findUnit } from '../src/lib/path.ts';
 import { currentLearner, describeLearner, saveSkills, type Learner } from '../src/lib/server/learner.ts';
+import { writeNotes } from '../src/lib/server/meanwhile.ts';
 import { chooseUnit, getPath, pathFor, setFollowPath } from '../src/lib/server/path.ts';
 import {
 	addNote,
@@ -327,6 +328,19 @@ const KINDS: Record<string, Kind> = {
 			await ensureIdeas(learner);
 			await done(ideasJob(learner.courseId));
 			return { written: list(await getIdeas(learner.courseId)) };
+		}
+	},
+	notes: {
+		task: 'Notes on the two languages of the learner and on the people who speak the new one, read one at a time while a page is being made.',
+		criteria: [
+			'Every note is true in all it says about both languages, where a word comes from, and what most people do there today. One that is wrong is serious.',
+			'In the native language at A1 and A2, in the language being learned from B1 on, faultless and natural, and one understands it at once.',
+			'It is about just these two languages or a habit that comes with a phrase, no cliché and no fact about a country, and most people who begin to learn would not know it.',
+			'It says the thing itself: no question, no praise, no advice, nothing about how interesting it is.',
+			'They are of different kinds, and none says the same as another.'
+		],
+		async write(learner) {
+			return { written: list((await writeNotes(learner, [])).notes) };
 		}
 	},
 	words: {
