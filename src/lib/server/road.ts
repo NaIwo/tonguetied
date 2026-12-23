@@ -1,8 +1,8 @@
-// The path as a road: every stop of a level, what somebody has shown there and what they did.
+// The path as a road: the stops of a chapter, what they hold, what somebody has shown there and did.
 import { and, eq, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
 import type { IconName } from '../icons.ts';
-import { LEVELS, type Level } from '../levels.ts';
-import { toLearner, unitsOf } from '../path.ts';
+import { LEVELS } from '../levels.ts';
+import { toLearner, unitsOf, type Unit } from '../path.ts';
 import type { StopState } from '../road.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
@@ -111,17 +111,29 @@ type Follower = Pick<Learner, 'followPath'>;
 export const stateIn = ({ unit, states }: Path, { followPath }: Follower, id: string): StopState =>
 	followPath && unit?.id === id ? 'now' : (states.get(id) ?? null);
 
-/** The stops of a level, with what somebody can do in each of them. */
-export const stopsOf = (path: Path, learner: Follower, level: Level) =>
-	unitsOf(level).map(({ id, title, can }) => ({
+/** The stops for these units, with what somebody can do in each of them. */
+export const stopsOf = (path: Path, learner: Follower, units: Unit[]) =>
+	units.map(({ id, title, can, reviews }) => ({
 		id,
 		title,
+		isReview: Boolean(reviews),
 		state: stateIn(path, learner, id),
 		can: can.map((text, index) => ({
 			text: toLearner(text),
 			state: stateOf(index, path.progress.get(id), path.begunIn.get(id))
 		}))
 	}));
+
+/** What a unit brings, piece by piece, for the page. A review brings nothing but what was before it. */
+export function contentOf({ words, grammar, sounds, reviews }: Unit, language: string) {
+	const pieces = (text = '') => text.split('; ').filter(Boolean);
+	return {
+		reviews: reviews?.map(({ title }) => title) ?? [],
+		words: pieces(words),
+		grammar: pieces(grammar?.[language]),
+		sounds: pieces(sounds?.[language])
+	};
+}
 
 /** How far they are in each level. What was left out is not something they have done. */
 export const levelsOf = ({ states }: Path) =>

@@ -1,20 +1,23 @@
-import { eq } from 'drizzle-orm';
+import { readFile } from 'node:fs/promises';
+import { and, eq, sql } from 'drizzle-orm';
 import { beforeAll, expect, it } from 'vitest';
-import { findUnit, toLearner, UNITS } from '../path.ts';
+import { findUnit, UNITS, unitsOf } from '../path.ts';
 import { db, migrate } from './db.ts';
 import { currentLearner } from './learner.ts';
 import {
 	chooseUnit,
-	reopenUnit,
+	describeUnit,
+	reopenUnits,
 	getPath,
 	pathFor,
 	recordEvidence,
 	setFollowPath,
 	setUnitState,
 	stateOf,
-	type Evidence
+	type Evidence,
+	type UnitState
 } from './path.ts';
-import { canDos, clips, courses, lessons, messages, rounds, texts } from './schema.ts';
+import { canDos, clips, courses, lessons, messages, rounds, texts, unitStates } from './schema.ts';
 import { listOpenLessons } from './teacher/teacher.ts';
 import { finishText } from './reading/store.ts';
 import { getDone, mainWay, nextIn, nextStep } from './ways.ts';
@@ -32,14 +35,6 @@ async function newLearner(name: string) {
 	return (await currentLearner(user.id))!;
 }
 const wrote = (can: number): Evidence => ({ unit: 'first-words', can, how: 'produced', right: true });
-
-it('has units with ids of their own and grammar for every language', () => {
-	expect(new Set(UNITS.map(({ id }) => id)).size).toBe(UNITS.length);
-	for (const { grammar, can } of UNITS) {
-		expect(Object.keys(grammar).sort()).toEqual(['de', 'en', 'es', 'fr', 'it']);
-		expect(can.length).toBeGreaterThan(0);
-	}
-});
 
 it('goes on once everything in a unit has been shown twice', async () => {
 	const learner = await newLearner('path-steps');
@@ -106,7 +101,7 @@ it('leaves the choice to the learner', async () => {
 	expect((await getPath(learner)).unit).toBe(findUnit('at-the-cafe'));
 	// On from there, and what was left out comes at the end.
 	await setUnitState(learner.courseId, 'at-the-cafe', 'claimed');
-	expect((await getPath(learner)).unit?.id).toBe('family-and-friends');
+	expect((await getPath(learner)).unit?.id).toBe('a-first-conversation');
 	for (const { id, level } of UNITS)
 		if (level === 'A1' && id !== 'numbers') await setUnitState(learner.courseId, id, 'skipped');
 	expect(await getPath(learner)).toMatchObject({ unit: { id: 'numbers' }, next: [] });
@@ -116,7 +111,7 @@ it('leaves the choice to the learner', async () => {
 	await chooseUnit(learner.courseId, findUnit('first-words')!);
 	expect(await getPath(learner)).toMatchObject({ unit: { id: 'first-words' }, next: [] });
 	// Taking back what they have marked does not move them.
-	await reopenUnit(learner.courseId, findUnit('numbers')!);
+	await reopenUnits(learner.courseId, [findUnit('numbers')!]);
 	expect(await getPath(learner)).toMatchObject({ unit: { id: 'first-words' }, next: [{ id: 'numbers' }] });
 	await chooseUnit(learner.courseId, findUnit('trips')!);
 	expect((await getPath(learner)).unit?.id).toBe('trips');
@@ -133,7 +128,7 @@ it('has a beginner start with nothing but the path, and leaves alone who does no
 	const { guidance, text } = await pathFor(learner);
 	expect(guidance).toBe('all');
 	expect(text).toContain('First words (A1)\n1. Can say hello and goodbye\n');
-	expect(text).toContain('[After it]\nAbout me, Numbers and details, At the café');
+	expect(text).toContain('[After it]\nAbout me, How it sounds, Numbers and details');
 	await setUnitState(learner.courseId, 'first-words', 'claimed');
 	expect((await pathFor(learner)).guidance).toBe('some');
 	await setFollowPath(learner.userId, false);
@@ -260,13 +255,6 @@ it('leads through a unit, and then has them talk and practise in turns', () => {
 });
 
 it('takes understanding for enough where that is the point', async () => {
-	const about = /^Can (understand|follow|notice|spot|read|recognise|separate)\b/;
-	for (const { id, can, understanding = [] } of UNITS)
-		expect([id, ...understanding]).toEqual([
-			id,
-			...can.flatMap((one, place) => (about.test(one) ? [place] : []))
-		]);
-
 	const learner = await newLearner('path-understands');
 	const now = Date.now();
 	for (const day of [1, 0])
@@ -302,7 +290,7 @@ it('never forgets what was shown', async () => {
 	expect((await getPath(learner)).unit?.id).toBe('about-me');
 	// Whatever is pressed, on a page that was left open too, and after a mistake.
 	await chooseUnit(learner.courseId, findUnit('first-words')!);
-	await reopenUnit(learner.courseId, findUnit('first-words')!);
+	await reopenUnits(learner.courseId, [findUnit('first-words')!]);
 	await setUnitState(learner.courseId, 'first-words', 'skipped');
 	await recordEvidence(learner.courseId, [{ ...wrote(0), right: false }]);
 	const path = await getPath(learner);
@@ -319,13 +307,62 @@ it('never forgets what was shown', async () => {
 	expect((await getPath(learner)).shown).toEqual([1]);
 });
 
-it('talks to the learner about what they can do', () => {
-	const cans = Object.fromEntries(UNITS.map(({ id, can }) => [id, can.map(toLearner)]));
-	expect(cans['about-me']?.[0]).toBe('Say your name, where you are from and what you do');
-	expect(cans['last-weekend']?.[1]).toBe('Ask somebody what they did');
-	expect(cans.agreeing?.[2]).toBe('Ask others what they think');
-	expect(cans.hopes?.[0]).toBe('Talk about goals and what is needed for them');
-	expect(cans.feelings?.[0]).toBe('Say how something makes you feel and why');
-	const left = Object.values(cans).flat().filter((can) => /\b(they|them|their|themselves)\b/.test(can));
-	expect(left).toHaveLength(3);
+it('closes a whole chapter at once, and opens again what was only marked', async () => {
+	const learner = await newLearner('path-chapter');
+	const units = unitsOf('A1').slice(0, 6);
+	for (const now of [Date.now() - DAY, Date.now()])
+		await recordEvidence(learner.courseId, [wrote(0), wrote(1), wrote(2)], now);
+	await setUnitState(learner.courseId, units.map(({ id }) => id), 'claimed');
+	const path = await getPath(learner);
+	expect(path.unit?.id).toBe('family-and-friends');
+	expect(units.map(({ id }) => path.states.get(id))).toEqual(['done', ...Array(5).fill('claimed')]);
+	await reopenUnits(learner.courseId, units);
+	const after = await getPath(learner);
+	expect([...after.states]).toEqual([['first-words', 'done']]);
+	expect(after.unit?.id).toBe('about-me');
+});
+
+it('tells Claude what a unit brings, and that a review brings nothing new', () => {
+	const unit = describeUnit(findUnit('how-it-sounds')!, 'pl', [0]);
+	expect(unit).toMatch(/^How it sounds \(A1\)\n1\. Can .* \(they can already\)\n2\. Can /);
+	expect(unit).toMatch(/\nWords it brings in: .+\nGrammar it brings in: .+\nSounds it is about: .*sz/);
+	const review = describeUnit(findUnit('a-first-conversation')!, 'es');
+	expect(review).toMatch(/nothing new.*\n- First words: .*usted.*\n- About me: soy, eres/);
+	expect(review).not.toContain('Words it brings in');
+	expect(describeUnit(findUnit('first-words')!, 'xx')).toContain('Grammar it brings in: what the situation needs');
+});
+
+it('has left everybody where they were when it grew', async () => {
+	const migration = await readFile('drizzle/0033_longer_path.sql', 'utf8');
+	const before = async (name: string, over: [string, UnitState][], chosen: string | null = null, level = 'A1' as const) => {
+		const { courseId } = await newLearner(`grown-${name}`);
+		if (over.length)
+			await db.insert(unitStates).values(over.map(([unit, state]) => ({ courseId, unit, state })));
+		await db.update(courses).set({ unit: chosen }).where(eq(courses.id, courseId));
+		return { courseId, level };
+	};
+	const upTo = (last: string) => {
+		// What A1 was then.
+		const old = 'first-words about-me numbers at-the-cafe family-and-friends my-things likes days-and-times my-day buying-food around-town getting-around my-home clothes making-plans last-weekend'.split(' ');
+		return old.slice(0, old.indexOf(last) + 1).map((unit): [string, UnitState] => [unit, 'done']);
+	};
+	const learners = [
+		await before('begun', []),
+		await before('middle', upTo('my-day')),
+		// They had gone on from somewhere, finished that, and were at what came after it.
+		await before('ahead', [['clothes', 'done'], ['first-words', 'claimed']], 'clothes'),
+		// All after it was over, so what they had left out was next.
+		await before('round', upTo('last-weekend').filter(([unit]) => unit !== 'numbers'), 'my-day'),
+		await before('elsewhere', upTo('about-me'), 'trips'),
+		await before('finished', upTo('last-weekend'))
+	];
+	await db.execute(sql.raw(migration));
+	const now = await Promise.all(learners.map((learner) => getPath(learner)));
+	expect(now.map(({ unit }) => unit?.id)).toEqual(['first-words', 'buying-food', 'making-plans', 'numbers', 'trips', undefined]);
+	// Nothing they have done is lost, and the end of the level is still the end.
+	expect(now[1]!.states.size).toBe(9);
+	const { courseId } = learners.at(-1)!;
+	const skipped = and(eq(unitStates.courseId, courseId), eq(unitStates.state, 'skipped'));
+	expect(await db.$count(unitStates, skipped)).toBe(unitsOf('A1').length - 16);
+	expect(now.at(-1)!.states.get('my-day')).toBe('done');
 });

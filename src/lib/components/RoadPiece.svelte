@@ -1,16 +1,18 @@
 <script lang="ts">
-	// A piece of the road, with where they are in the middle of it, as a link to all of it.
+	// A piece of the road through a chapter, with where they are in the middle of it, as a link to all of it.
 	import type { Snippet } from 'svelte';
 	import { around, STATE_NAMES, swing, walked, type StopState } from '#lib/road.ts';
 	import Icon from './Icon.svelte';
 
 	type Props = {
-		stops: { id: string; title: string; state: StopState }[];
+		/** Of the chapter. */
+		title: string;
+		stops: { id: string; title: string; state: StopState; isReview: boolean }[];
 		href: string;
 		/** Who stands where they are. */
 		children: Snippet;
 	};
-	let { stops, href, children }: Props = $props();
+	let { title, stops, href, children }: Props = $props();
 
 	const MOST = 5;
 	const at = $derived(Math.max(0, stops.findIndex(({ state }) => state === 'now')));
@@ -33,7 +35,7 @@
 	});
 </script>
 
-<a {href} aria-label="Path{over ? `, ${over} of ${stops.length}` : ''}">
+<a {href} aria-label="Path: {title}{over ? `, ${over} of ${stops.length}` : ''}">
 <div class="piece">
 	<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
 		<!-- In one piece, as there would be seams. -->
@@ -42,20 +44,22 @@
 			{#if isWalked[from + index]}<path class={['walked', { last: from + index === at }]} d="{line.from}{line.to}" />{/if}
 		{/each}
 	</svg>
-	{#each shown as { id, state }, index (id)}
+	{#each shown as { id, state, isReview }, index (id)}
 		<span class={['mark', state]} style:left="{points[index]?.x}%" style:top="{points[index]?.y}%">
 			{#if state === 'now'}
 				{@render children()}
 			{:else if state}
 				<Icon name={state === 'skipped' ? 'skip' : 'check'} />
 				<span class="visually-hidden">{STATE_NAMES[state]}</span>
+			{:else if isReview}
+				<Icon name="flag" />
 			{:else}
 				{from + index + 1}
 			{/if}
 		</span>
 	{/each}
 </div>
-<p><strong>Path</strong>{#if over}<span>{over} of {stops.length}</span>{/if}<Icon name="next" /></p>
+<p><strong>Path</strong><span>{title}{over ? `, ${over} of ${stops.length}` : ''}</span><Icon name="next" /></p>
 </a>
 
 <style>

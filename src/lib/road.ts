@@ -1,4 +1,4 @@
-// The road through a level: where its stops are, and how much of it lies behind somebody.
+// The road through a chapter: where its stops are, and how much of it lies behind somebody.
 
 /** done, claimed and skipped as in the database; `now` is where they are. */
 export type StopState = 'now' | 'done' | 'claimed' | 'skipped' | null;
@@ -23,14 +23,6 @@ export function placeOf(index: number, columns: number) {
 	const isBack = row % 2 === 1;
 	const step = index % columns;
 	return { row, column: isBack ? columns - 1 - step : step, isBack, turns: step === columns - 1 };
-}
-
-/** The columns that are left after the last stop of so many. Null if there are none. */
-export function restOf(stops: number, columns: number) {
-	const taken = stops % columns;
-	if (!taken) return null;
-	const { row, isBack } = placeOf(stops - 1, columns);
-	return isBack ? { row, from: 0, to: columns - taken } : { row, from: taken, to: columns };
 }
 
 /** The stops to show around one of them, when there is no room for more than `most`. */
