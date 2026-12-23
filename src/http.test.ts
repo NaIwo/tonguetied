@@ -595,8 +595,9 @@ it('reads a text without JavaScript', async () => {
 		expect((await stranger.post(`${text}?/${action}`, save)).status).toBe(404);
 	// A story only goes on for whom it was written.
 	const next = async (who: Browser, after: string) => {
-		const { location } = await who.post('/reading?/start', { kind: 'story', length: 'short', after });
-		return settles(who, location ?? '', 'Pide');
+		const { location = '' } = await who.post('/reading?/start', { kind: 'story', length: 'short', after });
+		await settles(who, location ?? '', 'Pide');
+		return (await who.get(location ?? '')).html;
 	};
 	const id = text.split('/').at(-1)?.split('?')[0] ?? '';
 	expect(await next(browser, id)).toContain('the story so far');
