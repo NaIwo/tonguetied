@@ -9,4 +9,5 @@
 !evals
 !e2e
 !static
+!voice/sound*.ts
 **/.DS_Store

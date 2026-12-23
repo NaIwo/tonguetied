@@ -21,7 +21,7 @@ export const ICONS = {
 	following: 'M6 6v12l8.5-6ZM18 6v12',
 	speak: 'M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4Zm11.5-.5a4.2 4.2 0 0 1 0 6m2.7-8.7a8 8 0 0 1 0 11.4',
 	mute: 'M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4Zm12 .2 4.6 4.6m0-4.6L16 14.3',
-	stop: 'M7.5 7.5h9v9h-9Z',
+	stop: 'M6.5 6.5h11v11h-11Z',
 	undo: 'M9 5 4.5 9.5 9 14M5 9.5h9a5 5 0 0 1 0 10h-3'
 } as const;
 export type IconName = keyof typeof ICONS;

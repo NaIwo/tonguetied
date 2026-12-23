@@ -64,3 +64,11 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	/* In the line of what it reads, without making that line any higher. */
+	.tt-card :global(button) {
+		margin: -0.8rem -0.6rem -0.8rem -0.3rem;
+		vertical-align: middle;
+	}
+</style>

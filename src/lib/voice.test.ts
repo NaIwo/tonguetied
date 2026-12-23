@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Spoken } from './speech.ts';
+import { player } from './voice.svelte.ts';
+
+/** Plays nothing, but says so like the element in a browser. */
+class FakeAudio {
+	static last: FakeAudio;
+	/** Whether what is asked for can be played. */
+	static works = true;
+	src = '';
+	currentTime = 0;
+	ended = false;
+	playbackRate = 1;
+	defaultPlaybackRate = 1;
+	paused = true;
+	onplaying?: () => void;
+	onended?: () => void;
+	onerror?: () => void;
+	constructor() {
+		FakeAudio.last = this;
+	}
+	async play() {
+		this.paused = false;
+		if (FakeAudio.works) return;
+		this.onerror?.();
+		throw new DOMException('', 'NotSupportedError');
+	}
+	pause() {
+		this.paused = true;
+	}
+	/** The sound has arrived. */
+	begin() {
+		this.ended = false;
+		this.currentTime = 0.1;
+		this.onplaying?.();
+	}
+	end() {
+		this.ended = true;
+		this.onended?.();
+	}
+}
+
+type Utterance = { text: string; lang: string; rate: number; onstart?: () => void; onend?: () => void };
+const said: Utterance[] = [];
+const browser = {
+	voices: [] as { lang: string }[],
+	getVoices: () => browser.voices,
+	speak: (one: Utterance) => said.push(one),
+	cancel: vi.fn()
+};
+const fetched: string[] = [];
+
+const es = (text: string, voice?: Spoken['voice']): Spoken => ({ text, language: 'es', voice });
+const asked = () => new URL(FakeAudio.last.src, 'http://x').searchParams.get('text');
+function setUp({ isUp = true, voices = [] as string[] } = {}) {
+	browser.voices = voices.map((lang) => ({ lang }));
+	player.setUp({ speed: 100, isUp });
+	player.watchBrowser();
+}
+
+beforeEach(() => {
+	vi.useFakeTimers({ now: Date.now() + 1_000_000 });
+	vi.stubGlobal('window', { speechSynthesis: browser });
+	vi.stubGlobal('speechSynthesis', browser);
+	vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} });
+	vi.stubGlobal('Audio', FakeAudio);
+	vi.stubGlobal('fetch', async (url: string) => {
+		fetched.push(new URL(url, 'http://x').searchParams.get('text') ?? '');
+		return new Response('');
+	});
+	FakeAudio.works = true;
+	said.length = fetched.length = 0;
+});
+afterEach(() => {
+	player.stop();
+	player.speed = 100;
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+it('plays lines one after another and has the next one made', () => {
+	setUp();
+	const lines = [es('uno'), es('dos', 'man'), es('tres')];
+	player.play(lines);
+	expect(player).toMatchObject({ lines, index: 0, state: 'waiting' });
+	expect(asked()).toBe('uno');
+	expect(fetched).toEqual([]);
+	FakeAudio.last.begin();
+	expect(player.state).toBe('playing');
+	expect(fetched).toEqual(['dos']);
+	FakeAudio.last.end();
+	expect(player.index).toBe(0);
+	vi.advanceTimersByTime(400);
+	expect(player).toMatchObject({ index: 1, state: 'waiting' });
+	expect(FakeAudio.last.src).toContain('/voice/es/man?');
+	player.play(lines, 2);
+	FakeAudio.last.begin();
+	FakeAudio.last.end();
+	expect(player).toMatchObject({ lines: [], index: -1, state: 'idle' });
+});
+
+it('goes on where it was paused', () => {
+	setUp();
+	player.play([es('uno'), es('dos')]);
+	FakeAudio.last.begin();
+	player.pause();
+	expect(player.state).toBe('paused');
+	expect(FakeAudio.last.paused).toBe(true);
+	player.resume();
+	expect(FakeAudio.last).toMatchObject({ paused: false, currentTime: 0.1 });
+	FakeAudio.last.begin();
+	expect(player.state).toBe('playing');
+
+	// Between two lines.
+	FakeAudio.last.end();
+	player.pause();
+	vi.advanceTimersByTime(5000);
+	expect(player).toMatchObject({ index: 0, state: 'paused' });
+	player.resume();
+	expect(player.index).toBe(1);
+	expect(asked()).toBe('dos');
+});
+
+it('changes the speed of what is playing and of what follows', () => {
+	setUp();
+	player.play([es('uno'), es('dos')]);
+	player.speed = 80;
+	expect(FakeAudio.last).toMatchObject({ playbackRate: 0.8, defaultPlaybackRate: 0.8 });
+	// The page brings the saved one again with every form.
+	setUp();
+	expect(player.speed).toBe(80);
+});
+
+it('has the browser read when the voices do not answer', () => {
+	setUp({ voices: ['pl-PL', 'es-MX', 'es_ES'] });
+	FakeAudio.works = false;
+	const lines = [es('Hola. ¿Qué tal?'), es('Adiós.')];
+	player.play(lines);
+	expect(said.map(({ text }) => text.trim())).toEqual(['Hola.', '¿Qué tal?']);
+	expect(said[0]).toMatchObject({ lang: 'es-ES', rate: 1 });
+	said[0]?.onstart?.();
+	expect(player.state).toBe('playing');
+	said[1]?.onend?.();
+	vi.advanceTimersByTime(400);
+	// Not asked again right away.
+	FakeAudio.works = true;
+	expect(said.at(-1)?.text).toBe('Adiós.');
+	player.pause();
+	expect(browser.cancel).toHaveBeenCalled();
+	said.at(-1)?.onend?.();
+	expect(player).toMatchObject({ index: 1, state: 'paused' });
+	player.stop();
+	vi.advanceTimersByTime(120_000);
+	player.play(lines);
+	expect(asked()).toBe('Hola. ¿Qué tal?');
+	expect(said).toHaveLength(3);
+});
+
+it('does not have the browser read a conversation', () => {
+	setUp({ voices: ['es-ES'] });
+	FakeAudio.works = false;
+	player.play([es('¿Qué tal?', 'woman'), es('Bien.', 'man')]);
+	expect(player.state).toBe('failed');
+	expect(said).toEqual([]);
+	// Trying again is worth it.
+	FakeAudio.works = true;
+	player.play([es('¿Qué tal?', 'woman'), es('Bien.', 'man')]);
+	expect(player.state).toBe('waiting');
+});
+
+it('knows what can be read', () => {
+	setUp({ voices: ['pl-PL', 'es-ES'] });
+	expect(['es', 'fr', 'pl', 'ja'].map((language) => player.can(language))).toEqual([true, true, true, false]);
+	setUp({ isUp: false, voices: ['pl-PL', 'es-ES'] });
+	expect(['es', 'fr', 'pl', 'ja'].map((language) => player.can(language))).toEqual([true, false, true, false]);
+	expect(player.can('es', 2)).toBe(false);
+});

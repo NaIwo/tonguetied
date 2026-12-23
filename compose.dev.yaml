@@ -3,6 +3,12 @@
 # On phones:   docker compose -f compose.dev.yaml run --rm --build phone
 name: tonguetied-dev
 
+x-db: &db-env
+  PGHOST: db
+  PGUSER: tonguetied
+  PGDATABASE: tonguetied
+  PGPASSWORD: tonguetied
+
 services:
   db:
     image: postgres:18-alpine
@@ -26,11 +32,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    environment: &db-env
-      PGHOST: db
-      PGUSER: tonguetied
-      PGDATABASE: tonguetied
-      PGPASSWORD: tonguetied
+    environment:
+      <<: *db-env
+      VOICE_URL: http://voice:8080
+      VOICE_CACHE: /sounds
     ports:
       - "127.0.0.1:${TONGUETIED_DEV_PORT:-5173}:5173"
     volumes:
@@ -38,6 +43,13 @@ services:
       - ./static:/app/static:ro
       - ./drizzle:/app/drizzle
       - claude:/claude
+      - sounds:/sounds
+
+  voice:
+    build: voice
+    init: true
+    read_only: true
+    mem_limit: 1g
 
   # A throwaway database, so tests never touch development data.
   test-db:
@@ -87,3 +99,4 @@ services:
 volumes:
   db:
   claude:
+  sounds:

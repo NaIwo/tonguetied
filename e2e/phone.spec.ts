@@ -2,7 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 /** What makes a page awkward on a phone, whatever is on it. */
 async function expectComfortable(page: Page) {
-	const problems = await page.evaluate(() => {
+	const problems = await page.evaluate(async () => {
+		// Nothing has its size while it moves. What never stops, such as dots, has it all the time.
+		const moves = document.getAnimations().filter(({ effect }) => Number(effect?.getComputedTiming().endTime) < 5000);
+		await Promise.allSettled(moves.map(({ finished }) => finished));
 		const found: string[] = [];
 		const { clientWidth, scrollWidth } = document.documentElement;
 		if (scrollWidth > clientWidth) found.push(`scrolls sideways: ${scrollWidth} > ${clientWidth}`);
@@ -262,7 +265,7 @@ test('words and questions in a lesson', async ({ page }) => {
 	const bar = page.getByRole('toolbar');
 	await expect(bar).toBeInViewport({ ratio: 0.9 });
 	await expectComfortable(page);
-	await bar.getByRole('button', { name: 'Hola' }).tap();
+	await bar.getByRole('button', { name: 'Hola', exact: true }).tap();
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	await expect(bar).toHaveCount(0);
 
@@ -452,4 +455,24 @@ test('listening while the rest is written', async ({ page }) => {
 	await expect(page.getByText('The exercises come in a moment.')).toBeVisible();
 	await expectComfortable(page);
 	await expect(page.getByText('What does Ana want?')).toBeVisible();
+});
+
+test('listening', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/listening');
+	await expectComfortable(page);
+	const sounds: string[] = [];
+	page.on('request', (request) => {
+		if (request.url().includes('/voice/')) sounds.push(request.url());
+	});
+	const listen = page.getByRole('button', { name: /^Listen: Toma/ });
+	await listen.tap();
+	await expect.poll(() => sounds.length).toBeGreaterThan(0);
+	expect(sounds[0]).toMatch(/\/voice\/es\/woman\?text=Toma/);
+	// The sound is short, and then it can be heard again.
+	await expect(listen).toBeVisible();
+	await page.getByRole('radio', { name: '0.8×' }).tap();
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await expect(page.getByRole('radio', { name: '0.8×' })).toBeChecked();
 });

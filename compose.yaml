@@ -41,10 +41,14 @@ services:
       ADDRESS_HEADER: ${TONGUETIED_ADDRESS_HEADER:-}
       XFF_DEPTH: ${TONGUETIED_XFF_DEPTH:-1}
       CLAUDE_CODE_OAUTH_TOKEN: ${TONGUETIED_CLAUDE_TOKEN:-}
+      VOICE_URL: http://voice:8080
+      VOICE_CACHE: /sounds
     ports:
       - "${TONGUETIED_BIND:-127.0.0.1}:${TONGUETIED_PORT:-3000}:3000"
     volumes:
       - claude:/claude
+      - sounds:/sounds
+    networks: [default, voice]
     read_only: true
     tmpfs:
       - /tmp:size=64m
@@ -55,7 +59,29 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Reads texts aloud. Nothing depends on it: `docker compose up --build app` leaves it out.
+  voice:
+    build: voice
+    init: true
+    restart: unless-stopped
+    # Reaches nothing but the app, and nothing else reaches it.
+    networks: [voice]
+    read_only: true
+    mem_limit: 1g
+    pids_limit: 128
+    # When there is much to do, everything else comes first.
+    cpu_shares: 256
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  voice:
+    internal: true
+
 volumes:
   db:
   # The Claude Code sign-in and sessions. Treat it like a password.
   claude:
+  # What has been read aloud, up to 500 MB. Nothing is lost with it.
+  sounds:

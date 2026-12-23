@@ -46,11 +46,18 @@ when it starts.
   in a process with little memory and time (`apart.ts`), as they can be made to use up both. Never
   change the fields or the names of the templates of the exported note type: Anki would stop updating
   the cards people have.
+- `voice/` is a service of its own that turns a line into an MP3 (Supertonic 3 with sherpa-onnx), without a
+  network and without a published port. `server/voice/` asks it for lines, one at a time and what was
+  tapped last first, and keeps the sounds on a volume; the app has to work when it is missing, slow or
+  broken. `/voice/[language]/[voice]?text=` has the sound of a line. `voice.svelte.ts` is the one player
+  of the app, `Speak.svelte` the button for a text. Speed is a matter of playing, never of a second sound.
+  Change `MODEL` in `server/voice/voice.ts` with anything that changes how lines sound.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: simulated learners take lessons and another Claude judges them.
   Run it after changing a prompt.
-- Tests use `src/test/fake-claude.ts` in place of Claude Code.
+- Tests use `src/test/fake-claude.ts` in place of Claude Code and `src/test/fake-voice.ts` in place of the
+  voices.
 
 ## How we work
 
