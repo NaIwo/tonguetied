@@ -634,7 +634,7 @@ test('deleting a lesson, a language and the account', async ({ page }) => {
 test('starting over', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/path');
-	await page.getByRole('button', { name: 'I know this' }).tap();
+	await page.getByRole('button', { name: 'I can do this already' }).tap();
 	await expect(page.getByText('1 of 30 topics done')).toBeVisible();
 	await page.goto('/words/own');
 	await page.getByRole('textbox', { name: 'Your own words' }).fill('la manzana = jabłko');
