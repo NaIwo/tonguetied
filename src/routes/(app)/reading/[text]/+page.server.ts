@@ -11,7 +11,7 @@ import {
 	type NoteKind
 } from '#lib/reading.ts';
 import { ClaudeError, explainFailure } from '#lib/server/claude.ts';
-import { currentJob, lastFailure } from '#lib/server/jobs.ts';
+import { currentJob, lastFailure, onlyOnce } from '#lib/server/jobs.ts';
 import { explainedIn, type Learner } from '#lib/server/learner.ts';
 import { claudeLimit, lookUpLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import {
@@ -33,6 +33,7 @@ import {
 	glossJob,
 	lookUp,
 	noteJob,
+	startGlosses,
 	startNote,
 	startWriting,
 	textJob
@@ -84,7 +85,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		...about,
 		writing: null,
 		canBeEasier: isEasierPossible(learner, text, pages),
-		page: { ...(await describePage(learner, text.title, page)), pages }
+		page: { ...(await describePage(learner, page)), pages }
 	};
 };
 
@@ -92,8 +93,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 const isEasierPossible = ({ level }: Learner, { request }: Text, pages: number) =>
 	pages > 0 && pages <= EASIER_MAX && !(request && level === 'A1');
 
-async function describePage(learner: Learner, title: string, page: TextPage) {
-	ensureGlosses(learner, title, page);
+async function describePage(learner: Learner, page: TextPage) {
 	const glossing = currentJob(glossJob(page.id));
 	const asking = currentJob(noteJob(page.textId));
 	const notes = await listNotes(page.id);
@@ -126,7 +126,9 @@ async function describePage(learner: Learner, title: string, page: TextPage) {
 		body: page.body,
 		paragraphs,
 		glosses: page.glosses,
+		isExplained: page.isExplained,
 		glossing,
+		glossFailure: lastFailure(glossJob(page.id)),
 		asking,
 		failure: lastFailure(noteJob(page.textId)),
 		/** The words of the page that are in the vocabulary, by where they start. */
@@ -182,23 +184,36 @@ export const actions: Actions = {
 		startWriting(text);
 	},
 
-	/** Has a word explained that has no explanation yet. */
+	/** Has a word explained that has no explanation yet, and then the others of the page. */
 	look: async ({ request, locals, params }) => {
 		const data = await readForm(request);
-		const { learner, page } = await requirePage(locals, params.text, data);
+		const { learner, text, page } = await requirePage(locals, params.text, data);
 		const { quote, start } = placeOf(data, page.body);
 		const lookError = textError(quote, TERM_MAX, 'a word');
 		if (lookError || start < 0) return fail(400, { lookError: lookError ?? 'It is not on this page.' });
 		const known = new Glossary(page.glosses).find(start, quote);
 		if (known) return { gloss: known };
 		if (!lookUpLimit.hit(learner.userId)) return fail(429, { lookError: TOO_MANY_REQUESTS });
+		const word = lookUp(learner, page, { start, text: quote });
+		ensureGlosses(learner, text.title, page);
 		try {
-			const gloss = await lookUp(learner, page, { start, text: quote });
-			return gloss ? { gloss } : fail(404, { lookError: 'There is nothing to say about it.' });
+			const gloss = await word;
+			const glossing = currentJob(glossJob(page.id));
+			return gloss ? { gloss, glossing } : fail(404, { lookError: 'There is nothing to say about it.' });
 		} catch (error) {
 			if (!(error instanceof ClaudeError)) throw error;
 			return fail(502, { lookError: explainFailure(error) });
 		}
+	},
+
+	/** Has the words of the page explained. */
+	words: async ({ request, locals, params }) => {
+		const data = await readForm(request);
+		const { learner, text, page } = await requirePage(locals, params.text, data);
+		if (page.isExplained || currentJob(glossJob(page.id))) return { words: true };
+		if (!claudeLimit.hit(learner.userId)) return fail(429, { wordsError: TOO_MANY_REQUESTS });
+		startGlosses(learner, text.title, page);
+		return { words: true };
 	},
 
 	/** Asks about a passage: with one of the buttons, or in the learner's own words. */
@@ -268,8 +283,11 @@ export const actions: Actions = {
 		if (!isEasierPossible(learner, text, await countPages(text.id))) return;
 		if (!claudeLimit.hit(userId)) return fail(429, { textError: TOO_MANY_REQUESTS });
 		const request = { easier: text.id };
-		const id = await addText(courseId, request, text.unit);
-		startWriting({ id, courseId, request });
+		const id = await onlyOnce(`easier ${text.id}`, async () => {
+			const id = await addText(courseId, request, text.unit);
+			startWriting({ id, courseId, request });
+			return id;
+		});
 		redirect(303, `/reading/${id}`);
 	},
 

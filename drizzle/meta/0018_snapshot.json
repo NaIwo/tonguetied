@@ -1,6 +1,6 @@
 {
-  "id": "f485b851-6a17-485d-aa57-a248283bbe6d",
-  "prevId": "96354e59-6156-4e55-b4fb-19fce14069cf",
+  "id": "0944ddcb-7735-48b5-8342-fe5716429347",
+  "prevId": "83564fa0-5aa9-4f20-a94f-b6f5a025660b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1269,66 +1269,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.pronunciation": {
-      "name": "pronunciation",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "judge": {
-          "name": "judge",
-          "type": "judge",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'off'"
-        },
-        "region": {
-          "name": "region",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "month_limit": {
-          "name": "month_limit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 60
-        },
-        "problem": {
-          "name": "problem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "pronunciation_user_id_users_id_fk": {
-          "name": "pronunciation_user_id_users_id_fk",
-          "tableFrom": "pronunciation",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.purchases": {
       "name": "purchases",
       "schema": "",
@@ -1469,7 +1409,23 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "reviews_at_index": {
+          "name": "reviews_at_index",
+          "columns": [
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "reviews_card_id_cards_id_fk": {
           "name": "reviews_card_id_cards_id_fk",
@@ -2783,15 +2739,6 @@
         "feminine"
       ]
     },
-    "public.judge": {
-      "name": "judge",
-      "schema": "public",
-      "values": [
-        "off",
-        "local",
-        "azure"
-      ]
-    },
     "public.level": {
       "name": "level",
       "schema": "public",
@@ -2830,8 +2777,7 @@
         "reading",
         "recording",
         "trial",
-        "hearing",
-        "pronunciation"
+        "hearing"
       ]
     },
     "public.quality": {

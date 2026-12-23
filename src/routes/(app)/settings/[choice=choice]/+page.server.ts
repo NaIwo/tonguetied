@@ -1,8 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { isLevel } from '#lib/levels.ts';
-import { currentLearner, forgetIdeas } from '#lib/server/learner.ts';
+import { changeSettings, currentLearner } from '#lib/server/learner.ts';
 import { readForm } from '#lib/server/request.ts';
-import { forgetInstructions } from '#lib/server/teacher/lessons.ts';
 import { missingChoice, requireUser } from '#lib/server/user.ts';
 import {
 	getSettings,
@@ -43,10 +42,9 @@ export const actions: Actions = {
 	default: async ({ request, locals, params }) => {
 		const { id } = requireUser(locals);
 		const before = await currentLearner(id);
-		const problem = await save(id, params.choice, field(await readForm(request), 'choice'));
+		const choice = field(await readForm(request), 'choice');
+		const problem = await changeSettings(id, () => save(id, params.choice, choice));
 		if (problem) return fail(400, { problem });
-		await forgetInstructions(id);
-		await forgetIdeas(id);
 		const missing = await missingChoice(id);
 		redirect(303, missing ? `/settings/${missing}` : before ? '/settings' : '/today');
 	}

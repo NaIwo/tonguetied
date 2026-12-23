@@ -1,10 +1,11 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { ABOUT_MAX, ANSWER_MODES, PRACTICE_KINDS } from '#lib/exercises/types.ts';
+import { onlyOnce } from '#lib/server/jobs.ts';
 import { listOpenMistakes } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { getPath } from '#lib/server/path.ts';
-import { findRound, unfinishedRound, YOUR_MISTAKES } from '#lib/server/practice/rounds.ts';
-import { kindsFor, newRound, startRound } from '#lib/server/practice/writer.ts';
+import { unfinishedRound, YOUR_MISTAKES } from '#lib/server/practice/rounds.ts';
+import { beginRound, kindsFor } from '#lib/server/practice/writer.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getPracticeSettings } from '#lib/server/users.ts';
@@ -43,9 +44,9 @@ export const actions: Actions = {
 		if ([...about].length > ABOUT_MAX)
 			return fail(400, { about, mode, aboutError: `Use at most ${ABOUT_MAX} characters.` });
 		if (!claudeLimit.hit(userId)) return fail(429, { about, mode, error: TOO_MANY_REQUESTS });
-		const id = await newRound(learner, { about, kind, mode });
-		const round = await findRound(courseId, id);
-		if (round) startRound(round);
+		const id = await onlyOnce(`round ${courseId} ${kind} ${mode} ${about}`, () =>
+			beginRound(learner, { about, kind, mode })
+		);
 		redirect(303, `/practice/${id}`);
 	}
 };

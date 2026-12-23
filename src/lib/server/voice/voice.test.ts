@@ -180,9 +180,11 @@ it('knows whether the voice answers', async () => {
 	isLocalUp();
 	await vi.waitFor(() => expect(isLocalUp()).toBe(true));
 	voice.status = 503;
-	vi.setSystemTime(Date.now() + 60_000);
-	isLocalUp();
-	await vi.waitFor(() => expect(isLocalUp()).toBe(false));
+	await vi.waitFor(() => {
+		// Again and again, as somebody may have asked just before.
+		vi.setSystemTime(Date.now() + 60_000);
+		expect(isLocalUp()).toBe(false);
+	});
 	vi.useRealTimers();
 });
 

@@ -1,0 +1,1 @@
+CREATE INDEX "reviews_at_index" ON "reviews" USING btree ("at");

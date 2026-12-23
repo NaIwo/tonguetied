@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { findUnit } from '#lib/path.ts';
 import { ABOUT_MAX, isLength } from '#lib/reading.ts';
-import { currentJob } from '#lib/server/jobs.ts';
+import { currentJob, onlyOnce } from '#lib/server/jobs.ts';
 import { explainedIn } from '#lib/server/learner.ts';
 import { claudeLimit, importLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { getPath } from '#lib/server/path.ts';
@@ -51,8 +51,11 @@ export const actions: Actions = {
 			return fail(429, { about, length, unit, aboutError: TOO_MANY_REQUESTS });
 		if (idea) await dropIdea(courseId, idea);
 		const asked = { about, length };
-		const id = await addText(courseId, asked, unit);
-		startWriting({ id, courseId, request: asked, unit });
+		const id = await onlyOnce(`text ${courseId} ${unit} ${length} ${about}`, async () => {
+			const id = await addText(courseId, asked, unit);
+			startWriting({ id, courseId, request: asked, unit });
+			return id;
+		});
 		redirect(303, `/reading/${id}`);
 	},
 

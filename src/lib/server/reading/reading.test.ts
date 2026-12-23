@@ -35,6 +35,7 @@ import {
 	ideasJob,
 	lookUp,
 	noteJob,
+	startGlosses,
 	startNote,
 	startWriting,
 	textJob
@@ -157,6 +158,18 @@ it('looks up a word while the others are being explained', async () => {
 	expect(gloss).toMatchObject({ start: 0, text: 'El', base: 'base El', meaning: 'meaning of El' });
 	expect((await getPage(page.textId, 1))?.glosses).toHaveLength(4);
 	expect(await lookUp(sam, page, { start: 14, text: 'Ana' })).toBeNull();
+});
+
+it('explains nothing twice when two ask at once', async () => {
+	const { page } = await open('El gato mira. Ana se dio cuenta.');
+	const word = { start: 0, text: 'El' };
+	await Promise.all([lookUp(sam, page, word), lookUp(sam, page, word)]);
+	expect((await getPage(page.textId, 1))?.glosses).toHaveLength(1);
+	for (let device = 0; device < 2; device++) {
+		startGlosses(sam, 'Un texto', page);
+		await jobFinished(glossJob(page.id));
+	}
+	expect((await getPage(page.textId, 1))?.glosses).toHaveLength(4);
 });
 
 it('tries again later to explain a page that failed', async () => {

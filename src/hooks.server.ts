@@ -1,6 +1,7 @@
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { error, redirect, type RequestEvent } from '@sveltejs/kit';
 import { stopClaude } from '#lib/server/claude.ts';
+import { keepClean } from '#lib/server/clean-up.ts';
 import { closeDb, migrate } from '#lib/server/db.ts';
 import { describeError } from '#lib/server/log.ts';
 import {
@@ -16,6 +17,7 @@ import { isLocalUp } from '#lib/server/voice/local.ts';
 export const init: ServerInit = async () => {
 	await migrate();
 	keepUsage();
+	keepClean();
 	// The answer is there when the first page needs it.
 	isLocalUp();
 	// Open database connections would otherwise keep the process alive until it is killed.
