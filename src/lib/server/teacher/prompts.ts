@@ -215,7 +215,7 @@ export function reviewPrompt(learner: Learner, hasCanDos: boolean) {
 	const canDos =
 		hasCanDos &&
 		`
-"shown": the numbers from [Can-dos] of what the learner did in this lesson on their own. The app skips what is listed here, and asks for the rest again. Something counts when they did all of what it says in ${learning.name}, in words they remembered or put together themselves, and nothing went wrong in what matters for it. What they were taught earlier in the lesson counts once they use it without help, and so does what they get right after a failed attempt. What the teacher had written in the message just before does not count, nor does a filled gap, ${native.name} or understanding it. Often empty.
+"shown": which of the [Can-dos] the learner did in this lesson on their own. The app skips what is listed here, and asks for the rest again. Something counts when they did all of what it says in ${learning.name}, in words they remembered or put together themselves, and nothing went wrong in what matters for it. What they were taught earlier in the lesson counts once they use it without help, and so does what they get right after a failed attempt. What the teacher had written in the message just before does not count, nor does a filled gap, ${native.name} or understanding it. For each, "can" is its number, and "words" the few words of one message that show it best, copied exactly. Often empty.
 `;
 	return `You keep the records of one ${learning.name} learner at level ${level}. You read a finished lesson and note what it shows. Other teachers will plan the next lessons from your notes, so write only what the learner's own messages prove.
 

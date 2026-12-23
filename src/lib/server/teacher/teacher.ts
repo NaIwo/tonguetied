@@ -32,6 +32,7 @@ import {
 } from './lessons.ts';
 import { openingPrompt, reviewPrompt, teacherPrompt } from './prompts.ts';
 import { parseReply, type Reply } from './reply.ts';
+import { saidThemselves } from './shown.ts';
 
 const ABANDONED_AFTER = 30 * 60_000;
 
@@ -144,7 +145,10 @@ const REVIEW = {
 	next: text
 };
 const REVIEW_SCHEMA = object(REVIEW);
-const REVIEW_WITH_UNIT_SCHEMA = object({ ...REVIEW, shown: listOf({ type: 'integer' }) });
+const REVIEW_WITH_UNIT_SCHEMA = object({
+	...REVIEW,
+	shown: listOf(object({ can: { type: 'integer' }, words: text }))
+});
 const OPENING_SCHEMA = object({ greeting: text, ideas: listOf(text) });
 
 async function review(lessonId: string) {
@@ -187,8 +191,8 @@ async function review(lessonId: string) {
 		gender: 'masculine' | 'feminine' | 'unknown';
 		/** Numbers from the list of mistakes to come back to. */
 		fixed: number[];
-		/** Numbers of the can-dos they have shown. */
-		shown?: number[];
+		/** Numbers of can-dos, and what they wrote. */
+		shown?: { can: number; words: string }[];
 		summary: string;
 		next: string;
 	};
@@ -199,10 +203,13 @@ async function review(lessonId: string) {
 		const mistake = openMistakes[number - 1];
 		if (mistake) await markFixed(mistake);
 	}
-	if (unit && result.shown?.length)
+	const shown = (result.shown ?? []).filter(({ words }) =>
+		saidThemselves(words, conversation, start)
+	);
+	if (unit && shown.length)
 		await recordEvidence(
 			learner.courseId,
-			[...new Set(result.shown)].map((number) => ({
+			[...new Set(shown.map(({ can }) => can))].map((number) => ({
 				...{ unit: unit.id, can: number - 1 },
 				...{ how: 'produced', right: true }
 			}))
