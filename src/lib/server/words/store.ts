@@ -12,7 +12,8 @@ import {
 	type Direction,
 	type LinkKind,
 	type ListedCard,
-	type ListedWord
+	type ListedWord,
+	type WordLevel
 } from '../../words.ts';
 import { beginsLike, formOf, isSameWord, looksLike, wordKey, type WordKey } from './keys.ts';
 
@@ -786,4 +787,21 @@ export async function findSaved({ courseId, learning }: Course, phrases: string[
 			return word ? [[phrase, word.id] as const] : [];
 		})
 	);
+}
+
+/** How well each of these words is known. */
+export async function levelsOf(ids: string[]) {
+	const found = new Map<string, { known: boolean; cards: ListedCard[] }>();
+	if (!ids.length) return new Map<string, WordLevel>();
+	const rows = await db
+		.select({ id: words.id, known: words.known, card: cards })
+		.from(words)
+		.leftJoin(cards, eq(cards.wordId, words.id))
+		.where(inArray(words.id, ids));
+	for (const { id, known, card } of rows) {
+		const word = found.get(id) ?? { known, cards: [] };
+		if (card) word.cards.push(card);
+		found.set(id, word);
+	}
+	return new Map([...found].map(([id, { known, cards }]) => [id, levelOf(known, cards)]));
 }
