@@ -1,0 +1,175 @@
+// Whose turn it is in a conversation, told from the sound of the room alone: when somebody begins to
+// speak, when they may be done, when they surely are, and when nobody is there any more. Whether what they
+// have said sounds finished is up to whoever has read it, see `isFinished`.
+import type { Level } from './levels.ts';
+import { MOMENT, type Moment } from './moment.ts';
+
+export type Happening =
+	/** Somebody speaks. */
+	| 'begun'
+	/** They have stopped, and may be done. */
+	| 'paused'
+	/** They were not. */
+	| 'resumed'
+	/** They have been silent for as long as anybody would wait. */
+	| 'over'
+	/** Nobody has said anything for so long that nobody will. */
+	| 'gone';
+
+/** What the teacher does. Before the first sound there is nothing to interrupt. */
+export type Teacher = 'speaking' | 'busy' | 'silent';
+
+type Patience = {
+	/** How long a pause is after which what they have said is looked at. All in milliseconds. */
+	pause: number;
+	/** How long they are waited for when it does not sound finished. */
+	over: number;
+};
+/** Being cut off is worse than waiting, and beginners look for every other word. */
+export const PATIENCE: Record<Level, Patience> = {
+	A1: { pause: 800, over: 4000 },
+	A2: { pause: 700, over: 3500 },
+	B1: { pause: 600, over: 2800 },
+	B2: { pause: 500, over: 2300 },
+	C1: { pause: 450, over: 2000 },
+	C2: { pause: 450, over: 2000 }
+};
+export const GONE = 40_000;
+
+/** How far back the quietest moment is looked for: there is one between any two words. */
+const ROOM = 3000;
+/** Louder than that by this much, as `levelOf` counts it: about 8 decibels. */
+const ABOVE = 0.16;
+/** A room is never quieter than this. */
+const FLOOR = 0.12;
+/** Words end in sounds without a voice, but no word goes on like that for longer. */
+const ENDING = 240;
+
+/** So many of the last moments have to have a voice in them. */
+type Evidence = { of: number; needed: number };
+/** A "sí" is enough, and a door is not. */
+const WORD: Evidence = { of: 7, needed: 3 };
+/** They have been speaking already. */
+const NEXT_WORD: Evidence = { of: 6, needed: 3 };
+/** To stop the teacher takes more than a cough or an "mhm". */
+const INTERRUPTION: Evidence = { of: 14, needed: 9 };
+
+/** The teacher may come back through the microphone. So much of that is remembered, in moments. */
+const ECHO = 125;
+/** The first second and a half, until it is known how loud that is, and browsers have learned to take it out. */
+const UNKNOWN = 38;
+/** They have to be louder by so much. */
+const ABOVE_ECHO = 0.1;
+
+type Heard = Moment & { at: number };
+
+export class Turns {
+	readonly #patience: Patience;
+	#state: 'silent' | 'speaking' | 'paused' = 'silent';
+	/** Of the last while. */
+	#heard: Heard[] = [];
+	/** How loud it was while the teacher spoke. */
+	#echo: number[] = [];
+	/** The same for what may have been them. */
+	#doubtful: number[] = [];
+	#lastVoice = -Infinity;
+	#lastSound = 0;
+	/** Since when it has been up to them to say something. */
+	#waitsSince = -1;
+
+	constructor(level: Level) {
+		this.#patience = PATIENCE[level];
+	}
+
+	get state() {
+		return this.#state;
+	}
+	/** Somebody may be about to interrupt. */
+	isSuspected = false;
+
+	/** It was the teacher all along, who is louder than anybody knew. */
+	mistake() {
+		this.#learn();
+		this.settle();
+	}
+	#learn() {
+		this.#echo = [...this.#echo, ...this.#doubtful].slice(-ECHO);
+		this.#doubtful = [];
+	}
+
+	/** What they have said is over and done with. */
+	settle() {
+		this.#state = 'silent';
+		this.#doubtful = [];
+		this.#waitsSince = -1;
+		// Nothing of it is the beginning of something new.
+		for (const one of this.#heard) one.hasVoice = false;
+	}
+
+	/** Takes what has just been heard. The time comes from any clock that only goes forward. */
+	hear(moment: Moment, now: number, teacher: Teacher): Happening | null {
+		// Nothing at all is a microphone that has not begun yet, and no quiet room.
+		if (this.#heard.length || moment.level) this.#heard.push({ ...moment, at: now });
+		while (now - (this.#heard[0]?.at ?? now) > ROOM) this.#heard.shift();
+		const isAlone = teacher !== 'speaking';
+		if (!isAlone) {
+			if (this.#state !== 'silent') this.settle();
+			this.#doubtful.push(moment.level);
+		}
+		const loud = this.#loud(isAlone);
+		this.isSuspected = !isAlone && this.#echo.length >= UNKNOWN && this.#says(WORD, loud);
+		if (!isAlone && !this.isSuspected) this.#learn();
+
+		if (this.#state === 'silent') return this.#listen(now, teacher, loud);
+
+		if (moment.level >= loud) {
+			if (moment.hasVoice) this.#lastVoice = now;
+			if (now - this.#lastVoice <= ENDING) this.#lastSound = now;
+		}
+		const silence = now - this.#lastSound;
+		if (this.#state === 'speaking') {
+			if (silence < this.#patience.pause) return null;
+			this.#state = 'paused';
+			return 'paused';
+		}
+		if (this.#says(NEXT_WORD, loud)) {
+			this.#state = 'speaking';
+			this.#lastVoice = this.#lastSound = now;
+			return 'resumed';
+		}
+		if (silence < this.#patience.over) return null;
+		this.settle();
+		return 'over';
+	}
+
+	#listen(now: number, teacher: Teacher, loud: number): Happening | null {
+		if (teacher !== 'silent') this.#waitsSince = -1;
+		else if (this.#waitsSince < 0) this.#waitsSince = now;
+		if (teacher === 'speaking' && !this.isSuspected) return null;
+		if (this.#says(teacher === 'speaking' ? INTERRUPTION : WORD, loud)) {
+			this.isSuspected = false;
+			this.#state = 'speaking';
+			this.#lastVoice = this.#lastSound = now;
+			return 'begun';
+		}
+		if (teacher !== 'silent' || now - this.#waitsSince < GONE) return null;
+		this.#waitsSince = now;
+		return 'gone';
+	}
+
+	/** How loud somebody has to be to count. What always hums does not speak, and neither does an echo. */
+	#loud(isAlone: boolean) {
+		const room = Math.max(FLOOR, Math.min(...this.#heard.map(({ level }) => level))) + ABOVE;
+		if (isAlone) return room;
+		// Nearly the loudest: once in a while somebody says "mhm" in between.
+		const echo = this.#echo.toSorted((a, b) => a - b)[Math.floor(this.#echo.length * 0.9)] ?? 0;
+		return Math.max(room, echo + ABOVE_ECHO);
+	}
+
+	#says({ of, needed }: Evidence, loud: number) {
+		return this.#heard.slice(-of).filter(({ level, hasVoice }) => hasVoice && level >= loud).length >= needed;
+	}
+}
+
+/** How long before it is noticed somebody may have begun to speak, in seconds. */
+export const beganBefore = (teacher: Teacher) => (teacher === 'speaking' ? INTERRUPTION.of * MOMENT + 0.24 : 1.2);
