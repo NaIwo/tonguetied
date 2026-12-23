@@ -7,7 +7,7 @@
 	let { data, form }: PageProps = $props();
 
 	const options = [
-		{ value: 'on', title: 'On', note: 'Everything starts from the unit you are on' },
+		{ value: 'on', title: 'On', note: 'Everything starts from the topic you are on' },
 		{ value: 'off', title: 'Off', note: 'Ideas come from your interests and mistakes' }
 	];
 </script>

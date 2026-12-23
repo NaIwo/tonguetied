@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { nextLevel } from '#lib/levels.ts';
+import { chapterOf } from '#lib/path.ts';
 import { endingOf } from '#lib/phrases.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
 import { clockFor } from '#lib/server/day.ts';
@@ -48,7 +49,8 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	]);
 	const { left } = queue;
 	const unit = path?.unit ?? null;
-	const stops = path && unit ? stopsOf(path, learner, unit.level) : [];
+	const chapter = unit && chapterOf(unit);
+	const stops = path && chapter ? stopsOf(path, learner, chapter.units) : [];
 	// What they are in the middle of is above it already.
 	const begun = unfinished.filter((one) => one.unit === unit?.id).map(({ way }) => way);
 	const [greeting, open, next] = await Promise.all([
@@ -87,8 +89,11 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 				level: unit.level === learner.level ? null : unit.level,
 				can: stops.find(({ id }) => id === unit.id)?.can ?? []
 			},
-		/** The road they are on. */
-		stops: stops.map(({ id, title, state }) => ({ id, title, state })),
+		/** The chapter of the path they are in. */
+		chapter: chapter && {
+			title: chapter.title,
+			stops: stops.map(({ id, title, state, isReview }) => ({ id, title, state, isReview }))
+		},
 		numbers: {
 			words: words.levels.known,
 			can: path && countCanDos(path, learner.level).find(({ level }) => level === learner.level)
