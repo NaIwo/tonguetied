@@ -295,6 +295,19 @@ it('updates a skill instead of adding it again', async () => {
 	expect(await listSkills(courseId)).toEqual([{ name: 'Past tense', mastery: 'known', note: 'b' }]);
 });
 
+it('tells a teacher the latest skills to work on, and a review all of them', async () => {
+	const learner = await newLearner();
+	const skills = Array.from({ length: 20 }, (_, index) => `Skill ${index}`);
+	await saveSkills(
+		learner.courseId,
+		skills.map((name) => ({ name, mastery: 'weak', note: 'a' }))
+	);
+	const count = (text: string) => text.match(/- Skill/g)?.length;
+	expect(count(await describeLearner(learner))).toBe(12);
+	expect(await describeLearner(learner)).toContain('Skill 19');
+	expect(count(await describeLearner(learner, []))).toBe(20);
+});
+
 it('adds only new interests, and only while there is room', async () => {
 	const { userId } = await newLearner();
 	const learn = async (interests: string[], wrongInterests: string[] = []) => {

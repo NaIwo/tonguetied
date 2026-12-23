@@ -99,6 +99,10 @@ const ARTICLES: Record<string, RegExp> = {
 	it: /^\s*(?:(?:il|lo|la|i|gli|le|uno?|una)\s+|(?:l|un)['’]\s*)(?=\S)/iu
 };
 
+/** "la mano" as "mano". */
+export const withoutArticle = (term: string, language: string) =>
+	term.replace(ARTICLES[language] ?? /^\s+/, '').trim();
+
 const withoutAccents = (key: string) => key.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
 const UMLAUTS: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
 /** How German is written where these letters are missing. */

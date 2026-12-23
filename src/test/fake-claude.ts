@@ -236,7 +236,7 @@ function writeExercises() {
 		},
 		fix: { sentence: 'Ana son mi hermana.', wrong: 'son', right: ['es'], others: ['está', 'soy'], meaning: 'Ana is my sister.' },
 		change: { source: 'Hablo con Ana.', instruction: 'Yesterday, he', right: ['Habló con Ana.'] },
-		say: { situation: 'In a bar', meaning: 'I want a coffee.', use: '', right: ['Quiero un café.'] },
+		say: { situation: 'In a bar', meaning: 'I want a tea.', use: '', right: ['Quiero un té.'] },
 		guess: { clues: ['Es de papel.', 'La trae el camarero.', 'Dice cuánto hay que pagar.'], right: ['la cuenta'], wrong: ['la carta', 'el menú'] },
 		pair: { words: ['ser', 'estar'], sentences: [['Quiero ___ médico.', 0], ['Quiero ___ en casa.', 1]] }
 	};
@@ -268,7 +268,15 @@ if (schema.includes('"greeting"')) {
 		wrongInterests: ['chess'],
 		gender: 'feminine',
 		fixed: prompt.includes('es la una, claro') ? [1, 9] : [],
-		...(schema.includes('"shown"') && { shown: prompt.includes('hola y adiós') ? [1, 9] : [] }),
+		...(schema.includes('"shown"') && {
+			shown: prompt.includes('hola y adiós')
+				? [
+						{ can: 1, words: 'adiós' },
+						{ can: 2, words: 'gracias' },
+						{ can: 9, words: 'adiós' }
+					]
+				: []
+		}),
 		next: 'Quarter hours.',
 		summary: prompt.includes('[debug]') ? prompt : 'You can say what time it is.'
 	};
@@ -288,7 +296,8 @@ if (schema.includes('"greeting"')) {
 } else if (system.includes('One JSON object') || system.includes('one JSON object')) {
 	writeWords();
 } else if (schema.includes('"ideas"')) {
-	const ideas = ['A cat at the market', 'A lost key'];
+	const ideas =
+		options.model === 'no-ideas' ? ['A story '.repeat(20)] : ['A cat at the market', 'A lost key'];
 	print({ type: 'result', is_error: false, result: '', structured_output: { ideas } });
 } else if (system.includes('You write something to read')) {
 	const asked = prompt.split('[What they want to read]\n')[1]?.split('\n')[0];

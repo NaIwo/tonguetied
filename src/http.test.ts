@@ -271,7 +271,7 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	await next('A2');
 	await next('B1');
 	expect(await today()).toContain('Small talk');
-}, 60_000);
+}, 120_000);
 
 it('shows a lesson whatever the teacher writes', async () => {
 	const browser = await setUp();

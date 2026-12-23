@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Ideas from '#lib/components/Ideas.svelte';
@@ -32,7 +32,7 @@
 		if (form?.importError && chosen) chosen.value = '';
 	});
 	/** For files that were chosen before this script had loaded. */
-	const sendEarly = (input: HTMLInputElement) => void send(input);
+	const sendEarly = (input: HTMLInputElement) => untrack(() => void send(input));
 </script>
 
 <svelte:head>

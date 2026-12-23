@@ -1,6 +1,7 @@
 // Tries out the prompt for exercises: has rounds written for a few learners, and another Claude looks
 // for exercises it would not give to a learner. Two requests for each round. In Docker:
 //   docker compose -f compose.dev.yaml run --rm app node evals/practice.ts [name…]
+// MODEL=haiku tries another model.
 import { eq } from 'drizzle-orm';
 import { askClaude, trackUsage } from '../src/lib/server/claude.ts';
 import { closeDb, db, migrate } from '../src/lib/server/db.ts';
@@ -17,6 +18,7 @@ import {
 	setInterests,
 	setLearningLanguage,
 	setLevel,
+	setModels,
 	setNativeLanguage,
 	setPracticeSettings
 } from '../src/lib/server/users.ts';
@@ -92,9 +94,9 @@ trackUsage(({ user, task }, { input, cacheWrites, cacheReads, output }) => {
 		spent.set(user, `${input + cacheWrites} in, ${cacheReads} from the cache, ${output} out`);
 });
 
-/** How long somebody would look at an empty page. */
-async function firstExercise(roundId: string) {
-	while (!(await db.$count(exercises, eq(exercises.roundId, roundId))))
+/** Waits until Claude has written one. Those of the app itself are there from the beginning. */
+async function firstExercise(roundId: string, own: number) {
+	while ((await db.$count(exercises, eq(exercises.roundId, roundId))) <= own)
 		await new Promise((resolve) => setTimeout(resolve, 500));
 }
 
@@ -109,6 +111,7 @@ async function tryOut({ name, native, learning, level, mode, ...given }: Case) {
 		await setLevel(user.id, learning, level);
 		await setInterests(user.id, given.interests ?? '');
 		await setPracticeSettings(user.id, { answerMode: mode });
+		if (process.env.MODEL) await setModels(user.id, 'opus', process.env.MODEL);
 		const learner = await currentLearner(user.id);
 		if (!learner) throw new Error('No learner');
 		const { courseId } = learner;
@@ -118,10 +121,11 @@ async function tryOut({ name, native, learning, level, mode, ...given }: Case) {
 		const id = await newRound(learner, { about: given.about ?? '', kind: given.kind ?? null, mode });
 		const round = await findRound(courseId, id);
 		if (!round) throw new Error('No round');
+		const own = await db.$count(exercises, eq(exercises.roundId, id));
 		const begun = Date.now();
 		let first = 0;
 		startRound(round);
-		void firstExercise(id).then(() => (first = Math.round((Date.now() - begun) / 1000)));
+		void firstExercise(id, own).then(() => (first = Math.round((Date.now() - begun) / 1000)));
 		await jobFinished(roundJob(id));
 		const took = Math.round((Date.now() - begun) / 1000);
 		const failure = lastFailure(roundJob(id));
@@ -153,7 +157,7 @@ async function tryOut({ name, native, learning, level, mode, ...given }: Case) {
 		const failed = verdicts.filter(({ pass }) => !pass);
 		console.log(
 			[
-				`\n======== ${name}: ${rows.length - failed.length}/${rows.length}, the first after ${first} s and all after ${took}, ${spent.get(user.id)}`,
+				`\n======== ${name}: ${rows.length - failed.length}/${rows.length} (${own} by the app), the first after ${first} s and all after ${took}, ${spent.get(user.id)}`,
 				...failed.map(({ number, problem }) => `- ${number}: ${problem}`),
 				'',
 				written.join('\n\n')

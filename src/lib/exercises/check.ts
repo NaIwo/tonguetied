@@ -64,6 +64,14 @@ function checkPick(options: Option[], answer: string): Checked {
 const partFor = (given: string | undefined, right: string, rules: Rules, others: string[] = []) =>
 	compare(given ?? '', [right], rules, { others: others.filter((other) => other !== right) });
 
+/** A word put together from its letters is right or it is not. */
+function spelled(answer: string, right: string): Part {
+	const text = answer.replace(/\s+/g, '').normalize('NFC');
+	if (text.toLowerCase() === right.normalize('NFC').toLowerCase())
+		return { result: 'right', yours: [{ text }], right };
+	return { result: 'wrong', yours: text ? [{ text, right }] : [], right };
+}
+
 function partsOf(exercise: Exercise, answer: string, rules: Rules): Part[] {
 	const { language } = rules;
 	const isRight = (text: string) =>
@@ -77,6 +85,7 @@ function partsOf(exercise: Exercise, answer: string, rules: Rules): Part[] {
 			return [compare(answer, accepted, rules, { others })];
 		}
 		case 'build':
+			if (exercise.isWord) return [spelled(answer, exercise.accepted[0] ?? '')];
 			return [compare(answer, exercise.accepted, rules)];
 		case 'fix': {
 			const { words, wrong, options, accepted } = exercise;
@@ -179,8 +188,11 @@ export function accept<E extends Exercise>(exercise: E, answer: string): E | nul
 			if (place(first) !== exercise.wrong || !second) return null;
 			return { ...exercise, accepted: [...exercise.accepted, second] };
 		}
-		case 'gap':
 		case 'build':
+			// There is no other way to spell it.
+			if (exercise.isWord) return null;
+		// falls through
+		case 'gap':
 		case 'change':
 		case 'say':
 		case 'guess':
