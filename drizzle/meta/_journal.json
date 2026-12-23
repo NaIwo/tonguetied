@@ -92,13 +92,6 @@
       "when": 1797988745758,
       "tag": "0012_practice",
       "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "7",
-      "when": 1797989912514,
-      "tag": "0013_clips",
-      "breakpoints": true
     }
   ]
 }
