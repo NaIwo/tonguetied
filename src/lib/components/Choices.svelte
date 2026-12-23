@@ -27,11 +27,8 @@
 <style>
 	ul {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.25rem), 1fr));
-		gap: 0.65rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+		gap: 0.6rem;
 	}
 
 	button {
@@ -42,7 +39,7 @@
 		height: 100%;
 		padding: 0.9rem 1.1rem 1rem;
 		border: 2px solid transparent;
-		border-radius: 1.4rem 1.4rem 1.4rem 0.3rem;
+		border-radius: var(--bubble);
 		background: var(--surface);
 		color: var(--muted);
 		font: 500 1rem / 1.4 var(--body);

@@ -1,0 +1,20 @@
+/** Lines on a field of 24 by 24. */
+export const ICONS = {
+	home: 'M4 11.5 12 4l8 7.5M6 10v9h4.5v-5h3v5H18v-9',
+	lessons: 'M12 4a8 7.5 0 0 1 0 15H4v-7.5A8 7.5 0 0 1 12 4Zm-3.5 6h7m-7 3.5h4.5',
+	reading: 'M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5Zm0 0v13',
+	words: 'M8 4h11a1.5 1.5 0 0 1 1.5 1.5V16M5 7.5h9.5A1.5 1.5 0 0 1 16 9v9.5a1.5 1.5 0 0 1-1.5 1.5H3.5V9A1.5 1.5 0 0 1 5 7.5Zm1.5 6.5h6',
+	settings: 'M4 8h7m5 0h4M4 16h3m5 0h8M13.5 5.5v5m-4 3v5',
+	back: 'm14.5 5-7 7 7 7',
+	next: 'm9.5 5 7 7-7 7',
+	more: 'M5.5 12h.01M12 12h.01M18.5 12h.01',
+	plus: 'M12 5v14M5 12h14',
+	check: 'm5 13 4.5 4.5L19 7',
+	close: 'M6 6l12 12M18 6 6 18',
+	send: 'M12 19V5m-6 6 6-6 6 6',
+	search: 'M10.5 4.5a6 6 0 1 1 0 12 6 6 0 0 1 0-12ZM15 15l5 5',
+	filter: 'M4 7h16M7 12h10m-7 5h4',
+	open: 'M10 5H5v14h14v-5M14 4h6v6m0-6-9 9',
+	undo: 'M9 5 4.5 9.5 9 14M5 9.5h9a5 5 0 0 1 0 10h-3'
+} as const;
+export type IconName = keyof typeof ICONS;

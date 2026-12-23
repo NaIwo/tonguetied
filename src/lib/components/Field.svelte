@@ -105,39 +105,13 @@
 		position: relative;
 	}
 
-	input,
-	textarea {
-		display: block;
-		width: 100%;
-		min-height: 3.25rem;
-		padding: 0.75rem 1rem;
-		border: 2px solid var(--line);
-		border-radius: 0.9rem;
-		background: var(--ground);
-		color: inherit;
-		font: inherit;
-	}
-
-	textarea {
-		resize: vertical;
-	}
-
-	input:hover:not([aria-invalid]),
-	textarea:hover:not([aria-invalid]) {
-		border-color: var(--muted);
-	}
-
-	[aria-invalid] {
-		border-color: var(--error);
-	}
-
-	.with-toggle {
+	.control .with-toggle {
 		padding-right: 5.5rem;
 	}
 
 	button {
 		position: absolute;
-		inset: 0.25rem 0.25rem 0.25rem auto;
+		inset: 0.15rem 0.15rem 0.15rem auto;
 		min-width: 4.75rem;
 		border: 0;
 		border-radius: 0.7rem;
@@ -152,7 +126,6 @@
 	}
 
 	p {
-		margin: 0;
 		color: var(--muted);
 		font-size: 0.925rem;
 		line-height: 1.45;
@@ -161,6 +134,5 @@
 
 	.error {
 		color: var(--error);
-		font-weight: 550;
 	}
 </style>

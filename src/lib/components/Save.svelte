@@ -17,7 +17,6 @@
 	}
 
 	p {
-		margin: 0;
 		color: var(--success);
 		font-weight: 600;
 	}

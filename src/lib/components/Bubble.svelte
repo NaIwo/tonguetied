@@ -34,7 +34,7 @@
 		justify-self: end;
 		max-width: 88%;
 		padding: 0.7rem 1.1rem 0.8rem;
-		border-radius: 1.4rem 1.4rem 0.3rem;
+		border-radius: 1.3rem 1.3rem 0.3rem;
 		background: var(--raised);
 		overflow-wrap: anywhere;
 	}

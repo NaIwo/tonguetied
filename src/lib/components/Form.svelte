@@ -87,7 +87,7 @@
 	{@attach fromAction((form: HTMLFormElement) => enhance(form, submit))}
 >
 	{@render children(pending, choice)}
-	{#if problem}<p role="alert">{problem}</p>{/if}
+	{#if problem}<p class="error" role="alert">{problem}</p>{/if}
 </form>
 
 <style>
@@ -95,11 +95,5 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1.25rem;
-	}
-
-	p {
-		margin: 0;
-		color: var(--error);
-		font-weight: 550;
 	}
 </style>

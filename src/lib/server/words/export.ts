@@ -84,7 +84,7 @@ const fontFile = (name: string) => `_tonguetied-${name}.woff2`;
 export function ankiCss(design: CardDesign) {
 	// The design is not in the templates, so that changing it only changes the CSS.
 	const own = (DESIGNS[`/src/lib/cards/${design}.css`] ?? '').replaceAll(`.tt-${design}`, '.tt');
-	const ground = /--tt-ground:\s*([^;]+);/.exec(own)?.[1] ?? '#1b0c12';
+	const ground = /--tt-ground:\s*([^;]+);/.exec(own)?.[1] ?? '#0a0909';
 	const faces = FONTS.map(([family, name]) => {
 		const range = RANGES[name.replace(/^[a-z]+-/, '')];
 		return `@font-face {

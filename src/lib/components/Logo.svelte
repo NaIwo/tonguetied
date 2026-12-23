@@ -1,9 +1,9 @@
 <script lang="ts">
-	/** Inside the app: quieter, so that the teacher stands out, and only the sign on a small screen. */
-	let { compact = false }: { compact?: boolean } = $props();
+	/** `quiet` is for inside of the app, where other things stand out. */
+	let { quiet = false }: { quiet?: boolean } = $props();
 </script>
 
-<a class={['logo', { compact }]} href="/">
+<a class={['logo', { quiet }]} href="/">
 	<svg viewBox="0 0 32 32" aria-hidden="true">
 		<path
 			fill="var(--accent)"
@@ -38,14 +38,7 @@
 		height: 1.9rem;
 	}
 
-	.compact path:first-child {
+	.quiet path:first-child {
 		fill: var(--text);
-	}
-
-	@media (max-width: 30rem) {
-		.compact span {
-			position: absolute;
-			clip-path: inset(50%);
-		}
 	}
 </style>

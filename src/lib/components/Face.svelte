@@ -50,7 +50,7 @@
 	}
 
 	.tongue {
-		fill: var(--tongue);
+		fill: #b3283a;
 	}
 
 	.line {

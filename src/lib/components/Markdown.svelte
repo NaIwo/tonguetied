@@ -141,12 +141,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	p,
-	ul,
-	ol {
-		margin: 0;
-	}
-
 	ul,
 	ol {
 		display: grid;
@@ -156,6 +150,10 @@
 
 	ul {
 		list-style: disc;
+	}
+
+	ol {
+		list-style: decimal;
 	}
 
 	li::marker {

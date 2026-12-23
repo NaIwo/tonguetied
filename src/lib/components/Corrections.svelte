@@ -41,14 +41,9 @@
 		margin: 0.65rem 0 0;
 		padding: 0.6rem 0 0;
 		border-top: 1px solid var(--line);
-		list-style: none;
 		font-size: 0.975rem;
 		line-height: 1.45;
 		overflow-wrap: anywhere;
-	}
-
-	p {
-		margin: 0;
 	}
 
 	strong {

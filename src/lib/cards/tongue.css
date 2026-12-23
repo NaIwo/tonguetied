@@ -1,10 +1,10 @@
 .tt-tongue {
-	--tt-ground: #1b0c12;
-	--tt-surface: linear-gradient(150deg, #3a1b27, #28131b 70%);
-	--tt-text: #fdf0ea;
-	--tt-muted: #cdaeac;
-	--tt-accent: #ff7a66;
-	--tt-tint: #ff7a661c;
+	--tt-ground: #0a0909;
+	--tt-surface: linear-gradient(150deg, #262121, #151313 70%);
+	--tt-text: #f7f2ed;
+	--tt-muted: #ada5a2;
+	--tt-accent: #f4634e;
+	--tt-tint: #f4634e1c;
 	--tt-radius: 2rem 2rem 2rem 0.3rem;
 }
 
@@ -19,7 +19,7 @@
 	width: 4rem;
 	height: 5.25rem;
 	border-radius: 0 0 2rem 2rem;
-	background: linear-gradient(#8e2c3c, #cf4457 45%);
+	background: linear-gradient(#a02f2a, #f4634e 45%);
 	content: '';
 }
 
@@ -29,6 +29,6 @@
 	width: 0.2rem;
 	height: 3.25rem;
 	border-radius: 1rem;
-	background: #7d2433;
+	background: #a02f2a;
 	content: '';
 }

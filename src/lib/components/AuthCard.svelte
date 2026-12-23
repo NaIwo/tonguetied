@@ -26,7 +26,6 @@
 		display: grid;
 		grid-template-rows: auto 1fr;
 		grid-template-columns: minmax(0, 1fr);
-		background: var(--ground);
 	}
 
 	header {
@@ -45,19 +44,16 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1.75rem;
 		padding: clamp(1.5rem, 6vw, 2.75rem);
-		border-radius: 2.25rem 2.25rem 2.25rem 0.35rem;
+		border-radius: var(--bubble-large);
 		background: var(--surface);
 	}
 
 	h1 {
-		margin: 0;
-		font: 700 clamp(1.5rem, 6vw, 2rem) / 1.15 var(--display);
-		letter-spacing: -0.015em;
-		overflow-wrap: anywhere;
+		font-size: clamp(1.5rem, 6vw, 2rem);
 	}
 
 	p {
-		margin: 0.75rem 0 0;
+		margin-top: 0.75rem;
 	}
 
 	/* Room for a finger. */
