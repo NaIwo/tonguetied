@@ -55,7 +55,7 @@ it('keeps only what was surely off', async () => {
 		heard('mesa', 'off', { isMissing: true })
 	);
 	expect(await listHardWords(sam.courseId)).toEqual([
-		{ word: 'perro', said: 'Perro gato casa mesa', sounds: [rr], step: 0, isDue: false }
+		{ word: 'perro', said: 'Perro gato casa mesa', sounds: [rr], like: null, step: 0, isDue: false }
 	]);
 	expect(await countDueWords(sam.courseId)).toBe(0);
 	expect(await rememberSaid(sam.courseId, 'x', { kind: 'unheard', why: 'down' })).toEqual({
