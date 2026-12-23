@@ -1,7 +1,7 @@
 // Has Claude write rounds of exercises for one learner, and judge an answer that is in doubt. A round
 // is one question to Claude. Its exercises are saved one by one, so that the first can be done while
 // the rest is still being written.
-import { isSame } from '../../exercises/compare.ts';
+import { isSame, withoutArticle } from '../../exercises/compare.ts';
 import {
 	PRACTICE_KINDS,
 	type AnswerMode,
@@ -18,6 +18,7 @@ import { learnerOfCourse, listOpenMistakes, listSkills, type Learner } from '../
 import { describeUnit, getPath } from '../path.ts';
 import { getPracticeSettings } from '../users.ts';
 import { wordsInProgress } from '../words/reviews.ts';
+import { ownExercises } from './own.ts';
 import {
 	describeExercise,
 	roundPrompt,
@@ -29,6 +30,7 @@ import {
 import {
 	addExercises,
 	createRound,
+	exercisesOf,
 	findDisputed,
 	finishRound,
 	recentExercises,
@@ -39,8 +41,9 @@ import {
 } from './rounds.ts';
 import { answerOf, readExercise, readObjects, type Numbers } from './written.ts';
 
-/** What the job tells the page: how many exercises there are to do, and how many there will be. */
-export type RoundSoFar = { written: number; of: number };
+/** What the job tells the page: how many exercises there are, how many there will be, and which kinds
+ * are being written. */
+export type RoundSoFar = { written: number; of: number; kinds: PracticeKind[] };
 
 const KINDS_AT_ONCE = 4;
 /** What can be about a mistake somebody has made. */
@@ -93,6 +96,8 @@ const WORDS_GIVEN = 12;
 const MISTAKES_GIVEN = 2;
 const INTERESTS_GIVEN = 3;
 const HAD_GIVEN = 10;
+/** A word comes back in an exercise of ours after about three rounds. */
+const OWN_NOT_AGAIN = 30;
 const WEAK_GIVEN = 5;
 const LINE_MAX = 80;
 
@@ -102,12 +107,13 @@ async function prepare(learner: Learner, round: Round) {
 	const settings = await getPracticeSettings(userId);
 	const onlyMistakes = round.about === YOUR_MISTAKES;
 	const unit = findUnit(round.unit);
+	const before = await exercisesOf(round.id);
 	const kinds = planKinds({
 		level,
 		mode: round.mode,
 		kind: round.kind,
 		unwanted: settings.unwantedKinds,
-		length: settings.roundLength,
+		length: Math.max(1, settings.roundLength - before.length),
 		onlyMistakes
 	});
 	const [path, mistakes, words, skills, had] = await Promise.all([
@@ -117,8 +123,13 @@ async function prepare(learner: Learner, round: Round) {
 		unit || round.about ? [] : listSkills(courseId),
 		recentExercises(courseId, HAD_GIVEN)
 	]);
+	const dealtWith = new Set(before.flatMap(({ target }) => target.mistakes ?? []));
+	const others = mistakes.filter(({ ids }) => !ids.some((id) => dealtWith.has(id)));
 	// The latest ones would always be the same. All of them get their turn.
-	const chosen = shuffled(mistakes).slice(0, onlyMistakes ? kinds.length : MISTAKES_GIVEN);
+	const chosen = shuffled(others.length ? others : mistakes).slice(
+		0,
+		onlyMistakes ? kinds.length : MISTAKES_GIVEN
+	);
 	const due = path?.due;
 	const cans: Numbers['cans'] = unit ? unit.can.map((_, can) => ({ can })) : [];
 	if (due) cans.push({ can: due.can, unit: due.unit.id });
@@ -135,14 +146,19 @@ async function prepare(learner: Learner, round: Round) {
 			.filter(({ mastery }) => mastery === 'weak')
 			.slice(0, WEAK_GIVEN)
 			.map(({ name, note }) => `${name}: ${note}`.slice(0, 2 * LINE_MAX)),
-		words: words.map(({ term }) => term),
+		words: words
+			.map(({ term }) => term)
+			.filter((term) => {
+				const bare = withoutArticle(term, learning.code);
+				return !before.some(({ target }) => isSame(target.name, bare, learning.code));
+			}),
 		interests: shuffled(learner.interests.split('\n').filter((line) => line.trim()))
 			.slice(0, INTERESTS_GIVEN)
 			.map((line) => line.slice(0, LINE_MAX)),
 		had: had.map(answerOf).filter(Boolean)
 	};
 	const numbers: Numbers = { cans, mistakes: request.mistakes.length ? chosen.map(({ ids }) => ids) : [] };
-	return { request, numbers };
+	return { request, numbers, before };
 }
 
 /** Writes the exercises of a round. The question to Claude has been counted by the caller. */
@@ -152,9 +168,14 @@ export const startRound = (round: Round) =>
 		'round',
 		async (report) => {
 			const learner = await learnerOfCourse(round.courseId);
-			const { request, numbers } = await prepare(learner, round);
+			const { request, numbers, before } = await prepare(learner, round);
 			const { kinds } = request;
-			report({ written: 0, of: kinds.length });
+			const soFar = (written: number): RoundSoFar => ({
+				written: before.length + written,
+				of: before.length + kinds.length,
+				kinds: [...new Set(kinds)]
+			});
+			report(soFar(0));
 
 			const good: Exercise[] = [];
 			let read = 0;
@@ -167,7 +188,7 @@ export const startRound = (round: Round) =>
 					const isNew =
 						exercise &&
 						kinds.includes(exercise.kind as PracticeKind) &&
-						!good.some((one) => isSame(answerOf(one), answerOf(exercise), learner.learning.code));
+						![...before, ...good].some((one) => isSame(answerOf(one), answerOf(exercise), learner.learning.code));
 					if (!isNew || good.length >= kinds.length) {
 						dropped++;
 						continue;
@@ -176,7 +197,7 @@ export const startRound = (round: Round) =>
 					const count = good.length;
 					saved = saved
 						.then(() => addExercises(round.id, [exercise]))
-						.then(() => report({ written: count, of: kinds.length }));
+						.then(() => report(soFar(count)));
 					// It is waited for below. Until then nobody would handle it.
 					saved.catch(() => {});
 				}
@@ -199,13 +220,13 @@ export const startRound = (round: Round) =>
 			} finally {
 				if (dropped) console.warn(`Practice: ${dropped} of ${read} exercises could not be used`);
 				await saved;
-				if (good.length) await finishRound(round.id);
+				if (before.length || good.length) await finishRound(round.id);
 			}
 		},
 		explainFailure
 	);
 
-/** Starts a round and has it written. */
+/** Starts a round with what the app can make itself. The rest is for Claude, see `startRound`. */
 export async function newRound(
 	learner: Learner,
 	{ about, kind, mode }: { about: string; kind: ExerciseKind | null; mode: AnswerMode }
@@ -214,7 +235,19 @@ export async function newRound(
 	// What they ask for themselves says nothing about the unit they are on.
 	const path = followPath && !about ? await getPath(learner) : null;
 	const round = { about, kind, mode, unit: path?.unit?.id ?? null };
-	return createRound(courseId, round);
+	const isAboutMistakes = about === YOUR_MISTAKES;
+	const [settings, mistakes, recent] = await Promise.all([
+		getPracticeSettings(learner.userId),
+		isAboutMistakes ? listOpenMistakes(courseId) : undefined,
+		recentExercises(courseId, OWN_NOT_AGAIN)
+	]);
+	const id = await createRound(courseId, round);
+	// Nobody knows whether their words have to do with the topic they ask for.
+	if (about && !isAboutMistakes) return id;
+	const kinds = kind ? [kind] : kindsFor(learner.level, settings.unwantedKinds).map((one) => one.kind);
+	const own = { mode, kinds, length: settings.roundLength, mistakes, recent };
+	await addExercises(id, await ownExercises(learner, own));
+	return id;
 }
 
 const VERDICT_SCHEMA = {

@@ -58,7 +58,8 @@ when it starts.
 - `src/lib/exercises/` says what an exercise is and whether an answer is right (`check.ts`, `compare.ts`),
   without Claude and the same in the browser and on the server. `practice/` has rounds of them:
   `rounds.ts` is the only way to the tables, `writer.ts` has Claude write them, `written.ts` drops what
-  does not add up. `components/exercises/` shows one exercise, whatever its kind and wherever it is.
+  does not add up, and `own.ts` makes the first few from words and mistakes, so that nobody has to
+  wait. `components/exercises/` shows one exercise, whatever its kind and wherever it is.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: simulated learners take lessons and another Claude judges them, and
   `evals/practice.ts` does so with exercises.

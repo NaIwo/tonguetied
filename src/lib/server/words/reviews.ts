@@ -246,6 +246,29 @@ export async function comingDays(courseId: string, { startOfDay }: Clock, days =
 }
 
 /** The words the learner is working on, for the teacher: first the ones that do not stick. */
+export type PracticeWord = Pick<
+	Word,
+	'term' | 'article' | 'kind' | 'meaning' | 'example' | 'exampleMeaning'
+> & { isInProgress: boolean };
+
+const FOR_PRACTICE = 400;
+/** The words of a course, and whether each is due or being learned. For exercises made of them. */
+export async function wordsForPractice(courseId: string): Promise<PracticeWord[]> {
+	const isOpen = sql`${cards.state} <> 'new' and not ${cards.suspended}`;
+	return db
+		.select({
+			...{ term: words.term, article: words.article, kind: words.kind, meaning: words.meaning },
+			...{ example: words.example, exampleMeaning: words.exampleMeaning },
+			isInProgress: sql<boolean>`bool_or(${isOpen} and (${cards.interval} < 21 or ${cards.due} <= now()))`
+		})
+		.from(words)
+		.innerJoin(cards, eq(cards.wordId, words.id))
+		.where(and(eq(words.courseId, courseId), eq(words.known, false), eq(words.draft, false)))
+		.groupBy(words.id)
+		.orderBy(desc(words.id))
+		.limit(FOR_PRACTICE);
+}
+
 export async function wordsInProgress(courseId: string, limit = 30) {
 	return db
 		.select({ term: words.term, meaning: words.meaning, lapses: sql<number>`max(${cards.lapses})`.mapWith(Number) })

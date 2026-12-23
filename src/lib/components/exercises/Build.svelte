@@ -10,5 +10,11 @@
 {#if done}
 	<Written {done} lang={languages.learning} />
 {:else}
-	<Tiles tiles={asked.tiles} label="Words" lang={languages.learning} />
+	<Tiles
+		tiles={asked.tiles}
+		label={asked.isWord ? 'Letters' : 'Words'}
+		result={asked.isWord ? 'Your word' : 'Your sentence'}
+		joint={asked.isWord ? '' : ' '}
+		lang={languages.learning}
+	/>
 {/if}

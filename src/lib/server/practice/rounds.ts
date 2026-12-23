@@ -69,8 +69,15 @@ export const addExercises = (roundId: string, contents: Exercise[]) =>
 	db.transaction(async (tx) => {
 		const [round] = await lock(tx, roundId);
 		// It may have been deleted in the meantime.
-		if (round) await append(tx, roundId, contents);
+		if (!round) return;
+		await append(tx, roundId, contents);
+		// What was there may be answered already, if the rest had to be written again.
+		await tx.update(rounds).set({ finishedAt: null }).where(eq(rounds.id, roundId));
 	});
+
+/** What the round has so far, without what comes back. */
+export const exercisesOf = async (roundId: string) =>
+	(await listRows(roundId)).map(({ content }) => content).filter(({ again }) => !again);
 
 export async function findRound(courseId: string, id: string): Promise<Round | null> {
 	if (!isId(id)) return null;

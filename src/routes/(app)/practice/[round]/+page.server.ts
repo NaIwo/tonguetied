@@ -99,7 +99,7 @@ export const actions: Actions = {
 	/** Writes a round that could not be written. */
 	again: async ({ locals, params }) => {
 		const { learner, round } = await requireRound(locals, params.round);
-		if ((await readRound(round)).length) return;
+		if ((await readRound(round)).length && !lastFailure(roundJob(round.id))) return;
 		if (!claudeLimit.hit(learner.userId)) return fail(429, { roundError: TOO_MANY_REQUESTS });
 		startRound(round);
 	},

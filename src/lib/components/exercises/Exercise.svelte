@@ -45,6 +45,9 @@
 	const done = $derived(exercise.result ? exercise : null);
 	const asked = $derived(exercise.result ? hideAnswer(exercise.exercise, mode) : exercise.asked);
 	const Kind = $derived(COMPONENTS[asked.kind] as Component<KindProps<ExerciseKind>>);
+	const name = $derived(
+		asked.kind === 'build' && asked.isWord ? 'Build the word' : (NAMES.get(asked.kind) ?? '')
+	);
 	const canHelp = $derived(!exercise.result && exercise.canHelp);
 
 	let box = $state<HTMLElement>();
@@ -104,7 +107,7 @@
 
 <div class="exercise" bind:this={box}>
 	{#key exercise.number}
-		<h2 tabindex="-1">{NAMES.get(asked.kind) ?? ''}</h2>
+		<h2 tabindex="-1">{name}</h2>
 		<Form action="?/answer">
 			{#snippet children(pending)}
 				<input type="hidden" name="number" value={exercise.number} />

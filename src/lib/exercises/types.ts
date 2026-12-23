@@ -57,10 +57,12 @@ export type Gap = Base & {
 	accepted: string[];
 };
 
-/** Words to put in order. */
+/** Words to put in order, or letters. */
 export type Build = Base & {
 	kind: 'build';
 	meaning: string;
+	/** The tiles are the letters of one word. */
+	isWord?: true;
 	/** With those that are not needed. No capital letter or full stop gives the order away. */
 	tiles: string[];
 	/** Every right order, the most natural one first, as tiles joined with a space. */

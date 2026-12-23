@@ -104,6 +104,44 @@ it('knows which mistake an exercise is about', async () => {
 	expect(done?.result && done.exercise.target.mistakes?.toSorted()).toEqual(open?.ids.toSorted());
 });
 
+it('begins with exercises of its own, and Claude writes fewer', async () => {
+	await setPracticeSettings(sam.userId, { roundLength: 6 });
+	await setLevel(sam.userId, 'es', 'A2');
+	const [wrong, right] = [['soy cansado hoy', 'soy triste ahora'], ['estoy cansado hoy', 'estoy triste ahora']];
+	await db
+		.insert(mistakes)
+		.values(wrong.map((one, at) => ({ courseId: sam.courseId, wrong: one, right: right[at] ?? '', why: 'x' })));
+	const learner = await currentLearner(sam.userId);
+	if (!learner) throw new Error('No learner');
+	const id = await newRound(learner, { about: YOUR_MISTAKES, kind: null, mode: 'type' });
+	const round = await findRound(sam.courseId, id);
+	if (!round) throw new Error('No round');
+	const own = await readRound(round);
+	expect(own.map((one) => !one.result && one.asked.kind)).toEqual(['fix', 'fix']);
+
+	// Claude fails, but what is there stays, and trying again adds the rest.
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	await setModels(sam.userId, 'sonnet', 'no-exercises');
+	startRound(round);
+	await jobFinished(roundJob(id));
+	expect(lastFailure(roundJob(id))).toBeTruthy();
+	for (const { number } of own) await answerExercise(round, number, '0\nestoy');
+	expect((await findRound(sam.courseId, id))?.finishedAt).toBeTruthy();
+	await setModels(sam.userId, 'sonnet', 'sonnet');
+	startRound(round);
+	await jobFinished(roundJob(id));
+	expect(await readRound(round)).toHaveLength(6);
+	expect((await findRound(sam.courseId, id))?.finishedAt).toBeNull();
+});
+
+it('has nothing of its own for a topic', async () => {
+	const mistake = { courseId: sam.courseId, wrong: 'soy cansado hoy', right: 'estoy cansado hoy', why: 'x' };
+	await db.insert(mistakes).values(mistake);
+	const id = await newRound(sam, { about: 'the time', kind: null, mode: 'choose' });
+	const round = await findRound(sam.courseId, id);
+	expect(round && (await readRound(round))).toEqual([]);
+});
+
 it('says so when nothing came of it', async () => {
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	await setModels(sam.userId, 'sonnet', 'no-exercises');
