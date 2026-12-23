@@ -492,7 +492,8 @@ test('reading a text', async ({ page }) => {
 	// Sends what was typed and not the first idea.
 	await about.press('Enter');
 	await expect(page.getByRole('heading', { name: 'El gato' })).toBeVisible();
-	await expect(page.getByText('Words on this page')).toBeVisible();
+	const player = page.getByRole('region', { name: 'Player' });
+	await expect(player.getByRole('button', { name: 'Words' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
 
 	const hint = page.getByText('Tap a word or mark a phrase.');
@@ -534,6 +535,22 @@ test('reading a text', async ({ page }) => {
 	await sheet.getByRole('button', { name: 'Close' }).tap();
 	await expect(sheet).toHaveCount(0);
 
+	// The words of the page are a tap away, from anywhere in it.
+	const list = page.getByRole('region', { name: 'Words', exact: true });
+	await expect(list).toBeHidden();
+	await player.getByRole('link', { name: 'Words' }).tap();
+	await expect(list.getByRole('heading', { name: 'Words on this page' })).toBeInViewport();
+	await expect(list.getByText('el gato')).toBeInViewport();
+	await expectComfortable(page);
+	await list.getByRole('button', { name: 'Save: darse cuenta' }).tap();
+	await expect(list.getByRole('button', { name: 'Save: darse cuenta' })).toHaveCount(0);
+	await expect(list).toBeVisible();
+	await list.getByRole('button', { name: 'el gato cat' }).tap();
+	await expect(list).toBeHidden();
+	await expect(sheet.getByText('el gato')).toBeInViewport();
+	await sheet.getByRole('button', { name: 'Close' }).tap();
+	await expect(sheet).toHaveCount(0);
+
 	await page.evaluate(() => {
 		const words = [...document.querySelectorAll('.word')];
 		const [from, to] = [words[3]?.firstChild, words[6]?.firstChild];
@@ -570,6 +587,45 @@ test('reading a text', async ({ page }) => {
 	await sheet.getByRole('button', { name: 'Close' }).tap();
 	await page.getByRole('main').getByRole('link', { name: 'Reading' }).tap();
 	await expect(page.getByRole('link', { name: 'Go on' })).toBeVisible();
+	await expectComfortable(page);
+});
+
+test('a text that is read aloud', async ({ page }) => {
+	await setUp(page);
+	const sounds: string[] = [];
+	page.on('request', (request) => {
+		const { pathname, searchParams } = new URL(request.url());
+		if (pathname.startsWith('/voice/')) sounds.push(`${pathname.slice(7)} ${searchParams.get('text')}`);
+	});
+	await page.goto('/reading/own');
+	const lines = ['El gato mira por la ventana.', 'Ana: Hola, Luis. ¿Y el gato?', 'Luis: Mira por la ventana.', 'Ana: Ya lo veo muy bien.'];
+	const padding = Array.from({ length: 60 }, (_, index) => `\n\nEl gato número ${index} mira por la ventana y no dice nada a nadie.`);
+	await page.getByLabel('Or paste it').fill(lines.join('\n') + padding.join(''));
+	await page.getByRole('button', { name: 'Open' }).tap();
+	const player = page.getByRole('region', { name: 'Player' });
+	const play = player.getByRole('button', { name: 'Play', exact: true });
+	await expect(play).toBeInViewport({ ratio: 1 });
+	await page.waitForTimeout(1000);
+	// Nothing is made, let alone bought, before somebody wants to hear it.
+	expect(sounds).toEqual([]);
+
+	await play.tap();
+	await expect.poll(() => sounds.some((sound) => sound.startsWith('es/man '))).toBe(true);
+	expect(sounds[0]).toBe('es/other-woman El gato mira por la ventana.');
+	expect(sounds).toContain('es/woman Hola, Luis. ¿Y el gato?');
+	expect(sounds).toContain('es/man Mira por la ventana.');
+	await expectComfortable(page);
+	await player.getByRole('button', { name: 'Pause' }).tap();
+	await expect(player.getByRole('navigation', { name: 'Pages' })).toBeVisible();
+
+	// From the end of the page, and on to the next one by itself.
+	const sheet = page.getByRole('region', { name: 'Marked text' });
+	await page.locator('.word').last().tap();
+	await sheet.getByRole('button', { name: 'From here' }).tap();
+	await expect(sheet).toHaveCount(0);
+	await expect(page).toHaveURL(/page=2$/);
+	await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible();
+	await expect(page.locator('.told .near').first()).toBeInViewport();
 	await expectComfortable(page);
 });
 

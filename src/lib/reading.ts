@@ -1,5 +1,7 @@
 // Texts to read as the pages see them: words that can be pointed at, and what each of them means.
-import { turnsOf, type Turn } from './speakers.ts';
+import type { Voice } from './listening.ts';
+import { castOf, turnsOf, type Turn } from './speakers.ts';
+import { sentencesIn } from './speech.ts';
 
 /** What somebody can ask about a passage. */
 export const NOTE_KINDS = ['explain', 'examples', 'rephrase', 'question'] as const;
@@ -76,6 +78,17 @@ function* linesOf(body: string) {
 	}
 }
 
+function conversationIn(body: string) {
+	const lines = [...linesOf(body)];
+	return { lines, turns: turnsOf(lines.map(({ text, isHeading }) => (isHeading ? '' : text))) };
+}
+
+/** Everybody who says something, in the order in which they first do. */
+export function speakersIn(body: string) {
+	const { lines, turns } = conversationIn(body);
+	return [...new Set(turns.flatMap((turn, index) => (turn ? [lines[index]?.text.slice(0, turn.name) ?? ''] : [])))];
+}
+
 /** Takes a page apart. Places count from the beginning of the page. */
 export function paragraphsOf(body: string, language: string): Paragraph[] {
 	const segmenter = new Intl.Segmenter(language, { granularity: 'word' });
@@ -89,8 +102,7 @@ export function paragraphsOf(body: string, language: string): Paragraph[] {
 		}
 		return tokens;
 	};
-	const lines = [...linesOf(body)];
-	const turns = turnsOf(lines.map(({ text, isHeading }) => (isHeading ? '' : text)));
+	const { lines, turns } = conversationIn(body);
 	const paragraphs: Omit<Paragraph, 'tokens'>[] = [];
 	for (const [index, { start, text, isHeading, isFirst }] of lines.entries()) {
 		const turn = turns[index] ?? null;
@@ -119,6 +131,25 @@ export function sentenceAt({ start, text, turn }: Paragraph, place: number, lang
 }
 
 export type Passage = { start: number; text: string };
+
+/** A sentence of a page as it is read aloud, and who says it. Nobody, for what is only told. */
+export type Told = Passage & { speaker: string; voice: Voice };
+
+/** What is read aloud of a page, sentence by sentence. A voice says who speaks, so the names are left out. */
+export function toldIn(paragraphs: Paragraph[], speakers: string[], language: string): Told[] {
+	const voiceOf = castOf(speakers, language);
+	return paragraphs.flatMap(({ start, text, turn }) => {
+		const speaker = turn ? text.slice(0, turn.name) : '';
+		const from = turn?.speech ?? 0;
+		const voice = voiceOf(speaker || null);
+		return sentencesIn(text.slice(from), language).map((sentence) => ({
+			text: sentence.text,
+			start: start + from + sentence.start,
+			speaker,
+			voice
+		}));
+	});
+}
 
 const APOSTROPHE = /['’]/;
 const same = (text: string) => text.toLocaleLowerCase();

@@ -82,6 +82,33 @@ export function linesOf(text: string, language: string): string[] {
 	return lines.map((line) => line.replace(/\s+/g, ' ').trim()).filter((line) => /[\p{L}\p{N}]/u.test(line));
 }
 
+/** A lone "No." is swallowed by the voices, so it is read together with what is next to it. */
+const SENTENCE_MIN = 15;
+
+/** The sentences of a text one by one, by where they start. Very long ones are cut. */
+export function sentencesIn(text: string, language: string) {
+	const found: { start: number; text: string }[] = [];
+	const add = (part: string, start: number) => {
+		const trimmed = part.trim();
+		if (speakable(trimmed)) found.push({ start: start + part.indexOf(trimmed), text: trimmed });
+	};
+	let start = 0;
+	const cut = (end: number) => {
+		if (end - start <= SPEECH_MAX) add(text.slice(start, end), start);
+		else
+			for (const { 0: part, index } of text.slice(start, end).matchAll(/.{1,200}(?:\s|$)|.{1,200}/gsu))
+				add(part, start + index);
+		start = end;
+	};
+	for (const { segment, index } of new Intl.Segmenter(language, { granularity: 'sentence' }).segment(text)) {
+		const end = index + segment.length;
+		const isShort = (from: number, to: number) => text.slice(from, to).trim().length < SENTENCE_MIN;
+		if (!isShort(start, end) && !(isShort(end, text.length) && end < text.length)) cut(end);
+	}
+	if (start < text.length) cut(text.length);
+	return found;
+}
+
 /** Lines that are only for the eye: tables, quotes, lists and headings. */
 const SHOWN = /^\s*(?:[|>#]|[-*+](?:\s|$)|\d+[.)](?:\s|$))/;
 

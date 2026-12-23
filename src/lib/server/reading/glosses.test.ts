@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Glossary, paragraphsOf, sentenceAt } from '../../reading.ts';
+import { Glossary, paragraphsOf, sentenceAt, speakersIn, toldIn } from '../../reading.ts';
 import { readGloss, readGlosses } from './glosses.ts';
 
 const BODY = 'La casa es vieja. Ana se dio cuenta.\n\n## Más\n\nUna casa y dos casas.';
@@ -129,5 +129,23 @@ describe('a page', () => {
 			text: '¿Qué tal?'
 		});
 		expect(sentenceAt(hola, hola.start, 'es')).toEqual({ start: hola.start, text: 'Ana:' });
+	});
+});
+
+describe('a page that is read aloud', () => {
+	const told = (body: string) => toldIn(paragraphsOf(body, 'es'), speakersIn(body), 'es');
+
+	it('has every sentence in its place, without the names', () => {
+		const body = '# En el tren\n\nEl tren sale a las diez.\n\nAna: ¿Quieres la mitad?\nLuis: Muchas gracias, Ana.\nAna: Es muy buena.';
+		const lines = told(body);
+		expect(lines.map(({ text }) => text)).toEqual([
+			...['En el tren', 'El tren sale a las diez.', '¿Quieres la mitad?', 'Muchas gracias, Ana.', 'Es muy buena.']
+		]);
+		for (const { start, text } of lines) expect(body.slice(start, start + text.length)).toBe(text);
+		expect(lines.map(({ speaker }) => speaker)).toEqual(['', '', 'Ana', 'Luis', 'Ana']);
+		expect(lines.map(({ voice }) => voice)).toEqual(['other-woman', 'other-woman', 'woman', 'man', 'woman']);
+	});
+	it('has one voice when nobody talks', () => {
+		expect(told('El gato mira por la ventana.')).toMatchObject([{ speaker: '', voice: 'woman' }]);
 	});
 });

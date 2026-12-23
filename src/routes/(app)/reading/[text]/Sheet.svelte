@@ -17,6 +17,7 @@
 	import type { NoteSoFar } from '#lib/server/reading/writer.ts';
 	import { LEVEL_NAMES, TERM_MAX, type WordLevel } from '#lib/words.ts';
 	import Answer from './Answer.svelte';
+	import Beside from './Beside.svelte';
 
 	type Props = {
 		to: (action: string) => string;
@@ -40,6 +41,8 @@
 		explainedIn: string;
 		/** Takes the whole sentence instead. Not there if it is one already. */
 		onwiden: (() => void) | null;
+		/** Reads the text aloud from this sentence. Not there if nobody can. */
+		onlisten: (() => void) | null;
 		onretry: () => void;
 		onresize: () => void;
 		onclose: () => void;
@@ -63,6 +66,7 @@
 		native,
 		explainedIn,
 		onwiden,
+		onlisten,
 		onretry,
 		onresize,
 		onclose
@@ -94,13 +98,7 @@
 	});
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section
-	class="sheet"
-	aria-label="Marked text"
-	bind:this={sheet}
-	onkeydown={(event) => event.key === 'Escape' && onclose()}
->
+<Beside class="sheet" label="Marked text" bind:element={sheet} {onclose}>
 	<div class="top">
 		<div class="head" aria-live="polite">
 			{#if gloss}
@@ -200,6 +198,9 @@
 				{#if onwiden}
 					<button type="button" class="chip" onclick={onwiden}>Whole sentence</button>
 				{/if}
+				{#if onlisten}
+					<button type="button" class="chip" onclick={onlisten}><Icon name="play" /> From here</button>
+				{/if}
 				<div class="ask">
 					<input
 						name="question"
@@ -230,50 +231,9 @@
 			{/if}
 		{/snippet}
 	</Form>
-</section>
+</Beside>
 
 <style>
-	@keyframes arrive {
-		from {
-			opacity: 0;
-			transform: translateY(1rem);
-		}
-	}
-
-	.sheet {
-		position: fixed;
-		inset: auto 0 0 var(--side);
-		z-index: 4;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		align-content: start;
-		gap: 0.8rem;
-		max-width: 44rem;
-		max-height: 62svh;
-		margin-inline: auto;
-		padding: 0 var(--gutter) calc(1rem + env(safe-area-inset-bottom));
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		border-radius: 1.6rem 1.6rem 0 0;
-		background: var(--surface);
-		box-shadow: 0 0 2.5rem #000b;
-		animation: arrive 0.16s ease-out;
-	}
-
-	@media (min-width: 72rem) {
-		.sheet {
-			position: sticky;
-			inset: 1.5rem auto auto;
-			align-self: start;
-			width: 21rem;
-			max-height: calc(100svh - 3rem);
-			margin-top: 1.5rem;
-			padding-inline: 1.25rem;
-			border-radius: var(--bubble-large);
-			box-shadow: none;
-		}
-	}
-
 	.top {
 		position: sticky;
 		top: 0;
@@ -345,6 +305,7 @@
 	}
 
 	.own .chip {
+		padding-inline: 0.9rem;
 		white-space: nowrap;
 	}
 
@@ -366,7 +327,7 @@
 		display: none;
 	}
 
-	.sheet :global(form) {
+	:global(.sheet form) {
 		gap: 0.7rem;
 	}
 
@@ -408,7 +369,7 @@
 
 	.ask {
 		position: relative;
-		flex: 1 1 9rem;
+		flex: 1 1 13rem;
 		min-width: 0;
 	}
 

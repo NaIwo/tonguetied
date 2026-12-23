@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sidesOf, turnsOf } from './speakers.ts';
+import { castOf, sidesOf, turnsOf } from './speakers.ts';
 
 /** The side of every line, with a dot for those that nobody says. */
 const sides = (...lines: string[]) => turnsOf(lines).map((turn) => turn?.side ?? '.').join('');
@@ -40,4 +40,34 @@ it('gives somebody new the other side than who has just spoken', () => {
 	expect(sidesOf(['Señora', 'Lucía', 'Carmen', 'Lucía', 'Señora'])).toEqual([0, 1, 0, 1, 0]);
 	expect(sidesOf(['A', 'B', 'A', 'C'])).toEqual([0, 1, 0, 1]);
 	expect(sidesOf(['A', 'A'])).toEqual([0, 0]);
+});
+
+describe('who reads what', () => {
+	const cast = (language: string, ...names: string[]) => names.map(castOf(names, language));
+
+	it('is the usual voice when nobody talks', () => {
+		expect(castOf([], 'es')(null)).toBe('woman');
+	});
+	it('goes by the name', () => {
+		expect(cast('es', 'Luis', 'Carmen')).toEqual(['man', 'woman']);
+		expect(cast('es', 'Camarero', 'Señora', 'Pedro')).toEqual(['man', 'woman', 'other-man']);
+		expect(cast('it', 'Andrea', 'Giulia')).toEqual(['man', 'woman']);
+		expect(cast('de', 'Andrea', 'Uwe', 'Verkäuferin')).toEqual(['woman', 'man', 'other-woman']);
+		expect(cast('fr', 'Pierre', 'Hélène')).toEqual(['man', 'woman']);
+	});
+	it('is another one for everybody whose name says nothing', () => {
+		expect(new Set(cast('es', 'A', 'B')).size).toBe(2);
+		expect(new Set(cast('es', 'A', 'B', 'C', 'D')).size).toBe(4);
+	});
+	it('is somebody else who tells the story', () => {
+		for (const names of [['Ana', 'Lucía'], ['Ana', 'Luis'], ['Luis', 'Pedro'], ['Ana', 'Luis', 'Lucía']]) {
+			const voiceOf = castOf(names, 'es');
+			expect(names.map(voiceOf)).not.toContain(voiceOf(null));
+		}
+	});
+	it('stays the same, whatever they do meanwhile', () => {
+		const voiceOf = castOf(['Ana', 'Ana (ríe)', 'Lucía'], 'es');
+		expect(voiceOf('ANA')).toBe(voiceOf('Ana (ríe)'));
+		expect(voiceOf('Lucía')).toBe('other-woman');
+	});
 });

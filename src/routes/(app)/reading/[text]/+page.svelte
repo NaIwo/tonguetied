@@ -2,31 +2,39 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { deserialize } from '$app/forms';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page as here } from '$app/state';
 	import Bubble from '#lib/components/Bubble.svelte';
+	import Dock from '#lib/components/Dock.svelte';
 	import Failure from '#lib/components/Failure.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Sources from '#lib/components/Sources.svelte';
+	import Speed from '#lib/components/Speed.svelte';
+	import { bringIntoView, scrollGently } from '#lib/in-view.ts';
 	import {
 		Glossary,
 		NOTE_NAMES,
 		paragraphsOf,
 		sentenceAt,
+		toldIn,
 		withoutMarks,
 		type Gloss,
 		type Passage
 	} from '#lib/reading.ts';
 	import type { NoteSoFar, TextSoFar } from '#lib/server/reading/writer.ts';
+	import { Tape } from '#lib/tape.svelte.ts';
+	import { player } from '#lib/voice.svelte.ts';
 	import type { PageProps } from './$types';
 	import Answer from './Answer.svelte';
 	import Passages from './Passages.svelte';
 	import Sheet from './Sheet.svelte';
+	import Words from './Words.svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -34,11 +42,11 @@
 	const lang = $derived(data.learning.code);
 	const events = $derived(`/reading/${data.id}/events`);
 
-	/** What is being written: the text, the explanations of its words, an answer. */
 	/** The address of an action, which has to stay on this page of the text. */
 	const at = $derived(here.url.searchParams.get('page'));
 	const to = (action: string) => (at ? `?page=${encodeURIComponent(at)}&/${action}` : `?/${action}`);
 
+	/** What is being written: the text, the explanations of its words, an answer. */
 	let liveText = $state<TextSoFar | null>(null);
 	let liveGlosses = $state<Gloss[] | null>(null);
 	let liveNote = $state<NoteSoFar | null>(null);
@@ -86,6 +94,67 @@
 	const saved = $derived(
 		passage && (savedAs(gloss?.base ?? '') ?? savedAs(withoutMarks(passage.text)))
 	);
+
+	/** The base form of every word of the page that is explained, by where it stands. */
+	const bases = $derived(
+		new Map(
+			page?.paragraphs.flatMap(({ tokens }) =>
+				tokens.flatMap(({ start, text, isWord }) => {
+					const base = isWord && glossary.find(start, text)?.base;
+					return base ? [[start, base.toLowerCase()] as const] : [];
+				})
+			)
+		)
+	);
+	/** One of them, pointed at in the text or in the list beside it. */
+	let pointed = $state<string | null>(null);
+	/** On a phone the list only comes when it is asked for. */
+	let isListOpen = $state(false);
+	let opener = $state<HTMLElement>();
+	function closeList() {
+		isListOpen = false;
+		opener?.focus();
+	}
+	async function pick({ start, text }: Gloss) {
+		isListOpen = false;
+		await mark({ start, text }, true);
+		if (matchMedia('(min-width: 72rem)').matches) bringIntoView([...document.querySelectorAll('.text .marked')], true);
+	}
+
+	const tape = new Tape();
+	/** What is read aloud of the page. */
+	const told = $derived(page ? toldIn(page.paragraphs, data.speakers, lang) : []);
+	// Every form sent brings the same page again, which must not stop anything.
+	const body = $derived(page && `${page.number} ${page.body}`);
+	$effect(() => {
+		if (body) untrack(() => tape.change(told.map(({ text, voice }) => ({ text, voice, language: lang }))));
+	});
+	$effect(() => tape.follow());
+	$effect(() => () => tape.stop());
+	tape.onend = async () => {
+		if (!page || page.number >= page.pages) return;
+		tape.expect();
+		// Whoever has the focus on Pause needs it there.
+		await goto(`/reading/${data.id}?page=${page.number + 1}`, { reset: false });
+		scrollTo(0, 0);
+	};
+	// Several people with one voice are no riddle here, as the names can be read.
+	const hasVoices = $derived(player.can(lang, new Set(told.map(({ voice }) => voice)).size));
+	const canHear = $derived(hasVoices || player.can(lang));
+	$effect(() => {
+		if (canHear && !hasVoices) untrack(() => tape.useStandIn(false));
+	});
+	/** The browser takes a moment to say which voices it has. */
+	let isSure = $state(false);
+	onMount(() => {
+		const timer = setTimeout(() => (isSure = true), 800);
+		return () => clearTimeout(timer);
+	});
+	/** From the sentence that a passage begins in. */
+	function listenFrom({ start }: Passage) {
+		void mark(null);
+		tape.from(Math.max(0, told.findLastIndex((one) => one.start <= start)));
+	}
 
 	let looking = $state(false);
 	let lookError = $state('');
@@ -136,6 +205,7 @@
 		lookError = '';
 		form = null;
 		if (!next) return;
+		tape.pause();
 		learnt();
 		await tick();
 		if (isWord && !gloss) void look(next);
@@ -156,8 +226,7 @@
 		const below = last.bottom + 20 - (innerHeight - sheet.offsetHeight);
 		// Of a long passage, the beginning is what to see.
 		const top = Math.min(below, first.top - 16);
-		const isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		if (top > 0) scrollBy({ top, behavior: isCalm ? 'auto' : 'smooth' });
+		if (top > 0) scrollGently(top);
 	}
 
 	/** Says what can be done with a text, until it has been done once on this device. */
@@ -220,11 +289,6 @@
 			).values()
 		]
 	);
-	/** Opens by itself for whoever has asked for them. */
-	let areWordsOpen = $state(untrack(() => Boolean(form?.words)));
-	$effect(() => {
-		if (form?.words) areWordsOpen = true;
-	});
 	const failedNote = $derived(
 		form?.quote === undefined
 			? null
@@ -270,6 +334,7 @@
 	titleLang={page ? lang : undefined}
 	back={{ href: '/reading', name: 'Reading' }}
 	narrow
+	filled={page !== null}
 >
 	{#snippet actions()}
 		{#if page}
@@ -332,6 +397,7 @@
 			</Failure>
 		{/if}
 	{:else}
+		{#if data.about && page.number === 1}<p class="about" dir="auto">{data.about}</p>{/if}
 		{#if isNew}<p class={{ muted: true, learnt: isLearnt }}>Tap a word or mark a phrase.</p>{/if}
 		<Passages
 			body={page.body}
@@ -342,25 +408,14 @@
 			levels={page.levels}
 			marked={passage}
 			{sentence}
+			told={(tape.isOn && told[tape.at]) || null}
+			isPointed={(start) => pointed !== null && bases.get(start) === pointed}
+			onpoint={(start) => (pointed = start === null ? null : (bases.get(start) ?? null))}
 			onmark={mark}
 		/>
 
 		{#if page.number === page.pages}<Sources sources={data.sources} />{/if}
 
-		<!-- The page that was loaded last is the one to go on with, so none is loaded ahead. -->
-		<nav aria-label="Pages" data-sveltekit-preload-data="false">
-			{#if page.number > 1}
-				<a class="button quiet" href="/reading/{data.id}?page={page.number - 1}" rel="prev">Back</a>
-			{/if}
-			{#if page.pages > 1}<span>{page.number} of {page.pages}</span>{/if}
-			{#if page.number < page.pages}
-				<a class="button" href="/reading/{data.id}?page={page.number + 1}" rel="next">Next page</a>
-			{:else if !data.isFinished}
-				<Form action={to('finish')}>
-					{#snippet children()}<button class="button">Done</button>{/snippet}
-				</Form>
-			{/if}
-		</nav>
 		{#if data.isFinished && page.number === page.pages}
 			{const more = $derived(data.more)}
 			<section class="ending" aria-labelledby="ending-title">
@@ -381,49 +436,6 @@
 
 		{#if form?.textError}<p class="error" role="alert">{form.textError}</p>{/if}
 		<div class="more">
-			{#if form?.saveError && !marked}<p class="error" role="alert">{form.saveError}</p>{/if}
-			{#if !page.isExplained && !glossing}
-				<Form action={to('words')}>
-					{#snippet children(pending)}
-						<input type="hidden" name="page" value={page.number} />
-						<button class="button quiet ask">{pending ? 'Starting…' : 'Words on this page'}</button>
-					{/snippet}
-				</Form>
-				{#if form?.wordsError ?? page.glossFailure}
-					<p class="error" role="alert">{form?.wordsError ?? page.glossFailure}</p>
-				{/if}
-			{:else if words.length || glossing}
-				<details bind:open={areWordsOpen}>
-					<summary class="button quiet" data-next>Words on this page</summary>
-					{#if glossing}
-						<p class="muted">Looking them up…</p>
-						<noscript><a class="link" href="/reading/{data.id}?page={page.number}">Show the words</a></noscript>
-					{/if}
-					<ul class="rows">
-						{#each words as { base, meaning, start } (base)}
-							<li>
-								<b {lang} dir="auto">{base}</b>
-								<span lang={data.native} dir="auto">{meaning}</span>
-								{#if page.saved.has(base)}
-									<a class="small" href="/words/{page.saved.get(base)}">Saved</a>
-								{:else}
-									<Form action={to('save')}>
-										{#snippet children(pending)}
-											<input type="hidden" name="page" value={page.number} />
-											<input type="hidden" name="start" value={start} />
-											<input type="hidden" name="meaning" value={meaning} />
-											<button class="link small" name="term" value={base}>
-												{pending ? 'Saving…' : 'Save'}<span class="visually-hidden">: {base}</span>
-											</button>
-										{/snippet}
-									</Form>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				</details>
-			{/if}
-
 			<!-- With a script the passage is marked in the text. -->
 			{#if !hasScript}
 			<details open={Boolean(failedNote)}>
@@ -483,8 +495,92 @@
 			{/if}
 
 		</div>
+
+		<Dock
+			{tape}
+			title={data.title}
+			speakers={told.map(({ speaker }) => speaker)}
+			usual={data.voice.speed}
+			canPlay={told.length > 0 && (canHear || !isSure)}
+		>
+			{#snippet before()}
+				{#snippet label()}
+					<Icon name="words" /><span class={{ 'visually-hidden': tape.isOn }}>Words</span>
+				{/snippet}
+				<div class="on-phone">
+					{#if page.isExplained || glossing}
+						<a
+							class="chip"
+							href="#words"
+							bind:this={opener}
+							onclick={(event) => {
+								event.preventDefault();
+								isListOpen = true;
+							}}>{@render label()}</a
+						>
+					{:else}
+						<Form action={to('words')}>
+							{#snippet children()}
+								<input type="hidden" name="page" value={page.number} />
+								<button class="chip" onclick={() => (isListOpen = true)}>{@render label()}</button>
+							{/snippet}
+						</Form>
+					{/if}
+				</div>
+				{#if tape.state !== 'idle'}<div class="beside-text"><Speed {tape} usual={data.voice.speed} /></div>{/if}
+			{/snippet}
+			{#snippet after()}
+				{#if tape.isOn}<div class="on-phone"><Speed {tape} usual={data.voice.speed} /></div>{/if}
+				<!-- The page that was loaded last is the one to go on with, so none is loaded ahead. -->
+				<nav class={{ away: tape.isOn }} aria-label="Pages" data-sveltekit-preload-data="false">
+					{#if page.number > 1}
+						<a class="round" href="/reading/{data.id}?page={page.number - 1}" rel="prev" aria-label="Back">
+							<Icon name="back" />
+						</a>
+					{/if}
+					{#if page.pages > 1}
+						<span class="visually-hidden">{page.number} of {page.pages}</span>
+						<span aria-hidden="true">{page.number}<i>/</i>{page.pages}</span>
+					{/if}
+					{#if page.number < page.pages}
+						<a class="round" href="/reading/{data.id}?page={page.number + 1}" rel="next" aria-label="Next page">
+							<Icon name="next" />
+						</a>
+					{:else if !data.isFinished}
+						<Form action={to('finish')}>
+							{#snippet children()}<button class="chip">Done</button>{/snippet}
+						</Form>
+					{/if}
+				</nav>
+			{/snippet}
+		</Dock>
 	{/if}
 </Page>
+
+{#if page}
+	<Words
+		{to}
+		page={page.number}
+		{words}
+		savedAs={(base) => {
+			const id = savedAs(base);
+			return id ? { id, level: page.levels.get(id) ?? 'saved' } : null;
+		}}
+		saveError={marked ? undefined : form?.saveError}
+		isComing={Boolean(glossing)}
+		isMissing={!page.isExplained && !glossing}
+		error={form?.wordsError ?? page.glossFailure}
+		{pointed}
+		onpoint={(base) => (pointed = base)}
+		onpick={pick}
+		isOpen={isListOpen}
+		hidden={passage !== null}
+		onclose={closeList}
+		{lang}
+		native={data.native}
+		{hasScript}
+	/>
+{/if}
 
 {#if page && passage}
 	<Sheet
@@ -508,6 +604,7 @@
 		onwiden={sentence && sentence.text.length > passage.text.length && sentence.text !== marked?.text
 			? () => mark(sentence, true)
 			: null}
+		onlisten={canHear && told.length ? () => listenFrom(passage) : null}
 		onretry={() => marked && look(marked)}
 		onresize={uncover}
 		onclose={close}
@@ -531,6 +628,14 @@
 			margin-inline: 0;
 			padding-right: 2rem;
 		}
+
+		.reader :global(.dock) {
+			margin-inline-end: -2rem;
+		}
+
+		.on-phone {
+			display: none;
+		}
 	}
 
 	.learnt {
@@ -544,10 +649,6 @@
 
 	.ending h2 {
 		margin: 0;
-	}
-
-	nav:not(:has(*)) {
-		display: none;
 	}
 
 	.about {
@@ -577,14 +678,51 @@
 
 	nav {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem 1rem;
+		justify-content: end;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
 	}
 
-	nav span {
+	nav .round {
+		width: 3rem;
+		height: 3rem;
+		color: var(--text);
+	}
+
+	nav .round:last-child {
+		margin-inline-end: -0.75rem;
+	}
+
+	nav i {
+		padding-inline: 0.15em;
 		color: var(--muted);
+		font-style: normal;
+	}
+
+	.chip {
+		min-height: 3rem;
+	}
+
+	@media (max-width: 71.99rem) {
+		.away,
+		.beside-text {
+			display: none;
+		}
+	}
+
+	@media (max-width: 23rem) {
+		.on-phone .chip {
+			padding-inline: 0.85rem;
+		}
+
+		.on-phone .chip > span {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
 	}
 
 	.more {
@@ -597,36 +735,8 @@
 		display: none;
 	}
 
-	.ask {
-		justify-self: start;
-	}
-
 	details[open] > .button {
 		margin-bottom: 0.9rem;
-	}
-
-	li {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0 0.9rem;
-		padding: 0.4rem clamp(1.1rem, 4vw, 1.5rem);
-		overflow-wrap: anywhere;
-	}
-
-	li > span {
-		flex: 1 1 8rem;
-		color: var(--muted);
-	}
-
-	.small {
-		font-size: 0.95rem;
-	}
-
-	li a {
-		display: inline-flex;
-		align-items: center;
-		min-height: 2.75rem;
 	}
 
 	h2 {
