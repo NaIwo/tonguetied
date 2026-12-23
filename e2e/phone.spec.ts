@@ -130,8 +130,18 @@ test('a page that stays where it is while the teacher is writing', async ({ page
 	expect((await cards.boundingBox())?.y).toBe(before?.y);
 });
 
+/** So that there is time to see it, or to break it off. */
+async function writeSlowly(page: Page) {
+	await page.goto('/settings/claude');
+	await page.getByLabel('Lessons').fill('half-a-second');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved')).toBeVisible();
+	await page.goto('/today');
+}
+
 test('a connection that breaks while the teacher is writing', async ({ page }) => {
 	await setUp(page);
+	await writeSlowly(page);
 	let broken = 0;
 	await page.route(/\/lessons\/[^/]+\/events$/, (route) =>
 		broken++ ? route.continue() : route.abort()
@@ -167,11 +177,7 @@ test('a long message, sent from the keyboard', async ({ page }) => {
 
 test('reading while the teacher writes', async ({ page }) => {
 	await setUp(page);
-	await page.goto('/settings/claude');
-	await page.getByLabel('Lessons').fill('half-a-second');
-	await page.getByRole('button', { name: 'Save' }).tap();
-	await expect(page.getByText('Saved')).toBeVisible();
-	await page.goto('/today');
+	await writeSlowly(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
 	const teacher = page.getByText('Hola <b>there</b>');
 	const send = async (text: string) => {
