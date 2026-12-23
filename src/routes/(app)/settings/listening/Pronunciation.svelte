@@ -66,7 +66,7 @@
 	{#if judges.length > 1}
 		{#if hasAzure && problem !== 'key'}<Connected>Connected to Azure</Connected>{/if}
 		{#if problem && judge === 'azure'}<p class="error">{PRONUNCIATION_PROBLEMS[problem]}</p>{/if}
-		<Form action="?/judge" saves>
+		<Form action="?/judge" saves saved={form?.judgeSaved}>
 			{#snippet children()}
 				{#if form?.judgeError}<p class="error" role="alert">{form.judgeError}</p>{/if}
 				<Segments name="judge" label="Who listens" options={judges} value={judge} />
@@ -87,7 +87,7 @@
 						max={PRONUNCIATION_LIMIT_MAX}
 						inputmode="numeric"
 					/>
-					<Save label="Save" {pending} saved={form?.judgeSaved} />
+					<Save label="Save" {pending} saved={form?.minutesSaved} />
 				{/snippet}
 			</Form>
 		{/if}

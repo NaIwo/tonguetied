@@ -86,7 +86,7 @@
 
 <Page title="Voice" back={{ href: '/settings', name: 'Settings' }} narrow>
 	<section class="panel" aria-label="Speed">
-		<Form action="?/speed" saves>
+		<Form action="?/speed" saves saved={form?.speedSaved}>
 			{#snippet children()}
 				{#if form?.speedError}<p class="error" role="alert">{form.speedError}</p>{/if}
 				<Segments
@@ -126,7 +126,7 @@
 			{:else if natural.voices}
 				<p>Your key does not say how many credits are left.</p>
 			{/if}
-			<Form action="?/voices" saves>
+			<Form action="?/voices" saves saved={form?.voicesSaved}>
 				{#snippet children()}
 					{#if form?.voicesError}<p class="error" role="alert">{form.voicesError}</p>{/if}
 					<Segments
@@ -210,13 +210,13 @@
 			{#if data.natural}
 				<p class="error">The key cannot be read any more. Enter it again.</p>
 			{:else}
-				<p>More natural voices, with a key of your own.</p>
+				<p>Natural voices, and lessons in which you can talk, with a key of your own.</p>
 			{/if}
 			{@render advice()}
 			{@render keyForm('Connect')}
 		{/if}
 		<p class="muted">
-			What is read aloud goes to ElevenLabs, and so will what you say. Only for adults. Only enter a key
+			What is read aloud and what you say goes to ElevenLabs. Only for adults. Only enter a key
 			where you trust whoever runs the server.
 		</p>
 	</section>

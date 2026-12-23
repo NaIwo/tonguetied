@@ -1,12 +1,15 @@
 // Plays lines one after another. There is one player for the whole app, so that whatever starts
 // stops what played before. The first line has to be played from a tap: phones allow nothing else.
-import { addressOf, SPOKEN_LANGUAGES, type Spoken } from './speech.ts';
+import { addressOf, NATURAL_LANGUAGES, SPOKEN_LANGUAGES, type Spoken } from './speech.ts';
+import { writeWav } from './wav.ts';
 
 /** `failed` if neither the voices of the app nor those of the browser could read the line. */
 export type PlayerState = 'idle' | 'waiting' | 'playing' | 'paused' | 'failed';
 
 /** Between two lines, as people take a breath. In milliseconds. */
 const BREATH = 350;
+/** Between two parts of a sentence. */
+const PAUSE = 60;
 /** How long the voices of the app are left alone after they have not answered. */
 const REST = 60_000;
 
@@ -22,6 +25,8 @@ class Player {
 
 	/** Whether the voices of the app answer, as far as known. */
 	#isUp = $state(false);
+	/** The languages they can speak. */
+	#languages = $state.raw(SPOKEN_LANGUAGES);
 	/** Which voices these are, see `addressOf`. */
 	#tag = '';
 	/** Called whenever a sound of the app has come, or has not. */
@@ -49,8 +54,9 @@ class Player {
 	}
 
 	/** Tells the player what the server knows. Only in a browser. */
-	setUp({ speed, isUp, tag = '' }: { speed: number; isUp: boolean; tag?: string }) {
+	setUp({ speed, isUp, isNatural = false, tag = '' }: { speed: number; isUp: boolean; isNatural?: boolean; tag?: string }) {
 		this.#isUp = isUp;
+		this.#languages = isNatural ? NATURAL_LANGUAGES : SPOKEN_LANGUAGES;
 		this.#tag = tag;
 		// Every form sent brings this again, also while somebody tries out another speed.
 		if (speed === this.#saved) return;
@@ -75,9 +81,19 @@ class Player {
 	 */
 	can(language: string, people = 1) {
 		return (
-			(this.#isUp && SPOKEN_LANGUAGES.includes(language)) ||
+			(this.#isUp && this.#languages.includes(language)) ||
 			(people === 1 && this.#own.includes(language))
 		);
+	}
+
+	/**
+	 * Makes a sound that nobody hears, so that something can be played later without a tap. Call it
+	 * right in a tap.
+	 */
+	unlock() {
+		if (this.#audio) return;
+		this.#audio = new Audio(URL.createObjectURL(new Blob([writeWav(new Float32Array(800))])));
+		this.#audio.play().catch(() => {});
 	}
 
 	/** Plays from a line to the end, instead of whatever plays now. Call it right in the tap. */
@@ -139,7 +155,7 @@ class Player {
 		const hasStandIn = canStandIn && this.#own.includes(line.language);
 		// What the server knew when the page was loaded may be old.
 		const isWorthIt = !hasStandIn || (this.#isUp && Date.now() > this.#restUntil);
-		if (!line.take && (!SPOKEN_LANGUAGES.includes(line.language) || !isWorthIt))
+		if (!line.take && (!this.#languages.includes(line.language) || !isWorthIt))
 			return hasStandIn ? this.#standIn(line, turn) : this.#fail();
 
 		const audio = (this.#audio ??= new Audio());
@@ -157,6 +173,8 @@ class Player {
 			if (turn !== this.#turn) return;
 			if (line.take) return this.#fail();
 			this.onanswer();
+			// The rest can do without what another language explains.
+			if (line.by && !hasStandIn) return this.#goOn(turn);
 			// One voice that cannot be tried out says nothing about the others.
 			if (!line.as) this.#restUntil = Date.now() + REST;
 			if (hasStandIn) this.#standIn(line, turn);
@@ -178,7 +196,8 @@ class Player {
 	#goOn(turn: number) {
 		if (turn !== this.#turn) return;
 		if (this.index + 1 >= this.lines.length) return this.stop();
-		this.#timer = setTimeout(() => this.#start(this.index + 1), (BREATH * 100) / this.#speed);
+		const pause = this.lines[this.index + 1]?.isJoined ? PAUSE : BREATH;
+		this.#timer = setTimeout(() => this.#start(this.index + 1), (pause * 100) / this.#speed);
 	}
 
 	/** Has the next line made while this one plays. */

@@ -38,5 +38,6 @@ export const actions: Actions = {
 			return fail(400, { error: 'Keep at least one kind.' });
 		const strictAccents = field(data, 'accents') === 'on';
 		await setPracticeSettings(id, { answerMode, roundLength, strictAccents, unwantedKinds });
+		return { saved: true };
 	}
 };

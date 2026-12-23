@@ -58,7 +58,7 @@
 
 	<section class="panel" aria-labelledby="review-title">
 		<h2 id="review-title">Reviewing</h2>
-		<Form action="?/direction" saves>
+		<Form action="?/direction" saves saved={form?.directionSaved}>
 			{#snippet children()}
 				{#if form?.directionError}<p class="error" role="alert">{form.directionError}</p>{/if}
 				<Segments

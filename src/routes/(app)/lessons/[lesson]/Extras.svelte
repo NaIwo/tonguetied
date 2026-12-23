@@ -11,6 +11,8 @@
 	type Props = {
 		message: string;
 		isTeacher: boolean;
+		/** The one people are at. The others only have a small button. */
+		isLatest: boolean;
 		extras?: { phrases: { term: string; isSaved: boolean }[]; asides: Aside[] };
 		/** The answer that is being written, to a question about any of the messages. */
 		live: AsideSoFar | null;
@@ -27,6 +29,7 @@
 	let {
 		message,
 		isTeacher,
+		isLatest,
 		extras,
 		live,
 		asking,
@@ -67,6 +70,12 @@
 			void tick().then(() => question?.focus({ preventScroll: true }));
 		});
 	});
+
+	/** Under the last message it would open behind the field. */
+	function follow({ currentTarget }: Event & { currentTarget: HTMLDetailsElement }) {
+		if (currentTarget.open && !isOpen) currentTarget.scrollIntoView({ block: 'nearest' });
+		isOpen = currentTarget.open;
+	}
 </script>
 
 <div class="asides" bind:this={asked}>
@@ -104,8 +113,12 @@
 </div>
 
 {#if isTeacher || quote || failed}
-	<details class="tools" open={isOpen || Boolean(failed)} ontoggle={({ currentTarget }) => (isOpen = currentTarget.open)}>
-		<summary data-next>Words and questions</summary>
+	<details class="tools" open={isOpen || Boolean(failed)} ontoggle={follow}>
+		{#if isLatest}
+			<summary data-next>Words and questions</summary>
+		{:else}
+			<summary class="round" aria-label="Words and questions" data-next><Icon name="more" /></summary>
+		{/if}
 		<div class="panel">
 			{#if phrases.length}
 				<Phrases {phrases} {lang} from={{ message }} />
@@ -158,7 +171,18 @@
 		min-width: 0;
 	}
 
-	.tools summary {
+	/* The field lies over the end of the page. */
+	.tools {
+		scroll-margin-block: 5rem 6rem;
+	}
+
+	.tools summary.round {
+		display: inline-grid;
+		margin-block: -0.6rem;
+		margin-left: -0.6rem;
+	}
+
+	.tools summary:not(.round) {
 		display: inline-flex;
 		align-items: center;
 		min-height: 2.75rem;

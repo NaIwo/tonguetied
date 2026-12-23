@@ -12,17 +12,26 @@ import {
 	removeAside,
 	startAside
 } from '#lib/server/teacher/asides.ts';
-import { findLesson, listMessages, needsReview, titleOf } from '#lib/server/teacher/lessons.ts';
+import {
+	findLesson,
+	isOver,
+	lastSaid,
+	listMessages,
+	needsReview,
+	titleOf
+} from '#lib/server/teacher/lessons.ts';
 import {
 	lessonJob,
+	putRight,
 	sendMessage,
 	startReply,
 	startReview
 } from '#lib/server/teacher/teacher.ts';
+import { WAIT } from '#lib/server/teacher/talk.ts';
 import { requireUser } from '#lib/server/user.ts';
 import { findSaved, isId, type NewWord } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
-import { field, textError } from '#lib/validation.ts';
+import { field, MESSAGE_MAX, textError } from '#lib/validation.ts';
 import { TERM_MAX, TEXT_MAX } from '#lib/words.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -65,7 +74,16 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		askingFailed: lastFailure(asideJob(lesson.id)),
 		canFinish: needsReview(lesson, messages),
 		waitsForReply: messages.at(-1)?.author !== 'teacher',
-		messages,
+		messages: messages.map(({ takeId: _, corrections, ...message }) => ({
+			...message,
+			corrections: corrections.filter(({ isHeld }) => !isHeld || isOver(lesson, message))
+		})),
+		/** What they wanted to see only now. */
+		held: summary
+			? messages.flatMap(({ corrections }) => corrections.filter(({ isHeld }) => isHeld))
+			: [],
+		/** The message that may have been heard wrongly. */
+		lastSaid: lastSaid(lesson, messages)?.id ?? null,
 		learning: learner.learning,
 		lessonLanguage: explainedIn(learner).code,
 		character: learner.teacherStyle,
@@ -79,14 +97,25 @@ async function save(courseId: string, words: NewWord[]) {
 	return saved === null ? fail(429, { saveError: TOO_MANY_REQUESTS }) : { saved };
 }
 
-const WAIT = 'Wait for the teacher first.';
-
 export const actions: Actions = {
 	send: async ({ request, locals, params }) => {
 		const lesson = await requireLesson(locals, params.lesson);
 		const { text, failure } = await readMessage(request, requireUser(locals).id);
 		if (failure) return failure;
 		if (!(await sendMessage(lesson.id, text))) return fail(409, { text, error: WAIT });
+	},
+
+	/** Changes what was heard to what they have said. */
+	putRight: async ({ request, locals, params }) => {
+		const lesson = await requireLesson(locals, params.lesson);
+		const text = field(await readForm(request), 'text').replace(/\s+/g, ' ').trim();
+		const heardError = textError(text, MESSAGE_MAX, 'a message');
+		if (heardError) return fail(400, { heard: text, heardError });
+		const last = lastSaid(lesson, await listMessages(lesson.id));
+		if (!last || last.text === text) return;
+		if (!claudeLimit.hit(requireUser(locals).id))
+			return fail(429, { heard: text, heardError: TOO_MANY_REQUESTS });
+		if (!(await putRight(lesson.id, last.id, text))) return fail(409, { heard: text, heardError: WAIT });
 	},
 
 	retry: async ({ locals, params }) => {

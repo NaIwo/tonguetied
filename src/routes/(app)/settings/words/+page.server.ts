@@ -53,6 +53,7 @@ export const actions: Actions = {
 		const cardDirection = DIRECTIONS.find((one) => one === picked) ?? null;
 		if (picked && !cardDirection) return fail(400, { directionError: 'Pick one from the list.' });
 		await setWordSettings(requireUser(locals).id, { cardDirection });
+		return { directionSaved: true };
 	},
 
 	review: async ({ request, locals }) => {

@@ -15,7 +15,7 @@
 
 <Page title="Practice" back={{ href: '/settings', name: 'Settings' }} narrow>
 	<div class="panel">
-		<Form saves>
+		<Form saves saved={form?.saved}>
 			{#snippet children()}
 				<Segments name="mode" label="Answers" options={MODE_NAMES} value={settings.answerMode} />
 				<Segments

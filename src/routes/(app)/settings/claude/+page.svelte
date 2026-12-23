@@ -100,7 +100,7 @@
 	</section>
 
 	<section class="panel" aria-label="Web">
-		<Form action="?/web" saves>
+		<Form action="?/web" saves saved={form?.webSaved}>
 			{#snippet children()}
 				<label class="check">
 					<input type="checkbox" name="web" checked={settings.searchesWeb} />

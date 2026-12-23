@@ -68,6 +68,7 @@ export const actions: Actions = {
 		const speed = Number(field(await readForm(request), 'speed'));
 		if (!isSpeed(speed)) return fail(400, { speedError: 'Pick one from the list.' });
 		await setListeningSpeed(requireUser(locals).id, speed);
+		return { speedSaved: true };
 	},
 
 	voices: async ({ request, locals }) => {
@@ -98,6 +99,7 @@ export const actions: Actions = {
 			language: learning.code,
 			cast
 		});
+		return { voicesSaved: true };
 	},
 
 	limit: async ({ request, locals }) => {

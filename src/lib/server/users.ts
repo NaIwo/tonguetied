@@ -77,6 +77,27 @@ export const setInterests = (id: string, interests: string) =>
 export const setTeacherStyle = (id: string, teacherStyle: TeacherStyle) =>
 	db.update(users).set({ teacherStyle }).where(eq(users.id, id));
 
+export type CorrectionSettings = Pick<
+	typeof users.$inferSelect,
+	'correctsInWriting' | 'correctsAloud' | 'correctsPronunciation'
+>;
+
+export async function getCorrectionSettings(id: string): Promise<CorrectionSettings> {
+	const [settings] = await db
+		.select({
+			correctsInWriting: users.correctsInWriting,
+			correctsAloud: users.correctsAloud,
+			correctsPronunciation: users.correctsPronunciation
+		})
+		.from(users)
+		.where(eq(users.id, id));
+	if (!settings) throw new Error('This user does not exist');
+	return settings;
+}
+
+export const setCorrectionSettings = (id: string, settings: Partial<CorrectionSettings>) =>
+	db.update(users).set(settings).where(eq(users.id, id));
+
 export async function getListeningSpeed(id: string) {
 	const [user] = await db.select({ speed: users.listeningSpeed }).from(users).where(eq(users.id, id));
 	return user?.speed ?? 100;

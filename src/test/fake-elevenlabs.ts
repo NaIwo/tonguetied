@@ -43,7 +43,9 @@ export async function startFakeElevenLabs(port = 0) {
 		asked: [] as string[],
 		/** Fields of what was given to be written down. */
 		heard: [] as Record<string, string>[],
-		/** Nothing is read aloud before this is over. */
+		/** What is understood of every recording. */
+		transcript: 'Yo sabo',
+		/** Nothing is read aloud or written down before this is over. */
 		until: Promise.resolve() as Promise<unknown>,
 		most: 0,
 		url: '',
@@ -90,10 +92,13 @@ export async function startFakeElevenLabs(port = 0) {
 			fake.heard.push(
 				Object.fromEntries([...form].map(([name, value]) => [name, typeof value === 'string' ? value : `${value.size} bytes`]))
 			);
+			await fake.until;
 			if (trouble) return refuse(trouble[1]);
 			const word = (text: string, start: number, type = 'word') => ({ text, type, start, end: start + 0.4, logprob: -0.1 });
-			const words = [word('Yo', 0.2), word(' ', 0.6, 'spacing'), word('sabo', 0.7)];
-			return [200, { language_code: 'spa', language_probability: 1, text: 'Yo sabo', words, audio_duration_secs: 1.5 }];
+			const words = fake.transcript
+				.split(/( )/)
+				.map((part, at) => word(part, 0.2 + at * 0.25, part === ' ' ? 'spacing' : 'word'));
+			return [200, { language_code: 'spa', language_probability: 1, text: fake.transcript, words, audio_duration_secs: 1.5 }];
 		}
 		return refuse([404, 'not_found']);
 	}

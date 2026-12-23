@@ -75,5 +75,6 @@ export const actions: Actions = {
 
 	web: async ({ request, locals }) => {
 		await setSearchesWeb(requireUser(locals).id, (await readForm(request)).has('web'));
+		return { webSaved: true };
 	}
 };

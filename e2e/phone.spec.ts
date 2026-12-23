@@ -868,6 +868,48 @@ const hum = () => {
 		return microphone.stream;
 	};
 	Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+
+	// WebKit on Linux has nothing that records. This hums for half a second.
+	if ('MediaRecorder' in window) return;
+	type Fake = Pick<MediaRecorder, 'state' | 'start' | 'stop'> & {
+		ondataavailable?: (event: { data: Blob }) => void;
+		onstop?: () => void;
+	};
+	function Recorder(): Fake {
+		const recorder: Fake = {
+			state: 'inactive',
+			start: () => void (recorder.state = 'recording'),
+			stop() {
+				recorder.state = 'inactive';
+				setTimeout(() => {
+					recorder.ondataavailable?.({ data: humming() });
+					recorder.onstop?.();
+				});
+			}
+		};
+		return recorder;
+	}
+	/** A WAV: one channel with 16,000 samples of 16 bits a second. */
+	function humming() {
+		const wav = new DataView(new ArrayBuffer(44 + 16_000));
+		const text = (at: number, letters: string) =>
+			[...letters].forEach((letter, index) => wav.setUint8(at + index, letter.charCodeAt(0)));
+		text(0, 'RIFF');
+		wav.setUint32(4, wav.byteLength - 8, true);
+		text(8, 'WAVEfmt ');
+		wav.setUint32(16, 16, true);
+		wav.setUint16(20, 1, true);
+		wav.setUint16(22, 1, true);
+		wav.setUint32(24, 16_000, true);
+		wav.setUint32(28, 32_000, true);
+		wav.setUint16(32, 2, true);
+		wav.setUint16(34, 16, true);
+		text(36, 'data');
+		wav.setUint32(40, wav.byteLength - 44, true);
+		for (let at = 0; at < 8000; at++) wav.setInt16(44 + at * 2, Math.sin(at / 6) * 9000, true);
+		return new Blob([wav]);
+	}
+	Object.defineProperty(window, 'MediaRecorder', { value: Recorder });
 };
 
 /** Somebody with a microphone and with Azure to listen to them. */
@@ -1028,4 +1070,69 @@ test('exercises with the keyboard', async ({ page }) => {
 		await expect(verdict).toHaveCount(0);
 		await expect(page.getByRole('heading', { name: 'Fill the gap' })).toBeFocused();
 	}
+});
+
+test('talking', async ({ page }) => {
+	await page.addInitScript(hum);
+	await setUp(page);
+	const mic = page.getByRole('button', { name: 'Speak' });
+	await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
+	await expect(mic).toBeHidden();
+	await page.goto('/settings/listening');
+	await page.getByLabel('Key', { exact: true }).first().fill('sk_test_0123456789abcdef');
+	await page.getByRole('button', { name: 'Connect', exact: true }).first().tap();
+	await expect(page.getByText('credits left')).toBeVisible();
+
+	// A lesson begins with what they say.
+	await page.goto('/today');
+	const field = page.getByRole('textbox', { name: 'Your message' });
+	const done = page.getByRole('button', { name: 'Done' });
+	await expect(mic).toBeVisible();
+	await field.fill('Hola');
+	await expect(mic).toBeHidden();
+	await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
+	await field.fill('');
+	await mic.tap();
+	await expect(page.getByText('0:01')).toBeVisible();
+	await expectComfortable(page);
+	await done.tap();
+	await page.waitForURL('**/lessons/*');
+	await expect(page.getByText('Yo sabo')).toBeVisible();
+	const teacher = page.getByText('Hola <b>there</b>');
+	await expect(teacher).toBeVisible();
+	const again = page.getByRole('button', { name: /^(Stop|Again)$/ });
+	await expect(again).toBeVisible();
+	await expectComfortable(page);
+
+	// Nothing arrives, and it is not lost.
+	await page.route('**/say', (route) => route.abort());
+	await mic.tap();
+	await expect(page.getByText('0:01')).toBeVisible();
+	await done.tap();
+	await expect(page.getByText('There is no connection.')).toBeVisible();
+	await expectComfortable(page);
+	await page.unroute('**/say');
+	await page.getByRole('button', { name: 'Send again' }).tap();
+	await expect(teacher).toHaveCount(2);
+	await expect(page.getByText('There is no connection.')).toBeHidden();
+
+	// It was understood wrongly.
+	await page.getByText('I said something else').tap();
+	await expectComfortable(page);
+	await page.getByRole('textbox', { name: 'What you said' }).fill('son la una');
+	await page.getByRole('button', { name: 'Send', exact: true }).tap();
+	await expect(page.getByText('One hour.')).toBeVisible();
+	await expect(teacher).toHaveCount(2);
+
+	// And back to writing.
+	await page.getByRole('button', { name: 'Write' }).tap();
+	await expect(field).toBeVisible();
+	await field.fill('Hola');
+	await page.getByRole('button', { name: 'Send' }).tap();
+	await expect(teacher).toHaveCount(3);
+	await expect(again).toBeHidden();
+
+	await page.goto('/settings/teacher');
+	await expect(page.getByText('Aloud')).toBeVisible();
+	await expectComfortable(page);
 });

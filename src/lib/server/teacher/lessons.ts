@@ -3,14 +3,16 @@ import { db } from '../db.ts';
 import { courses, lessons, messages, mistakes, type Opening } from '../schema.ts';
 import type { Correction } from '../../corrections.ts';
 import { findUnit } from '../../path.ts';
-import type { Reply } from './reply.ts';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export type Lesson = typeof lessons.$inferSelect;
-export type Message = Pick<typeof messages.$inferSelect, 'id' | 'author' | 'text' | 'sources'> & {
-	corrections: Correction[];
-};
+/** `isHeld` until the lesson is over, as they want it. */
+export type Noted = Correction & { isHeld: boolean };
+export type Message = Pick<
+	typeof messages.$inferSelect,
+	'id' | 'author' | 'text' | 'sources' | 'takeId' | 'mispronounced'
+> & { corrections: Noted[] };
 
 /** What to call a lesson. The teacher gives it a title once it is about something. */
 export const titleOf = ({ title, unit }: Pick<Lesson, 'title' | 'unit'>) =>
@@ -125,25 +127,64 @@ export async function listMessages(lessonId: string): Promise<Message[]> {
 				.where(inArray(mistakes.messageId, rows.map(({ id }) => id)))
 				.orderBy(asc(mistakes.id))
 		: [];
-	return rows.map(({ id, author, text, sources }) => ({
-		id,
-		author,
-		text,
-		sources,
+	return rows.map(({ id, author, text, sources, takeId, mispronounced }) => ({
+		...{ id, author, text, sources, takeId, mispronounced },
 		corrections: corrections
 			.filter(({ messageId }) => messageId === id)
-			.map(({ wrong, right, why }) => ({ wrong, right, why }))
+			.map(({ wrong, right, why, isHeld }) => ({ wrong, right, why, isHeld }))
 	}));
 }
 
-export async function addLearnerMessage(lessonId: string, text: string) {
-	await db.insert(messages).values({ lessonId, author: 'learner', text });
+/** With `takeId`, they have said it. The same recording never becomes two messages. */
+export async function addLearnerMessage(lessonId: string, text: string, takeId: string | null = null) {
+	const [message] = await db
+		.insert(messages)
+		.values({ lessonId, author: 'learner', text, takeId })
+		.returning({ id: messages.id });
+	if (!message) throw new Error('The message was not saved');
+	return message.id;
 }
+
+/** The lesson in which somebody has sent this recording already. */
+export async function lessonOfTake(userId: string, takeId: string) {
+	const [row] = await db
+		.select({ id: messages.lessonId })
+		.from(messages)
+		.innerJoin(lessons, eq(lessons.id, messages.lessonId))
+		.innerJoin(courses, eq(courses.id, lessons.courseId))
+		.where(and(eq(messages.takeId, takeId), eq(courses.userId, userId)));
+	return row?.id ?? null;
+}
+
+export const setMispronounced = (messageId: string, mispronounced: string[]) =>
+	db.update(messages).set({ mispronounced }).where(eq(messages.id, messageId));
+
+/** What can still be put right: what they have said last, until the lesson is over. */
+export function lastSaid(lesson: Pick<Lesson, 'reviewedUpTo'>, conversation: Message[]) {
+	const last = conversation.findLast(({ author }) => author === 'learner');
+	return last?.takeId && !isOver(lesson, last) ? last : null;
+}
+
+/** Changes a message, and forgets whatever was made of it. */
+export const replaceMessage = (lessonId: string, messageId: string, text: string) =>
+	db.transaction(async (tx) => {
+		await tx.delete(mistakes).where(eq(mistakes.messageId, messageId));
+		await tx.delete(messages).where(and(eq(messages.lessonId, lessonId), gt(messages.id, messageId)));
+		await tx.update(messages).set({ text, mispronounced: [] }).where(eq(messages.id, messageId));
+		// The teacher remembers it there.
+		await tx.update(lessons).set({ claudeSession: null }).where(eq(lessons.id, lessonId));
+	});
 
 /** Saves a reply together with the corrections of the messages it answers. */
 export async function addTeacherMessage(
 	lesson: Lesson,
-	reply: Reply & { session: string | null; sources: string[] },
+	reply: {
+		title: string | null;
+		text: string;
+		corrections: Noted[];
+		session: string | null;
+		sources: string[];
+	},
 	answered: Message[]
 ) {
 	await db.transaction(async (tx) => {
@@ -174,12 +215,13 @@ export const saveReview = (
 		await tx.update(courses).set({ opening: null }).where(eq(courses.id, courseId));
 	});
 
+/** Whether the lesson has been finished since this message. */
+export const isOver = ({ reviewedUpTo }: Pick<Lesson, 'reviewedUpTo'>, { id }: Pick<Message, 'id'>) =>
+	reviewedUpTo !== null && id <= reviewedUpTo;
+
 /** Whether the learner has written anything since the last review. */
 export const needsReview = (lesson: Pick<Lesson, 'reviewedUpTo'>, conversation: Message[]) =>
-	conversation.some(
-		({ author, id }) =>
-			author === 'learner' && (!lesson.reviewedUpTo || id > lesson.reviewedUpTo)
-	);
+	conversation.some((message) => message.author === 'learner' && !isOver(lesson, message));
 
 export async function lastAnswerAt(lessonId: string) {
 	const [row] = await db

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import { fromAction } from 'svelte/attachments';
 	import { enhance, type SubmitFunction } from '$app/forms';
 
@@ -11,23 +11,32 @@
 		keepLatest?: boolean;
 		/** For forms with nothing but choices: every change is saved right away, without a button. */
 		saves?: boolean;
+		/** Whether that has just happened, for those without JavaScript. */
+		saved?: boolean | undefined;
 		/** For forms with a file in them. */
 		files?: boolean;
 		/** `choice` is the value of the clicked button until its submit is finished. */
 		children: Snippet<[pending: boolean, choice: string | null]>;
 	};
-	let { action, reset = false, keepLatest = false, saves = false, files = false, children }: Props = $props();
+	let {
+		action,
+		reset = false,
+		keepLatest = false,
+		saves = false,
+		saved = false,
+		files = false,
+		children
+	}: Props = $props();
 
 	let pending = $state(false);
 	let choice = $state<string | null>(null);
 	/** Nothing came back, or an error. The page stays, with all that is on it. */
 	let problem = $state('');
-	let next: HTMLElement | null = null;
+	/** What they have pressed or picked while something else was on its way, as it was then. */
+	let next: { button: HTMLElement | null; data: FormData; address: URL } | null = null;
 
-	/** What was picked while something else was on its way. The answer to that picks the old one again. */
-	let picked: FormData | null = null;
 	/** Of `saves`: what came of the last change. */
-	let outcome = $state<'saved' | 'lost' | null>(null);
+	let outcome = $state<'saved' | 'lost' | null>(untrack(() => saved) ? 'saved' : null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	function show(what: typeof outcome) {
@@ -35,34 +44,22 @@
 		outcome = what;
 		if (what === 'saved') timer = setTimeout(() => (outcome = null), 3000);
 	}
-	function onchange({ currentTarget: form }: Event & { currentTarget: HTMLFormElement }) {
-		if (!saves) return;
-		if (pending) picked = new FormData(form);
-		else form.requestSubmit();
-	}
-	function sendPicked(form: HTMLFormElement, action: URL) {
-		if (!picked) return false;
-		pending = false;
-		if (form.isConnected) form.requestSubmit();
-		// They have left the page by now.
-		else void fetch(action, { method: 'POST', body: picked, headers: { accept: 'application/json' } });
-		return true;
-	}
 
 	const submit: SubmitFunction = ({ action: address, cancel, submitter, formElement, formData }) => {
 		const value = submitter?.getAttribute('value') ?? null;
 		if (pending) {
 			cancel();
-			if (keepLatest) {
-				next = submitter;
+			if (keepLatest || saves) {
+				next = { button: submitter, data: formData, address };
 				choice = value;
 			}
 			return;
 		}
-		if (picked) {
+		if (next) {
+			// An answer that came in between may have changed the fields.
 			for (const name of [...formData.keys()]) formData.delete(name);
-			for (const [name, value] of picked) formData.append(name, value);
-			picked = null;
+			for (const [name, one] of next.data) formData.append(name, one);
+			next = null;
 		}
 		pending = true;
 		problem = '';
@@ -76,11 +73,20 @@
 		let focused = field() ?? submitter ?? document.activeElement;
 		const place = formElement.closest('[data-message], section, main');
 
+		const submitNext = () => {
+			if (!next) return false;
+			pending = false;
+			if (formElement.isConnected) formElement.requestSubmit(next.button);
+			// They have left the page by now.
+			else void fetch(next.address, { method: 'POST', body: next.data, headers: { accept: 'application/json' } });
+			return true;
+		};
+
 		return async ({ result, update }) => {
 			// They may have gone on to another field since.
 			focused = field() ?? focused;
-			// This answer is about what they have changed since.
-			if (sendPicked(formElement, address)) return;
+			// The answer to the last one must not change what they have picked since.
+			if (result.type === 'success' && submitNext()) return;
 			const isGone = result.type === 'error' && (result.status === 401 || result.status === 404);
 			if (result.type !== 'error' || isGone)
 				await update({ reset: reset && result.type === 'success' });
@@ -90,15 +96,9 @@
 				const isOffline = !result.status && message === 'Internal Error';
 				problem = isOffline ? 'There is no connection. Try again.' : message;
 			}
+			if (submitNext()) return;
 			pending = false;
-			if (sendPicked(formElement, address)) return;
 			if (saves) show(result.type === 'success' ? 'saved' : 'lost');
-			if (next) {
-				const button = next;
-				next = null;
-				formElement.requestSubmit(button);
-				return;
-			}
 			choice = null;
 
 			// SvelteKit moves focus to the top of the page after a submit; undo that.
@@ -129,7 +129,7 @@
 	class={{ saves }}
 	aria-busy={pending}
 	novalidate
-	{onchange}
+	onchange={({ currentTarget }) => saves && currentTarget.requestSubmit()}
 	{@attach fromAction((form: HTMLFormElement) => enhance(form, submit))}
 >
 	{@render children(pending, choice)}

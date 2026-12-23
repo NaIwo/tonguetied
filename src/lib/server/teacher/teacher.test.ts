@@ -121,7 +121,7 @@ it('saves a lesson with its title, messages and corrections', async () => {
 	expect(conversation.map(({ author }) => author)).toEqual(['teacher', 'learner', 'teacher']);
 	expect(conversation[0]?.text).toBe('**Hola**, what shall we do?');
 	expect(conversation[1]?.corrections).toEqual([
-		{ wrong: 'son la una', right: 'es la una', why: 'One hour.\nNot two.' }
+		{ wrong: 'son la una', right: 'es la una', why: 'One hour.\nNot two.', isHeld: false }
 	]);
 	expect(await describeLearner(learner)).toContain('"son la una", should be "es la una"');
 });

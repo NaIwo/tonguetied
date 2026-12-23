@@ -1,3 +1,21 @@
+/** What to do about mistakes in a lesson. What is held back shows at its end. */
+export const IN_WRITING = ['all', 'matters', 'end'] as const;
+export type InWriting = (typeof IN_WRITING)[number];
+export const IN_WRITING_NAMES: Record<InWriting, string> = {
+	all: 'All',
+	matters: 'What matters',
+	end: 'At the end'
+};
+
+/** Which mistakes the teacher talks about when they talk to each other. */
+export const ALOUD = ['matters', 'all', 'never'] as const;
+export type Aloud = (typeof ALOUD)[number];
+export const ALOUD_NAMES: Record<Aloud, string> = {
+	matters: 'What matters',
+	all: 'All',
+	never: 'None'
+};
+
 export type Correction = { wrong: string; right: string; why: string };
 /** A piece of a message; with `right`, it is a mistake. One of the two may be empty: a word too few or too many. */
 export type Segment = { text: string; right?: string };

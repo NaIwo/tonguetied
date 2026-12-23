@@ -14,10 +14,13 @@ import {
 	type Learner,
 	type Skill
 } from '../learner.ts';
+import type { InWriting } from '../../corrections.ts';
 import { findUnit, type Unit } from '../../path.ts';
 import { describeUnit, getPath, isStillOn, listCanDos, pathFor, recordEvidence } from '../path.ts';
 import { claudeLimit } from '../limits.ts';
+import { describeError } from '../log.ts';
 import type { Opening } from '../schema.ts';
+import { getCorrectionSettings, type CorrectionSettings } from '../users.ts';
 import {
 	addLearnerMessage,
 	addTeacherMessage,
@@ -29,13 +32,15 @@ import {
 	listLessonsSince,
 	listMessages,
 	needsReview,
+	replaceMessage,
 	saveOpening,
 	saveReview,
 	type Lesson,
-	type Message
+	type Message,
+	type Noted
 } from './lessons.ts';
-import { openingPrompt, reviewPrompt, teacherPrompt } from './prompts.ts';
-import { parseReply, type ReplySoFar } from './reply.ts';
+import { notesFor, openingPrompt, reviewPrompt, teacherPrompt } from './prompts.ts';
+import { parseReply, type Reply, type ReplySoFar } from './reply.ts';
 import { saidThemselves } from './shown.ts';
 
 const ABANDONED_AFTER = 30 * 60_000;
@@ -57,27 +62,42 @@ const transcript = (conversation: Message[]) =>
 const isCurrent = async (learner: Learner) =>
 	isDeepStrictEqual(await learnerOfCourse(learner.courseId), learner);
 
+/** Something they have said, and what else is to be done with it while the teacher answers. */
+export type Said = { takeId: string; alongside?: (messageId: string) => Promise<void> };
+
 /**
  * Saves a message and starts answering it. Saving is a part of the job, so nothing can slip in
  * while the teacher is writing. Returns false when the teacher or a review is still busy.
  */
-export async function sendMessage(lessonId: string, text: string) {
-	const saved = Promise.withResolvers<void>();
-	const started = startReply(lessonId, () => {
-		saved.resolve(addLearnerMessage(lessonId, text));
-		return saved.promise;
+export async function sendMessage(lessonId: string, text: string, said?: Said) {
+	const saved = Promise.withResolvers<string>();
+	const started = startReply(lessonId, async () => {
+		saved.resolve(addLearnerMessage(lessonId, text, said?.takeId));
+		const id = await saved.promise;
+		return { alongside: said?.alongside?.(id) };
 	});
 	if (started) await saved.promise;
 	return started;
 }
 
 /** Starts a lesson with a message. */
-export const startLesson = (courseId: string, text: string) =>
+export const startLesson = (courseId: string, text: string, said?: Said) =>
 	onlyOnce(`lesson ${courseId} ${text}`, async () => {
 		const { id } = await createLesson(courseId);
-		await sendMessage(id, text);
+		await sendMessage(id, text, said);
 		return id;
 	});
+
+/** Has the teacher answer what they have really said. Returns false when the teacher is busy. */
+export async function putRight(lessonId: string, messageId: string, text: string) {
+	const saved = Promise.withResolvers<void>();
+	const started = startReply(lessonId, () => {
+		saved.resolve(replaceMessage(lessonId, messageId, text));
+		return saved.promise;
+	});
+	if (started) await saved.promise;
+	return started;
+}
 
 /** Lessons to go on with, the latest first, and not those that are being reviewed or soon will be. */
 export async function listOpenLessons(courseId: string) {
@@ -108,21 +128,49 @@ async function describeGoal(learner: Learner, lesson: Lesson) {
 
 const BEGIN = `[They have just come in and have not written anything. You have not greeted them yet. Say hello in a few words and begin with what this lesson is for: a small scene or one thing to answer, easy enough for the very start.]`;
 
-/** Answers whatever the learner has written since the teacher's last message, or begins. */
-export const startReply = (lessonId: string, before?: () => Promise<void>) =>
+/** Splits what they want to see at once from what can wait until the lesson is over. */
+const note = ({ small, ...correction }: Reply['corrections'][number], inWriting: InWriting): Noted => ({
+	...correction,
+	isHeld: inWriting === 'end' || (inWriting === 'matters' && small === true)
+});
+
+/** The teacher is done before whatever takes longer than this. */
+const PATIENCE = 5000;
+
+/**
+ * Answers whatever the learner has written since the teacher's last message, or begins. `before` may
+ * start something that belongs to it, which gets a moment to end when the reply is there.
+ */
+export const startReply = (
+	lessonId: string,
+	before?: () => Promise<{ alongside?: Promise<void> } | void>
+) =>
 	startJob<ReplySoFar>(
 		lessonJob(lessonId),
 		'reply',
 		async (report) => {
-			await before?.();
+			const { alongside } = (await before?.()) ?? {};
+			alongside?.catch((error) => console.error(describeError(error)));
 			const lesson = await getLesson(lessonId);
 			const learner = await learnerOfCourse(lesson.courseId);
+			const { correctsInWriting, correctsAloud } = await getCorrectionSettings(learner.userId);
 			const conversation = await listMessages(lessonId);
 			const answeredUpTo = conversation.findLastIndex(({ author }) => author === 'teacher') + 1;
 			const earlier = conversation.slice(0, answeredUpTo);
 			const unanswered = conversation.slice(answeredUpTo);
 
-			const news = unanswered.map(({ text }) => text).join('\n\n') || BEGIN;
+			const isSpoken = Boolean(unanswered.at(-1)?.takeId);
+			const said = unanswered.map(({ text }) => text).join('\n\n');
+			const notes = said && notesFor(learner, isSpoken, correctsInWriting, correctsAloud);
+			const news = [notes, said || BEGIN].filter(Boolean).join('\n\n');
+			const read = (written: string, finished?: boolean) => {
+				const { corrections, ...reply } = parseReply(written, finished);
+				return { ...reply, corrections: corrections.map((one) => note(one, correctsInWriting)) };
+			};
+			const show = (written: string): ReplySoFar => {
+				const { corrections, ...reply } = read(written);
+				return { ...reply, corrections: corrections.filter(({ isHeld }) => !isHeld) };
+			};
 			const request: ClaudeRequest = {
 				user: learner.userId,
 				task: 'lesson',
@@ -132,8 +180,8 @@ export const startReply = (lessonId: string, before?: () => Promise<void>) =>
 				prompt: news,
 				session: lesson.claudeSession,
 				web: learner.searchesWeb,
-				onSearch: () => report({ ...parseReply(''), isSearching: true }),
-				onText: (text) => report(parseReply(text))
+				onSearch: () => report({ ...show(''), isSearching: true }),
+				onText: (text) => report(show(text))
 			};
 			// Used when there is no session to resume: in the first reply, or when it is gone.
 			const fromScratch = {
@@ -149,11 +197,15 @@ export const startReply = (lessonId: string, before?: () => Promise<void>) =>
 				throw error;
 			});
 
-			const reply = parseReply(answer.text, true);
+			const reply = read(answer.text, true);
 			if (!reply.text) throw new ClaudeError('failed', 'The teacher wrote an empty reply');
 			// A session keeps its instructions, so one with outdated settings is not resumed.
 			const session = (await isCurrent(learner)) ? answer.session : null;
 			await addTeacherMessage(lesson, { ...reply, session, sources: answer.sources }, unanswered);
+			await Promise.race([
+				alongside?.catch(() => {}),
+				new Promise((resolve) => setTimeout(resolve, PATIENCE).unref())
+			]);
 		},
 		explainFailure
 	);
