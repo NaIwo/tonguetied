@@ -647,7 +647,7 @@ it('has something to listen to, with exercises', async () => {
 	await settles(browser, clip, 'What does Ana want?');
 	const asked = await browser.get(clip);
 	expect(asked.html).toContain('About a &lt;b>table&lt;/b>');
-	expect(asked.html).toContain('1 of 5');
+	expect(asked.html).toContain('1 of 6');
 	// Every line can be heard without a script, but not read, even when somebody knows the address.
 	expect(asked.html).toContain('<audio controls');
 	const visible = async (path: string) => (await browser.get(path)).html.split('<script')[0];
@@ -664,7 +664,7 @@ it('has something to listen to, with exercises', async () => {
 	expect((await browser.get(clip)).html).toContain('Dictation');
 	expect((await answer({ number: '4', answer: 'vale vale' })).html).toContain('Mine is right too');
 	expect((await browser.post(`${clip}?/dispute`, { number: '4' })).html).toContain('People say both.');
-	expect((await browser.get('/listening')).html).toContain('4 of 5');
+	expect((await browser.get('/listening')).html).toContain('4 of 6');
 
 	const read = await browser.post(`${clip}?/transcript`, {});
 	expect(read).toMatchObject({ status: 303, location: `${clip}?transcript` });

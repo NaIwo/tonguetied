@@ -477,6 +477,11 @@ test('listening to something and answering', async ({ page }) => {
 	await go('Check');
 	await isAnswered('Not quite');
 	await next.tap();
+	// One that the app has made itself from another line.
+	await page.getByLabel('What you hear').fill('perfecto y mi hermano viene más tarde');
+	await go('Check');
+	await isAnswered('Right');
+	await next.tap();
 	await go('I don’t know');
 	await expect(next).toHaveText('Done');
 	await next.tap();
