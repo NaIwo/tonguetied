@@ -687,6 +687,8 @@ test('voices of ElevenLabs', async ({ page }) => {
 	await expectComfortable(page);
 	await connect('sk_test_no_credits_', 'Replace');
 	await expect(page.getByLabel('Key', { exact: true })).toHaveValue('');
+	// Until then the page is about the old key.
+	await expect(page.getByRole('button', { name: 'Replace' })).toBeVisible();
 	// Why it cannot be heard is said at once, and what was picked stays.
 	await page.getByLabel('Woman', { exact: true }).selectOption('Lucía');
 	await page.getByRole('button', { name: 'Listen: Man, Pablo' }).tap();
