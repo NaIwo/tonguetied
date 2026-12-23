@@ -277,7 +277,8 @@ async function pay({ userId, key, secret, speech, purpose, hadProblem }: Offer, 
 	try {
 		const parts = await Array.fromAsync(await speak(secret, speech));
 		const sound = asSound(Buffer.concat(parts));
-		await keep(sound);
+		// It is paid for, so they hear it even if it cannot be kept.
+		await keep(sound).catch(log);
 		if (hadProblem)
 			await db.update(naturalVoices).set({ problem: null, isTold: true }).where(eq(naturalVoices.userId, userId));
 		return sound;

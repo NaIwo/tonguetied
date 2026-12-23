@@ -8,7 +8,17 @@ import type { AccountVoice } from '../elevenlabs.ts';
 import { apiKeys, naturalVoices, purchases, sounds, users } from '../schema.ts';
 import { castFor } from './cast.ts';
 import { costOf, giveBack, reserve, spentThisMonth } from './costs.ts';
-import { getAccount, getNatural, markTold, modelOf, removeKey, saveKey, setNatural } from './natural.ts';
+import {
+	buy,
+	getAccount,
+	getNatural,
+	markTold,
+	modelOf,
+	offerFor,
+	removeKey,
+	saveKey,
+	setNatural
+} from './natural.ts';
 import { getVoice, prepareSounds, soundOf } from './voice.ts';
 
 let natural: Awaited<ReturnType<typeof startFakeElevenLabs>>;
@@ -251,6 +261,14 @@ describe('when it does not work', () => {
 		expect(await hear(ola, 'nothing')).toBe('woman: nothing');
 		expect(natural.said).toHaveLength(1);
 		expect(await spentThisMonth(ola)).toBe(7 * 80);
+	});
+
+	it('plays what was paid for even if it cannot be kept', async () => {
+		const ola = await somebody(GOOD_KEY);
+		const offer = await offerFor(ola, line('perdido'));
+		if (!offer || offer === 'unknown') throw new Error('no offer');
+		const sound = await buy(offer, () => Promise.reject(new Error('the disk is full')));
+		expect(sound?.subarray(10).toString()).toContain('Lucia: perdido');
 	});
 
 	it('goes on without ElevenLabs, and still has what was paid for', async () => {
