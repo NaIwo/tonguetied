@@ -346,6 +346,8 @@ describe('every kind', () => {
 		};
 		expect(check(guess, 'cuenta', es).result).toBe('right');
 		expect(check(guess, 'cuento', es).result).toBe('wrong');
+		// The article belongs to what is right.
+		expect(check(guess, 'factura', es).parts[0]?.yours).toEqual([{ text: 'factura', right: 'la cuenta' }]);
 	});
 
 	it('what has been heard', () => {

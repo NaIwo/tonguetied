@@ -391,3 +391,58 @@ test('reading with the keyboard', async ({ page }) => {
 	await expect(sheet).toHaveCount(0);
 	await expect(reachable).toBeFocused();
 });
+
+test('a round of exercises', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/practice');
+	await expectComfortable(page);
+	await page.getByRole('radio', { name: 'Type' }).check();
+	await page.getByRole('button', { name: 'Start' }).tap();
+	const main = page.locator('[data-main]');
+	const field = page.getByRole('textbox').first();
+	const isOver = page.getByRole('heading', { name: 'To look at again' });
+	for (let answers = 0; answers < 20; answers++) {
+		await expect(main.or(isOver).first()).toBeVisible();
+		if (await isOver.isVisible()) break;
+		await expect(main).toBeInViewport({ ratio: 1 });
+		await expectComfortable(page);
+		if (await field.isVisible()) {
+			await field.fill('mal');
+			await page.getByRole('button', { name: 'á', exact: true }).tap();
+			await expect(field).toHaveValue('malá');
+		} else await page.locator('[data-key]').first().tap();
+		const { y = 0 } = (await main.boundingBox()) ?? {};
+		await main.tap();
+		const next = page.getByRole('link', { name: /Next|Finish/ });
+		await expect(next).toBeInViewport({ ratio: 1 });
+		// The thumb stays where it is.
+		expect(Math.abs(((await next.boundingBox())?.y ?? 0) - y)).toBeLessThan(4);
+		await expect(page.getByText(/^(Not quite|Right)$/).last()).toBeInViewport();
+		await expectComfortable(page);
+		await next.tap();
+	}
+	await expect(isOver).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'la palabra' }).tap();
+	await expect(page.getByRole('button', { name: 'la palabra saved' })).toBeVisible();
+	await page.getByRole('button', { name: 'These again' }).tap();
+	await expect(main).toBeVisible();
+	await page.goto('/settings/practice');
+	await expectComfortable(page);
+});
+
+test('exercises with the keyboard', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/practice');
+	await page.getByRole('button', { name: 'Fill the gap' }).press('Enter');
+	const verdict = page.getByText(/^(Not quite|Right)$/).last();
+	for (const place of [1, 2]) {
+		await expect(page.getByLabel(`${place} of`)).toBeVisible();
+		await page.keyboard.press('2');
+		await page.keyboard.press('Enter');
+		await expect(verdict).toBeVisible();
+		await page.keyboard.press('Enter');
+		await expect(verdict).toHaveCount(0);
+		await expect(page.getByRole('heading', { name: 'Fill the gap' })).toBeFocused();
+	}
+});

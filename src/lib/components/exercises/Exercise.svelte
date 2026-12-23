@@ -155,11 +155,12 @@
 </div>
 
 <style>
-	/* As high as the page, so that the button stays where the thumb is. */
+	/* As high as the page and without the space below it, so that the button stays where the thumb is. */
 	.exercise {
 		display: flex;
 		flex-direction: column;
-		min-height: calc(100svh - 8.75rem - var(--tabs));
+		min-height: calc(100svh - 5.75rem - var(--tabs));
+		margin-bottom: -3rem;
 	}
 
 	.exercise > :global(form:first-of-type) {
@@ -248,6 +249,7 @@
 	@media (min-width: 64rem) {
 		.exercise {
 			min-height: calc(100svh - 10rem);
+			margin-bottom: 0;
 		}
 	}
 
