@@ -66,16 +66,6 @@ export async function getOpening(courseId: string): Promise<Opening | null> {
 export const saveOpening = (courseId: string, opening: Opening) =>
 	db.update(courses).set({ opening }).where(eq(courses.id, courseId));
 
-/**
- * Makes the teacher take changed settings into account: openings are written again, and lessons go
- * on in a new session, because a session keeps the instructions it started with.
- */
-export async function forgetInstructions(userId: string) {
-	const theirs = db.select({ id: courses.id }).from(courses).where(eq(courses.userId, userId));
-	await db.update(lessons).set({ claudeSession: null }).where(inArray(lessons.courseId, theirs));
-	await db.update(courses).set({ opening: null }).where(eq(courses.userId, userId));
-}
-
 export async function getLesson(id: string): Promise<Lesson> {
 	const [lesson] = await db.select().from(lessons).where(eq(lessons.id, id));
 	if (!lesson) throw new Error('This lesson does not exist');
@@ -162,10 +152,15 @@ export async function addTeacherMessage(
 	});
 }
 
+/** An opening from before the review says nothing about this lesson, so it goes. */
 export const saveReview = (
-	lessonId: string,
+	{ id, courseId }: Lesson,
 	review: Pick<Lesson, 'summary' | 'next' | 'reviewedUpTo'>
-) => db.update(lessons).set(review).where(eq(lessons.id, lessonId));
+) =>
+	db.transaction(async (tx) => {
+		await tx.update(lessons).set(review).where(eq(lessons.id, id));
+		await tx.update(courses).set({ opening: null }).where(eq(courses.id, courseId));
+	});
 
 /** Whether the learner has written anything since the last review. */
 export const needsReview = (lesson: Pick<Lesson, 'reviewedUpTo'>, conversation: Message[]) =>
@@ -217,7 +212,7 @@ export async function listLessonsSince(courseId: string, since: Date) {
 	return rows.map((row) => ({ ...row, title: titleOf(row) }));
 }
 
-/** Unreviewed lessons in which nobody has written since `before`, oldest first, a few at a time. */
+/** Unreviewed lessons in which nobody has written since `before`, oldest first. */
 export async function listAbandonedLessons(courseId: string, before: Date) {
 	const rows = await db
 		.select({ id: lessons.id })
@@ -229,7 +224,6 @@ export async function listAbandonedLessons(courseId: string, before: Date) {
 				exists(messageThat(byLearner, isUnreviewed))
 			)
 		)
-		.orderBy(asc(lessons.id))
-		.limit(3);
+		.orderBy(asc(lessons.id));
 	return rows.map(({ id }) => id);
 }

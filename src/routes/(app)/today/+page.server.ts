@@ -9,13 +9,13 @@ import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { getPath } from '#lib/server/path.ts';
 import { listTexts } from '#lib/server/reading/store.ts';
 import { readForm, readMessage } from '#lib/server/request.ts';
-import { createLesson, getOpening, listLessons } from '#lib/server/teacher/lessons.ts';
+import { getOpening, listLessons } from '#lib/server/teacher/lessons.ts';
 import {
 	beginLesson,
 	ensureOpening,
 	listOpenLessons,
 	openingJob,
-	sendMessage,
+	startLesson,
 	startOpening
 } from '#lib/server/teacher/teacher.ts';
 import { requireLearner } from '#lib/server/user.ts';
@@ -90,9 +90,7 @@ export const actions: Actions = {
 		const { userId, courseId } = learner;
 		const { text, failure } = await readMessage(request, userId);
 		if (failure) return failure;
-		const { id } = await createLesson(courseId);
-		await sendMessage(id, text);
-		redirect(303, `/lessons/${id}`);
+		redirect(303, `/lessons/${await startLesson(courseId, text)}`);
 	},
 
 	/** The lesson of a unit, in which the teacher speaks first. */
