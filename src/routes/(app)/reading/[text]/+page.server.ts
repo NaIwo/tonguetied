@@ -29,6 +29,7 @@ import {
 	type TextPage
 } from '#lib/server/reading/store.ts';
 import { locate } from '#lib/server/reading/glosses.ts';
+import { findOnPage } from '#lib/server/reading/known.ts';
 import {
 	ensureGlosses,
 	findMeaning,
@@ -43,11 +44,14 @@ import {
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { nextStep } from '#lib/server/ways.ts';
-import { findSaved, isId } from '#lib/server/words/store.ts';
+import { findSaved, isId, levelsOf } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
 import { field, textError } from '#lib/validation.ts';
 import { TERM_MAX, TEXT_MAX } from '#lib/words.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+/** "Don't mark my words", in this browser. */
+const PLAIN = 'plain-texts';
 
 async function requireText(locals: App.Locals, id: string) {
 	const learner = await requireLearner(locals);
@@ -56,7 +60,7 @@ async function requireText(locals: App.Locals, id: string) {
 	return { learner, text };
 }
 
-export const load: PageServerLoad = async ({ locals, params, url }) => {
+export const load: PageServerLoad = async ({ locals, params, url, cookies }) => {
 	const { learner, text } = await requireText(locals, params.text);
 	const about = {
 		id: text.id,
@@ -89,6 +93,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		...about,
 		writing: null,
 		canBeEasier: isEasierPossible(learner, text, pages),
+		isPlain: Boolean(cookies.get(PLAIN)),
 		isFinished: Boolean(text.finishedAt),
 		next: text.finishedAt && number === pages ? await nextStep(learner, 'reading') : null,
 		/** Another one like it, unless they have brought it themselves. */
@@ -108,7 +113,6 @@ async function describePage(learner: Learner, page: TextPage) {
 	const glossing = currentJob(glossJob(page.id));
 	const asking = currentJob(noteJob(page.textId));
 	const notes = await listNotes(page.id);
-	const glossary = new Glossary(page.glosses);
 	const paragraphs = paragraphsOf(page.body, learner.learning.code);
 	/** What can be saved from an answer, by the note. */
 	const phrases = new Map(
@@ -125,10 +129,7 @@ async function describePage(learner: Learner, page: TextPage) {
 			] as const;
 		})
 	);
-	const words = paragraphs.flatMap(({ tokens }) => tokens.filter(({ isWord }) => isWord));
-	const saved = await findSaved(learner, [
-		...page.glosses.map(({ base }) => base),
-		...words.map(({ text }) => text),
+	const { known, saved } = await findOnPage(learner, page, paragraphs, [
 		...notes.map(({ quote }) => quote),
 		...[...phrases.values()].flat().map(({ term }) => term)
 	]);
@@ -143,13 +144,8 @@ async function describePage(learner: Learner, page: TextPage) {
 		asking,
 		failure: lastFailure(noteJob(page.textId)),
 		/** The words of the page that are in the vocabulary, by where they start. */
-		known: new Map(
-			words.flatMap(({ start, text }) => {
-				const base = glossary.find(start, text)?.base;
-				const id = (base && saved.get(base)) || saved.get(text);
-				return id ? [[start, id] as const] : [];
-			})
-		),
+		known,
+		levels: await levelsOf([...new Set([...known.values(), ...saved.values()])]),
 		saved,
 		notes: notes.map((note) => ({
 			...note,
@@ -287,6 +283,13 @@ export const actions: Actions = {
 		await saveFound(learner, [{ term, meaning, context, textId: text.id }]);
 		const id = (await findSaved(learner, [term])).get(term);
 		return { saved: id ? { term, id } : undefined };
+	},
+
+	marks: async ({ request, locals, params, cookies, url }) => {
+		await requireText(locals, params.text);
+		const place = { path: '/reading', secure: url.protocol === 'https:' };
+		if (field(await readForm(request), 'marks') === 'on') cookies.delete(PLAIN, place);
+		else cookies.set(PLAIN, '1', { ...place, maxAge: 365 * 24 * 60 * 60 });
 	},
 
 	/** They have read it. It leaves Today and counts for the unit. */
