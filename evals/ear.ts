@@ -4,7 +4,7 @@
 //                                  and Claude say what they are mixed up with, once for each language
 //   node evals/ear.ts DIR/list.json
 // The second has Azure listen, with AZURE_SPEECH_KEY and AZURE_SPEECH_REGION, and never to more than
-// SECONDS=240 in all, 0 to only count. What it takes is spread over languages, right and wrong. A list is
+// MOST_SECONDS=240 in all, 0 to only count. What it takes is spread over languages, right and wrong. A list is
 // [{ "file": "es-0.wav", "language": "es", "text": "perro", "word": 0, "said": "pero", "isGood": false,
 // "mixUps": { "perro": ["pero"] } }], where `word` is the place of the word that went wrong.
 import { execFileSync } from 'node:child_process';
@@ -36,19 +36,20 @@ if (first === 'make' && folder) await make(folder);
 else if (first) await listen(first);
 else throw new Error('Which list?');
 
-/** Without the silence around it, but for a moment, as nobody should pay for that. */
+/** With as much silence around each, and no more than has to be paid for. */
 function trimmed(samples: Int16Array) {
-	const isLoud = (sample: number) => Math.abs(sample) > 200;
-	const around = RATE / 8;
-	return samples.slice(
-		Math.max(0, samples.findIndex(isLoud) - around),
-		Math.min(samples.length, samples.findLastIndex(isLoud) + around)
-	);
+	const isLoud = (sample: number) => Math.abs(sample) > 60;
+	const said = samples.slice(samples.findIndex(isLoud), samples.findLastIndex(isLoud) + 1);
+	const around = RATE * 0.15;
+	const all = new Int16Array(said.length + 2 * around);
+	all.set(said, around);
+	return all;
 }
 
 function record(voice: string, text: string, file: string) {
 	const raw = `${file}.raw.wav`;
-	execFileSync('say', ['-v', voice, '-o', raw, '--file-format=WAVE', `--data-format=LEI16@${RATE}`, text]);
+	// Slower than they usually do, as somebody who learns it.
+	execFileSync('say', ['-v', voice, '-r', '140', '-o', raw, '--file-format=WAVE', `--data-format=LEI16@${RATE}`, text]);
 	const samples = readWav(readFileSync(raw));
 	rmSync(raw);
 	if (!samples?.some(Boolean)) throw new Error(`${voice} says nothing for ${text}`);
@@ -121,7 +122,7 @@ function show({ word, verdict, isMissing, like }: HeardWord) {
 }
 
 async function listen(list: string) {
-	const limit = Number(process.env.SECONDS ?? 240);
+	const limit = Number(process.env.MOST_SECONDS ?? 240);
 	const takes = spread(JSON.parse(readFileSync(list, 'utf8')) as Take[]).flatMap((take) => {
 		const recording = readRecording(readFileSync(join(dirname(list), take.file)));
 		if (!recording || typeof recording === 'string') console.log(`${take.file}: ${recording ?? 'no recording'}`);

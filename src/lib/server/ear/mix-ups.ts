@@ -24,7 +24,7 @@ const prompt = (learner: Learner) => {
 
 One line for each word: its number | two or three wrong ways to say it, with commas | a tip
 
-A wrong way is the whole word with one sound changed, left out or put in, the most common first. It is written like any word of ${L}, never in a transcription, so that somebody from there who reads it aloud makes that wrong sound. Real words are best. Everybody hears that it is not the right one: no other spelling of the same sound.
+A wrong way is the whole word with one sound changed, left out or put in, or with its length or its tone wrong, the most common first. It is written like any word of ${L}, never in a transcription, so that somebody from there who reads it aloud makes that wrong sound. Real words are best. Everybody hears that it is not the right one: no other spelling of the same sound.
 
 The tip is one sentence in ${E}, at most 15 words: what to do with the tongue, the lips, the voice or the length for the sound that goes wrong in the first of them. Plain words, no symbols or terms of phonetics, words and letters of ${L} in **bold**.
 
