@@ -414,11 +414,11 @@ test('reading a text', async ({ page }) => {
 	// Without a connection the text and the panel stay.
 	await word('mucho').tap();
 	await expect(sheet.getByText('meaning of mucho')).toBeVisible();
-	await page.route('**/reading/**', (route) => route.abort());
+	await page.context().setOffline(true);
 	await sheet.getByRole('button', { name: 'Explain' }).tap();
 	await expect(sheet.getByText('There is no connection.')).toBeVisible();
 	await expect(word('mucho')).toBeVisible();
-	await page.unroute('**/reading/**');
+	await page.context().setOffline(false);
 	await sheet.getByRole('button', { name: 'Close' }).tap();
 	await page.getByRole('main').getByRole('link', { name: 'Reading' }).tap();
 	await expect(page.getByRole('link', { name: 'New text' })).toBeVisible();

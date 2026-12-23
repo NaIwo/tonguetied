@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Exercise from '#lib/components/exercises/Exercise.svelte';
 	import Outcome from '#lib/components/exercises/Outcome.svelte';
@@ -10,6 +9,7 @@
 	import Page from '#lib/components/Page.svelte';
 	import Phrases from '#lib/components/Phrases.svelte';
 	import { PRACTICE_KINDS } from '#lib/exercises/types.ts';
+	import { refresh } from '#lib/refresh.ts';
 	import type { RoundSoFar } from '#lib/server/practice/writer.ts';
 	import type { PageProps } from './$types';
 
@@ -22,7 +22,8 @@
 		if (!latest) return;
 		const isMore = progress?.round !== data.id || latest.written > progress.written;
 		progress = { ...latest, round: data.id };
-		if (isMore) void invalidateAll();
+		// Without a connection they come with the end of the job.
+		if (isMore) void refresh().catch(() => {});
 	}
 
 	/** Which one is on the page. It stays there once it is answered, until they go on. */

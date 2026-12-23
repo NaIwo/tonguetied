@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import { refresh } from '#lib/refresh.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -32,7 +32,7 @@
 	};
 
 	/** The browser does not say when a download has started. */
-	const refresh = () => setTimeout(() => void invalidateAll(), 2000);
+	const refreshSoon = () => setTimeout(() => void refresh().catch(() => {}), 2000);
 	const when = (date: Date) =>
 		date.toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
 </script>
@@ -144,7 +144,7 @@
 	<section class="panel" aria-labelledby="export-title">
 		<h2 id="export-title">To Anki</h2>
 		{#if data.counts.all}
-			<form method="POST" action="/words/anki/export" onsubmit={refresh}>
+			<form method="POST" action="/words/anki/export" onsubmit={refreshSoon}>
 				<fieldset>
 					<legend class="visually-hidden">Which words</legend>
 					{#each choices as { value, name, count } (value)}
