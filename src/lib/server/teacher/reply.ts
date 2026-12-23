@@ -1,8 +1,15 @@
 import type { Correction } from '../../corrections.ts';
+import { toneIn } from '../tones.ts';
 
 /** `small` if they are understood in spite of it and have not made it before. */
 type Found = Correction & { small?: true };
-export type Reply = { title: string | null; corrections: Found[]; text: string };
+export type Reply = {
+	title: string | null;
+	corrections: Found[];
+	text: string;
+	/** How the first sentence is said, if it is read aloud. */
+	tone?: string;
+};
 /** What the page is told while the teacher is writing. */
 export type ReplySoFar = Reply & { isSearching?: boolean };
 
@@ -13,7 +20,7 @@ const OPEN = '<reply>';
 const CLOSE = '</reply>';
 
 /**
- * Reads what the teacher writes: `<title>` and `<mistakes>`, both optional, and `<reply>`. Works
+ * Reads what the teacher writes: `<title>`, `<mistakes>` and `<tone>`, all optional, and `<reply>`. Works
  * while it is still being written. Anything around the blocks, such as notes the model makes for
  * itself, is not for the learner.
  */
@@ -21,17 +28,19 @@ export function parseReply(written: string, finished = false): Reply {
 	const start = written.indexOf(OPEN);
 	const header = start < 0 ? written : written.slice(0, start);
 	const mistakes = block(header, 'mistakes');
+	const tone = toneIn(block(header, 'tone') ?? '');
 	return {
 		title: block(header, 'title')?.trim().slice(0, 80) || null,
 		corrections: mistakes === null ? [] : parseCorrections(mistakes, finished),
-		text: replyText(written, start, finished)
+		text: replyText(written, start, finished),
+		...(tone && { tone })
 	};
 }
 
 function replyText(written: string, start: number, finished: boolean) {
 	if (start < 0) {
 		// Better than no answer at all, but only once it is certain that no <reply> will follow.
-		return finished ? written.replace(/^[\s\S]*<\/(title|mistakes)>/, '').trim() : '';
+		return finished ? written.replace(/^[\s\S]*<\/(title|mistakes|tone)>/, '').trim() : '';
 	}
 	const text = written.slice(start + OPEN.length);
 	const end = text.lastIndexOf(CLOSE);
