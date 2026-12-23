@@ -481,6 +481,18 @@
 			pages={page.pages}
 		>
 		{#if data.about && page.number === 1}<p class="about" dir="auto">{data.about}</p>{/if}
+		{#if data.isBrought && page.number === 1 && (data.sources.length || data.canBeEasier)}
+			<div class="origin">
+				<Sources sources={data.sources} />
+				{#if data.canBeEasier}
+					<Form action={to('easier')}>
+						{#snippet children(pending)}
+							<button class="button quiet">{pending ? 'Starting…' : 'Make it easier'}</button>
+						{/snippet}
+					</Form>
+				{/if}
+			</div>
+		{/if}
 		<Passages
 			body={page.body}
 			paragraphs={page.paragraphs}
@@ -497,7 +509,7 @@
 			onmark={mark}
 		/>
 
-		{#if page.number === page.pages}<Sources sources={data.sources} />{/if}
+		{#if !data.isBrought && page.number === page.pages}<Sources sources={data.sources} />{/if}
 		</Paper>
 
 		{#if isOver}
@@ -747,6 +759,13 @@
 	.about {
 		color: var(--muted);
 		overflow-wrap: anywhere;
+	}
+
+	.origin {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 1.25rem;
 	}
 
 	/* As in Passages.svelte. */

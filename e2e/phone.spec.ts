@@ -737,7 +737,7 @@ test('a text that is read aloud', async ({ page }) => {
 	await page.goto('/reading/own');
 	const lines = ['El gato mira por la ventana.', 'Ana: Hola, Luis. ¿Y el gato?', 'Luis: Mira por la ventana.', 'Ana: Ya lo veo muy bien.'];
 	const padding = Array.from({ length: 60 }, (_, index) => `\n\nEl gato número ${index} mira por la ventana y no dice nada a nadie.`);
-	await page.getByLabel('Or paste it').fill(lines.join('\n') + padding.join(''));
+	await page.getByLabel('Or paste the text').fill(lines.join('\n') + padding.join(''));
 	await page.getByRole('button', { name: 'Open' }).tap();
 	const player = page.getByRole('region', { name: 'Player' });
 	const play = player.getByRole('button', { name: 'Play', exact: true });
@@ -795,7 +795,7 @@ test('the end of a long text', async ({ page }) => {
 	const line = 'Llueve mucho sobre la ciudad y hoy nadie quiere salir de casa.';
 	const talk = ['Ana: Hola, Luis.', 'Luis: El gato mira.', ...Array(12).fill([`Ana: ${line}`, 'Luis: Ya lo veo.']).flat()];
 	await page.goto('/reading/own');
-	await page.getByLabel('Or paste it').fill(`${Array(240).fill(line).join('\n\n')}\n\n${talk.join('\n')}`);
+	await page.getByLabel('Or paste the text').fill(`${Array(240).fill(line).join('\n\n')}\n\n${talk.join('\n')}`);
 	await page.getByRole('button', { name: 'Open' }).tap();
 	const player = page.getByRole('region', { name: 'Player' });
 	const pages = player.getByRole('navigation', { name: 'Pages' });
@@ -861,7 +861,7 @@ test('a text after a file that was refused', async ({ page }) => {
 	await file.setInputFiles({ name: 'a.docx', mimeType: '', buffer: Buffer.from('PK\0\0') });
 	await expect(page.getByRole('alert')).toContainText('not a text');
 	await expectComfortable(page);
-	await page.getByLabel('Or paste it').fill('El gato mira.');
+	await page.getByLabel('Or paste the text').fill('El gato mira.');
 	await page.getByRole('button', { name: 'Open' }).tap();
 	await expect(page.locator('.word').getByText('gato')).toBeVisible();
 });
@@ -870,7 +870,7 @@ test('a conversation to read', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/reading/own');
 	const lines = ['El gato mira.', 'Ana: Hola, Luis. ¿Y el gato?', 'Luis: El gato mira.', 'Ana: Ya.'];
-	await page.getByLabel('Or paste it').fill(lines.join('\n'));
+	await page.getByLabel('Or paste the text').fill(lines.join('\n'));
 	await page.getByRole('button', { name: 'Open' }).tap();
 	const turns = page.locator('.text .turn');
 	await expect(turns).toHaveCount(3);
@@ -919,7 +919,7 @@ test('a conversation to read', async ({ page }) => {
 test('reading with the keyboard', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/reading/own');
-	await page.getByLabel('Or paste it').fill('El gato mira. Ana se dio cuenta.');
+	await page.getByLabel('Or paste the text').fill('El gato mira. Ana se dio cuenta.');
 	await page.getByRole('button', { name: 'Open' }).tap();
 	const reachable = page.locator('.text [tabindex="0"]');
 	await expect(reachable).toHaveText('El');

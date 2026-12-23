@@ -1,4 +1,5 @@
-// Texts the learner brings: pasted, a text file, a PDF or photos.
+// Texts the learner brings: a link, pasted, a text file, a PDF or photos.
+import { unescape } from 'node:querystring';
 import { BODY_MAX, PDF_PAGES_MAX, PHOTOS_MAX } from '../../reading.ts';
 import type { ClaudeFile } from '../claude.ts';
 import type { Learner } from '../learner.ts';
@@ -6,8 +7,10 @@ import { readPdfApart } from '../pdf/isolate.ts';
 import { jobFinished } from '../jobs.ts';
 import { TOO_MANY_REQUESTS } from '../limits.ts';
 import { BUSY, holdFiles } from '../uploads.ts';
+import { fetchLink, LinkError, PAGE_MAX, type LinkFailure } from '../web/fetch.ts';
+import { readPageApart } from '../web/isolate.ts';
 import { cleanBody, shorten, splitTitle } from './layout.ts';
-import { addText, fillText } from './store.ts';
+import { addText, fillText, setSources } from './store.ts';
 import { startCopying, textJob } from './writer.ts';
 
 /** What Claude takes, for a photo and for a PDF. */
@@ -42,15 +45,15 @@ function decode(data: Uint8Array) {
 	}
 }
 
-/** `isBook` says that the first line is more likely a chapter than the title. */
+/** `isTitle` says that the name is the title, and not maybe the first line. */
 export async function importBody(
 	learner: Learner,
 	text: string,
-	{ name = '', isBook = false } = {}
+	{ name = '', isTitle = false } = {}
 ): Promise<Imported> {
 	if (text.length > BODY_MAX) return { problem: 'This is too long. Import it in parts.' };
 	const clean = cleanBody(text, learner.learning.code);
-	const { title, body } = isBook && name ? { title: shorten(name), body: clean } : splitTitle(clean, name);
+	const { title, body } = isTitle && name ? { title: shorten(name), body: clean } : splitTitle(clean, name);
 	if (!/\p{L}/u.test(body)) return { problem: 'There is no text in it.' };
 	const id = await addText(learner.courseId);
 	await fillText(id, learner, { title, body });
@@ -107,7 +110,7 @@ export async function importFiles(
 			const fallback = hasText ? cleanBody(pdf.text, learner.learning.code) : '';
 			return copy([{ type: first.type, data: first.data }], fallback);
 		}
-		if (hasText) return importBody(learner, pdf.text, { name, isBook: true });
+		if (hasText) return importBody(learner, pdf.text, { name, isTitle: true });
 		return { problem: `This PDF is a scan. Import at most ${PDF_PAGES_MAX} pages at once.` };
 	}
 	if (sources.length > PHOTOS_MAX) return { problem: `At most ${PHOTOS_MAX} photos at once.` };
@@ -117,4 +120,63 @@ export async function importFiles(
 	if (photos.some(({ data }) => data.length > PHOTO_MAX))
 		return { problem: 'A photo is too big. Make it smaller than 5 MB.' };
 	return copy(photos);
+}
+
+/** The link that somebody has pasted, also without what it begins with. Null if it is something else. */
+export function linkIn(pasted: string) {
+	const text = pasted.trim();
+	const link = /^https?:\/\/\S+$/i.test(text)
+		? text
+		: /^(?:[\p{L}\d-]+\.)+\p{L}{2,}(?:[/?#]\S*)?$/u.test(text)
+			? `https://${text}`
+			: null;
+	return link === null ? null : URL.parse(link);
+}
+
+const PASTE = 'Copy its text there and paste it below.';
+const UNREAD: Record<LinkFailure, string> = {
+	address: 'This link cannot be opened. It has to be a page on the web that is open to everybody.',
+	refused: `This page does not let the app in. ${PASTE}`,
+	missing: 'There is no page at this link.',
+	unreachable: 'This page does not answer. Try again later.',
+	type: 'There is nothing to read at this link.',
+	size: `This page is too big. ${PASTE}`
+};
+/** Shorter than that it is a menu or a note about cookies. */
+const ARTICLE_MIN = 200;
+/** What can be read without paying is seldom longer. */
+const TEASER_MAX = 1500;
+
+/** Opens a link and takes the article that is there, or the PDF. */
+export async function importLink(
+	learner: Learner,
+	link: URL,
+	mayAsk: () => boolean,
+	/** Only for tests, see fetchLink. */
+	isTrusted?: (url: URL) => boolean
+): Promise<Imported | { later: string }> {
+	const release = holdFiles(`${learner.userId} link`, PAGE_MAX);
+	if (!release) return { later: BUSY };
+	try {
+		const { url, type, charset, data } = await fetchLink(link, { language: learner.learning.code, isTrusted });
+		const imported = await (async () => {
+			if (type !== 'page') {
+				const name = unescape(url.pathname.split('/').at(-1) ?? '');
+				return importFiles(learner, [{ name, data }], mayAsk);
+			}
+			const article = await readPageApart(data, charset);
+			if (article?.isVideo) return { problem: 'This is a video, with nothing to read.' };
+			const length = article?.text.length ?? 0;
+			if (article?.isPaid && length < TEASER_MAX) return { problem: `Only the beginning of this article is free. ${PASTE}` };
+			if (!article || length < ARTICLE_MIN) return { problem: `No article was found on this page. ${PASTE}` };
+			return importBody(learner, article.text, { name: article.title, isTitle: true });
+		})();
+		if ('id' in imported) await setSources(imported.id, [url.href]);
+		return imported;
+	} catch (error) {
+		if (error instanceof LinkError) return { problem: UNREAD[error.failure] };
+		throw error;
+	} finally {
+		release();
+	}
 }

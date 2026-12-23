@@ -29,7 +29,7 @@
 
 <Page title="Reading">
 	{#snippet actions()}
-		<Menu><a class="item" href="/reading/own">Your own text</a></Menu>
+		<Menu><a class="item" href="/reading/own">A link or your own text</a></Menu>
 	{/snippet}
 
 	<Beginning

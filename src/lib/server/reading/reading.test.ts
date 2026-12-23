@@ -1,6 +1,8 @@
 // Reading with a real database and a stand-in for Claude Code.
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GOOD_KEY, startFakeElevenLabs } from '../../../test/fake-elevenlabs.ts';
 import { makePdf } from '../../../test/pdf.ts';
 import { trackUsage } from '../claude.ts';
@@ -19,7 +21,7 @@ import {
 import { Glossary, paragraphsOf, type Gloss } from '../../reading.ts';
 import { saveKey } from '../voice/natural.ts';
 import { addWords, levelsOf } from '../words/store.ts';
-import { importBody, importFiles } from './import.ts';
+import { importBody, importFiles, importLink, linkIn } from './import.ts';
 import { findOnPage } from './known.ts';
 import {
 	addNote,
@@ -28,6 +30,7 @@ import {
 	deleteText,
 	fillText,
 	findText,
+	getBody,
 	getPage,
 	listNotes,
 	listTexts,
@@ -283,6 +286,55 @@ it('looks up what texts and questions are about, but not what a passage means', 
 		await jobFinished(noteJob(other));
 	}
 	expect((await listNotes(page.id)).map(({ sources }) => sources.length)).toEqual([3, 0]);
+});
+
+describe('a link', () => {
+	const ARTICLE = `<title>Il gatto del tram - Il Giornale</title><nav><a href="/">Notizie</a></nav>
+		<article><h1>Il gatto del tram</h1><p>${'Ogni mattina un gatto aspetta il tram. '.repeat(8)}</p></article>`;
+	let [body, type] = ['', ''];
+	const server = createServer((_, response) => void response.writeHead(200, { 'content-type': type }).end(body));
+	let link: URL;
+	beforeAll(async () => {
+		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+		link = new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/un%20gatto%zz`);
+	});
+	afterAll(() => server.close());
+	const open = (what: string, as = 'text/html; charset=utf-8') => {
+		[body, type] = [what, as];
+		return importLink(sam, link, () => true, () => true);
+	};
+
+	it('is found in what was pasted', () => {
+		expect(linkIn(' https://www.ilpost.it/2026/12/23/gatti/?a=1#b\n')?.href).toBe('https://www.ilpost.it/2026/12/23/gatti/?a=1#b');
+		expect(linkIn('ilpost.it/gatti')?.href).toBe('https://ilpost.it/gatti');
+		expect(linkIn('www.café.fr')?.hostname).toBe('www.xn--caf-dma.fr');
+		for (const text of ['', 'ciao', 'Ciao.', 'Ho letto https://ilpost.it oggi', 'https://a.it https://b.it', 'http://', 'ciao.\nit'])
+			expect([text, linkIn(text)]).toEqual([text, null]);
+	});
+
+	it('becomes a text with its title and where it is from', async () => {
+		const imported = await open(ARTICLE);
+		if (!('id' in imported)) throw new Error('Not imported');
+		expect(await findText(sam.courseId, imported.id)).toMatchObject({ title: 'Il gatto del tram', request: null, sources: [link.href] });
+		expect(await getBody(imported.id)).toMatch(/^Ogni mattina.*tram\.$/);
+		const plain = await open('Llueve mucho hoy.\n\nY mañana también.', 'text/plain');
+		if (!('id' in plain)) throw new Error('Not imported');
+		expect(await findText(sam.courseId, plain.id)).toMatchObject({ sources: [link.href] });
+	});
+
+	it('says in plain words what cannot be read', async () => {
+		const paid = '<script type="application/ld+json">{"isAccessibleForFree":false}</script>';
+		const video = '<meta property="og:type" content="video.other">';
+		for (const [page, problem] of [
+			['<div id="root"></div>', 'No article was found'],
+			[ARTICLE + paid, 'Only the beginning'],
+			[ARTICLE + video, 'a video']
+		] as const)
+			expect(await open(page)).toEqual({ problem: expect.stringContaining(problem) });
+		expect(await open('x', 'video/mp4')).toEqual({ problem: expect.stringContaining('nothing to read') });
+		// Without being trusted, it is somewhere in the network of the server.
+		expect(await importLink(sam, link, () => true)).toEqual({ problem: expect.stringContaining('open to everybody') });
+	});
 });
 
 it('takes in pasted text', async () => {

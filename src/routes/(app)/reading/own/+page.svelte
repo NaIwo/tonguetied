@@ -36,7 +36,30 @@
 </svelte:head>
 
 <Page title="Your own text" back={{ href: '/reading', name: 'Reading' }} narrow>
-	<section class="panel" aria-label="Your own text">
+	<section class="panel" aria-label="A link or a text">
+		<Form files>
+			{#snippet children(pending)}
+				<Field
+					name="link"
+					label="Link to an article"
+					inputmode="url"
+					autocapitalize="off"
+					autocomplete="off"
+					spellcheck="false"
+					placeholder="https://"
+					required={false}
+					value={form?.given}
+					error={form?.given && form.importError}
+				/>
+				<Field name="text" label="Or paste the text" rows={6} value={form?.pasted} />
+				{#if form?.importError && !form.given && !form.areFiles}
+					<p class="error" role="alert">{form.importError}</p>
+				{/if}
+				<Save label="Open" busy="Opening…" {pending} />
+			{/snippet}
+		</Form>
+	</section>
+	<section class="panel" aria-label="Files">
 		<Form files>
 			{#snippet children(pending)}
 				<FilePicker
@@ -44,19 +67,16 @@
 					multiple
 					accept="image/*,.pdf,.txt,.md"
 					aria-label="A PDF, photos or a text file"
-					aria-describedby={form?.importError ? 'import-error' : undefined}
+					aria-describedby={form?.areFiles ? 'file-error' : undefined}
 					onchange={({ currentTarget }) => send(currentTarget)}
 					bind:input={chosen}
 					early={sendEarly}
 				>
-					PDF, photos or a text file
+					A PDF, photos or a text file
 				</FilePicker>
-				<span class="visually-hidden" role="status">{pending || preparing ? 'Opening…' : ''}</span>
-				<Field name="text" label="Or paste it" rows={6} value={form?.pasted} />
-				{#if form?.importError}
-					<p class="error" id="import-error" role="alert">{form.importError}</p>
-				{/if}
-				<Save label="Open" busy="Opening…" pending={pending || preparing} />
+				<p class="muted" role="status">{pending || preparing ? 'Opening…' : ''}</p>
+				{#if form?.areFiles}<p class="error" id="file-error" role="alert">{form.importError}</p>{/if}
+				<noscript><button class="button">Open</button></noscript>
 			{/snippet}
 		</Form>
 	</section>

@@ -63,7 +63,7 @@ const REDIRECTS_MAX = 5;
 /** Of everything together, in milliseconds. */
 const PATIENCE = 15_000;
 /** What it unpacks to. A long article has a tenth of that, with all that is around it. */
-const SIZE_MAX = 10 * 1024 * 1024;
+export const PAGE_MAX = 10 * 1024 * 1024;
 
 const STATUSES: Record<number, LinkFailure> = {
 	401: 'refused',
@@ -174,7 +174,7 @@ async function unpack(response: IncomingMessage) {
 		for await (const chunk of body) {
 			size += chunk.length;
 			// Leaving the loop ends the connection.
-			if (size > SIZE_MAX) throw new LinkError('size');
+			if (size > PAGE_MAX) throw new LinkError('size');
 			chunks.push(chunk);
 		}
 	} catch (error) {

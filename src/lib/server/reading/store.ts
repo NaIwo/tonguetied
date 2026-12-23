@@ -116,6 +116,10 @@ export const fillText = (
 		for (const part of chunks(pages)) await tx.insert(textPages).values(part);
 	});
 
+/** Where a text that somebody has brought is from. */
+export const setSources = (id: string, sources: string[]) =>
+	db.update(texts).set({ sources }).where(eq(texts.id, id));
+
 export const setPosition = (id: string, position: number) =>
 	db.update(texts).set({ position, readAt: new Date() }).where(eq(texts.id, id));
 
