@@ -728,8 +728,11 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 
 	const hello = '/voice/es/woman?text=Una+voz+natural';
 	expect((await ola.get(hello, { 'sec-fetch-site': 'cross-site' })).html).toContain('woman: Una voz');
+	// Whoever only wants to know when its words are said does not buy it.
+	expect((await ola.get(hello, { 'sec-fetch-site': 'same-origin', 'x-kept': 'only' })).html).toContain('woman: Una voz');
 	const spoken = keep(await ola.get(hello, { 'sec-fetch-site': 'same-origin' }));
 	expect(spoken.html).toContain('Lucia: Una voz natural');
+	expect(spoken.headers.get('x-words')).toBe('0.00 0.40 0.80');
 	expect(spoken.headers.get('cache-control')).toContain('immutable');
 	expect((await ola.get(hello, { range: 'bytes=0-1' })).status).toBe(206);
 	expect(natural.said).toHaveLength(1);

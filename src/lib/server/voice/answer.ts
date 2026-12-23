@@ -24,6 +24,7 @@ export async function answerWith(line: Spoken, { userId, request, isKnown, cachi
 	if (heard === 'silent') error(503, 'Service Unavailable');
 	return partOf(heard.sound, request, heard.key, {
 		'Content-Type': 'audio/mpeg',
-		'Cache-Control': heard.isStandIn ? 'no-store' : caching
+		'Cache-Control': heard.isStandIn ? 'no-store' : caching,
+		...(heard.words && { 'X-Words': heard.words.map((start) => start.toFixed(2)).join(' ') })
 	});
 }

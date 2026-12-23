@@ -232,6 +232,13 @@
       "when": 1798064174652,
       "tag": "0032_own_language",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798068308640,
+      "tag": "0033_sound_words",
+      "breakpoints": true
     }
   ]
 }
