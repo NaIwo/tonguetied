@@ -65,4 +65,6 @@ it('makes one thing of two clicks, unless the first one failed', async () => {
 	const fail = () => Promise.reject(new Error('no'));
 	await expect(onlyOnce('fails', fail)).rejects.toThrow('no');
 	expect(await onlyOnce('fails', make)).toBe(3);
+	expect(await onlyOnce<number | null>('nothing', async () => null)).toBeNull();
+	expect(await onlyOnce('nothing', make)).toBe(4);
 });
