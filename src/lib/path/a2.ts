@@ -8,6 +8,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'small-talk',
 				title: 'Small talk',
+				goal: 'Start a chat, react to news, and end it kindly.',
 				can: [
 					'Can start and end a chat',
 					'Can say what is new and what they are doing at the moment',
@@ -15,10 +16,10 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'news; how things are going; reactions',
 				grammar: {
-					en: 'I live here, but I’m staying with friends; Do you? – Yes, I do; How long are you here for?; What a pity!',
+					en: 'I live here, but I’m staying with friends; I live in Leeds. – Oh, do you?; How long are you here for?; What a pity!',
 					es: 'estoy trabajando mucho; estar contento, ser simpático; ¡qué bien!, ¡qué pena!; desde hace un año',
 					de: 'Mir geht’s gut (dative); seit + present: ich lerne seit einem Jahr; und, aber, denn, oder',
-					fr: 'je suis en train de + verb; depuis + present: j’habite ici depuis un an; quelle bonne idée, quel dommage',
+					fr: 'je suis en train de + verb; depuis + present: j’habite ici depuis un an; quelle bonne idée !, quel dommage !',
 					it: 'sto lavorando molto; che bello!, che peccato!; da + present: studio italiano da un anno',
 					pl: 'co u ciebie?, u mnie dobrze (u + genitive); uczę się od roku: od + present; Aniu!, Marku!: calling people by name'
 				},
@@ -34,6 +35,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'trips',
 				title: 'Trips and holidays',
+				goal: 'Tell where you went, how, and with whom.',
 				can: [
 					'Can tell somebody about a trip',
 					'Can say where they went, how and with whom',
@@ -44,8 +46,8 @@ export const A2: ChapterDraft[] = [
 					en: 'past simple, regular and irregular: visited, saw, took; two years ago; Where did you stay?',
 					es: 'indefinido: viajé, comiste, fuimos, estuvo; hace dos años; en 2020, el verano pasado',
 					de: 'Perfekt with haben or sein: ich habe besucht, ich bin geflogen; vor zwei Jahren; nach Rom, ans Meer, in die Berge',
-					fr: 'passé composé: nous avons visité, elle est partie, ils sont restés; il y a deux ans, pendant une semaine',
-					it: 'passato prossimo: abbiamo visitato, sono partita, siamo rimasti; due anni fa, per una settimana',
+					fr: 'passé composé: nous avons visité, elle est partie, ils sont restés, on s’est promenés; il y a deux ans, pendant une semaine',
+					it: 'passato prossimo: abbiamo visitato, sono partita, siamo rimasti, ci siamo riposati; due anni fa, per una settimana',
 					pl: 'zwiedzałem or zwiedziłem: going on or finished; dwa lata temu; nad morzem, w górach, na Mazurach; pojechaliśmy, pojechałyśmy; z przyjaciółmi, z rodzicami'
 				},
 				sounds: {
@@ -53,13 +55,14 @@ export const A2: ChapterDraft[] = [
 					es: 'hablo / habló: which part is loud',
 					de: 'gefahren, besucht: quiet ge-, be- and -en',
 					fr: 'je mange / j’ai mangé',
-					it: 'parlo / parlò; double consonants: visitato, fatto, detto',
+					it: 'papa / papà; double consonants: messo, fatto, detto',
 					pl: 'był / byli, mały / mali: ł and l'
 				}
 			},
 			{
 				id: 'have-you-ever',
 				title: 'Have you ever …?',
+				goal: 'Tell what you have tried before, and ask others.',
 				can: [
 					'Can say what they have already done and what not yet',
 					'Can ask about experiences',
@@ -67,7 +70,7 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'experiences; food, places and sports to try; already, never, once',
 				grammar: {
-					en: 'present perfect: Have you ever …?, I’ve never …; already, yet; I’ve been there, but I went in 2020',
+					en: 'present perfect: Have you ever …?, I’ve never …; already, yet, just; I’ve been to Rome. – When did you go? – In 2020',
 					es: 'perfecto: ¿has … alguna vez?, nunca he …; ya, todavía no; visto, hecho, escrito; ya comí in much of America',
 					de: 'schon einmal, noch nie, schon, noch nicht; ausprobiert, gegessen, gesehen; nur einmal',
 					fr: 'déjà, pas encore, jamais with the passé composé; vu, fait, pris, écrit; une fois',
@@ -78,6 +81,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'free-time',
 				title: 'Free time and sport',
+				goal: 'Talk about your sport or hobby, and join a club.',
 				can: [
 					'Can say how long and how often they have done something',
 					'Can explain what they need for a sport or a hobby',
@@ -86,7 +90,7 @@ export const A2: ChapterDraft[] = [
 				words: 'sports; music; courses and clubs; how often, how long',
 				grammar: {
 					en: 'go swimming, play tennis, do yoga; for three years, since May; once a week; I’m good at …',
-					es: 'jugar al …, tocar la …; desde hace tres años, desde mayo; una vez por semana; se me da bien',
+					es: 'jugar al …, tocar la …; desde hace tres años, desde mayo; una vez por semana; se me da bien; suelo + verb',
 					de: 'ich treffe mich, ich interessiere mich für; seit drei Jahren; einmal pro Woche; Tennis spielen, ins Kino gehen',
 					fr: 'jouer au tennis, jouer du piano, faire du yoga; depuis trois ans; une fois par semaine; tous les jours',
 					it: 'giocare a tennis, suonare il piano, fare yoga; da tre anni; una volta alla settimana; ogni giorno',
@@ -96,6 +100,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'messages',
 				title: 'Messages and greetings',
+				goal: 'Thank, apologise and congratulate in writing.',
 				can: [
 					'Can thank, apologise and congratulate in writing',
 					'Can write to somebody they know and to somebody they do not know',
@@ -116,6 +121,7 @@ export const A2: ChapterDraft[] = [
 		review: {
 			id: 'catching-up',
 			title: 'Catching up',
+			goal: 'Meet an old friend again and tell what is new.',
 			can: [
 				'Can catch up with a friend after a long time',
 				'Can tell the story of a trip and answer questions about it',
@@ -130,6 +136,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'people',
 				title: 'What people are like',
+				goal: 'Say what somebody looks like and what they are like.',
 				can: [
 					'Can describe looks and character',
 					'Can say how people know each other',
@@ -137,17 +144,18 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'looks; character; relationships',
 				grammar: {
-					en: 'What’s she like?, What does she look like?; taller than, more patient than; my friend who lives in …',
+					en: 'What’s she like?, What does she look like?; taller than, more patient than, as tall as; my friend who lives in …',
 					es: 'es alta, lleva gafas, tiene el pelo corto; más … que, menos … que, tan … como; mi amigo que vive en …',
 					de: 'ein netter Kollege, eine nette Kollegin, nette Kollegen; größer als, so groß wie; ähnlich',
 					fr: 'plus … que, moins … que, aussi … que; il a les cheveux courts; mon ami qui habite à …, que je connais',
-					it: 'più … di, meno … di; più alto di me; ha i capelli corti, porta gli occhiali; il mio amico che abita a …',
+					it: 'più … di, meno … di; più alto di me, alto come me; ha i capelli corti, porta gli occhiali; il mio amico che abita a …',
 					pl: 'wyższy niż ja, starszy ode mnie; mili studenci, but miłe studentki: men and all others; z brodą, w okularach'
 				}
 			},
 			{
 				id: 'describing-things',
 				title: 'What is it like?',
+				goal: 'Describe a thing, even when you do not know its name.',
 				can: [
 					'Can describe the size, shape, colour and material of a thing',
 					'Can say what something is for',
@@ -155,10 +163,10 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'shapes; materials; tools and things at home',
 				grammar: {
-					en: 'It’s made of wood; a small round thing; It’s for cutting bread, you use it to …; something, anything',
+					en: 'It’s made of wood, they’re sold everywhere; a small round thing; It’s for cutting bread, you use it to …; something, anything',
 					es: 'es de madera; sirve para + verb; una cosa redonda que …; algo, nada; el rojo, la grande',
 					de: 'aus Holz, aus Glas; zum Schreiben, zum Kochen; einen roten Stift, ein rundes Glas; etwas, nichts',
-					fr: 'en bois, en verre; ça sert à + verb; une petite chose ronde; quelque chose, rien; celui-ci, celle-là',
+					fr: 'en bois, en verre; ça sert à + verb; une petite chose ronde; quelque chose, ne … rien; celui-ci, celle-là',
 					it: 'di legno, di vetro; serve per + verb; una cosa rotonda che …; qualcosa, niente; quello rosso',
 					pl: 'z drewna, ze szkła (z + genitive); do krojenia, do chleba; taki okrągły, taka mała; coś małego, nic'
 				}
@@ -166,6 +174,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'choosing',
 				title: 'Choosing and comparing',
+				goal: 'Compare two things, choose one, and take it back if it is wrong.',
 				can: [
 					'Can compare things before buying',
 					'Can say why they prefer one',
@@ -176,14 +185,15 @@ export const A2: ChapterDraft[] = [
 					en: 'the cheapest, the most useful; too small, not big enough; Which one?; Can I change it?',
 					es: 'el más barato, el mejor; demasiado; lo compro, la cambio, los devuelvo; ¿cuál?',
 					de: 'billiger, am billigsten, der billigste; besser, lieber; gefallen, passen, gehören + dative; Welcher?',
-					fr: 'le moins cher, le meilleur; trop, assez; je le prends, je la change, je les rends; lequel, laquelle',
-					it: 'il più economico, il migliore; troppo, abbastanza; lo prendo, la cambio, li restituisco; quale?',
+					fr: 'le moins cher, le meilleur; trop, assez; je le prends, je la change, je les rends; lequel ?, laquelle ?',
+					it: 'il più economico, il migliore; troppo, abbastanza; lo prendo, la cambio, li restituisco; l’ho presa, li ho già restituiti; quale?',
 					pl: 'tańszy, lepszy, najlepszy; podoba mi się (dative); który?; wymienić na większy, zwrócić'
 				}
 			},
 			{
 				id: 'my-town',
 				title: 'My town, my country',
+				goal: 'Tell visitors what to see where you live.',
 				can: [
 					'Can describe a town or a region and where it is',
 					'Can recommend what to see and do there',
@@ -191,9 +201,9 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'landscape and buildings; north and south; sights; life in town and in the country',
 				grammar: {
-					en: 'in the north of, near, on the coast; the oldest town in …; You should see …; a place where …',
+					en: 'in the north of, near, on the coast; the oldest town in …; You should see …: advice; a place where …',
 					es: 'está en el norte de, cerca de; la ciudad más antigua de …; se puede visitar …; un lugar donde …',
-					de: 'im Norden von, an der Küste; die älteste Stadt, das schöne Haus, die schönen Häuser; man kann …',
+					de: 'im Norden von, an der Küste; die älteste Stadt, die schönen Häuser; in einem kleinen Dorf, in der alten Stadt: endings in the dative; man kann …',
 					fr: 'au nord de, près de, au bord de; la plus vieille ville de …; on peut visiter …; un endroit où …',
 					it: 'nel nord, vicino a, sul mare; la città più antica di …; si può visitare …; un posto dove …',
 					pl: 'na północy, nad Wisłą, niedaleko + genitive; najstarsze miasto; w starych domach (locative plural); warto zobaczyć'
@@ -202,6 +212,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'nature',
 				title: 'Out in nature',
+				goal: 'Describe a walk, and what you saw on the way.',
 				can: [
 					'Can describe a walk and what there was to see',
 					'Can talk about animals and plants',
@@ -222,6 +233,7 @@ export const A2: ChapterDraft[] = [
 		review: {
 			id: 'a-guest-in-town',
 			title: 'A guest in your town',
+			goal: 'Show a visitor around and help them choose.',
 			can: [
 				'Can show a visitor around their town',
 				'Can help somebody choose between two places or two things',
@@ -236,6 +248,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'eating-out',
 				title: 'Eating out',
+				goal: 'Book a table, order for everybody, and say when something is wrong.',
 				can: [
 					'Can book a table',
 					'Can ask about a dish and order for others',
@@ -246,14 +259,15 @@ export const A2: ChapterDraft[] = [
 					en: 'Could we have …?, Would you like …?; some water, a glass of water; without onions; What’s in it?',
 					es: 'quería …, ¿podría …?; con, sin; le traigo, nos trae; para mí, para ella; ¿qué lleva?',
 					de: 'Könnten wir …?, ich hätte gern; mit + dative, ohne + accusative; für mich den Fisch; Was ist da drin?',
-					fr: 'je voudrais, on pourrait …; j’en prends deux; un peu de, plus de; sans sel; c’est fait avec quoi',
+					fr: 'je voudrais, on pourrait … ?; j’en prends deux; un peu de, plus de; sans sel; c’est fait avec quoi ?',
 					it: 'vorrei, potremmo …?; ne prendo due; con, senza; per me la pasta, per lei il pesce; che cosa c’è dentro?',
 					pl: 'chciałbym / chciałabym; z cytryną, bez cukru: z + instrumental, bez + genitive; dla mnie, dla niej; coś do picia'
 				}
 			},
 			{
 				id: 'cooking',
-				title: 'From the recipe',
+				title: 'Cooking from a recipe',
+				goal: 'Follow a recipe, and explain how to make a dish.',
 				can: [
 					'Can follow a simple recipe',
 					'Can explain step by step how to make a dish',
@@ -263,7 +277,7 @@ export const A2: ChapterDraft[] = [
 				words: 'ingredients; kitchen things; cutting, boiling, baking; tastes',
 				grammar: {
 					en: 'Cut, add, don’t stir; first, then, after that, finally; until it’s soft; enough salt, too much sugar',
-					es: 'corta, añade, pon, haz: tú commands; se corta, se añade; primero, después, al final; hasta + time',
+					es: 'corta, añade, pon, haz: tú commands; se corta, se añade; primero, después, al final; durante diez minutos',
 					de: 'schneide, gib, nimm; Schneiden Sie …; zuerst, dann, danach, zum Schluss; bis es weich ist as a phrase',
 					fr: 'coupe, coupez, ajoute, mets; d’abord, ensuite, enfin; il en faut trois; pendant dix minutes',
 					it: 'taglia, aggiungi, metti; si taglia, si aggiunge; prima, poi, alla fine; ne servono tre; per dieci minuti',
@@ -273,6 +287,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'guests',
 				title: 'Having guests',
+				goal: 'Welcome guests, and be a good one yourself.',
 				can: [
 					'Can welcome guests and offer something to eat and drink',
 					'Can thank for an invitation and say something nice about the food',
@@ -281,16 +296,17 @@ export const A2: ChapterDraft[] = [
 				words: 'welcoming; food and drink; compliments; what one brings along',
 				grammar: {
 					en: 'Come in, have a seat; Shall I …?, Would you like some more?; That was delicious; I should be going',
-					es: 'pasa, siéntate, toma; ¿te pongo …?, ¿quieres más?; estaba buenísimo; me tengo que ir',
-					de: 'Komm rein, setz dich, nimm doch noch; Soll ich …?; mir, dir, uns, euch, Ihnen; Das war lecker; ich muss los',
+					es: 'pasa, siéntate, toma; ¿te pongo …?, ¿quieres más?; está buenísimo; me tengo que ir',
+					de: 'Komm rein, setz dich, nimm doch noch etwas; Soll ich …?; mir, dir, uns, euch, Ihnen; Das war lecker; ich muss los',
 					fr: 'entre, assieds-toi, sers-toi; je te sers …, encore un peu de …; c’était délicieux; il faut que j’y aille as a phrase',
-					it: 'entra, siediti, prendi; ti porto …?, ancora un po’ di …?; era buonissimo; devo andare',
+					it: 'entra, siediti, prendi; ti porto …?, ancora un po’ di …?; era buonissimo as a phrase; devo andare',
 					pl: 'wejdź, siadaj, proszę się częstować; może jeszcze trochę + genitive; daj mu, pokaż jej (dative); będę się zbierać'
 				}
 			},
 			{
 				id: 'neighbours',
 				title: 'Neighbours',
+				goal: 'Introduce yourself, borrow a ladder, ask for less noise.',
 				can: [
 					'Can introduce themselves to new neighbours',
 					'Can ask a favour, and lend and borrow things',
@@ -298,17 +314,18 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'the building; everyday favours; noise, keys, parcels',
 				grammar: {
-					en: 'Could you possibly …?, Would you mind …?; lend me, borrow from; give it to her; a bit loud',
-					es: '¿podrías …?, ¿te importa …?; me lo prestas, se lo doy; un poco alto; perdona, es que …',
+					en: 'Could you possibly …?, Would you mind turning it down?; lend me, borrow from; give it to her; a bit loud',
+					es: '¿podrías …?, ¿te importa …?; me lo prestas, se lo doy; un poco alto; perdona, es que …; ¿es tuyo?, no, es suyo',
 					de: 'Könntest du …?, Könnten Sie …?; ich leihe dir das Rad (dative, then accusative); wenn es geht; ein bisschen laut',
-					fr: 'tu pourrais …, vous pourriez …; me prêter, lui rendre; un peu fort; ça vous dérange si …',
+					fr: 'tu pourrais … ?, vous pourriez … ?; me prêter, lui rendre; un peu fort; ça vous dérange si … ?',
 					it: 'potresti …?, potrebbe …?; mi presti …?, gli do …; un po’ forte; ti dispiace se …?',
 					pl: 'czy mógłbyś / mogłabyś …?, czy mógłby pan …?; pożyczyć coś komuś, but od kogoś; trochę za głośno; swój'
 				}
 			},
 			{
 				id: 'customs',
-				title: 'Holidays and customs',
+				title: 'Celebrations and customs',
+				goal: 'Tell how a holiday is celebrated, and ask what one does.',
 				can: [
 					'Can describe how a holiday is celebrated',
 					'Can ask what one does and does not do as a guest',
@@ -318,8 +335,8 @@ export const A2: ChapterDraft[] = [
 				grammar: {
 					en: 'at Christmas, on New Year’s Eve; people give each other …; When it’s …, we always …; must, don’t have to',
 					es: 'en Navidad, el día de …; la gente se regala …; se come, se canta; cuando es …, hay que …',
-					de: 'an Weihnachten, zu Ostern; man isst, man singt; Wenn jemand Geburtstag hat, …: wenn sends the verb to the end; sich, einander',
-					fr: 'à Noël, le jour de l’an; on s’offre …, on mange; quand c’est …, il faut …; chacun, tout le monde',
+					de: 'zu Weihnachten, zu Ostern, in the south an Ostern; man isst, man singt; Wenn jemand Geburtstag hat, …: wenn sends the verb to the end; sich, einander',
+					fr: 'à Noël, le jour de l’an; on s’offre …, on mange; quand c’est …, il faut + verb; chacun, tout le monde',
 					it: 'a Natale, a Capodanno; ci si scambia … as a phrase, si mangia; quando è …, bisogna …; ognuno, tutti',
 					pl: 'w Wigilię, na Wielkanoc, w święta; dzielimy się, śpiewamy; życzyć + dative + genitive: życzę ci zdrowia; sobie'
 				}
@@ -328,6 +345,7 @@ export const A2: ChapterDraft[] = [
 		review: {
 			id: 'dinner-for-friends',
 			title: 'Dinner for friends',
+			goal: 'Plan a dinner, and keep the conversation at the table going.',
 			can: [
 				'Can plan a dinner: whom to invite, what to buy, who does what',
 				'Can keep a talk at the table going',
@@ -343,6 +361,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'feeling-ill',
 				title: 'Feeling ill',
+				goal: 'Say what hurts and since when, and understand the advice.',
 				can: [
 					'Can say what hurts and since when',
 					'Can understand simple advice',
@@ -354,7 +373,7 @@ export const A2: ChapterDraft[] = [
 					en: 'I’ve got a sore throat; since yesterday, for two days; You should rest; something for a cough',
 					es: 'me duele desde ayer; tiene que descansar; tome, tomad, toma: commands by person; algo para la tos',
 					de: 'mir tut der Rücken weh; seit gestern; ich soll viel trinken; Nehmen Sie …; etwas gegen Husten',
-					fr: 'j’ai mal au dos depuis hier; prenez, reposez-vous; il faut + verb; quelque chose contre la toux',
+					fr: 'j’ai mal au dos depuis hier; prenez, reposez-vous; il ne faut pas + verb; quelque chose contre la toux',
 					it: 'ho mal di gola da ieri; prenda, riposi: Lei commands as phrases; bisogna + verb; qualcosa per la tosse',
 					pl: 'boli mnie gardło od wczoraj; powinien pan / powinna pani + verb; proszę brać dwa razy dziennie; coś na kaszel'
 				}
@@ -362,6 +381,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'staying-well',
 				title: 'Staying well',
+				goal: 'Talk about sleep, food and exercise, and give a tip.',
 				can: [
 					'Can talk about sleep, food and exercise',
 					'Can give a friend simple advice',
@@ -369,7 +389,7 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'habits; healthy food; sport; stress and rest',
 				grammar: {
-					en: 'should, shouldn’t; too much, too many, enough; less sugar, fewer cars; If you’re tired, go to bed',
+					en: 'you shouldn’t …; too much, too many, enough; less sugar, fewer cars; If you’re tired, go to bed',
 					es: 'deberías …, tienes que …; demasiado, suficiente; dejar de, empezar a; si estás cansado, descansa',
 					de: 'du solltest …; zu viel, genug, weniger; ich bewege mich, ich ruhe mich aus; Wenn du müde bist, …',
 					fr: 'tu devrais …, il faut …; trop de, assez de, moins de; arrêter de, commencer à; si tu es fatigué, repose-toi',
@@ -380,6 +400,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'appointments',
 				title: 'Calls and appointments',
+				goal: 'Make an appointment, move it, or cancel it.',
 				can: [
 					'Can make, move or cancel an appointment',
 					'Can leave a short message',
@@ -387,17 +408,18 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'phone calls; free and busy; reasons',
 				grammar: {
-					en: 'I’m meeting her at four: plans with -ing; Could we move it to …?; before, after, until; because, so',
-					es: '¿podemos cambiar la cita?; quedar, me va bien; antes de, después de; soy …, le llamo para …; porque',
+					en: 'I’m meeting her at four: present continuous for plans; Could we move it to …?, Shall we …?, How about + -ing?; before, after, until; because, so',
+					es: '¿podemos cambiar la cita?; quedar, me va bien; antes de, después de; soy …, le llamo para …',
 					de: 'weil, dass: the verb goes to the end; vor, nach dem Termin; einen Termin absagen, verschieben; Passt es dir?',
-					fr: 'est-ce qu’on pourrait …; avant de, après; je lui laisse un message, je les rappelle; parce que, donc',
+					fr: 'est-ce qu’on pourrait … ?; avant de, après; je lui laisse un message, je les rappelle; parce que, donc',
 					it: 'potremmo spostare …?; prima di, dopo; gli lascio un messaggio, la richiamo; perché, quindi',
 					pl: 'przyjdę, zadzwonię: one thing in the future, perfective verbs; przed, po + the time; umówić się na + accusative; bo, dlatego że, więc'
 				}
 			},
 			{
 				id: 'bank-and-post',
-				title: 'Bank, post, office',
+				title: 'Bank and post office',
+				goal: 'Say what you need at a counter, and fill in the form.',
 				can: [
 					'Can say what they need at a counter',
 					'Can fill in a form and ask what a word on it means',
@@ -409,7 +431,7 @@ export const A2: ChapterDraft[] = [
 					en: 'I’d like to open …; I need to + verb; to for a purpose: I’m here to collect …; What does … mean?',
 					es: 'necesito + verb, quería abrir …; para + verb; hay que rellenar …; se lo mando a mi hermana; ¿qué significa …?',
 					de: 'ein Formular ausfüllen, ein Konto eröffnen; ich schicke meiner Schwester ein Paket; mein, unser, Ihr in all cases so far; Was bedeutet …?',
-					fr: 'j’ai besoin de + noun or verb; pour + verb; il faut remplir …; je l’envoie à ma sœur, je lui envoie; ça veut dire quoi',
+					fr: 'j’ai besoin de + noun or verb; pour + verb; il faut remplir …; je l’envoie à ma sœur, je lui envoie le formulaire; ça veut dire quoi ?',
 					it: 'ho bisogno di + noun or verb; per + verb; bisogna compilare …; lo mando a mia sorella, le mando …; che cosa significa …?',
 					pl: 'chcę założyć konto, wysłać paczkę: perfective for one thing done; wysłać coś siostrze, rodzicom (dative)'
 				}
@@ -417,6 +439,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'services',
 				title: 'Haircuts and repairs',
+				goal: 'Say what you want done, how long it takes and what it costs.',
 				can: [
 					'Can say what they want done',
 					'Can ask how long it takes and what it costs',
@@ -427,7 +450,7 @@ export const A2: ChapterDraft[] = [
 					en: 'I’d like my hair cut, it needs a new battery as phrases; How long does it take?; shorter here; by Friday',
 					es: 'quiero cortarme el pelo; se ha roto as a phrase; ¿cuánto tarda?; más corto, así está bien; para el viernes',
 					de: 'schneiden lassen, reparieren lassen as phrases; … ist kaputt; Wie lange dauert es?; etwas kürzer; bis Freitag',
-					fr: 'je voudrais me faire couper les cheveux as a phrase; … ne marche plus; ça prend combien de temps; plus court; pour vendredi',
+					fr: 'je voudrais me faire couper les cheveux as a phrase; … ne marche plus; ça prend combien de temps ?; plus court; pour vendredi',
 					it: 'vorrei tagliarmi i capelli; si è rotto as a phrase; quanto ci vuole?, ci vogliono due ore; più corto; per venerdì',
 					pl: 'proszę mi skrócić włosy (dative); naprawić, wyczyścić; ile to potrwa?, na kiedy będzie gotowe?; trochę krócej; na piątek'
 				}
@@ -436,6 +459,7 @@ export const A2: ChapterDraft[] = [
 		review: {
 			id: 'a-busy-day',
 			title: 'A day full of errands',
+			goal: 'Sort out three things in one day, by phone and at the counter.',
 			can: [
 				'Can sort out three errands in one day, by phone and at the counter',
 				'Can explain a problem with their health and answer questions about it',
@@ -450,6 +474,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'travelling',
 				title: 'Trains and hotels',
+				goal: 'Book a room or a ticket, change trains, check in.',
 				can: [
 					'Can book a room or a ticket',
 					'Can ask about times and changes',
@@ -457,9 +482,9 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'stations and airports; tickets; luggage; reservations',
 				grammar: {
-					en: 'The train leaves at six: present for timetables; Do I have to change?; into, out of, onto; one-way, return',
+					en: 'The train leaves at six: present for timetables; Do I have to change?; into, out of, onto; a single, a return, in the US one-way, round-trip',
 					es: 'salir de, llegar a, pasar por; por la mañana, para el lunes: por or para; ¿tengo que cambiar?; vamos a llegar tarde',
-					de: 'Können Sie mir sagen, wann der Zug fährt?: the verb goes to the end; im Hotel, ins Hotel; über, ab, von … bis',
+					de: 'Können Sie mir sagen, wann der Zug fährt, ob er pünktlich ist?: the verb goes to the end; im Hotel, ins Hotel; über, ab, von … bis',
 					fr: 'j’y vais, j’y reste; au Japon, en Italie, aux Pays-Bas; il faut changer à …; partir de, arriver à',
 					it: 'ci vado, ci resto; in Italia, negli Stati Uniti; parto da, arrivo a; bisogna cambiare a …; fra due ore',
 					pl: 'do hotelu, but w hotelu; na lotnisko, but na lotnisku; przesiadać się w …; odjeżdżać, przyjeżdżać; za dwie godziny'
@@ -468,6 +493,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'work-and-study',
 				title: 'Work and study',
+				goal: 'Describe your job or studies, and what you do well.',
 				can: [
 					'Can describe their job or studies',
 					'Can say what they must and may do there',
@@ -476,7 +502,7 @@ export const A2: ChapterDraft[] = [
 				words: 'tasks; colleagues; subjects and exams; strengths',
 				grammar: {
 					en: 'have to, don’t have to, can, must; quickly, carefully, well; I’ve worked here for two years',
-					es: 'tengo que, hay que, debo; sé, puedo; rápidamente, bien, mal; trabajo aquí desde 2020',
+					es: 'debo, no debo + verb; rápidamente, bien, mal; trabajo aquí desde 2020',
 					de: 'dürfen, müssen, sollen, nicht müssen; ich musste, konnte, wollte; ich werde Lehrerin; schnell, genau',
 					fr: 'je dois, je peux, on doit; savoir or connaître; rapidement, bien, mieux; je travaille ici depuis 2020',
 					it: 'devo, posso, bisogna; sapere or conoscere; velocemente, bene, meglio; lavoro qui dal 2020',
@@ -486,6 +512,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'learning-a-language',
 				title: 'Learning a language',
+				goal: 'Say how you learn, and ask what a word means.',
 				can: [
 					'Can say how they learn and what helps them',
 					'Can pass on a tip that works',
@@ -496,7 +523,7 @@ export const A2: ChapterDraft[] = [
 					en: 'I listen to music to learn words; learning is easier when …; What’s the difference between …?; easy to, hard to',
 					es: 'para aprender, para recordar; me ayuda, me cuesta + verb; ¿cuál es la diferencia entre …?; lo más difícil es …',
 					de: 'es hilft mir, wenn …; ich finde, dass …; deshalb: the verb second again; Was ist der Unterschied zwischen …?',
-					fr: 'pour apprendre, pour retenir; ça m’aide à + verb; quelle est la différence entre …; le plus dur, c’est …; facile à dire',
+					fr: 'pour apprendre, pour retenir; ça m’aide à + verb; quelle est la différence entre … ?; le plus dur, c’est …; facile à dire',
 					it: 'per imparare, per ricordare; mi aiuta a + verb; qual è la differenza tra …?; la cosa più difficile è …; riesco a …',
 					pl: 'uczyć się + genitive: uczę się słów; pomaga mi …; żeby lepiej mówić, słucham …; jaka jest różnica między … a …?; łatwo, trudno'
 				}
@@ -504,6 +531,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'rules',
 				title: 'What is allowed',
+				goal: 'Understand signs and rules, and explain some yourself.',
 				can: [
 					'Can understand rules and notices in public places',
 					'Can say what is allowed and what is not',
@@ -515,7 +543,7 @@ export const A2: ChapterDraft[] = [
 					en: 'mustn’t or don’t have to; You’re not allowed to …; No smoking; anybody, nobody, everybody',
 					es: 'se puede, no se puede, está prohibido + verb; no hay que …; nadie, todo el mundo; prohibido fumar',
 					de: 'nicht dürfen or nicht müssen; man darf hier nicht …; Rauchen verboten; jeder, niemand; sonst',
-					fr: 'il est interdit de, on n’a pas le droit de; il ne faut pas or on n’est pas obligé de; personne, tout le monde; défense de fumer',
+					fr: 'il est interdit de, on n’a pas le droit de; il ne faut pas or on n’est pas obligé de; personne, tout le monde; interdiction de fumer',
 					it: 'è vietato, non si può; non bisogna or non è necessario; nessuno, tutti; vietato fumare',
 					pl: 'wolno, nie wolno, nie trzeba; zakaz palenia, zakaz wstępu; nie dotykaj, nie wchodź: imperfective after nie; nikt nie, każdy'
 				}
@@ -523,6 +551,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'phone-and-apps',
 				title: 'Phones and apps',
+				goal: 'Ask for help with a phone, and show somebody how it works.',
 				can: [
 					'Can ask for help with a phone or an app',
 					'Can explain in a few steps how to do something on it',
@@ -530,7 +559,7 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'phone and computer; tapping, sending, saving; what goes wrong',
 				grammar: {
-					en: 'Turn it off, log in, click on; If it doesn’t work, restart it; My phone keeps + -ing as a phrase; You have to … first',
+					en: 'Turn it off, log in, tap; If it doesn’t work, restart it; My phone keeps + -ing as a phrase; You have to … first',
 					es: 'haz clic, descárgalo, no lo abras as a phrase; si no funciona, …; primero hay que …; acabo de + verb',
 					de: 'Schalte das Handy aus, lade die App herunter; wenn …, musst du …; zuerst, danach; Es geht nicht',
 					fr: 'clique, télécharge-la, ne l’ouvre pas; si ça ne marche pas, …; je viens de + verb; il faut d’abord …',
@@ -542,6 +571,7 @@ export const A2: ChapterDraft[] = [
 		review: {
 			id: 'a-first-week-abroad',
 			title: 'A first week abroad',
+			goal: 'Travel, arrive, and find your feet in a new job or school.',
 			can: [
 				'Can organise a journey from booking to arrival',
 				'Can introduce themselves at a new job or a new school',
@@ -557,6 +587,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'life-at-home',
 				title: 'Life at home',
+				goal: 'Share the housework, and offer help.',
 				can: [
 					'Can share out housework',
 					'Can agree on simple rules',
@@ -564,10 +595,10 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'housework; who does what; helping',
 				grammar: {
-					en: 'do the dishes, make the bed; I’ll do it: offers with will; You must …, Let’s not …; me, him, us, them',
-					es: 'ponlo, dámela, no lo hagas; te lo doy, se lo digo; ya, todavía no; ¿te ayudo?',
+					en: 'do the dishes, make the bed; I’ll do it: offers with will; You must …, Let’s not …',
+					es: 'ponlo, dámela, no lo hagas as a phrase; te toca a ti, me toca a mí; ya está; ¿te ayudo?',
 					de: 'legen or liegen, stellen or stehen: auf den Tisch, auf dem Tisch; Ich gebe es dir; Soll ich dir helfen?',
-					fr: 'donne-le-moi, ne le fais pas; je te le donne; ne … plus, rien, personne; à toi de + verb',
+					fr: 'donne-le-moi, ne le fais pas; je te le donne; ne … plus, ne … pas encore; à toi de + verb',
 					it: 'dammelo, non farlo; te lo do; non … più, niente, nessuno; tocca a te',
 					pl: 'posprzątaj, but nie sprzątaj; pomogę ci, pomóż mi (dative); swój pokój; już nie, jeszcze nie; nikt, nic, nigdzie nie'
 				}
@@ -575,6 +606,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'renting',
 				title: 'Finding a flat',
+				goal: 'Understand an advert, and ask about rent and size.',
 				can: [
 					'Can understand an advert for a flat',
 					'Can ask about rent, size and what is included',
@@ -594,6 +626,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'looking-ahead',
 				title: 'Looking ahead',
+				goal: 'Talk about plans and dreams, and what will probably happen.',
 				can: [
 					'Can talk about plans and dreams',
 					'Can say what will probably happen',
@@ -601,8 +634,8 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'dreams; work and family; the next years; maybe and certainly',
 				grammar: {
-					en: 'will or going to; probably, maybe; If it rains, we’ll stay here; I’d like to + verb',
-					es: 'voy a, pienso, quiero + verb; seguramente, a lo mejor; si llueve, nos quedamos; me gustaría + verb',
+					en: 'will or going to; probably, maybe, might; If it rains, we’ll stay here; I’d like to + verb',
+					es: 'voy a, pienso, quiero + verb; seguramente, a lo mejor; si llueve, nos quedamos; me gustaría + verb; futuro: lloverá, iré, tendré, habrá',
 					de: 'nächstes Jahr mache ich …; ich werde + verb; wenn es regnet, …; vielleicht, bestimmt; ich möchte / würde gern',
 					fr: 'future: je travaillerai, il y aura, nous serons; s’il pleut, on restera ici; peut-être, sûrement; j’aimerais + verb',
 					it: 'future: lavorerò, ci sarà, saremo; se piove, restiamo; forse, sicuramente; mi piacerebbe + verb',
@@ -612,6 +645,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'childhood',
 				title: 'When I was little',
+				goal: 'Tell what life was like when you were small.',
 				can: [
 					'Can say what life used to be like',
 					'Can describe places and people from the past',
@@ -619,7 +653,7 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'childhood; school; games; how things have changed',
 				grammar: {
-					en: 'I used to …, I didn’t use to …; when I was ten; There was, there were; not … any more',
+					en: 'I used to …, I didn’t use to …; when I was ten; I could swim, I couldn’t read; There was, there were; not … any more',
 					es: 'imperfecto: vivía, jugaba, era, iba; cuando era pequeño / pequeña; antes, ahora; ya no',
 					de: 'als ich klein war; früher; ich war, ich hatte, es gab; ich durfte, musste, wollte; nicht mehr',
 					fr: 'imparfait: j’habitais, je jouais, c’était, il y avait; quand j’étais petit / petite; avant, maintenant; ne … plus',
@@ -630,6 +664,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'what-i-think',
 				title: 'Films, books, music',
+				goal: 'Say what a film is about, and what you think of it.',
 				can: [
 					'Can say what a film or a book is about',
 					'Can give an opinion with a reason',
@@ -648,6 +683,7 @@ export const A2: ChapterDraft[] = [
 			{
 				id: 'mishaps',
 				title: 'When things go wrong',
+				goal: 'Report what is lost, broken or late, and get it fixed.',
 				can: [
 					'Can report something lost, broken or late',
 					'Can tell what happened step by step',
@@ -667,6 +703,7 @@ export const A2: ChapterDraft[] = [
 		review: {
 			id: 'then-and-now',
 			title: 'Then and now',
+			goal: 'Talk about your life so far, and where you want it to go.',
 			can: [
 				'Can talk about their life so far for a few minutes',
 				'Can compare how they live now with how they want to live',

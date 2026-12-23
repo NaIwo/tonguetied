@@ -32,6 +32,15 @@ it('says of every unit what it brings, in every language that can be learned', (
 	for (const can of cans) expect(can).toMatch(/^Can [a-z].{1,90}[^.]$/);
 });
 
+it('says in one line of its own what each topic is about, the way people read it', () => {
+	const goals = UNITS.map(({ goal }) => goal);
+	expect(new Set(goals).size).toBe(goals.length);
+	for (const goal of goals) {
+		expect(goal).toMatch(/^[A-Z].{15,66}\.$/);
+		expect(goal).not.toMatch(/\b(Can|unit)\b/);
+	}
+});
+
 it('is cut into chapters that end by using what is in them', () => {
 	for (const { title, goal, level, units } of CHAPTERS) {
 		expect(units.length, title).toBeGreaterThanOrEqual(6);

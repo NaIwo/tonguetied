@@ -8,6 +8,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'making-a-case',
 				title: 'Making a case',
+				goal: 'Build an argument with examples, and answer objections.',
 				can: [
 					'Can build an argument with examples',
 					'Can weigh up both sides',
@@ -26,6 +27,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'for-and-against',
 				title: 'For and against',
+				goal: 'Weigh both sides, and come to a conclusion.',
 				can: [
 					'Can weigh the good and the bad sides of a proposal',
 					'Can write a balanced text that comes to a conclusion',
@@ -35,16 +37,17 @@ export const B2: ChapterDraft[] = [
 				words: 'advantages and disadvantages; conditions; conclusions',
 				grammar: {
 					en: 'provided that, as long as, unless; While it is true that …, …; the advantage of + -ing; on balance',
-					es: 'siempre que, a condición de que, a no ser que + subjuntivo; si bien, ahora bien; en definitiva',
+					es: 'siempre que, a condición de que, a no ser que + subjuntivo; como no lo firmes, …: como + subjuntivo; si bien, ahora bien; en definitiva',
 					de: 'sofern, vorausgesetzt, dass …; es sei denn, …; je nachdem, ob …; einerseits …, andererseits; letztlich',
 					fr: 'à condition que, à moins que, pourvu que + subjonctif; certes …, mais; or; tout bien considéré',
 					it: 'a patto che, purché, a meno che non + congiuntivo; da un lato …, dall’altro; è vero che …, ma; tutto sommato',
-					pl: 'pod warunkiem, że …; o ile; chyba że …; argumenty za i przeciw + dative; z jednej strony …; ostatecznie'
+					pl: 'pod warunkiem, że …; o ile; chyba że …; argumenty za + instrumental, przeciw + dative; z jednej strony …; ostatecznie'
 				}
 			},
 			{
 				id: 'yes-but',
 				title: 'Yes, but …',
+				goal: 'Give way on one point, and still hold your view.',
 				can: [
 					'Can answer an objection without losing the thread',
 					'Can grant a point and still hold their view',
@@ -57,14 +60,15 @@ export const B2: ChapterDraft[] = [
 					en: 'That may be so, but …; even if, even so; It’s not that …, it’s just that …; What makes you think …?; Surely …',
 					es: 'puede que tengas razón, pero …; aun así, incluso si; no es que + subjuntivo, es que …; ¿en qué te basas?',
 					de: 'Das mag sein, aber …; selbst wenn, dennoch; nicht weil …, sondern weil …; Worauf stützen Sie sich?',
-					fr: 'c’est possible, mais …; même si, quand même, tout de même; ce n’est pas que + subjonctif, c’est que …; sur quoi vous basez-vous',
+					fr: 'c’est possible, mais …; même si, quand même, tout de même; ce n’est pas que + subjonctif, c’est que …; sur quoi vous basez-vous ?',
 					it: 'può darsi, ma …; anche se, eppure, comunque; non è che + congiuntivo, è che …; su che cosa si basa?',
 					pl: 'być może, ale …; nawet jeśli, nawet gdyby; a jednak, mimo to; nie dlatego, że …, lecz dlatego, że …; skąd pan to wie?'
 				}
 			},
 			{
 				id: 'emphasis',
-				title: 'Putting weight on it',
+				title: 'Stressing what matters',
+				goal: 'Make people hear what matters in your sentence.',
 				can: [
 					'Can stress one part of a sentence, by word order or by voice',
 					'Can put right who, when or what somebody got wrong',
@@ -82,8 +86,8 @@ export const B2: ChapterDraft[] = [
 					pl: 'the new thing goes last: Wczoraj widziałem Annę, Annę widziałem wczoraj; to właśnie Anna …; dopiero, aż, nawet, akurat'
 				},
 				sounds: {
-					en: 'moving the weight: I said that, I said that, I said that',
-					es: 'moving words more than the voice; the end of the sentence is loud',
+					en: 'moving the weight: I said that, I SAID that, I said THAT',
+					es: 'moving words more than the voice; the weight on the last word',
 					de: 'moving the weight inside the sentence; loud sogar, nur, auch',
 					fr: 'moving words more than the voice; a pause after what comes first',
 					it: 'the end of the sentence is loud; a break after what was moved',
@@ -93,6 +97,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'thinking-aloud',
 				title: 'Thinking on your feet',
+				goal: 'Talk for two minutes about something you did not expect.',
 				can: [
 					'Can talk for two minutes about a question they did not expect',
 					'Can win time without falling silent',
@@ -104,15 +109,16 @@ export const B2: ChapterDraft[] = [
 					en: 'the thing is, I mean, sort of; let me put it another way; as far as I know; come to think of it; What’s your take?',
 					es: 'a ver, pues, es que, digamos; mejor dicho, quiero decir; que yo sepa; ahora que lo dices; ¿tú cómo lo ves?',
 					de: 'also, na ja, sagen wir mal, eigentlich; besser gesagt, anders gesagt; soweit ich weiß; Wie siehst du das?',
-					fr: 'enfin, disons, en fait, du coup; ou plutôt, je veux dire; que je sache; maintenant que tu le dis; et toi, tu en penses quoi',
+					fr: 'enfin, disons, en fait, du coup; ou plutôt, je veux dire; que je sache; maintenant que tu le dis; et toi, tu en penses quoi ?',
 					it: 'insomma, diciamo, cioè, ecco; o meglio, voglio dire; che io sappia; ora che ci penso; tu che ne dici?',
-					pl: 'no więc, właściwie, powiedzmy; a raczej, to znaczy; o ile wiem, z tego, co wiem; teraz, jak o tym myślę; a ty jak to widzisz?'
+					pl: 'no więc, właściwie, powiedzmy; a raczej, to znaczy; o ile wiem, z tego, co wiem; jak tak teraz o tym myślę; a ty jak to widzisz?'
 				}
 			}
 		],
 		review: {
 			id: 'the-debate',
 			title: 'The debate',
+			goal: 'Hold your own in a debate, whatever side you are on.',
 			can: [
 				'Can hold their own in a debate, even for a view they do not share',
 				'Can sum up what was said on both sides',
@@ -127,6 +133,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'regrets',
 				title: 'Regrets and hindsight',
+				goal: 'Say what you would do differently today.',
 				can: [
 					'Can say what they would have done differently',
 					'Can criticise and take criticism fairly',
@@ -134,17 +141,18 @@ export const B2: ChapterDraft[] = [
 				],
 				words: 'missed chances; blame and excuse; learning from it',
 				grammar: {
-					en: 'If I had known, I would have …; If I’d studied, I’d be …; I wish I had …; should have, could have, needn’t have',
-					es: 'si lo hubiera sabido, habría …; ojalá hubiera …; tendría que haber …; de haberlo sabido',
-					de: 'Wenn ich das gewusst hätte, wäre ich …; ich hätte … sollen, du hättest … können; fast wäre ich …',
+					en: 'If I had known, I would have …; If I’d studied, I’d be …; I wish I had …, I wish you would …, if only; should have, could have, needn’t have',
+					es: 'si lo hubiera sabido, habría …; ojalá hubiera …; tendría que haber …; de haberlo sabido; si hubiera estudiado, ahora tendría …',
+					de: 'Wenn ich das gewusst hätte, wäre ich …; ich hätte … sollen, du hättest … können; fast wäre ich …; Hätte ich doch nur …!',
 					fr: 'si j’avais su, je serais venu; j’aurais dû, tu aurais pu; je regrette de + past infinitive; si seulement j’avais …',
-					it: 'se avessi saputo, sarei venuto; avrei dovuto, avresti potuto; magari avessi …; mi pento di aver …',
+					it: 'se avessi saputo, sarei venuto; avrei dovuto, avresti potuto; magari avessi …; mi pento di aver …; se avessi studiato, ora sarei medico',
 					pl: 'gdybym wcześniej wiedział / wiedziała, przyszedłbym / przyszłabym; trzeba było + verb; powinienem był / powinnam była; szkoda, że nie …'
 				}
 			},
 			{
 				id: 'what-must-have-happened',
 				title: 'What must have happened',
+				goal: 'Work out from a few facts what happened.',
 				can: [
 					'Can work out from a few facts what must have happened',
 					'Can say how sure they are about something in the past',
@@ -165,6 +173,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'generations',
 				title: 'Between generations',
+				goal: 'Talk about what parents and children expect of each other.',
 				can: [
 					'Can talk about what parents and children expect of each other',
 					'Can explain how family life has changed',
@@ -177,13 +186,14 @@ export const B2: ChapterDraft[] = [
 					es: 'me pedían que volviera, no querían que saliera: imperfecto de subjuntivo after the past; me hacían / dejaban + verb; parecerse a',
 					de: 'meine Eltern ließen mich …; ich wurde streng erzogen; sich streiten über, abhängen von; es war verboten, … zu; ähneln + dative',
 					fr: 'on me laissait, on me faisait + verb; il fallait que je + subjonctif; exiger que; tenir de, s’entendre avec; alors qu’aujourd’hui …',
-					it: 'volevano che studiassi: congiuntivo imperfetto after the past; mi facevano, mi lasciavano + verb; assomigliare a; ormai',
+					it: 'volevano che studiassi: congiuntivo imperfetto after the past; mi facevano, mi lasciavano + verb; assomigliare a; ormai; pensavo che fosse già partito',
 					pl: 'kazali mi, nie pozwalali mi + verb; chcieli, żebym …; wychowywać, dorastać; różnić się od, być podobnym do; bywało, że …'
 				}
 			},
 			{
 				id: 'suspense',
 				title: 'A story with suspense',
+				goal: 'Tell a story that builds up to a surprise.',
 				can: [
 					'Can tell a story that builds up to a surprise',
 					'Can keep scene, event and what came before apart',
@@ -195,14 +205,15 @@ export const B2: ChapterDraft[] = [
 					en: 'had been waiting, was about to; Opening the door, he saw …; by the time; little by little, all of a sudden',
 					es: 'llevaba horas esperando, estaba a punto de, acababa de; al abrir la puerta; en cuanto, de pronto',
 					de: 'gerade wollte sie …, da …; kaum war er …, als …; hinein, heraus, hinauf: which way; Plusquamperfekt for what came before',
-					fr: 'il était sur le point de, elle venait de; en ouvrant la porte; à peine … que; ça faisait des heures que …; passé simple in reading',
-					it: 'aspettava da ore, stava per, aveva appena …; aprendo la porta; non appena; all’improvviso; passato remoto in reading',
-					pl: 'już miał wyjść, kiedy …; ledwo …, gdy …; idąc, czekając: two things at once; podejść, wybiec, zajrzeć: prefixes of motion'
+					fr: 'il était sur le point de, elle venait de; en ouvrant la porte; à peine … que; ça faisait des heures que …; imparfait, passé composé and plus-que-parfait in one story',
+					it: 'aspettava da ore, stava per, aveva appena …; aprendo la porta; non appena; all’improvviso',
+					pl: 'już miał wyjść, kiedy …; ledwo …, gdy …; idąc, czekając: two things at once; podejść, wybiec, zbiec: prefixes of motion'
 				}
 			},
 			{
 				id: 'characters',
 				title: 'What makes somebody tick',
+				goal: 'Describe a person, contradictions included.',
 				can: [
 					'Can describe a character with its contradictions',
 					'Can explain what drives a person',
@@ -211,7 +222,7 @@ export const B2: ChapterDraft[] = [
 				],
 				words: 'character; habits and moods; influence; strengths and flaws',
 				grammar: {
-					en: 'good-natured, short-tempered: adjectives in two parts; tend to, come across as; He’s always losing things; as stubborn as he is, …',
+					en: 'good-natured, short-tempered: adjectives in two parts; tend to, come across as; He’s always losing things; stubborn as he is, …',
 					es: 'ser listo / estar listo, ser aburrido / estar aburrido; por muy amable que sea; resultar, mostrarse; tener mal genio',
 					de: 'adjectives in -lich, -sam, -haft, -los; dazu neigen, … zu; wirken, gelten als; so freundlich er auch ist, …',
 					fr: 'un grand homme / un homme grand: place and meaning; avoir tendance à; passer pour, se montrer; avoir beau + verb',
@@ -223,6 +234,7 @@ export const B2: ChapterDraft[] = [
 		review: {
 			id: 'looking-back-together',
 			title: 'Looking back together',
+			goal: 'Talk about a turning point, and what might have been.',
 			can: [
 				'Can talk about a turning point in their life and what might have been',
 				'Can discuss with others why something went wrong, without blaming anybody',
@@ -239,6 +251,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'reviews',
 				title: 'Reviewing culture',
+				goal: 'Write a review, and say who will like it.',
 				can: [
 					'Can write a review with a clear judgement',
 					'Can discuss style, plot and acting',
@@ -249,7 +262,7 @@ export const B2: ChapterDraft[] = [
 					en: 'the director, whose first film …; utterly convincing, slightly long: adverbs with adjectives; What lets it down is …',
 					es: 'cuyo, el cual; lo bien que actúa, lo que más destaca; está muy bien contada: estar + participle; no me convence que + subjuntivo',
 					de: 'der Regisseur, dessen …; was mich stört, wo man merkt, dass …; überzeugend, gelungen, langatmig; ausgesprochen, eher',
-					fr: 'dont, auquel, dans laquelle; ce qui frappe, c’est …; plutôt, franchement; un film qui vaille le détour as a phrase',
+					fr: 'dont, auquel, dans laquelle; ce qui frappe, c’est …; plutôt, franchement; le meilleur film que j’aie vu, le seul qui vaille le détour: subjonctif',
 					it: 'il cui primo film, nel quale; ciò che colpisce è …; davvero, piuttosto; un filmaccio, una storiella: endings that judge',
 					pl: 'reżyser, którego pierwszy film …; to, co uderza, to …; przekonujący, udany, przegadany; dość, wyjątkowo, nieco'
 				}
@@ -257,6 +270,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'art-and-taste',
 				title: 'Art and taste',
+				goal: 'Describe a picture, and say what it does to you.',
 				can: [
 					'Can describe a picture or a building so that one can see it',
 					'Can say what a work does to them',
@@ -266,7 +280,7 @@ export const B2: ChapterDraft[] = [
 				understanding: [3],
 				words: 'painting, sculpture, buildings; colours and light; effect',
 				grammar: {
-					en: 'in the foreground, on the far left; a painting showing …, painted in …; It looks as though …; remind of',
+					en: 'in the foreground, on the far left; a painting showing …, painted in …; It looks as though …; it reminds me of',
 					es: 'en primer plano, al fondo; un cuadro pintado por, que representa …; como si + imperfecto de subjuntivo; lo bello; recordar a',
 					de: 'im Vordergrund, im Hintergrund; das in Wien gemalte Bild, der lachende Mann: participles before the noun; als ob er schliefe; erinnern an',
 					fr: 'au premier plan, à l’arrière-plan; un tableau peint par, représentant …; on dirait que …, comme si + imparfait; faire penser à',
@@ -277,6 +291,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'reading-fiction',
 				title: 'Short stories',
+				goal: 'Read a short story, and find what it leaves unsaid.',
 				can: [
 					'Can read a short story and get what it does not say',
 					'Can describe who is telling it and how',
@@ -291,12 +306,13 @@ export const B2: ChapterDraft[] = [
 					de: 'schwieg, griff, verschwand: Präteritum of strong verbs; flüsterte, seufzte; indem, wobei; Konjunktiv II in thoughts',
 					fr: 'il fut, elle vit, ils prirent: passé simple, only to read; dit-il, murmura-t-elle; lorsque, tandis que',
 					it: 'fu, vide, presero, disse: passato remoto, mainly to read; sussurrò, sospirò; mentre, finché, come se',
-					pl: 'szepnął, westchnęła; lecz, zaś, gdyż; usiadłszy, zrobiwszy: only to read; idąc, milcząc'
+					pl: 'szepnął, westchnęła; zaś, albowiem; usiadłszy, zrobiwszy: only to read; milcząc, nie odwracając się'
 				}
 			},
 			{
 				id: 'getting-the-joke',
 				title: 'Getting the joke',
+				goal: 'Understand jokes, and tell one yourself.',
 				can: [
 					'Can understand most jokes in a talk, a series or a cartoon',
 					'Can tell a joke or a funny story',
@@ -317,6 +333,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'full-speed',
 				title: 'Speech at full speed',
+				goal: 'Follow friends who all talk at once.',
 				can: [
 					'Can follow friends who talk fast and all at once',
 					'Can recognise the short forms of everyday speech',
@@ -326,7 +343,7 @@ export const B2: ChapterDraft[] = [
 				understanding: [0, 1, 3],
 				words: 'everyday reactions; fillers; words of the young and the old',
 				grammar: {
-					en: 'gonna, wanna, dunno; words left out: Want some?, Sounds good; innit, right?, you know; like',
+					en: 'gonna, wanna, dunno; words left out: Want some?, Sounds good; right?, you know, in Britain innit; like',
 					es: '¿y eso?, ¡anda ya!; words left out; o sea, en plan, tío, che, güey: fillers by country; pa’, na’',
 					de: 'hab, is, ’ne, haste; words left out: Kann nicht, Komme gleich; weil + main clause in speech; ne?, gell?, halt',
 					fr: 't’as, y a, chais pas; no ne; faut voir, pas grave: words left out; quoi, genre, hein',
@@ -335,7 +352,7 @@ export const B2: ChapterDraft[] = [
 				},
 				sounds: {
 					en: 'lost and linked sounds: nex(t) day, a cuppa; weak of, for, can',
-					es: 'lost d and s, by region: cansao, loh amigos; vowels that melt: l’ha dicho',
+					es: 'lost d and s, by region: cansao, loh niños; vowels that melt: l’ha dicho',
 					de: 'lost e: gehn, ham; words that melt: aufm, mitm, kannste',
 					fr: 'lost e: p’tit, sam’di; sounds that melt: chuis, j’peux',
 					it: 'dropped vowels: son andato, dottor Rossi; doubled consonants between words: a casa',
@@ -346,6 +363,7 @@ export const B2: ChapterDraft[] = [
 		review: {
 			id: 'a-culture-weekend',
 			title: 'A weekend of culture',
+			goal: 'Talk a whole evening about books, films and art.',
 			can: [
 				'Can plan a cultural weekend with others who have a different taste',
 				'Can talk a whole evening about books, films and art, with some humour',
@@ -360,6 +378,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'society',
 				title: 'Questions of our time',
+				goal: 'Follow a debate, and defend a solution.',
 				can: [
 					'Can follow a debate on a social issue',
 					'Can describe causes and effects',
@@ -372,13 +391,14 @@ export const B2: ChapterDraft[] = [
 					es: 'es injusto que, hace falta que + subjuntivo; de ahí que + subjuntivo, por lo que; causar, dar lugar a; los jóvenes',
 					de: 'infolge, aufgrund + genitive; sodass, weshalb; die Zunahme der Kosten: nouns for what happens; dazu führen, dass …; Jugendliche, Arbeitslose',
 					fr: 'il est injuste que, il est temps que + subjonctif; si bien que, d’où; entraîner; la hausse des prix; les plus pauvres',
-					it: 'è ingiusto che, è ora che + congiuntivo; affinché, cosicché; portare a; l’aumento dei prezzi; i più poveri',
+					it: 'è ingiusto che, è ora che + congiuntivo; affinché + congiuntivo, cosicché + indicativo; portare a; l’aumento dei prezzi; i più poveri',
 					pl: 'w wyniku, na skutek + genitive; toteż, w związku z czym; doprowadzić do; wzrost cen, brak pracy; bezrobotni, młodzi'
 				}
 			},
 			{
 				id: 'politics',
 				title: 'How a country is run',
+				goal: 'Explain how a country is governed, and discuss it calmly.',
 				can: [
 					'Can explain how their country is governed',
 					'Can follow the news before an election',
@@ -392,13 +412,14 @@ export const B2: ChapterDraft[] = [
 					es: 'fue elegido, se aprobó; se prevé que …; me alegra que hayan …, es una pena que no haya …; votar a, oponerse a',
 					de: 'wird gewählt, soll verabschiedet werden; stimmen für, sich einsetzen für; die Abgeordneten, die Angestellten; hinsichtlich + genitive',
 					fr: 'a été élu, sera voté; il est prévu que …; le fait que + subjonctif; voter pour, s’opposer à, lutter contre',
-					it: 'è stato eletto, verrà approvata; si prevede che + congiuntivo; votare per, opporsi a, battersi per; il fatto che + congiuntivo',
+					it: 'è stato eletto, verrà approvata; si prevede che vincerà; votare per, opporsi a, battersi per; il fatto che + congiuntivo',
 					pl: 'wybrano, ogłoszono: -no, -to, with nobody named; ma zostać uchwalona; głosować na, opowiadać się za + instrumental; posłowie, wyborcy'
 				}
 			},
 			{
 				id: 'law-and-justice',
 				title: 'Law and justice',
+				goal: 'Talk about a trial, and whether a punishment is fair.',
 				can: [
 					'Can report on a crime or a trial',
 					'Can discuss whether a punishment is fair',
@@ -411,14 +432,15 @@ export const B2: ChapterDraft[] = [
 					en: 'be accused of, be sentenced to, get away with; should have been + participle; whether or not; anyone who …',
 					es: 'acusar de, condenar a; por haber robado; debería haber sido …; salvo que, a menos que + subjuntivo; quien …',
 					de: 'wegen Diebstahls verurteilt; hätte bestraft werden müssen; der Angeklagte, ein Angeklagter; wer …, der …; jemandem etwas vorwerfen',
-					fr: 'être accusé de, condamné à; pour avoir volé; aurait dû être …; sauf si, à moins que; celui qui …, ceux qui …',
-					it: 'accusare di, condannare a; per aver rubato; avrebbe dovuto essere …; a meno che non + congiuntivo; chi …',
+					fr: 'être accusé de, condamné à; pour avoir volé; aurait dû être …; sauf si, hormis; celui qui …, ceux qui …',
+					it: 'accusare di, condannare a; per aver rubato; avrebbe dovuto essere …; salvo che + congiuntivo; chi …',
 					pl: 'oskarżony o + accusative, skazany na; za to, że …; powinien był zostać …; ten, kto …; zgodnie z prawem, wbrew prawu'
 				}
 			},
 			{
 				id: 'home-and-away',
 				title: 'Between two cultures',
+				goal: 'Talk about living between two cultures.',
 				can: [
 					'Can talk about living between two cultures',
 					'Can explain something from home that has no word elsewhere',
@@ -429,7 +451,7 @@ export const B2: ChapterDraft[] = [
 				grammar: {
 					en: 'be used to, miss + -ing; wherever, whenever, no matter how; unlike, as opposed to; as if I were …',
 					es: 'acostumbrarse a, echar de menos; dondequiera que, como si fuera …; a diferencia de; hacerse, volverse, sentirse',
-					de: 'sich gewöhnen an, sich zu Hause fühlen; wo auch immer; im Gegensatz zu; als ob ich … wäre; mir fehlt …',
+					de: 'sich gewöhnen an, sich zu Hause fühlen; wo auch immer; im Gegensatz zu; als wäre ich …: without ob; mir fehlt …',
 					fr: 's’habituer à, manquer à: mon pays me manque; où que je sois; contrairement à; comme si j’étais …; se sentir chez soi',
 					it: 'abituarsi a, mi manca, mi mancano; ovunque vada; a differenza di; come se fossi …; sentirsi a casa',
 					pl: 'przyzwyczaić się do, tęsknić za + instrumental; gdziekolwiek jestem; w odróżnieniu od; jakbym był / była …; czuć się jak u siebie'
@@ -438,6 +460,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'settling-an-argument',
 				title: 'Settling an argument',
+				goal: 'Hear both sides, and find a way out.',
 				can: [
 					'Can hear both sides and say what each side wants',
 					'Can criticise without hurting',
@@ -446,10 +469,10 @@ export const B2: ChapterDraft[] = [
 				],
 				words: 'anger; needs; giving way; making peace',
 				grammar: {
-					en: 'What I’m hearing is …; I’d rather you didn’t + past; How would you feel if …?; Could we agree that …?; meet halfway',
+					en: 'What I’m hearing is …; I’d rather you didn’t, I’d rather you came; How would you feel if …?; Could we agree that …?; meet halfway',
 					es: 'preferiría que no + imperfecto de subjuntivo; entiendo que te moleste, pero …; ¿y si lo hiciéramos …?; llegar a un acuerdo',
 					de: 'Es wäre mir lieber, wenn …; Ich kann verstehen, dass …; Könnten wir uns darauf einigen, dass …?; einander entgegenkommen',
-					fr: 'j’aimerais mieux que tu + subjonctif; je comprends que tu sois …; et si on se mettait d’accord pour …; faire un pas vers',
+					fr: 'j’aimerais mieux que tu + subjonctif; je comprends que tu sois …; et si on se mettait d’accord ?; faire un pas vers',
 					it: 'preferirei che tu non + congiuntivo imperfetto; capisco che tu sia …; e se ci mettessimo d’accordo su …?; venirsi incontro',
 					pl: 'wolałbym / wolałabym, żebyś nie …; rozumiem, że …, ale …; może umówmy się, że …; pogodzić się z, dojść do porozumienia'
 				}
@@ -458,6 +481,7 @@ export const B2: ChapterDraft[] = [
 		review: {
 			id: 'the-town-meeting',
 			title: 'The town meeting',
+			goal: 'Speak up in front of others, and help a group to decide.',
 			can: [
 				'Can speak up at a public meeting and answer questions',
 				'Can help a group with different interests to reach a decision',
@@ -474,6 +498,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'science-and-technology',
 				title: 'Science and technology',
+				goal: 'Explain a discovery, and weigh its risks and benefits.',
 				can: [
 					'Can explain a process or a discovery to a non-expert',
 					'Can discuss risks and benefits',
@@ -481,17 +506,18 @@ export const B2: ChapterDraft[] = [
 				],
 				words: 'research; inventions; risks; the future',
 				grammar: {
-					en: 'can be used to, might be replaced by; will be doing, will have done; is likely to, is bound to; allow people to',
+					en: 'can be used to, might be replaced by; will be doing, will have done, will have been working; is likely to, is bound to; allow people to',
 					es: 'podrá usarse, será sustituido por; cuando esté …, en cuanto se pueda: subjuntivo for the future; permitir que; es probable que',
 					de: 'kann eingesetzt werden, lässt sich nutzen, ist zu erwarten; wird … ersetzt haben: Futur II; es ermöglicht uns, … zu',
 					fr: 'pourra être utilisé, aura remplacé; permettre de; il est probable que + indicatif, il est possible que + subjonctif; grâce auquel',
 					it: 'potrà essere usato, avrà sostituito; permettere di; è probabile che + congiuntivo; quando sarà …; grazie al quale',
-					pl: 'może być używany, zostanie zastąpiony; dzięki czemu, umożliwiać + accusative; o ile; prawdopodobnie, z pewnością; badania nad + instrumental'
+					pl: 'może być używany, zostanie zastąpiony; dzięki czemu, umożliwiać + accusative; przy założeniu, że …; prawdopodobnie, z pewnością; badania nad + instrumental'
 				}
 			},
 			{
 				id: 'climate',
 				title: 'A changing climate',
+				goal: 'Explain causes and effects, and read the figures.',
 				can: [
 					'Can explain what causes a change in nature and what follows from it',
 					'Can understand a longer report with figures',
@@ -512,6 +538,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'body-and-mind',
 				title: 'Body and mind',
+				goal: 'Describe exactly how you feel, and discuss a treatment.',
 				can: [
 					'Can describe exactly how they feel, in body and mind',
 					'Can discuss a treatment and its risks',
@@ -522,16 +549,17 @@ export const B2: ChapterDraft[] = [
 				words: 'symptoms; treatment; stress and rest; side effects',
 				grammar: {
 					en: 'suffer from, cope with, be prone to; stop to rest or stop resting; It’s high time you …; I’d been feeling …; unless advised otherwise',
-					es: 'padecer, enfrentarse a; conviene que, es aconsejable que + subjuntivo; ya es hora de que; acabar + gerundio; en caso de que',
+					es: 'padecer, enfrentarse a; conviene que, es aconsejable que + subjuntivo; ya es hora de que; acabar + gerundio; en caso de que, por si te mareas',
 					de: 'leiden an or unter, umgehen mit; Es empfiehlt sich, … zu; Es wird Zeit, dass …; ohne dass; bei Fieber, zur Vorbeugung',
-					fr: 'souffrir de, faire face à; il est conseillé de; il est temps que + subjonctif; à force de; finir par; en cas de',
-					it: 'soffrire di, affrontare; è consigliabile che, è ora che + congiuntivo; a forza di; finire per; in caso di',
+					fr: 'souffrir de, faire face à; il est conseillé de; il est indispensable que + subjonctif; à force de; finir par; en cas de',
+					it: 'soffrire di, affrontare; è consigliabile che + congiuntivo; a forza di; finire per; in caso di',
 					pl: 'cierpieć na + accusative, radzić sobie z + instrumental; zaleca się, wskazane jest; najwyższy czas, żeby …; w razie + genitive; skutki uboczne'
 				}
 			},
 			{
 				id: 'how-it-is-made',
 				title: 'How it is made',
+				goal: 'Explain how something you use every day is made.',
 				can: [
 					'Can explain a process with many steps in the right order',
 					'Can write instructions that somebody can follow',
@@ -544,13 +572,14 @@ export const B2: ChapterDraft[] = [
 					es: 'se mezcla, ha sido mezclado, está mezclado; una vez seco; de modo que, para que no; mediante; de lo contrario',
 					de: 'wird gemischt, muss getrocknet werden, ist gemischt; lässt sich lösen, löslich, ist zu lösen; indem, wodurch; sonst, andernfalls',
 					fr: 'est mélangé, doit être séché, une fois sec; se dissoudre, se conserver; afin de, afin que + subjonctif; faute de quoi',
-					it: 'viene mescolato, va tenuto al fresco: andare + participle; una volta asciutto; in modo da, affinché + congiuntivo; altrimenti',
+					it: 'viene mescolato, va tenuto al fresco: andare + participle; una volta asciutto; in modo da + verb, in modo che + congiuntivo; altrimenti',
 					pl: 'jest mieszany or został wymieszany: going on or done; po wysuszeniu, przed użyciem: nouns from verbs; za pomocą + genitive; tak, żeby; w przeciwnym razie'
 				}
 			},
 			{
 				id: 'lectures',
 				title: 'Following a lecture',
+				goal: 'Follow a talk, take notes, ask a good question.',
 				can: [
 					'Can follow a lecture on a topic they know a little about',
 					'Can take notes that still make sense a week later',
@@ -572,6 +601,7 @@ export const B2: ChapterDraft[] = [
 		review: {
 			id: 'science-for-everybody',
 			title: 'Science for everybody',
+			goal: 'Explain something hard so that a child would get it.',
 			can: [
 				'Can explain something complicated so that a child would get it',
 				'Can discuss a scientific question with arguments and figures',
@@ -585,7 +615,8 @@ export const B2: ChapterDraft[] = [
 		units: [
 			{
 				id: 'meetings',
-				title: 'Working together',
+				title: 'Running a meeting',
+				goal: 'Lead a meeting, and find a compromise.',
 				can: [
 					'Can lead and sum up a meeting',
 					'Can negotiate and reach a compromise',
@@ -598,12 +629,13 @@ export const B2: ChapterDraft[] = [
 					de: 'Ich würde vorschlagen, dass …; Kommen wir zu …; eine Entscheidung treffen, zur Verfügung stehen; doch, mal, vielleicht for a softer tone',
 					fr: 'je proposerais que + subjonctif; passons à …; il vaudrait mieux …; se charger de, tenir compte de; me le dire, le leur envoyer',
 					it: 'proporrei di, proporrei che + congiuntivo; passiamo a …; converrebbe …; occuparsi di, tenere conto di; formal Lei: mi dica, ce lo mandi',
-					pl: 'proponowałbym / proponowałabym, żebyśmy …; przejdźmy do …; warto by …; podjąć decyzję, zająć się; ustalono, że …'
+					pl: 'proponowałbym / proponowałabym, żebyśmy …; kolejny punkt to …; warto by …; podjąć decyzję, zająć się; ustalono, że …'
 				}
 			},
 			{
 				id: 'working-life',
 				title: 'The world of work',
+				goal: 'Discuss pay, time, and what is fair at work.',
 				can: [
 					'Can compare ways of working: office, home, on one’s own',
 					'Can discuss pay, time and what is fair at work',
@@ -616,7 +648,7 @@ export const B2: ChapterDraft[] = [
 					en: 'had been working for …; rather than; despite having …; be entitled to, be in charge of; get promoted, be laid off; the skills required',
 					es: 'llevaba años trabajando, llevo meses sin …; a pesar de que; tener derecho a; ascender, quedarse en paro, hacerse autónomo',
 					de: 'befördert werden, entlassen werden; trotz + genitive; Anspruch auf; -los, -reich, -fähig; je nach + dative',
-					fr: 'malgré, bien que; après avoir travaillé; avoir droit à, être licencié; à temps partiel, à son compte; en tant que',
+					fr: 'malgré, quoique; après avoir travaillé; avoir droit à, être licencié; à temps partiel, à son compte; en tant que',
 					it: 'nonostante; dopo aver lavorato; avere diritto a, essere licenziato; part-time, in proprio; in qualità di',
 					pl: 'pomimo + genitive; awansować, zostać zwolnionym; mieć prawo do; na pół etatu, na własny rachunek; pracownik, pracodawca, zleceniodawca'
 				}
@@ -624,6 +656,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'applying',
 				title: 'A strong application',
+				goal: 'Write an application that fits, and answer hard questions.',
 				can: [
 					'Can write an application that fits the job',
 					'Can answer hard questions in an interview with examples',
@@ -643,6 +676,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'negotiating',
 				title: 'Making a deal',
+				goal: 'Make an offer, say no, and still come to a deal.',
 				can: [
 					'Can make an offer and answer one',
 					'Can hold on to what matters and give way elsewhere',
@@ -656,12 +690,13 @@ export const B2: ChapterDraft[] = [
 					de: 'Wenn Sie uns … entgegenkämen, könnten wir …; unter der Bedingung, dass …; im Gegenzug; Das kommt leider nicht infrage; spätestens',
 					fr: 'si vous acceptiez …, nous pourrions …; à condition de; en échange de; être prêt à; il n’en est pas question; au plus tard',
 					it: 'se ci veniste incontro, potremmo …; a condizione che + congiuntivo; in cambio di; essere disposti a; entro e non oltre',
-					pl: 'gdyby państwo zgodzili się na …, moglibyśmy …; pod warunkiem, że …; w zamian za + accusative; to nie wchodzi w grę; najpóźniej'
+					pl: 'gdyby państwo zgodzili się na …, moglibyśmy …; jesteśmy skłonni …, jeśli …; w zamian za + accusative; to nie wchodzi w grę; najpóźniej'
 				}
 			},
 			{
 				id: 'formal-writing',
 				title: 'Formal letters',
+				goal: 'Write a letter that gets results.',
 				can: [
 					'Can write a complaint that gets results',
 					'Can make a formal request',
@@ -669,7 +704,7 @@ export const B2: ChapterDraft[] = [
 				],
 				words: 'formal phrases; requests; deadlines; polite pressure',
 				grammar: {
-					en: 'I am writing with regard to …; Should you require …, Had I known …; I would appreciate it if …; furthermore, consequently',
+					en: 'I am writing with regard to …; Should you require …; I would appreciate it if …; furthermore, consequently',
 					es: 'me dirijo a ustedes para …; le rogaría que + imperfecto de subjuntivo; con respecto a; por consiguiente; a la espera de su respuesta',
 					de: 'in Bezug auf Ihr Schreiben vom …; Ich möchte Sie bitten, … zu; in Rechnung stellen, zur Kenntnis nehmen; bezüglich, gemäß',
 					fr: 'je me permets de vous écrire …; je vous saurais gré de …; suite à, conformément à; après avoir reçu, n’ayant pas reçu …; veuillez agréer …',
@@ -680,7 +715,8 @@ export const B2: ChapterDraft[] = [
 		],
 		review: {
 			id: 'a-project-from-start-to-end',
-			title: 'A project from start to end',
+			title: 'A project from start to finish',
+			goal: 'Win others over, share out the work, and report on it.',
 			can: [
 				'Can win others over to a project and share out the work',
 				'Can solve a conflict about time and money',
@@ -696,6 +732,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'reporting',
 				title: 'Who said what',
+				goal: 'Report who said what, without taking sides.',
 				can: [
 					'Can report a discussion with different views',
 					'Can bring together information from several sources',
@@ -704,7 +741,7 @@ export const B2: ChapterDraft[] = [
 				words: 'claiming, denying, admitting; sources; agreement and dispute',
 				grammar: {
 					en: 'She admitted having …, he denied that …, they urged us to …; had said, would come; claim or point out',
-					es: 'dijo que vendría, pidió que fuéramos, preguntó si habíamos …; según, por lo visto; negar que + subjuntivo',
+					es: 'dijo que vendría, pidió que fuéramos, preguntó si habíamos …; según, por lo visto; negar que + subjuntivo; dice que viene, dice que vengas: meaning by mood',
 					de: 'Er sagte, er habe …, sie sei …: Konjunktiv I; laut, zufolge; behaupten, bestreiten, zugeben; dem Minister zufolge',
 					fr: 'il a dit qu’il viendrait, qu’il était venu; la veille, le lendemain; selon, d’après; nier, prétendre, reconnaître',
 					it: 'ha detto che sarebbe venuto, che era venuto; chiese se fosse …; il giorno dopo; secondo, a detta di; negare che + congiuntivo',
@@ -714,6 +751,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'can-you-trust-it',
 				title: 'Can you trust it?',
+				goal: 'Find out where a story comes from, and whether it is true.',
 				can: [
 					'Can compare two reports of the same event',
 					'Can spot how a headline leads its readers',
@@ -726,7 +764,7 @@ export const B2: ChapterDraft[] = [
 					en: 'allegedly, reportedly; is thought to have …; PM to resign: the grammar of headlines; There is no evidence that …; loaded words',
 					es: 'habría + participle for what is not confirmed; presuntamente, al parecer; no está demostrado que + subjuntivo; headlines without verbs',
 					de: 'soll … haben, will … gesehen haben; angeblich, mutmaßlich; Es gibt keinen Beleg dafür, dass …; headlines without verbs',
-					fr: 'aurait + participle for what is not confirmed; soi-disant, présumé; rien ne prouve que + subjonctif; headlines without verbs',
+					fr: 'il serait en fuite, elle aurait nié: conditionnel for what is not confirmed; soi-disant, présumé; rien ne prouve que + subjonctif; headlines without verbs',
 					it: 'avrebbe + participle for what is not confirmed; presunto, stando a; non è dimostrato che + congiuntivo; headlines without verbs',
 					pl: 'miał ukraść, miała powiedzieć: what is claimed; rzekomy, domniemany; nie ma dowodów na to, że …; headlines without verbs'
 				}
@@ -734,6 +772,7 @@ export const B2: ChapterDraft[] = [
 			{
 				id: 'numbers-and-trends',
 				title: 'Trends and figures',
+				goal: 'Describe a chart, and say what it shows and what it does not.',
 				can: [
 					'Can describe a chart and what it shows',
 					'Can compare developments',
@@ -746,12 +785,13 @@ export const B2: ChapterDraft[] = [
 					de: 'um 5 % auf … steigen; doppelt so viele, ein Drittel der Befragten; der Anstieg, der Rückgang; im Vergleich zu; Daraus lässt sich schließen, dass …',
 					fr: 'augmenter de 5 %, passer de … à …; deux fois plus de, la plupart des + plural; la hausse, la baisse; par rapport à; on peut en conclure que …',
 					it: 'aumentare del 5 %, passare da … a …; il doppio di, la maggior parte di; il calo, la crescita; rispetto a; se ne può dedurre che …',
-					pl: 'wzrosnąć o 5% do …; dwukrotnie, większość + genitive; dwóch, trzech, pięciu badanych: numbers with men; spadek, wzrost; w porównaniu z; wynika z tego, że …'
+					pl: 'wzrosnąć o 5% do …; dwukrotnie, większość + genitive; dwóch, trzech, pięciu badanych: numbers with men; w porównaniu z; wynika z tego, że …; z pięcioma, o dwie trzecie; dwoje, troje: collective numbers'
 				}
 			},
 			{
 				id: 'adverts',
 				title: 'What adverts promise',
+				goal: 'Take an advert apart, then write one.',
 				can: [
 					'Can take an advert apart: what it says and what it does',
 					'Can discuss how adverts work on them',
@@ -764,14 +804,15 @@ export const B2: ChapterDraft[] = [
 					en: 'whiter, faster, better – than what?; sugar-free, eco-friendly; make you feel, let you + verb; whatever you choose; subject to availability',
 					es: 'siente, descubre, no te pierdas; hacer que + subjuntivo; -ísimo, super-, eco-; elijas lo que elijas; hasta fin de existencias',
 					de: 'zuckerfrei, kinderleicht, hautfreundlich; Entdecken Sie …, Gönn dir …; allerbeste; egal, was …; solange der Vorrat reicht',
-					fr: 'découvrez, laissez-vous tenter; faire + verb; hyper-, éco-; quel que soit votre style; dans la limite des stocks disponibles',
-					it: 'scopri, lasciati tentare; far + verb; -issimo, super-, extra-; qualunque sia il tuo stile; fino a esaurimento scorte',
+					fr: 'découvrez, laissez-vous tenter; se faire + verb: se faire chouchouter; hyper-, éco-; quel que soit votre style; dans la limite des stocks disponibles',
+					it: 'scopri, lasciati tentare; far + verb; super-, extra-, iper-; qualunque sia il tuo stile; fino a esaurimento scorte',
 					pl: 'odkryj, poczuj, nie czekaj; sprawić, że …; naj-, eko-, bezcukrowy; cokolwiek wybierzesz; do wyczerpania zapasów'
 				}
 			},
 			{
 				id: 'everyday-idiom',
 				title: 'Talking like locals',
+				goal: 'Chat and joke with the words people really use.',
 				can: [
 					'Can follow a lively talk between friends',
 					'Can use common idioms and fillers',
@@ -781,7 +822,7 @@ export const B2: ChapterDraft[] = [
 				words: 'idioms; reactions; teasing; fillers',
 				grammar: {
 					en: 'put up with, run out of, get away with; Been there!, Told you so; I would if I could; I did say that; idioms with body and weather',
-					es: 'se me ha olvidado, se me hace tarde; echar una mano, tomar el pelo; menudo lío; un poquito, ahorita; anda, venga, hombre',
+					es: 'se me ha olvidado, se me hace tarde; echar una mano, tomar el pelo; menudo lío; un poquito, in Mexico ahorita; in Spain anda, venga, hombre',
 					de: 'doch, mal, halt, eben, ja: small words that set the tone; die Daumen drücken, die Nase voll haben; Hab ich doch gesagt',
 					fr: 'ça, on, y, en in idioms: je m’en fiche, ça y est, on y va; poser un lapin; ton frère, il est où; bof, tiens, dis donc',
 					it: 'farcela, andarsene, cavarsela, prendersela; in bocca al lupo; ma dai, figurati, magari; tuo fratello dov’è?',
@@ -792,6 +833,7 @@ export const B2: ChapterDraft[] = [
 		review: {
 			id: 'the-whole-picture',
 			title: 'The whole picture',
+			goal: 'Make one clear picture out of many sources.',
 			can: [
 				'Can present a topic from several sources and say which ones convince',
 				'Can explain figures to people who do not like figures',
