@@ -1,4 +1,5 @@
 import { explainedIn, type Learner } from '../learner.ts';
+import type { Guidance } from '../path.ts';
 import { notTheOwner } from '../teacher/prompts.ts';
 
 /** How an entry of the vocabulary looks, whatever it is written for. */
@@ -50,7 +51,15 @@ ${notTheOwner(learner)}`;
 export function proposalRequest(
 	topic: string,
 	count: number,
-	given: { has: string[]; uses: string[]; rejected: string[]; topics: string[]; about: string }
+	given: {
+		has: string[];
+		uses: string[];
+		rejected: string[];
+		topics: string[];
+		about: string;
+		/** The unit of the path the topic stands for, or empty. */
+		unit: string;
+	}
 ) {
 	return [
 		`[About the learner]\n${given.about}`,
@@ -59,6 +68,7 @@ export function proposalRequest(
 		list('Words they already use on their own', given.uses),
 		given.rejected.length && list('You have just written these; choose others', given.rejected),
 		`[Topic the learner asks for]\n${topic}`,
+		given.unit && `[What they want to be able to do with the words]\n${given.unit}`,
 		`[How many words]\n${count}`
 	]
 		.filter(Boolean)
@@ -103,15 +113,28 @@ export function completionRequest(
 	].join('\n\n');
 }
 
-export function topicsPrompt(learner: Learner) {
+/** Which topics, by how much the path decides. */
+const TOPICS: Record<Guidance, string> = {
+	none: `- two about their interests, or about everyday life if none are known,
+- two from situations everybody runs into at this level,
+- one that would help with something they get wrong or are working on,
+- one that is unexpected and fun.`,
+	some: `- first two for the unit they are on: words one needs to do what it is for,
+- one for what comes after it, or for what is worth coming back to,
+- one about one of their interests, or about everyday life if none are known,
+- one that would help with something they get wrong or are working on,
+- one that is unexpected and fun.`,
+	all: `- first three for the unit they are on: words one needs to do what it is for, the most basic ones first,
+- then three for the units after it, in their order.
+Nothing about their interests: they need the basics first.`
+};
+
+export function topicsPrompt(learner: Learner, guidance: Guidance) {
 	const { learning, level } = learner;
 	return `You suggest topics from which a ${learning.name} learner at level ${level} (CEFR) can learn new words. You get what is known about them and the topics they have already learned from.
 
 Write six topics, one to four words each, in ${explainedIn(learner).name}, starting with a capital letter:
-- two about their interests, or about everyday life if none are known,
-- two from situations everybody runs into at this level,
-- one that would help with something they get wrong or are working on,
-- one that is unexpected and fun.
+${TOPICS[guidance]}
 Each is narrow enough for twenty words to cover it well: "At the vegetable stall", not "Food". Not about grammar. None that repeats a topic they already have.
 
 ${notTheOwner(learner)}`;

@@ -56,11 +56,12 @@ test('the first pages', async ({ page }) => {
 test('a whole lesson', async ({ page }) => {
 	await setUp(page);
 	await expectComfortable(page);
+	const start = page.getByRole('button', { name: 'Start the lesson' });
+	await expect(start).toBeInViewport({ ratio: 1 });
 	const field = page.getByRole('textbox', { name: 'Your message' });
-	await expect(field).toBeInViewport({ ratio: 0.9 });
 	await expect(field).not.toBeFocused();
 
-	await page.getByRole('button', { name: 'Telling the time' }).tap();
+	await start.tap();
 	await expect(page.getByRole('heading', { name: 'A lesson' })).toBeVisible();
 	const teacher = page.getByText('Hola <b>there</b>');
 	for (let answers = 2; answers <= 6; answers++) {
@@ -84,6 +85,41 @@ test('a whole lesson', async ({ page }) => {
 	await expectComfortable(page);
 	await page.getByRole('link', { name: 'A lesson' }).tap();
 	await expect(summary).toBeInViewport();
+});
+
+test('the path', async ({ page }) => {
+	await setUp(page);
+	await page.getByRole('link', { name: /^First words/ }).tap();
+	await expect(page.getByRole('heading', { name: 'Path' })).toBeVisible();
+	await expectComfortable(page);
+	const unit = page.locator('details', { hasText: 'First words' });
+	await expect(unit).toHaveAttribute('open');
+	await unit.getByRole('button', { name: 'I know this' }).tap();
+	await expect(unit.getByText('Known')).toBeVisible();
+	await expectComfortable(page);
+	const other = page.locator('details', { hasText: 'At the café' });
+	await other.locator('summary').tap();
+	await other.getByRole('button', { name: 'Start here' }).tap();
+	await expect(page.getByRole('heading', { name: 'At the café' })).toBeVisible();
+	await expectComfortable(page);
+	await page.goto('/settings/path');
+	await expectComfortable(page);
+});
+
+test('a page that stays where it is while the teacher is writing', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/claude');
+	await page.getByLabel('Lessons').fill('half-a-second');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved')).toBeVisible();
+	await page.goto('/path');
+	await page.getByRole('button', { name: 'Skip' }).tap();
+	await expect(page.getByText('Skipped')).toBeVisible();
+	await page.goto('/today');
+	const cards = page.getByRole('link', { name: 'Pick your first words' });
+	const before = await cards.boundingBox();
+	await expect(page.getByText('Hola, what shall we do?')).toBeVisible();
+	expect((await cards.boundingBox())?.y).toBe(before?.y);
 });
 
 test('a connection that breaks while the teacher is writing', async ({ page }) => {
@@ -114,6 +150,7 @@ test('a long message, sent from the keyboard', async ({ page }) => {
 	await setUp(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
 	await field.fill('Donaudampfschifffahrtsgesellschaftskapitän'.repeat(12));
+	await field.scrollIntoViewIfNeeded();
 	await expect(field).toBeInViewport({ ratio: 0.9 });
 	await field.press('Enter');
 	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();

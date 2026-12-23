@@ -212,6 +212,7 @@ if (schema.includes('"greeting"')) {
 		wrongInterests: ['chess'],
 		gender: 'feminine',
 		fixed: prompt.includes('es la una, claro') ? [1, 9] : [],
+		...(schema.includes('"shown"') && { shown: prompt.includes('hola y adiós') ? [1, 9] : [] }),
 		next: 'Quarter hours.',
 		summary: prompt.includes('[debug]') ? prompt : 'You can say what time it is.'
 	};

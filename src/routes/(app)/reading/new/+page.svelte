@@ -60,6 +60,17 @@
 						maxlength={ABOUT_MAX}
 						required={false}
 					/>
+					{#if data.unit}
+						<label class="check">
+							<input
+								type="checkbox"
+								name="unit"
+								value={data.unit.id}
+								checked={form?.about === undefined || Boolean(form.unit)}
+							/>
+							On your path: {data.unit.title}
+						</label>
+					{/if}
 					<Segments
 						name="length"
 						label="Length"

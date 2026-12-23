@@ -131,6 +131,10 @@ export async function savePerson(userId: string, { wrongInterests, interests, ge
 	});
 }
 
+/** Has ideas for words and texts made again, as the old ones were for somebody a little different. */
+export const forgetIdeas = (userId: string) =>
+	db.update(courses).set({ topics: null, textIdeas: null }).where(eq(courses.userId, userId));
+
 /** A mistake to come back to. The same one made several times is listed once. */
 export type OpenMistake = { ids: string[]; wrong: string; right: string; why: string };
 

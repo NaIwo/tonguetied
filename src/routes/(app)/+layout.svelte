@@ -7,6 +7,11 @@
 
 	let { data, children }: LayoutProps = $props();
 
+	/** Where everything belongs that has no place of its own in the menu. */
+	const HOME = '/today';
+
+	const isInside = (href: string) => `${page.url.pathname}/`.startsWith(`${href}/`);
+	const place = $derived(MODES.find(({ href }) => isInside(href)));
 	const isFullScreen = $derived(FULL_SCREEN.some((path) => page.route.id === `/(app)${path}`));
 
 	// So that a day of flashcards starts and ends where the learner is, see server/day.ts.
@@ -14,26 +19,38 @@
 		const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
 		document.cookie = `tz=${zone}; path=/; max-age=31536000; samesite=lax`;
 	});
+
+	let content: HTMLElement;
+	/** Not by the address: every form sent after that would bring the focus back up here. */
+	function skip(event: MouseEvent) {
+		event.preventDefault();
+		content.focus();
+	}
 </script>
 
-{#snippet place(href: string, name: string, icon: (typeof MODES)[number]['icon'])}
-	{const isInside = $derived(`${page.url.pathname}/`.startsWith(`${href}/`))}
-	<a
-		{href}
-		class={['place', { inside: isInside, settings: href === '/settings' }]}
-		aria-current={page.url.pathname === href ? 'page' : undefined}
-	>
-		<Icon name={icon} />
-		{name}
-	</a>
-{/snippet}
-
 <div class={['app', { full: isFullScreen, menu: data.hasCourse }]}>
+	<a class="button skip" href="#content" onclick={skip}>Skip to content</a>
 	{#if data.hasCourse}
 		<nav aria-label="Main">
 			<div class="logo"><Logo quiet /></div>
-			{#each MODES as { href, name, icon } (href)}{@render place(href, name, icon)}{/each}
-			{@render place('/settings', 'Settings', 'settings')}
+			{#each MODES as { href, name, icon, onlyWide } (href)}
+				<a
+					{href}
+					class={[
+						'place',
+						{
+							inside: isInside(href) || (href === HOME && !place),
+							'inside-on-phone': href === HOME && place?.onlyWide,
+							settings: href === '/settings',
+							'only-wide': onlyWide
+						}
+					]}
+					aria-current={page.url.pathname === href ? 'page' : isInside(href) ? 'true' : undefined}
+				>
+					<Icon name={icon} />
+					{name}
+				</a>
+			{/each}
 		</nav>
 	{:else}
 		<header>
@@ -41,7 +58,7 @@
 			<form method="POST" action="/settings?/logout"><button class="link">Log out</button></form>
 		</header>
 	{/if}
-	<div class="page">{@render children()}</div>
+	<div class="page" id="content" tabindex="-1" bind:this={content}>{@render children()}</div>
 </div>
 
 <style>
@@ -60,11 +77,31 @@
 		min-width: 0;
 	}
 
+	/* In line with the narrow pages under it. */
 	header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		width: min(100%, 42rem + 2 * var(--gutter));
+		margin-inline: auto;
 		padding: 1rem var(--gutter) 0;
+	}
+
+	.page:focus-visible {
+		outline: none;
+	}
+
+	/* For the keyboard: there once it has the focus. */
+	.skip {
+		position: fixed;
+		z-index: 6;
+		inset: 0.75rem auto auto 0.75rem;
+	}
+
+	.skip:not(:focus) {
+		opacity: 0;
+		pointer-events: none;
+		translate: 0 -200%;
 	}
 
 	.place {
@@ -131,7 +168,15 @@
 			padding: 0.2rem;
 		}
 
-		.inside :global(svg) {
+		.only-wide {
+			display: none;
+		}
+
+		.inside-on-phone {
+			color: var(--text);
+		}
+
+		:is(.inside, .inside-on-phone) :global(svg) {
 			background: var(--text);
 			color: var(--ground);
 		}
