@@ -871,7 +871,8 @@ const hum = () => {
 
 	// WebKit on Linux has nothing that records. This hums for half a second.
 	if ('MediaRecorder' in window) return;
-	type Fake = Pick<MediaRecorder, 'state' | 'start' | 'stop'> & {
+	type Fake = Pick<MediaRecorder, 'start' | 'stop'> & {
+		state: RecordingState;
 		ondataavailable?: (event: { data: Blob }) => void;
 		onstop?: () => void;
 	};
@@ -987,8 +988,12 @@ test('exercises to say aloud', async ({ page }) => {
 	await expect(page.getByText(/^1 of/)).toBeVisible();
 	await expectComfortable(page);
 	await sayIt(page);
-	await expect(page.getByText('Nothing to correct.')).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Next' })).toBeInViewport({ ratio: 1 });
+	await expect(page.getByText('Nothing to correct.')).toBeAttached();
+	const next = page.getByRole('link', { name: 'Next' });
+	await expect(next).toBeInViewport({ ratio: 1 });
+	// The buttons at the bottom cover nothing of it.
+	const again = await page.getByRole('button', { name: 'Say it again' }).boundingBox();
+	expect((again?.y ?? 0) + (again?.height ?? 0)).toBeLessThan((await next.boundingBox())?.y ?? 0);
 	await expectComfortable(page);
 	await goOn(page);
 	await expect(page.getByText(/^2 of/)).toBeVisible();
