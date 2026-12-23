@@ -50,8 +50,21 @@ const SAYS_NOTHING: Record<string, RegExp> = {
 	it: /[\u0300\u0301]/gu,
 	fr: /([^csl\W])(?=\1)/gu
 };
+/** Two ways to write one sound: "może" and "morze", "kod" and "kot", "robię" and "robie". */
+const SAME_SOUND: Record<string, [RegExp, string][]> = {
+	pl: [
+		...([[/rz/g, 'ż'], [/ch/g, 'h'], [/ó/g, 'u']] as [RegExp, string][]),
+		...([[/ą(?=[pb])/g, 'om'], [/ę(?=[pb])/g, 'em'], [/ą(?=[tdckg])/g, 'on'], [/ę(?=[tdckg])/g, 'en']] as [RegExp, string][]),
+		...([[/ą(?=[lł])/g, 'o'], [/ę(?=[lł]|$)/g, 'e']] as [RegExp, string][]),
+		...([[/dz$/, 'c'], [/dź$/, 'ć'], [/dż$/, 'cz'], [/ż$/, 'sz'], [/ź$/, 'ś'], [/z$/, 's']] as [RegExp, string][]),
+		...([[/b$/, 'p'], [/d$/, 't'], [/g$/, 'k'], [/w$/, 'f']] as [RegExp, string][])
+	]
+};
 const soundOf = (language: string, word: string) =>
-	keyOfWord(word).normalize('NFD').replace(SAYS_NOTHING[language] ?? /$^/, '');
+	(SAME_SOUND[language] ?? [])
+		.reduce((text, [written, same]) => text.replace(written, same), keyOfWord(word))
+		.normalize('NFD')
+		.replace(SAYS_NOTHING[language] ?? /$^/, '');
 
 /** How many letters, or marks on them, have to change. */
 function distance(one: string[], other: string[]) {
