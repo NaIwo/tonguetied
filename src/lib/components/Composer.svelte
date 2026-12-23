@@ -16,6 +16,8 @@
 		action: string;
 		/** The lesson it is in, or null if a message begins a new one. */
 		lesson?: string | null;
+		/** Whether a new lesson will do if that one is gone by now. */
+		canBegin?: boolean;
 		/** The other side is writing, so sending has to wait. */
 		busy: boolean;
 		/** The language messages are written in. */
@@ -29,7 +31,7 @@
 		/** What the other side has said last. */
 		answer?: Tape | null;
 	};
-	let { action, lesson = null, busy, language, failed, quiet = false, focused = true, answer }: Props = $props();
+	let { action, lesson = null, canBegin = false, busy, language, failed, quiet = false, focused = true, answer }: Props = $props();
 
 	/** In seconds. Less than this says nothing. */
 	const SHORTEST = 0.5;
@@ -101,11 +103,11 @@
 	}
 	function take(said: Take) {
 		answer?.stop();
-		void send(talk.keep(said, spokenIn));
+		void send(talk.keep(said, spokenIn, '', canBegin));
 	}
 	/** They have left the page or listened to something in the middle of it. */
 	function keep(said: Take) {
-		if (said.seconds >= SHORTEST) talk.keep(said, spokenIn, 'You were interrupted.');
+		if (said.seconds >= SHORTEST) talk.keep(said, spokenIn, 'You were interrupted.', canBegin);
 	}
 
 	function writeAgain() {

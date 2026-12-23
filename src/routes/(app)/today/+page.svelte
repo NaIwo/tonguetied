@@ -74,6 +74,7 @@
 	<Composer
 		action={open ? `?lesson=${open.id}&/start` : '?/start'}
 		lesson={answered}
+		canBegin
 		busy={false}
 		language={data.learning}
 		failed={form}
