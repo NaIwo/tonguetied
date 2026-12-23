@@ -207,3 +207,32 @@ it('goes with the account', async () => {
 	expect(await db.select().from(pronunciation)).toEqual([]);
 	expect(await db.select().from(apiKeys)).toEqual([]);
 });
+
+describe('a word that is easily mixed up', () => {
+	it('is held against what it may have been instead', async () => {
+		await connect(sam);
+		azure.troubles = { gli: { score: 88 }, cli: { score: 97 }, li: { score: 40 } };
+		expect(await say(sam, 2, 'gli', 'it')).toMatchObject({
+			words: [{ word: 'gli', verdict: 'off', like: 'cli' }]
+		});
+		expect(await listenedThisMonth(sam)).toBe(6);
+	});
+	it('stays as it was when it is the one that fits', async () => {
+		await connect(sam);
+		azure.troubles = { cli: { score: 30 }, li: { score: 30 } };
+		expect(await say(sam, 1, 'gli', 'it')).toMatchObject({ words: [{ verdict: 'fine' }] });
+	});
+	it('is no longer in doubt then', async () => {
+		await connect(sam);
+		azure.troubles = { gli: { score: 55 }, cli: { score: 20 }, li: { score: 20 } };
+		expect(await say(sam, 1, 'gli', 'it')).toMatchObject({ words: [{ verdict: 'fine', sounds: [] }] });
+	});
+	it('keeps the first answer when there are no minutes left to ask again', async () => {
+		await connect(sam);
+		await setPronunciation(sam, { judge: 'azure', monthLimit: 1 });
+		await db.insert(purchases).values({ userId: sam, purpose: 'pronunciation', model: 'azure', day: new Date().toISOString().slice(0, 10), calls: 1, characters: 0, seconds: 58 });
+		azure.troubles = { cli: { score: 100 }, gli: { score: 70 } };
+		expect(await say(sam, 2, 'gli', 'it')).toMatchObject({ words: [{ verdict: 'fine' }] });
+		expect(azure.asked).toHaveLength(1);
+	});
+});

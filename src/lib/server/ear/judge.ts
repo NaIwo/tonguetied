@@ -15,8 +15,9 @@ import { describeError } from '../log.ts';
 import { apiKeys, pronunciation, purchases } from '../schema.ts';
 import { seal, unseal } from '../secrets.ts';
 import { add, DAY } from '../voice/costs.ts';
-import { assess, AZURE_LANGUAGES, AzureError, tryAccount } from './azure.ts';
+import { assess, AZURE_LANGUAGES, AzureError, tryAccount, weigh, type Account } from './azure.ts';
 import { readRecording, type Recorded } from './recording.ts';
+import { rivalsOf } from './rivals.ts';
 
 type Asked = { language: string; text: string; recording: Recorded };
 /** Never fails for what people or a network can cause. */
@@ -150,6 +151,26 @@ const note = (userId: string, problem: PronunciationProblem | null) =>
 		.set({ problem })
 		.where(and(eq(pronunciation.userId, userId), sql`${pronunciation.problem} is distinct from ${problem}`));
 
+/** Whether it was rather one of the words that it is mixed up with. What was heard first always stands. */
+async function askAgain(userId: string, account: Account, asked: Asked, first: Judgement): Promise<Judgement> {
+	if (first.kind !== 'heard') return first;
+	let { words } = first;
+	for (const { index, word, text } of rivalsOf(asked.language, asked.text, words)) {
+		// What was found out about it stands.
+		if (words[index]?.verdict === 'off') continue;
+		if (!(await reserve(userId, asked.recording.seconds))) break;
+		try {
+			words = weigh(words, index, word, await assess(account, { ...asked, text }));
+		} catch (error) {
+			if (!(error instanceof AzureError)) throw error;
+			console.error(error.message);
+			if (!error.mayBePaid) await add(db, userId, purchaseOf(asked.recording.seconds), -1);
+			break;
+		}
+	}
+	return { kind: 'heard', words };
+}
+
 async function askAzure(userId: string, { azure, problem }: Pronunciation, asked: Asked): Promise<Judgement> {
 	if (!azure?.key || problem === 'key') return { kind: 'unheard', why: 'key' };
 	const rest = resting.get(userId);
@@ -160,7 +181,7 @@ async function askAzure(userId: string, { azure, problem }: Pronunciation, asked
 	try {
 		const judgement = await assess({ key: azure.key, region: azure.region }, asked);
 		if (problem) await note(userId, null);
-		return judgement;
+		return await askAgain(userId, { key: azure.key, region: azure.region }, asked, judgement);
 	} catch (error) {
 		if (!(error instanceof AzureError)) throw error;
 		console.error(error.message);

@@ -64,6 +64,14 @@ export const contrastOf = (language: string, expected: string, heard: string, is
 	return known?.[both] ?? (isLast ? known?.[`${both}$`] : undefined);
 };
 
+/** The other words of its pairs, whichever of the two it is. */
+export const rivalsInPairs = (language: string, word: string) =>
+	(PAIRS[language] ?? []).flatMap(({ pairs }) =>
+		pairs.flatMap(([one, other]) =>
+			one.toLowerCase() === word ? [other] : other.toLowerCase() === word ? [one] : []
+		)
+	);
+
 /** The word that this one becomes when these sounds are mixed up, and nothing else is off. */
 export function twinOf(language: string, word: string, sounds: HeardSound[]) {
 	const sure = sounds.filter((sound) => sound.sure);

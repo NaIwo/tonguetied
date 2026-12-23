@@ -143,6 +143,31 @@ export async function assess(account: Account, { language, text, recording }: As
 	return readAnswer(answer, text, language);
 }
 
+/** How well each word fitted, for `weigh`. Kept in here, see above. */
+const fits = new WeakMap<HeardWord, number>();
+/**
+ * The other word has to have fitted so much better, of 100. Tried out with 170 recordings, 82 of them with
+ * a mistake: it finds 38 instead of 11, and is wrong about 6 of 490 good words instead of 2.
+ */
+const BETTER = { unsure: 3, fine: 7 };
+
+/**
+ * The same recording, held against another text in which one word is what they may have said instead.
+ * Tells which of the two it was, if that is clear.
+ */
+export function weigh(heard: HeardWord[], index: number, rival: string, other: Judgement): HeardWord[] {
+	const [mine, its] = [heard[index], other.kind === 'heard' ? other.words[index] : undefined];
+	const [fit, itsFit] = [mine && fits.get(mine), its && fits.get(its)];
+	if (!mine || mine.verdict === 'off' || fit === undefined || itsFit === undefined) return heard;
+	const change = (verdict: HeardWord['verdict'], more: Partial<HeardWord>) => {
+		const word = { ...mine, verdict, ...more };
+		fits.set(word, fit);
+		return heard.with(index, word);
+	};
+	if (itsFit > fit + BETTER[mine.verdict]) return change('off', { like: rival });
+	return mine.verdict === 'unsure' && fit > itsFit + BETTER.fine ? change('fine', { sounds: [] }) : heard;
+}
+
 type Fields = Record<string, unknown>;
 const fieldsOf = (value: unknown): Fields => (value && typeof value === 'object' ? (value as Fields) : {});
 const list = (value: unknown) => (Array.isArray(value) ? value.map(fieldsOf) : []);
@@ -292,9 +317,11 @@ function judged({ word, start, end, said }: Placed, isNoisy: boolean, language: 
 	const verdict = isOff ? 'off' : isLow || isUnknown || sounds.length ? 'unsure' : 'fine';
 	if (!isOff) for (const sound of sounds) sound.sure = false;
 	const last = spoken.at(-1);
-	return {
+	const heard: HeardWord = {
 		...{ ...place, verdict, isMissing: false, sounds },
 		from: milliseconds(spoken[0]?.Offset),
 		to: milliseconds((numberOf(last?.Offset) ?? 0) + (numberOf(last?.Duration) ?? 0))
 	};
+	if (!isUnknown) fits.set(heard, Math.min(...scores.map((score) => score ?? 0)));
+	return heard;
 }

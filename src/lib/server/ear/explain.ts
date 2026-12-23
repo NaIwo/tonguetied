@@ -31,7 +31,7 @@ export async function explained(learner: Learner, words: HeardWord[]): Promise<H
 	return words.map((one) => {
 		const at = off.indexOf(one);
 		if (at < 0) return one;
-		const [like, tip] = [twinOf(code, one.word, one.sounds), tips[at]];
+		const [like, tip] = [one.like ?? twinOf(code, one.word, one.sounds), tips[at]];
 		const sounds = one.sounds.map((sound) => named(code, sound));
 		return { ...one, sounds, ...(like && { like }), ...(tip && { tip }) };
 	});

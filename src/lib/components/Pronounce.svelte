@@ -52,7 +52,15 @@
 		judgement?.kind === 'heard' ? (offIn(text, answerFrom(judgement.words)) ?? []) : off
 	);
 
-	const isRight = $derived(judgement ? judgement.kind === 'heard' && !words.length : right);
+	/** What may have been off. Nobody says that it was, but nobody says that all was well either. */
+	const doubts = $derived(
+		judgement?.kind === 'heard' && !words.length
+			? [...new Set(judgement.words.filter(({ verdict }) => verdict === 'unsure').map(({ word }) => word))]
+			: []
+	);
+	const isRight = $derived(
+		judgement ? judgement.kind === 'heard' && !words.length && !doubts.length : right
+	);
 	/** From so many characters on it is smaller. */
 	const LONG = 18;
 
@@ -115,6 +123,11 @@
 	<div class="result" role="status">
 		{#if judgement?.kind === 'unheard'}
 			<p>{UNHEARD[judgement.why]}</p>
+		{:else if doubts.length}
+			<p>
+				Not sure about {#each doubts as word, index (word)}{index ? ', ' : ''}<b lang={language}>{word}</b>{/each}.
+				Say it once more.
+			</p>
 		{:else if judgement && !words.length}
 			<p class={{ 'visually-hidden': filled }}>Nothing to correct.</p>
 		{:else if words.length}
