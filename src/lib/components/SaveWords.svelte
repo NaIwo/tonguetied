@@ -7,7 +7,7 @@
 	<input type="hidden" name="which" value="all" />
 	<input type="hidden" name="progress" value="on" />
 	<h2>Keep your words?</h2>
-	<p>Save them as a file for Anki. You can bring them back later: Words, Anki.</p>
+	<p>Save them as an Anki file, with your progress. You can add it again later under Words, Anki.</p>
 	<button class="button quiet">Save {count.toLocaleString('en')} {count === 1 ? 'word' : 'words'}</button>
 </form>
 

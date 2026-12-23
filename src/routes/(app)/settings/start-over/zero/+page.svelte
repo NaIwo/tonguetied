@@ -14,6 +14,6 @@
 
 <Page {title} back={{ href: '/settings/start-over', name: 'Start over' }} narrow>
 	<DeleteCourse course={data.course} {title} button="Delete and start from zero">
-		<p>Then you choose your level again and begin. This cannot be undone.</p>
+		<p>This cannot be undone. After it you choose your level and begin.</p>
 	</DeleteCourse>
 </Page>

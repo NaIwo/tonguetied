@@ -9,7 +9,10 @@
 	type Props = { course: CourseToDelete; title: string; button: string; children: Snippet };
 	let { course, title, button, children }: Props = $props();
 
-	const goes = $derived([...course.things, 'Your place on the path, your mistakes and your progress', 'Your level']);
+	const goes = $derived([
+		...course.things,
+		'Your level, your place on the path, your mistakes and your progress'
+	]);
 	const stays = $derived([
 		...course.others.map((name) => `Everything in ${name}`),
 		'Your name, your interests and your settings'

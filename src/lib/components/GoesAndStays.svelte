@@ -1,20 +1,24 @@
 <script lang="ts">
 	// What a button would delete and what it would not, before anybody presses it.
+	import Icon from './Icon.svelte';
+
 	let { goes, stays }: { goes: string[]; stays: string[] } = $props();
 </script>
 
-{#snippet list(title: string, items: string[], kind: 'goes' | 'stays')}
-	<div class={kind}>
+{#snippet list(title: string, items: string[], isKept: boolean)}
+	<div class={{ gone: !isKept }}>
 		<h2>{title}</h2>
 		<ul>
-			{#each items as item (item)}<li>{item}</li>{/each}
+			{#each items as item (item)}
+				<li><Icon name={isKept ? 'check' : 'close'} /><span>{item}</span></li>
+			{/each}
 		</ul>
 	</div>
 {/snippet}
 
 <div class="both">
-	{@render list('Deleted', goes, 'goes')}
-	{@render list('Kept', stays, 'stays')}
+	{@render list('Deleted', goes, false)}
+	{@render list('Kept', stays, true)}
 </div>
 
 <style>
@@ -28,7 +32,7 @@
 		font-size: 1.15rem;
 	}
 
-	.goes h2 {
+	.gone :is(h2, :global(svg)) {
 		color: var(--error);
 	}
 
@@ -39,7 +43,16 @@
 	}
 
 	li {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0.6rem;
 		line-height: 1.4;
 		overflow-wrap: anywhere;
+		text-wrap: pretty;
+	}
+
+	li :global(svg) {
+		width: 1.1rem;
+		height: 1.4em;
 	}
 </style>
