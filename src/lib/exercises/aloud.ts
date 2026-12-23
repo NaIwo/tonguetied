@@ -1,5 +1,5 @@
 // What came of saying a text, as the answer to an exercise: the places of the words that were off,
-// one on each line as "from-to", or FINE.
+// each as "from-to" with spaces between them, or FINE.
 import type { HeardWord } from '../pronunciation.ts';
 
 export type Place = { start: number; end: number };
@@ -11,13 +11,13 @@ export const isOff = ({ verdict, isMissing }: Pick<HeardWord, 'verdict' | 'isMis
 	verdict === 'off' || isMissing;
 
 export const answerFrom = (words: HeardWord[]) =>
-	words.filter(isOff).map(({ start, end }) => `${start}-${end}`).join('\n') || FINE;
+	words.filter(isOff).map(({ start, end }) => `${start}-${end}`).join(' ') || FINE;
 
 /** The words of a text that were off. Null if the answer does not say anything about it. */
 export function offIn(text: string, answer: string): Place[] | null {
 	if (answer.trim() === FINE) return [];
-	const places = answer.split('\n').flatMap((line): Place[] => {
-		const [, start, end] = /^(\d{1,4})-(\d{1,4})$/.exec(line.trim()) ?? [];
+	const places = answer.split(/\s+/).flatMap((part): Place[] => {
+		const [, start, end] = /^(\d{1,4})-(\d{1,4})$/.exec(part) ?? [];
 		const place = { start: Number(start), end: Number(end) };
 		return place.start < place.end && place.end <= text.length ? [place] : [];
 	});

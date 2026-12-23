@@ -75,6 +75,7 @@
 			exercise={current}
 			mode={data.mode}
 			languages={data.languages}
+			title={data.title}
 			error={form?.answered === current.number ? form.error : undefined}
 			next={{ href: '?', name: isLast ? 'Done' : 'Next', onclick: goOn }}
 		/>
