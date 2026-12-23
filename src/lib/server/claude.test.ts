@@ -59,9 +59,35 @@ it('keeps tools, the project and secrets out of reach', async () => {
 	expect(prompt).not.toMatch(/^\//);
 	expect(args).toEqual(expect.arrayContaining(['--restricted', '--safe-mode', '--strict-mcp-config']));
 	expect(args[args.indexOf('--tools') + 1]).toBe('');
+	expect(args).not.toContain('--allowedTools');
 	expect(env).toContain('CLAUDE_CODE_DISABLE_ATTACHMENTS');
 	expect(env.filter((name: string) => /^PG|ORIGIN|PASSWORD/.test(name))).toEqual([]);
 	expect(cwd).toMatch(/tonguetied-claude$/);
+});
+
+it('may only search the web when it is told so, and nothing else', async () => {
+	const { text } = await ask({ prompt: '[debug]', web: true });
+	const { args } = JSON.parse(text.replace(/<\/?reply>/g, '').split('\n').slice(1).join('\n'));
+	const after = (name: string) => args[args.indexOf(name) + 1];
+	expect([after('--tools'), after('--allowedTools')]).toEqual(['WebSearch', 'WebSearch']);
+	expect(after('--permission-mode')).toBe('dontAsk');
+	expect(args).toEqual(expect.arrayContaining(['--restricted', '--safe-mode', '--strict-mcp-config']));
+});
+
+it('names the sites it has found something on, each once and only safe addresses', async () => {
+	const seen: string[] = [];
+	const asked = { prompt: '[search]', onSearch: () => seen.push('searching') };
+	const { sources, text } = await ask({ ...asked, web: true, onText: (text) => seen.push(text) });
+	expect(sources).toEqual([
+		'https://www.example.com/won?a=1&b=2',
+		'https://es.example.org/quien',
+		'https://news.example.net/a'
+	]);
+	expect(seen.slice(0, 2)).toEqual(['Let me look.', 'searching']);
+	expect(text).not.toContain('Let me look');
+	expect(seen.at(-1)).toBe(text);
+	expect((await ask(asked)).sources).toEqual([]);
+	expect(seen.filter((one) => one === 'searching')).toHaveLength(1);
 });
 
 it.each([
