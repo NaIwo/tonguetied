@@ -2,7 +2,7 @@
 // that is the same wherever it stands is explained in another sentence without asking again, as the
 // wrong meaning is worse than another question. Claude says which words are like that.
 import { paragraphsOf, sentenceAt, type Gloss, type Passage } from '../reading.ts';
-import { recall, remember, type Answered, type Question } from './answers.ts';
+import { recall, remember, type Answered, type Origin, type Question } from './answers.ts';
 import type { Learner } from './learner.ts';
 import type { Explained } from './reading/glosses.ts';
 import { lookUpPrompt } from './reading/prompts.ts';
@@ -67,8 +67,11 @@ export function placeOf(
 /** What was found at a place. An expression can begin before the word. */
 export type Placed = Omit<Gloss, 'start'> & { offset: number };
 
+type Page = { textId: string; body: string };
+
 /** For when a sentence of an explained page comes again on another one. */
-export function rememberPlaces(learner: Learner, body: string, glosses: Gloss[]) {
+export function rememberPlaces(learner: Learner, page: Page, glosses: Gloss[]) {
+	const { body } = page;
 	const paragraphs = paragraphsOf(body, learner.learning.code);
 	const words = paragraphs.flatMap(({ tokens }) => tokens).filter(({ isWord }) => isWord);
 	return remember(
@@ -77,7 +80,8 @@ export function rememberPlaces(learner: Learner, body: string, glosses: Gloss[])
 				.filter((word) => word.start >= start && word.start + word.text.length <= start + found.text.length)
 				.map((word) => ({
 					question: placeOf(learner, body, word, paragraphs),
-					answer: { ...found, offset: start - word.start } satisfies Placed
+					answer: { ...found, offset: start - word.start } satisfies Placed,
+					from: page
 				}))
 		)
 	);
@@ -87,7 +91,7 @@ export function rememberPlaces(learner: Learner, body: string, glosses: Gloss[])
 export const sureMeaning = ({ times, ...meaning }: Meaning) => (times >= SURE_AFTER ? meaning : null);
 
 /** Learns from an answer about one sentence. What has been something else once is never certain again. */
-export async function learnMeaning(learner: Learner, text: string, gloss: Explained) {
+export async function learnMeaning(learner: Learner, page: Page, text: string, gloss: Explained) {
 	const question = meaningOf(learner, text);
 	const [before] = await recall<Meaning>([question]);
 	const { base, meaning, note, isUsual } = gloss;
@@ -97,10 +101,11 @@ export async function learnMeaning(learner: Learner, text: string, gloss: Explai
 		(!before || (lower(before.base) === lower(base) && isSimilar(before.meaning, meaning)));
 	const times = agrees && before?.times !== 0 ? (before?.times ?? 0) + 1 : 0;
 	const answer: Meaning = times ? { base, meaning, note, times } : { base: '', meaning: '', note: '', times };
-	await remember([{ question, answer }]);
+	// That it can be something else says nothing about a text, and is worth knowing without it.
+	await remember([{ question, answer, from: times ? page : undefined }]);
 }
 
-type Draft = Pick<typeof words.$inferSelect, 'term' | 'meaning' | 'context'>;
+type Draft = Pick<typeof words.$inferSelect, 'term' | 'meaning' | 'context' | 'textId' | 'lessonId'>;
 
 const forEntries = (learner: Learner) => [completionPrompt(learner), learner.helperModel];
 const entryOf = (learner: Learner, form: string): Question => ({
@@ -143,23 +148,29 @@ export async function recallEntries(learner: Learner, drafts: Draft[]): Promise<
  * Under every form that says which word it is. It does not say what the word means in a text: that
  * "el vino" is wine is no help with "Ana vino tarde".
  */
-const entriesOf = (learner: Learner, word: WordDraft, asked = word.term): Answered[] => {
+const entriesOf = (
+	learner: Learner,
+	word: WordDraft,
+	{ from, asked = word.term }: { from?: Origin; asked?: string } = {}
+): Answered[] => {
 	const { key } = wordKey(word.term, learner.learning.code);
 	const forms = [formIn(learner, word.term), formIn(learner, asked)];
 	// "essen" is not "das Essen".
 	if (learner.learning.code !== 'de') forms.push(key);
-	return forms.map((form) => ({ question: entryOf(learner, form), answer: word }));
+	return forms.map((form) => ({ question: entryOf(learner, form), answer: word, from }));
 };
 
+/** What was found in a sentence can have that sentence in it, so it is only kept as long as that is. */
 export const rememberEntries = (learner: Learner, written: { draft: Draft; word: WrittenWord }[]) =>
 	remember(
 		written.flatMap(({ draft, word }) => {
 			// With a meaning of their own, what they have written stays as it is.
-			const { term, meaning } = draft;
+			const { term, meaning, context, textId, lessonId } = draft;
+			if (context && !textId && !lessonId) return [];
 			const entry = cleanDraft(meaning ? { ...word, term, meaning } : word);
 			return [
-				{ question: foundOf(learner, draft), answer: entry },
-				...(word.isUsual ? entriesOf(learner, entry, term) : [])
+				{ question: foundOf(learner, draft), answer: entry, from: draft },
+				...(word.isUsual ? entriesOf(learner, entry, { from: draft, asked: term }) : [])
 			];
 		})
 	);

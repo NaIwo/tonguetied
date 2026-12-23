@@ -639,7 +639,14 @@ export async function listKnown(courseId: string, asked: string, limit: number) 
 /** Words that were saved as they were found and have to be completed, oldest first. */
 export const listDrafts = (courseId: string, limit: number) =>
 	db
-		.select({ id: words.id, term: words.term, meaning: words.meaning, context: words.context })
+		.select({
+			id: words.id,
+			term: words.term,
+			meaning: words.meaning,
+			context: words.context,
+			textId: words.textId,
+			lessonId: words.lessonId
+		})
 		.from(words)
 		.where(and(eq(words.courseId, courseId), words.draft))
 		.orderBy(words.id)

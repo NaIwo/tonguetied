@@ -6,7 +6,7 @@ import { closeDb, db, migrate } from './db.ts';
 import { learnMeaning } from './dictionary.ts';
 import { jobFinished } from './jobs.ts';
 import { currentLearner, type Learner } from './learner.ts';
-import { addText, fillText, getPage } from './reading/store.ts';
+import { addText, deleteText, fillText, getPage } from './reading/store.ts';
 import { ensureGlosses, findMeaning, glossJob, lookUp } from './reading/writer.ts';
 import { answers, users, words } from './schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
@@ -34,7 +34,8 @@ async function tap(learner: Learner, body: string, text: string) {
 	return lookUp(learner, await open(learner, body), { start: body.indexOf(text), text });
 }
 async function save(learner: Learner, word: { term: string; meaning?: string; context?: string }) {
-	const [added] = await addWords(learner, [{ ...word, draft: true }]);
+	const textId = word.context && (await open(learner, word.context)).textId;
+	const [added] = await addWords(learner, [{ ...word, textId: textId || undefined, draft: true }]);
 	startCompletion(learner.courseId);
 	await jobFinished(completionJob(learner.courseId));
 	expect(await listDrafts(learner.courseId, 1)).toEqual([]);
@@ -89,7 +90,8 @@ it('lets nobody find out what others have asked', async () => {
 it('never counts on a word again that was something else once', async () => {
 	const gloss = { start: 0, text: 'carta', base: 'la carta', meaning: 'list', note: '' };
 	const learn = async (word: string, answers: object[]) => {
-		for (const answer of answers) await learnMeaning(sam, word, { ...gloss, text: word, ...answer });
+		const page = await open(sam, 'Una carta.');
+		for (const answer of answers) await learnMeaning(sam, page, word, { ...gloss, text: word, ...answer });
 		return findMeaning(sam, await open(sam, `Una ${word}.`), { start: 4, text: word });
 	};
 	const usual = { isUsual: true as const };
@@ -200,6 +202,30 @@ it('asks about a word with several meanings for each sentence and each person', 
 	await save(sam, { term: 'banco', context: 'El banco abre a las nueve.' });
 	await save(eva, { term: 'banco', context: 'El banco abre a las nueve.' });
 	expect(calls).toHaveLength(3);
+});
+
+it('forgets everything that was found in a text when it is deleted', async () => {
+	const body = 'El gato mira. Ana se dio cuenta de que no había nadie.';
+	const page = await open(sam, body);
+	const { textId } = page;
+	await lookUp(sam, page, { start: 3, text: 'gato' });
+	ensureGlosses(sam, 'Un texto', page);
+	await jobFinished(glossJob(page.id));
+	const found = { term: 'el gato', context: 'El gato mira.', textId, draft: true };
+	const [added] = await addWords(sam, [found]);
+	startCompletion(sam.courseId);
+	await jobFinished(completionJob(sam.courseId));
+	const kept = (await db.select().from(answers)).map(({ textId }) => textId);
+	expect(kept.length).toBeGreaterThan(5);
+	expect(new Set(kept)).toEqual(new Set([textId]));
+	await deleteText(sam.courseId, textId);
+	expect(await db.$count(answers)).toBe(0);
+	// What they have saved is theirs. It does not bring the sentence back.
+	await db.update(words).set({ draft: true, context: found.context }).where(eq(words.id, added!.id!));
+	startCompletion(sam.courseId);
+	await jobFinished(completionJob(sam.courseId));
+	expect((await db.select().from(words))[0]).toMatchObject({ draft: false, term: 'el gato' });
+	expect(await db.$count(answers)).toBe(0);
 });
 
 it('does not take an entry with another meaning than the one somebody has found', async () => {

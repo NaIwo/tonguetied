@@ -1,4 +1,4 @@
-import { access, mkdtemp, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -71,14 +71,18 @@ it('signs out, also when Claude Code does not do it', async () => {
 	await startLogin();
 	await finish('good#code');
 	const credentials = join(process.env.CLAUDE_CONFIG_DIR ?? '', '.credentials.json');
+	const others = ['.claude.json', 'backups'].map((name) => join(process.env.CLAUDE_CONFIG_DIR ?? '', name));
 	await writeFile(credentials, '{}');
+	await writeFile(others[0]!, '{}');
+	await mkdir(others[1]!);
+	await writeFile(join(others[1]!, '.claude.json.backup.1'), '{}');
 	await startLogin();
 	const installed = process.env.CLAUDE_BIN;
 	process.env.CLAUDE_BIN = '/nowhere/claude';
 	await signOut();
 	process.env.CLAUDE_BIN = installed;
 	expect(getAttempt()).toBeNull();
-	await expect(access(credentials)).rejects.toThrow();
+	for (const file of [credentials, ...others]) await expect(access(file)).rejects.toThrow();
 	await signOut();
 	expect((await getConnection()).state).toBe('signed-out');
 });

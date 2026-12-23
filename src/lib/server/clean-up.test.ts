@@ -3,13 +3,16 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { askClaude } from './claude.ts';
 import { cleanUp } from './clean-up.ts';
 import { closeDb, db, migrate } from './db.ts';
 import { canDeleteAccount, deleteAccount, deleteLanguage, deleteLesson } from './delete.ts';
+import { currentJob } from './jobs.ts';
 import { currentLearner } from './learner.ts';
 import { cards, courses, imports, lessons, messages, mistakes, reviews, users, words } from './schema.ts';
-import { createUser, getSettings, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
+import { lessonJob, sendMessage } from './teacher/teacher.ts';
+import { createUser, getSettings, setLearningLanguage, setLevel, setModels, setNativeLanguage } from './users.ts';
 import { addWords, findWord } from './words/store.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -94,8 +97,12 @@ it('lets go of what nobody can use any more', async () => {
 		...{ courseId, name: 'deck.apkg', createdAt: new Date(Date.now() - 6 * DAY) },
 		...{ summary: {} as never, content: {} as never }
 	});
+	await addLesson(courseId, SESSIONS[0]!);
+	await addLesson(courseId, SESSIONS[1]!);
 	keepSession(SESSIONS[0]!, 31);
 	keepSession(SESSIONS[1]!, 29);
+	// No lesson goes on with it.
+	keepSession(SESSIONS[2]!, 1);
 	writeFileSync(join(folder, 'settings.jsonl'), '');
 	utimesSync(join(folder, 'settings.jsonl'), 0, 0);
 
@@ -169,4 +176,55 @@ it('deletes an account with everything in it, and the first one only when it is 
 	expect(await db.$count(users)).toBe(0);
 	expect(existsSync(credentials)).toBe(false);
 	expect(sessionsLeft()).toEqual([]);
+});
+
+/** Has the teacher write for a minute in a lesson, with a session of its own already kept. */
+async function writeSlowly({ userId, courseId }: { userId: string; courseId: string }) {
+	await setModels(userId, 'slow', 'sonnet');
+	const [lesson] = await db.insert(lessons).values({ courseId }).returning();
+	await sendMessage(lesson!.id, 'Hola');
+	await vi.waitFor(() => expect(sessionsLeft().length).toBeGreaterThan(0), 10_000);
+	return lesson!.id;
+}
+
+it('ends what the teacher is writing when the lesson is deleted, and nothing else', async () => {
+	const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const sam = await newLearner('Sam');
+	const lesson = await writeSlowly(sam);
+	const [theirs] = sessionsLeft();
+	const other = await writeSlowly(await newLearner('Eva'));
+	await vi.waitFor(() => expect(sessionsLeft()).toHaveLength(2), 10_000);
+	await deleteLesson(lesson);
+	expect(currentJob(lessonJob(lesson))).toBeNull();
+	expect(sessionsLeft()).toHaveLength(1);
+	expect(sessionsLeft()).not.toContain(theirs);
+	expect(currentJob(lessonJob(other))).not.toBeNull();
+	// Nothing begins for it any more, but for them it does.
+	const request = { user: sam.userId, task: 'x', model: 'opus', effort: 'low', system: '', prompt: '' } as const;
+	await expect(askClaude({ ...request, belongsTo: [lesson] })).rejects.toThrow('deleted');
+	expect((await askClaude({ ...request, once: true })).text).toBeTruthy();
+	await deleteLesson(other);
+	said.mockRestore();
+});
+
+it('leaves nothing of an account that is deleted while Claude writes for it, or was about to', async () => {
+	const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const sam = await newLearner('Sam');
+	const lessons = [await writeSlowly(sam), await writeSlowly(sam), await writeSlowly(sam)];
+	expect(await deleteAccount(sam.userId, PASSWORD)).toBe(true);
+	expect(lessons.every((id) => !currentJob(lessonJob(id)))).toBe(true);
+	await new Promise((resolve) => setTimeout(resolve, 300));
+	expect(sessionsLeft()).toEqual([]);
+	said.mockRestore();
+});
+
+it('goes on writing for somebody whose account could not be deleted', async () => {
+	const { userId } = await newLearner('Sam');
+	const remove = vi.spyOn(db, 'delete').mockImplementationOnce(() => {
+		throw new Error('no database');
+	});
+	await expect(deleteAccount(userId, PASSWORD)).rejects.toThrow('no database');
+	remove.mockRestore();
+	const request = { user: userId, task: 'x', model: 'opus', effort: 'low', system: '', prompt: '' } as const;
+	expect((await askClaude({ ...request, once: true })).text).toBeTruthy();
 });

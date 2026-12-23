@@ -90,7 +90,8 @@ export const startWriting = ({
 				const system = easierPrompt(learner, easierLevel(learner, original));
 				const prompt = `[The text]\n# ${original.title}\n\n${await getBody(original.id)}`;
 				const again = { ...ask, system, prompt, onText, timeout: LONG };
-				const { text } = await askOnce(courseId, again, ({ text }) => Boolean(readWritten(text).body));
+				const isGood = ({ text }: { text: string }) => Boolean(readWritten(text).body);
+				const { text } = await askOnce(courseId, again, isGood, { textId: id });
 				return save(id, learner, text, original.sources);
 			}
 			const unit = findUnit(unitId ?? null);
@@ -144,7 +145,8 @@ export const startCopying = (id: string, courseId: string, files: ClaudeFile[], 
 				};
 				const isText = (text: string) =>
 					Boolean(text.trim()) && text.replace(/[^\p{L}]/gu, '') !== NOTHING;
-				const { text } = await askOnce(courseId, request, ({ text }) => isText(text));
+				const isGood = ({ text }: { text: string }) => isText(text);
+				const { text } = await askOnce(courseId, request, isGood, { textId: id });
 				if (!isText(text)) throw new NoTextError();
 				await save(id, learner, text);
 			} catch (error) {
@@ -187,8 +189,8 @@ export const startGlosses = (learner: Learner, title: string, page: TextPage) =>
 				});
 				const glosses = readGlosses(text, body);
 				await addGlosses(page.id, glosses, true);
-				if (glosses.length) await remember([{ question, answer: glosses }]);
-				await rememberPlaces(learner, body, glosses);
+				if (glosses.length) await remember([{ question, answer: glosses, from: page }]);
+				await rememberPlaces(learner, page, glosses);
 			});
 		},
 		explainFailure
@@ -240,8 +242,8 @@ export function lookUp(learner: Learner, page: TextPage, word: Passage): Promise
 		if (!gloss) return null;
 		const { isUsual: _, start, ...found } = gloss;
 		const placed: Placed = { ...found, offset: start - word.start };
-		await remember([{ question: here, answer: placed }]);
-		await learnMeaning(learner, word.text, gloss);
+		await remember([{ question: here, answer: placed, from: page }]);
+		await learnMeaning(learner, page, word.text, gloss);
 		return saveGloss(page, { start, ...found });
 	});
 }
@@ -281,7 +283,6 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 				(one) => one.answer && one.start === start && one.quote === quote && one.id < id
 			);
 			const web = learner.searchesWeb && kind === 'question';
-			const passage = PASSAGE(page.body, start, quote);
 			const request: ClaudeRequest = {
 				user: learner.userId,
 				task: 'note',
@@ -290,7 +291,7 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 				once: true,
 				system: notePrompt(learner, kind, web),
 				prompt: [
-					passage,
+					PASSAGE(page.body, start, quote),
 					...earlier.map(({ answer }) => `[You have already told them; do not repeat it]\n${answer}`),
 					question && `[The question]\n${question}`
 				]
@@ -301,8 +302,7 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 				onText: (text) => report({ id, text })
 			};
 			const isGood = ({ text }: { text: string }) => Boolean(text.trim());
-			const asked = `${passage}\n\n${question}`;
-			const { text, sources } = await askOnce(learner.courseId, request, isGood, asked);
+			const { text, sources } = await askOnce(learner.courseId, request, isGood, { textId });
 			if (!text.trim()) throw new ClaudeError('failed', 'The answer was empty');
 			await db.update(notes).set({ answer: text.trim(), sources }).where(eq(notes.id, id));
 		},

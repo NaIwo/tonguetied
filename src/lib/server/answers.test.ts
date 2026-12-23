@@ -4,7 +4,7 @@ import { askOnce, inTurn, recall, remember, tidyAnswers, type Question } from '.
 import { trackUsage } from './claude.ts';
 import { closeDb, db, migrate } from './db.ts';
 import { currentLearner } from './learner.ts';
-import { answers, courses, users } from './schema.ts';
+import { answers, courses, lessons, texts, users } from './schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -100,11 +100,39 @@ it('keeps what was looked up on the web for a week, with its sources', async () 
 	expect(await db.$count(answers, sql`${answers.expiresAt} is null`)).toBe(1);
 });
 
-it('asks once although something else in the prompt has changed', async () => {
-	const request = { user: sam, task: 'note', model: 'opus', effort: 'low', system: 'Teach.' } as const;
-	for (const prompt of ['Why?', 'Told before.\n\nWhy?'])
-		await askOnce(sam, { ...request, prompt }, () => true, 'Why?');
-	expect(calls).toBe(1);
+it('does not keep what was looked up in vain for good either', async () => {
+	const { sources } = await ask(sam, { web: true, prompt: 'Who won? [search in vain]' });
+	expect(sources).toEqual([]);
+	expect(await db.$count(answers, sql`${answers.expiresAt} is null`)).toBe(0);
+});
+
+it('drops an answer with the text or the lesson it has something of', async () => {
+	const [text, other] = await db
+		.insert(texts)
+		.values([{ courseId: sam }, { courseId: sam }])
+		.returning();
+	const [lesson] = await db.insert(lessons).values({ courseId: sam }).returning();
+	const about = (name: string) => ({ question: { about: [name], courseId: sam }, answer: name });
+	const left = async () => (await db.select().from(answers)).map(({ answer }) => answer).sort();
+	await remember([
+		{ ...about('text'), from: { textId: text!.id } },
+		{ ...about('both'), from: { textId: text!.id } },
+		{ ...about('lesson'), from: { lessonId: lesson!.id } },
+		about('word')
+	]);
+	// It is as new as the last time it was found.
+	await remember([{ ...about('both'), from: { textId: other!.id } }]);
+	await db.delete(texts).where(eq(texts.id, text!.id));
+	expect(await left()).toEqual(['both', 'lesson', 'word']);
+	await db.delete(lessons).where(eq(lessons.id, lesson!.id));
+	await db.delete(texts).where(eq(texts.id, other!.id));
+	expect(await left()).toEqual(['word']);
+	// It was deleted while the answer was being written.
+	const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+	await remember([{ ...about('late'), from: { textId: text!.id } }]);
+	expect(said).toHaveBeenCalled();
+	said.mockRestore();
+	expect(await left()).toEqual(['word']);
 });
 
 it('lets others wait for any of their questions, and go on after a failure', async () => {

@@ -81,7 +81,8 @@ export async function signOut() {
 	cancelLogin();
 	const child = startClaude(['auth', 'logout']);
 	child.stdin.end();
-	child.stdout.resume();
+	let output = '';
+	child.stdout.on('data', (chunk) => (output = (output + chunk).slice(-OUTPUT_MAX)));
 	child.stderr.resume();
 	const timer = setTimeout(() => child.kill('SIGKILL'), ADDRESS_WAIT);
 	const code = await new Promise<number | null>((resolve) => {
@@ -90,8 +91,11 @@ export async function signOut() {
 	});
 	clearTimeout(timer);
 	if (code !== 0) console.error(`Claude sign-out: exit ${code}`);
-	// It is gone already, unless Claude Code could not do it.
-	await rm(join(folder, '.credentials.json'), { force: true });
+	else if (/didn.t confirm/i.test(output))
+		console.error('Claude sign-out: not confirmed. End it at https://claude.ai/settings/claude-code');
+	// The first is gone already, unless Claude Code could not do it. The others say whose it was.
+	for (const name of ['.credentials.json', '.claude.json', 'backups'])
+		await rm(join(folder, name), { recursive: true, force: true });
 	await deleteSessions(() => true);
 	forgetRefusal();
 	forgetConnection();

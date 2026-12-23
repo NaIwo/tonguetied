@@ -326,7 +326,9 @@ export async function judgeAnswer(learner: Learner, round: Round, number: number
 		}`,
 		schema: VERDICT_SCHEMA
 	};
-	const { data } = await askOnce(learner.courseId, request, () => true);
+	// Recordings can be deleted, and with them whatever is about them.
+	const asking = round.clipId ? askClaude(request) : askOnce(learner.courseId, request, () => true);
+	const { data } = await asking;
 	const { why, isRight } = data as { why: string; isRight: boolean };
 	const verdict = { isRight, why: why.trim().slice(0, WHY_MAX).toWellFormed() };
 	await settleDispute(round, number, verdict);

@@ -108,12 +108,13 @@ it('takes their word for it, for them alone', async () => {
 	expect(await findHardWord(sam.courseId, 'perro')).toBeNull();
 });
 
-it('explains a sound once in a course', async () => {
+it('explains a word once in a course', async () => {
 	const sounds = [{ at: 2, expected: 'r', heard: 'ɾ', sure: true }];
 	const tip = await tipFor(sam, { word: 'perro', sounds });
 	expect(tip).toContain('perro');
-	// Another word, the same sound.
-	expect(await tipFor(sam, { word: 'carro', sounds })).toBe(tip);
+	expect(await tipFor(sam, { word: 'perro', sounds })).toBe(tip);
+	// It names the word, and what to do can depend on where the sound is in it.
+	expect(await tipFor(sam, { word: 'carro', sounds })).toContain('carro');
 	expect(await tipFor(sam, { word: 'carro', sounds: [] })).toContain('carro');
 	// What others have asked stays with them.
 	expect(await tipFor(await newLearner('Ida'), { word: 'carro', sounds })).toContain('carro');

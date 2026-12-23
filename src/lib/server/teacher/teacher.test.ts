@@ -464,7 +464,12 @@ it('answers questions on the side without the lesson knowing', async () => {
 		return (await listAsides(lesson)).at(-1)!;
 	};
 	expect(await ask('why?')).toMatchObject({ answer: 'Because **casa** is feminine.', quote: 'Hola' });
+	expect(await ask('[debug] and now?')).toMatchObject({ answer: expect.stringContaining('[Asked before]\nwhy?') });
+	await ask('who?');
 	const { answer } = await ask('[debug] and now?');
+	// It is another question after another one.
+	expect(answer).toContain('[Asked before]\nwho?');
+	for (const { id } of (await listAsides(lesson)).slice(2)) await removeAside(lesson, id);
 	for (const part of ['the time, please', '[Marked]\nHola', '[Asked before]\nwhy?', 'casa'])
 		expect(answer).toContain(part);
 
