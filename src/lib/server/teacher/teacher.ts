@@ -1,6 +1,7 @@
 // The teacher: opens lessons, replies in them and reviews them afterwards.
 // Everything here runs as a job; pages show its progress and read the result from the database.
-import { askClaude, ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
+import { once } from 'node:events';
+import { askClaude, ClaudeError, explainFailure, prepareClaude, type Unasked } from '../claude.ts';
 import { currentJob, hasJustFailed, jobFinished, lastFailure, onlyOnce, startJob } from '../jobs.ts';
 import {
 	describeLearner,
@@ -27,12 +28,14 @@ import {
 } from '../path.ts';
 import { claudeLimit } from '../limits.ts';
 import { describeError } from '../log.ts';
+import { Memory } from '../memory.ts';
 import type { Opening } from '../schema.ts';
 import { getCorrectionSettings, type CorrectionSettings } from '../users.ts';
 import {
 	addLearnerMessage,
 	addTeacherMessage,
 	createLesson,
+	cutLastReply,
 	getLesson,
 	getOpening,
 	lastAnswerAt,
@@ -48,7 +51,7 @@ import {
 	type Noted
 } from './lessons.ts';
 import { takesTones } from '../voice/natural.ts';
-import { notesFor, openingPrompt, reviewPrompt, teacherPrompt, toneNote } from './prompts.ts';
+import { cutOffNote, notesFor, openingPrompt, reviewPrompt, teacherPrompt, toneNote } from './prompts.ts';
 import { isWhole, parseReply, type Reply, type ReplySoFar } from './reply.ts';
 import { saidThemselves } from './shown.ts';
 import { describeTopic, transcript, type Topic } from './topics.ts';
@@ -65,8 +68,10 @@ export type Said = {
 	isAloud: true;
 	/** Which recording they have said it in. */
 	takeId?: string;
-	/** What else is to be done with it while the teacher answers. */
-	alongside?: ((messageId: string) => Promise<void>) | undefined;
+	/** What they have heard of the last reply, if they have cut in. */
+	heard?: string | null;
+	/** What else is to be done with it once it is answered. */
+	afterwards?: ((messageId: string) => Promise<void>) | undefined;
 };
 
 /**
@@ -76,9 +81,11 @@ export type Said = {
 export async function sendMessage(lessonId: string, text: string, said?: Said) {
 	const saved = Promise.withResolvers<string>();
 	const before = async () => {
+		const { heard = null, afterwards } = said ?? {};
+		const isCut = heard !== null && (await cutLastReply(lessonId, heard));
 		saved.resolve(addLearnerMessage(lessonId, text, said?.takeId));
 		const id = await saved.promise;
-		return { alongside: said?.alongside?.(id) };
+		return { heard: isCut ? heard : null, afterwards: afterwards && (() => afterwards(id)) };
 	};
 	const started = startReply(lessonId, { before, isAloud: said?.isAloud });
 	if (started) await saved.promise;
@@ -121,18 +128,17 @@ export const startLesson = (courseId: string, text: string, said?: Said) =>
 export async function putRight(
 	lessonId: string,
 	messageId: string,
-	text: string
+	text: string,
+	afterwards?: () => Promise<void>
 ): Promise<'done' | 'old' | 'busy'> {
 	const replaced = Promise.withResolvers<boolean>();
-	const replace = async () => {
-		const last = lastSaid(await getLesson(lessonId), await listMessages(lessonId));
-		if (last?.id !== messageId) return false;
-		await replaceMessage(lessonId, messageId, text);
-		return true;
-	};
 	const before = async () => {
-		replaced.resolve(replace());
-		return (await replaced.promise) ? {} : 'nothing';
+		const lesson = await getLesson(lessonId);
+		const last = lastSaid(lesson, await listMessages(lessonId));
+		const isLast = last?.id === messageId;
+		if (isLast) await replaceMessage(lessonId, messageId, text);
+		replaced.resolve(isLast);
+		return isLast ? { goesBackIn: lesson.claudeSession, afterwards } : 'nothing';
 	};
 	if (!startReply(lessonId, { before })) return 'busy';
 	return (await replaced.promise) ? 'done' : 'old';
@@ -152,7 +158,10 @@ export async function listOpenLessons(courseId: string) {
 export async function beginLesson(learner: Learner, unit: Unit | null, isAloud = false) {
 	const { courseId, userId } = learner;
 	const open = unit && (await listOpenLessons(courseId)).find((lesson) => lesson.unit === unit.id);
-	if (open) return open.id;
+	if (open) {
+		if (isAloud) await getReady(open.id);
+		return open.id;
+	}
 	// The greeting is about the current unit. The button may be from a page that was left open.
 	const isGreeted = !unit || (await isStillOn(learner, unit));
 	const { id } = await createLesson(courseId, unit?.id ?? null, isGreeted);
@@ -169,8 +178,10 @@ export async function talkAbout({ courseId, userId }: Learner, topic: Topic) {
 
 /** Has the teacher speak first, if there is no greeting. */
 async function begin(lessonId: string, userId: string, isAloud: boolean) {
+	const isGreeted = (await listMessages(lessonId)).length > 0;
+	if (isGreeted && isAloud) await getReady(lessonId);
 	// Over the limit, the page of the lesson offers to try again.
-	if (!(await listMessages(lessonId)).length && claudeLimit.hit(userId)) startReply(lessonId, { isAloud });
+	if (!isGreeted && claudeLimit.hit(userId)) startReply(lessonId, { isAloud });
 }
 
 /** What the lesson is for, if it is for a unit of the path. */
@@ -194,96 +205,170 @@ const note = ({ small, ...correction }: Reply['corrections'][number], inWriting:
 /** The teacher is done before whatever takes longer than this. */
 const PATIENCE = 5000;
 
+type Begun = {
+	/** The session in which something was said that has changed, so that it goes back to before that. */
+	goesBackIn?: string | null;
+	/** What they have heard of the last reply. */
+	heard?: string | null;
+	/** Belongs to it, and gets a moment to end once the reply is there. */
+	afterwards?: (() => Promise<void>) | undefined;
+};
 type Answering = {
-	/**
-	 * May start something that belongs to it, which gets a moment to end when the reply is there, or find
-	 * that there is nothing to answer.
-	 */
-	before?: () => Promise<{ alongside?: Promise<void> | undefined } | 'nothing'>;
+	/** May also find that there is nothing to answer. */
+	before?: () => Promise<Begun | 'nothing'>;
 	/** The reply is read out. So it is anyway if they have said what it answers. */
 	isAloud?: boolean | undefined;
 };
 
+/** The replies that are being written, by their lessons, and whether they are there already. */
+const answering = new Map<string, { stop: AbortController; saved: PromiseWithResolvers<void> }>();
+
+/** Ends the reply that is being written, for somebody who was not done yet. Nobody gets to know of it. */
+export async function takeBack(lessonId: string) {
+	answering.get(lessonId)?.stop.abort();
+	await jobFinished(lessonJob(lessonId));
+}
+
+/** Waits until the reply is there, but not for what belongs to it. False if it takes too long. */
+export async function letFinish(lessonId: string, patience = 10_000) {
+	const late = new Promise((resolve) => setTimeout(resolve, patience, 'late').unref());
+	const reply = answering.get(lessonId);
+	if (reply && (await Promise.race([reply.saved.promise, late])) !== 'late') await takeBack(lessonId);
+	return !currentJob(lessonJob(lessonId));
+}
+
+/** Where in its session a reply is, by its id, for as long as somebody may want to go back there. */
+const places = new Memory<{ session: string; at: string }>();
+const KEPT = 60 * 60_000;
+
+/** What Claude is asked in a lesson, whatever they say next. */
+async function requestFor(learner: Learner, lesson: Lesson, topic: string): Promise<Unasked> {
+	return {
+		user: learner.userId,
+		belongsTo: [lesson.courseId, lesson.id],
+		task: 'lesson',
+		model: learner.teacherModel,
+		effort: 'low',
+		system: teacherPrompt(learner, await describeLearner(learner), {
+			goal: await describeGoal(learner, lesson),
+			topic
+		}),
+		session: lesson.claudeSession,
+		web: learner.searchesWeb
+	};
+}
+
+/** Whoever talks waits for every second, so Claude begins before it knows what they say. */
+export async function getReady(lessonId: string) {
+	const lesson = await getLesson(lessonId);
+	const learner = await learnerOfCourse(lesson.courseId);
+	const topic = lesson.topic ? await describeTopic(learner, lesson.topic) : '';
+	prepareClaude(await requestFor(learner, lesson, topic));
+}
+
 /** Answers whatever the learner has written since the teacher's last message, or begins. */
-export const startReply = (lessonId: string, { before, isAloud = false }: Answering = {}) =>
-	startJob<ReplySoFar>(
+export function startReply(lessonId: string, how: Answering = {}) {
+	const current = { stop: new AbortController(), saved: Promise.withResolvers<void>() };
+	const { signal } = current.stop;
+	const started = startJob<ReplySoFar>(
 		lessonJob(lessonId),
 		'reply',
 		async (report) => {
-			const begun = (await before?.()) ?? {};
-			if (begun === 'nothing') return;
-			const { alongside } = begun;
-			alongside?.catch((error) => console.error(describeError(error)));
-			const lesson = await getLesson(lessonId);
-			const learner = await learnerOfCourse(lesson.courseId);
-			const { correctsInWriting, correctsAloud } = await getCorrectionSettings(learner.userId);
-			const conversation = await listMessages(lessonId);
-			const answeredUpTo = conversation.findLastIndex(({ author }) => author === 'teacher') + 1;
-			const earlier = conversation.slice(0, answeredUpTo);
-			const unanswered = conversation.slice(answeredUpTo);
-
-			const isSaid = Boolean(unanswered.at(-1)?.takeId);
-			const said = unanswered.map(({ text }) => text).join('\n\n');
-			const topic = lesson.topic ? await describeTopic(learner, lesson.topic) : '';
-			const isSpoken = isAloud || isSaid;
-			// Before they have said anything, there is nothing to correct.
-			const inWriting = said ? correctsInWriting : 'all';
-			const notes = notesFor(learner, isSpoken, inWriting, correctsAloud, isSaid);
-			const tones = isSaid && (await takesTones(learner.userId)) && toneNote(learner);
-			const news = [notes, tones, said || (topic ? BEGIN_ABOUT : BEGIN)].filter(Boolean).join('\n\n');
-			const read = (written: string, finished?: boolean) => {
-				const { corrections, ...reply } = parseReply(written, finished);
-				return { ...reply, corrections: corrections.map((one) => note(one, correctsInWriting)) };
-			};
-			const show = (written: string): ReplySoFar => {
-				const { corrections, ...reply } = read(written);
-				return {
-					...{ ...reply, isWhole: isWhole(written) },
-					corrections: corrections.filter(({ isHeld }) => !isHeld)
-				};
-			};
-			const request: ClaudeRequest = {
-				user: learner.userId,
-				belongsTo: [lesson.courseId, lessonId],
-				task: 'lesson',
-				model: learner.teacherModel,
-				effort: 'low',
-				system: teacherPrompt(learner, await describeLearner(learner), {
-					goal: await describeGoal(learner, lesson),
-					topic
-				}),
-				prompt: news,
-				session: lesson.claudeSession,
-				web: learner.searchesWeb,
-				onSearch: () => report({ ...show(''), isSearching: true }),
-				onText: (text) => report(show(text))
-			};
-			// Used when there is no session to resume: in the first reply, or when it is gone.
-			const fromScratch = {
-				...request,
-				session: null,
-				prompt: earlier.length
-					? `[The lesson so far]\n\n${transcript(earlier)}\n\n[The learner now writes]\n\n${news}`
-					: news
-			};
-			const answer = await askClaude(lesson.claudeSession ? request : fromScratch).catch((error) => {
-				if (error instanceof ClaudeError && error.failure === 'unknown-session')
-					return askClaude(fromScratch);
-				throw error;
-			});
-
-			const reply = read(answer.text, true);
-			if (!reply.text) throw new ClaudeError('failed', 'The teacher wrote an empty reply');
-			// A session keeps its instructions, so one with outdated settings is not resumed.
-			const session = (await isCurrent(learner)) ? answer.session : null;
-			await addTeacherMessage(lesson, { ...reply, session, sources: answer.sources }, unanswered);
-			await Promise.race([
-				alongside?.catch(() => {}),
-				new Promise((resolve) => setTimeout(resolve, PATIENCE).unref())
-			]);
+			try {
+				await answer(lessonId, how, report, signal, current.saved.resolve);
+			} catch (error) {
+				if (!signal.aborted) throw error;
+			} finally {
+				answering.delete(lessonId);
+				current.saved.resolve();
+			}
 		},
 		explainFailure
 	);
+	if (started) answering.set(lessonId, current);
+	return started;
+}
+
+async function answer(
+	lessonId: string,
+	{ before, isAloud = false }: Answering,
+	report: (progress: ReplySoFar) => void,
+	signal: AbortSignal,
+	onsaved: () => void
+) {
+	const begun = (await before?.()) ?? {};
+	if (begun === 'nothing') return;
+	const lesson = await getLesson(lessonId);
+	const learner = await learnerOfCourse(lesson.courseId);
+	const { correctsInWriting, correctsAloud } = await getCorrectionSettings(learner.userId);
+	const conversation = await listMessages(lessonId);
+	const answeredUpTo = conversation.findLastIndex(({ author }) => author === 'teacher') + 1;
+	const earlier = conversation.slice(0, answeredUpTo);
+	const unanswered = conversation.slice(answeredUpTo);
+
+	const isSaid = Boolean(unanswered.at(-1)?.takeId);
+	const said = unanswered.map(({ text }) => text).join('\n\n');
+	const topic = lesson.topic ? await describeTopic(learner, lesson.topic) : '';
+	const isSpoken = isAloud || isSaid;
+	// Before they have said anything, there is nothing to correct.
+	const inWriting = said ? correctsInWriting : 'all';
+	const notes = notesFor(learner, isSpoken, inWriting, correctsAloud, isSaid);
+	const tones = isSaid && (await takesTones(learner.userId)) && toneNote(learner);
+	const cut = typeof begun.heard === 'string' && cutOffNote(begun.heard);
+	const news = [notes, tones, cut, said || (topic ? BEGIN_ABOUT : BEGIN)].filter(Boolean).join('\n\n');
+	const read = (written: string, finished?: boolean) => {
+		const { corrections, ...reply } = parseReply(written, finished);
+		return { ...reply, corrections: corrections.map((one) => note(one, correctsInWriting)) };
+	};
+	const show = (written: string): ReplySoFar => {
+		const { corrections, ...reply } = read(written);
+		return {
+			...{ ...reply, isWhole: isWhole(written) },
+			corrections: corrections.filter(({ isHeld }) => !isHeld)
+		};
+	};
+	const place = begun.goesBackIn ? places.get(earlier.at(-1)?.id ?? '') : undefined;
+	const isBack = place && place.session === begun.goesBackIn;
+	const request = {
+		...(await requestFor(learner, lesson, topic)),
+		...(isBack && { session: place.session, resumeAt: place.at }),
+		prompt: news,
+		signal,
+		onSearch: () => report({ ...show(''), isSearching: true }),
+		onText: (text: string) => report(show(text))
+	};
+	// Used when there is no session to resume: in the first reply, or when it is gone.
+	const fromScratch = {
+		...request,
+		session: null,
+		resumeAt: undefined,
+		prompt: earlier.length
+			? `[The lesson so far]\n\n${transcript(earlier)}\n\n[The learner now writes]\n\n${news}`
+			: news
+	};
+	const outcome = await askClaude(request.session ? request : fromScratch).catch((error) => {
+		if (error instanceof ClaudeError && error.failure === 'unknown-session')
+			return askClaude(fromScratch);
+		throw error;
+	});
+
+	const written = read(outcome.text, true);
+	if (!written.text) throw new ClaudeError('failed', 'The teacher wrote an empty reply');
+	// A session keeps its instructions, so one with outdated settings is not resumed.
+	const session = (await isCurrent(learner)) ? outcome.session : null;
+	if (signal.aborted) return;
+	const id = await addTeacherMessage(lesson, { ...written, session, sources: outcome.sources }, unanswered);
+	onsaved();
+	if (session) places.set(id, { session, at: outcome.at }, KEPT);
+	if (isSpoken) getReady(lessonId).catch((error) => console.error(describeError(error)));
+	const afterwards = begun.afterwards?.().catch((error) => console.error(describeError(error)));
+	if (signal.aborted) return;
+	await Promise.race([
+		afterwards,
+		once(signal, 'abort'),
+		new Promise((resolve) => setTimeout(resolve, PATIENCE).unref())
+	]);
+}
 
 const object = (properties: Record<string, object>) => ({
 	type: 'object',

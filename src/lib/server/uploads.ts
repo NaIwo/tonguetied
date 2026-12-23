@@ -99,9 +99,9 @@ export async function takeUpload<T>(
 	userId: string,
 	request: Request,
 	work: (request: Request) => Promise<T>,
-	patience = PATIENCE
+	{ patience = PATIENCE, atOnce = 1 } = {}
 ): Promise<T | null> {
-	const release = holdFiles(userId, Number(request.headers.get('content-length')) || 0);
+	const release = holdFiles(userId, Number(request.headers.get('content-length')) || 0, atOnce);
 	if (!release) return null;
 	try {
 		return await work(impatient(request, patience));

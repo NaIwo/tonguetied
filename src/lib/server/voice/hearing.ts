@@ -29,15 +29,15 @@ const SENTENCES: Partial<Record<ElevenLabsError['failure'], string>> = {
 	busy: 'ElevenLabs is busy.'
 };
 
-/** What was said in a recording, by the names of the person and the recording. */
+/** What was said in a recording, by the names of the person and the recording, and how much of it it is. */
 const written = new Memory<Promise<string>>();
 
 /** Throws a NotHeard if there is nothing to read. */
 export async function writeDown(
 	userId: string,
-	said: { takeId: string; language: string; recording: Recorded }
+	said: { takeId: string; part?: number; language: string; recording: Recorded }
 ): Promise<string> {
-	const name = `${userId}:${said.takeId}`;
+	const name = `${userId}:${said.takeId}:${said.part ?? 1}`;
 	let text = written.get(name);
 	if (!text) {
 		text = pay(userId, said);

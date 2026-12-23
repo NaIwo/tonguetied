@@ -3,36 +3,47 @@
 import type { Take } from './recorder.ts';
 import { player } from './voice.svelte.ts';
 
-/** What the server says to a recording. Sending it again is of no use if it `isFinal`. */
+/** What the server says to a recording. */
 export type Answer =
 	/** The teacher is answering it, unless that is over already. */
-	{ job: { id: string; kind: string } | null } | { problem: string; isFinal?: boolean };
+	| { job: { id: string; kind: string } | null; text: string }
+	/** They are likely to go on, or have said nothing that the teacher would stop for. */
+	| { is: 'open' | 'nothing'; text: string }
+	/** Sending it again is of no use if it `isFinal`. */
+	| { problem: string; isFinal?: boolean };
+
+/** Something said, or a part of it, see `Take` on the server. */
+export type Said = {
+	id: string;
+	lesson: string;
+	take: Take;
+	part?: number;
+	before?: string;
+	/** They may go on. */
+	isOpen?: boolean;
+	heard?: string | null;
+};
 
 const PATIENCE = 90_000;
 
 /** Something said that has not arrived yet. */
 export class Unsent {
-	readonly id = crypto.randomUUID();
-	readonly take: Take;
-	readonly lesson: string;
+	readonly said: Said;
 	isSending = $state(false);
 	/** Why it has not arrived. */
 	problem = $state('');
-	constructor(take: Take, lesson: string) {
-		this.take = take;
-		this.lesson = lesson;
+	constructor(said: Said) {
+		this.said = said;
 	}
 }
-
-/** Whether the microphone opens by itself, in this browser. */
-const HANDS_FREE = 'hands-free';
 
 class Talk {
 	/** Whether they talk in the lesson that is open, or is about to be. */
 	isOn = $state(false);
 	/** Whoever opens the microphone wants to speak at once. Otherwise the teacher does. */
 	first = $state<'teacher' | 'learner'>('teacher');
-	#isHandsFree = $state(false);
+	/** For loud places: they tap when they begin to speak, and when they are done. */
+	isByTap = $state(false);
 	#unsent = $state.raw<Unsent[]>([]);
 
 	/** It has begun, but its lesson may not be there yet. */
@@ -49,38 +60,17 @@ class Talk {
 		this.isOn = true;
 	}
 
-	get isHandsFree() {
-		return this.#isHandsFree;
-	}
-	set isHandsFree(isOn: boolean) {
-		this.#isHandsFree = isOn;
-		try {
-			if (isOn) localStorage.setItem(HANDS_FREE, 'yes');
-			else localStorage.removeItem(HANDS_FREE);
-		} catch {
-			// Then it holds until the page is closed.
-		}
-	}
-	/** Only in a browser. */
-	recall() {
-		try {
-			this.#isHandsFree = localStorage.getItem(HANDS_FREE) === 'yes';
-		} catch {
-			// It is off, as for everybody who has not switched it on.
-		}
-	}
-
 	/** What is to be sent or deleted before anything else can be said in this lesson. */
 	unsentIn(lesson: string) {
-		return this.#unsent.find((one) => one.lesson === lesson) ?? null;
+		return this.#unsent.find(({ said }) => said.lesson === lesson) ?? null;
 	}
 	get hasUnsent() {
 		return this.#unsent.length > 0;
 	}
 
 	/** Keeps something without sending it, and says why. */
-	keep(take: Take, lesson: string, problem = '') {
-		const one = new Unsent(take, lesson);
+	keep(said: Said, problem = '') {
+		const one = new Unsent(said);
 		one.problem = problem;
 		this.#unsent = [...this.#unsent, one];
 		return one;
@@ -94,18 +84,22 @@ class Talk {
 		one.isSending = true;
 		one.problem = '';
 		await when;
-		const answer = await post(one);
+		const answer = await post(one.said);
 		one.isSending = false;
-		if ('job' in answer || answer.isFinal) this.forget(one);
+		if (!('problem' in answer) || answer.isFinal) this.forget(one);
 		else one.problem = answer.problem;
 		return answer;
 	}
 }
 
-async function post({ id, take, lesson }: Unsent): Promise<Answer> {
+export async function post({ id, lesson, take, part = 1, before = '', isOpen, heard }: Said): Promise<Answer> {
 	const body = new FormData();
 	body.set('take', id);
 	body.set('lesson', lesson);
+	body.set('part', String(part));
+	body.set('before', before);
+	if (isOpen) body.set('open', '');
+	if (typeof heard === 'string') body.set('heard', heard);
 	body.set('recording', take.wav, 'take.wav');
 	let response: Response;
 	try {
@@ -115,7 +109,7 @@ async function post({ id, take, lesson }: Unsent): Promise<Answer> {
 	}
 	if (response.redirected) return { problem: 'You are not logged in any more.' };
 	const answer = (await response.json().catch(() => null)) as Answer | { message?: string } | null;
-	if (answer && ('job' in answer || 'problem' in answer)) return answer;
+	if (answer && ('job' in answer || 'is' in answer || 'problem' in answer)) return answer;
 	return { problem: 'That did not work.' };
 }
 

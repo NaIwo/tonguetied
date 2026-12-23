@@ -122,7 +122,7 @@ export function sentencesIn(text: string, language: string) {
 const SOUND = /^(?:sighs|laughs|chuckles|giggles|gasps|groans|clears)\b/;
 
 /** Lines that are only for the eye: tables, quotes, lists and headings. */
-const SHOWN = /^\s*(?:[|>#]|[-*+](?:\s|$)|\d+[.)](?:\s|$))/;
+export const SHOWN = /^\s*(?:[|>#]|[-*+](?:\s|$)|\d+[.)](?:\s|$))/;
 
 /**
  * What a teacher says of a reply: everything in plain sentences, each language with its own accent.
