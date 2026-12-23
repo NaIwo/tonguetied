@@ -272,6 +272,8 @@ export async function ensureIdeas(learner: Learner) {
 			const ideas = (data as { ideas: string[] }).ideas
 				.map((idea) => idea.replace(/\s+/g, ' ').trim())
 				.filter((idea) => idea && idea.length <= IDEA_MAX);
+			// As a failure, or the open page would ask again at once, over and over.
+			if (!ideas.length) throw new ClaudeError('failed', 'There were no ideas');
 			// If not, the page asks again.
 			if (await isStillOn(learner, unit)) await setIdeas(courseId, [...new Set(ideas)].slice(0, IDEAS));
 		},

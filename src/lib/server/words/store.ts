@@ -243,7 +243,8 @@ export const completeWord = ({ courseId, learning }: Course, id: string, draft: 
 		const all: Entry[] = await keysOf(tx, courseId);
 		const found = all.find((entry) => entry.id === id);
 		if (!key.key || !found || !now) return null;
-		const forms = found.key === key.key ? [] : [formOf(found)];
+		// Another word may have been joined with it while it waited.
+		const forms = [...(found.forms ?? []), ...(found.key === key.key ? [] : [formOf(found)])];
 		const same = new WordIndex(all.filter((entry) => entry.id !== id)).find(key);
 		const done = { draft: false, context: '', updatedAt: new Date() };
 		if (same) {
