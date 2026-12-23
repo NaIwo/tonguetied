@@ -19,7 +19,7 @@ import {
 import { currentJob, hasJustFailed, startJob } from '../jobs.ts';
 import { describeLearner, learnerOfCourse, type Learner } from '../learner.ts';
 import { claudeLimit } from '../limits.ts';
-import { describeUnit, isStillOn, pathFor } from '../path.ts';
+import { describeUnit } from '../path.ts';
 import { courses, notes } from '../schema.ts';
 import { readGloss, readGlosses } from './glosses.ts';
 import { cleanText, readWritten, splitTitle } from './layout.ts';
@@ -100,7 +100,11 @@ export const startWriting = ({
 			const { text, sources } = await askClaude({
 				...ask,
 				effort: 'medium',
-				system: writerPrompt(learner, request.length, { hasUnit: Boolean(unit), web }),
+				system: writerPrompt(learner, request.length, {
+					hasUnit: Boolean(unit),
+					hasWish: Boolean(request.about),
+					web
+				}),
 				prompt: [
 					`[About the learner]\n${await describeLearner(learner)}`,
 					unit && `[The unit they are on]\n${describeUnit(unit, learner.learning.code)}`,
@@ -311,8 +315,12 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 
 const IDEAS_SCHEMA = {
 	type: 'object',
-	properties: { ideas: { type: 'array', items: { type: 'string' } } },
-	required: ['ideas'],
+	// Choosing from many takes the place of thinking.
+	properties: {
+		candidates: { type: 'array', items: { type: 'string' } },
+		ideas: { type: 'array', items: { type: 'string' } }
+	},
+	required: ['candidates', 'ideas'],
 	additionalProperties: false
 };
 const IDEAS = 5;
@@ -347,14 +355,14 @@ export async function ensureIdeas(learner: Learner) {
 		key,
 		'ideas',
 		async () => {
-			const { unit, guidance, text: path } = await pathFor(learner);
 			const { data } = await askClaude({
 				...helper(learner),
 				// They are few and short, and the better model has far better ones.
 				model: learner.teacherModel,
+				thinks: false,
 				task: 'text-ideas',
-				system: ideasPrompt(learner, guidance),
-				prompt: [await describeLearner(learner), path].filter(Boolean).join('\n\n'),
+				system: ideasPrompt(learner),
+				prompt: await describeLearner(learner),
 				schema: IDEAS_SCHEMA
 			});
 			const ideas = (data as { ideas: string[] }).ideas
@@ -362,8 +370,7 @@ export async function ensureIdeas(learner: Learner) {
 				.filter((idea) => idea && idea.length <= IDEA_MAX);
 			// As a failure, or the open page would ask again at once, over and over.
 			if (!ideas.length) throw new ClaudeError('failed', 'There were no ideas');
-			// If not, the page asks again.
-			if (await isStillOn(learner, unit)) await setIdeas(courseId, [...new Set(ideas)].slice(0, IDEAS));
+			await setIdeas(courseId, [...new Set(ideas)].slice(0, IDEAS));
 		},
 		explainFailure
 	);

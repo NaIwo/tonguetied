@@ -255,6 +255,13 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	expect(await today()).toMatch(/Go on<\/h2>[^]*El gato/);
 	expect((await browser.post(`${text}?/finish`, {})).html).toContain('One more');
 	expect(await today()).not.toContain('El gato');
+	// An idea helps with the unit too. What they ask for themselves does not.
+	for (const [asked, unit] of [[{ idea: 'A lost key' }, 'first-words'], [{ about: 'Cats' }, '']] as const) {
+		const other = (await browser.post('/reading?/start', asked)).location ?? '';
+		await settles(browser, other, 'El gato');
+		const { html } = await browser.post(`${other}?/finish`, {});
+		expect(html).toMatch(new RegExp(`name="unit" value="${unit}"[^>]*>\\s*<input type="hidden" name="about"`));
+	}
 
 	expect((await act('know', 'first-words')).status).toBe(200);
 	expect(await today()).toContain('About me');

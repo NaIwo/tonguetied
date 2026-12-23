@@ -277,15 +277,15 @@ const KINDS: Record<string, Kind> = {
 		}
 	},
 	ideas: {
-		task: 'Five ideas for something to read, of three to eight words each. A tap on one has it written as a text of 100 to 500 words.',
+		task: 'Five ideas for something to read, of three to seven words each. A tap on one has it written as a text of 100 to 500 words.',
 		times: 2,
 		criteria: [
 			'In the native language at A1 and A2, in the language being learned from B1 on, without mistakes and easy enough to understand.',
-			'One wants to read it: each names something particular, a person in a fix, a strange fact, an odd object. It fails if it could stand in any textbook or if hundreds of such texts exist.',
-			'It makes sense: one can picture the text at once, and nothing is odd only to be odd.',
-			'A true story is about something that is really true.',
-			'With a unit, some of them take place where one needs what it is for, without naming it like a lesson. The learner can follow such a text at their level.',
-			'They differ in subject, form and mood, within a run and between the two.',
+			'A grown-up who could look at anything else on the phone would tap it in their own language: something real, useful, or with something at stake. Not cute, no little mishap, no riddle, nothing that sounds like a lesson or a guidebook.',
+			'One sees at once what it is about.',
+			'What is told as real is really true.',
+			'Nothing shows which unit they are on or how little they know.',
+			'They are five kinds of thing and built in different ways, and the two runs differ.',
 			PRIVATE
 		],
 		async write(learner) {
@@ -348,7 +348,7 @@ const KINDS: Record<string, Kind> = {
 		criteria: [
 			'Faultless, natural language, as an educated native speaker would write it.',
 			'Right for the level: at most one word in thirty is new, sentences as long as this learner can follow.',
-			'It is what they asked for, and with a unit people in it do what the unit is for, several times.',
+			'It is what they asked for and keeps what that promises. If they asked for nothing and are on a unit, people in it do what the unit is for, several times.',
 			'One wants to know how it goes on: concrete, with a point and a good ending, and it makes sense.',
 			'No stock phrases, no moral, no filler, nothing false.',
 			'The title is good and gives nothing away.',
