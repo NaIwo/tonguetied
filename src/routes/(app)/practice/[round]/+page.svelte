@@ -7,6 +7,7 @@
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
+	import Meanwhile from '#lib/components/Meanwhile.svelte';
 	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Phrases from '#lib/components/Phrases.svelte';
@@ -44,12 +45,14 @@
 		!current ? '' : current.isAgain ? 'Again' : `${own.indexOf(current) + 1} of ${total}`
 	);
 	const isLast = $derived(!open && !data.job);
+	let meanwhile = $state<Meanwhile>();
 
 	/** The next one is here already, so there is nothing to load. */
 	async function goOn(event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey) return;
 		event.preventDefault();
 		on = { round: data.id, number: open?.number ?? 0 };
+		meanwhile?.clear();
 		await tick();
 		scrollTo(0, 0);
 		if (!open) document.querySelector<HTMLElement>('main h2')?.focus({ preventScroll: true });
@@ -71,6 +74,7 @@
 >
 	{#snippet actions()}<p class="muted">{place}</p>{/snippet}
 
+	{#key data.id}<Meanwhile waiting={Boolean(data.job) && !current} bind:this={meanwhile} />{/key}
 	{#if current}
 		<Exercise
 			exercise={current}

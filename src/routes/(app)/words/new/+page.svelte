@@ -3,6 +3,7 @@
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
+	import Meanwhile from '#lib/components/Meanwhile.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Segments from '#lib/components/Segments.svelte';
 	import type { WordsSoFar } from '#lib/server/words/writer.ts';
@@ -40,6 +41,7 @@
 	title={data.proposal?.topic || live?.topic || 'New words'}
 	back={{ href: '/words', name: 'Words' }}
 >
+	<Meanwhile waiting={Boolean(data.job) && !live?.words.length} />
 	{#if data.job}
 		<p class="muted" role="status">
 			{live?.words.length ? `${live.words.length} of ${live.count}` : 'Choosing words…'}

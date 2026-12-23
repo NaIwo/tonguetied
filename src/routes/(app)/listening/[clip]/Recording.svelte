@@ -10,6 +10,7 @@
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
+	import Meanwhile from '#lib/components/Meanwhile.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
@@ -264,6 +265,7 @@
 					{clip.situation || data.about}
 				</p>
 			{/if}
+			<Meanwhile waiting={Boolean(data.writing) && !lines.length} />
 			{#if data.writing || !data.exercises.length}
 				{#if names.length}
 					<ul class="people" aria-hidden="true">
