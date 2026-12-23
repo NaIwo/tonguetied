@@ -1,6 +1,8 @@
 /** Lines on a field of 24 by 24. */
 export const ICONS = {
 	home: 'M4 11.5 12 4l8 7.5M6 10v9h4.5v-5h3v5H18v-9',
+	path: 'M5 19.5h10.5a3.75 3.75 0 0 0 0-7.5h-7a3.75 3.75 0 0 1 0-7.5H19',
+	progress: 'M5.5 19.5V14M12 19.5v-15m6.5 15V10',
 	lessons: 'M12 4a8 7.5 0 0 1 0 15H4v-7.5A8 7.5 0 0 1 12 4Zm-3.5 6h7m-7 3.5h4.5',
 	practice: 'm4.5 19.5 1-4.5L16 4.5 19.5 8 9 18.5l-4.5 1ZM13.5 7l3.5 3.5',
 	listening:
@@ -13,6 +15,7 @@ export const ICONS = {
 	more: 'M5.5 12h.01M12 12h.01M18.5 12h.01',
 	plus: 'M12 5v14M5 12h14',
 	check: 'm5 13 4.5 4.5L19 7',
+	skip: 'M7 12h10',
 	close: 'M6 6l12 12M18 6 6 18',
 	send: 'M12 19V5m-6 6 6-6 6 6',
 	search: 'M10.5 4.5a6 6 0 1 1 0 12 6 6 0 0 1 0-12ZM15 15l5 5',

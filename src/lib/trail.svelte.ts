@@ -4,8 +4,7 @@ import { MODES } from './modes.ts';
 
 type Back = { href: string; name: string };
 
-const placeAt = (path: string) =>
-	path === '/path' ? 'Path' : MODES.find(({ href }) => href === path)?.name;
+const placeAt = (path: string) => MODES.find(({ href }) => href === path)?.name;
 /** Words and settings are looked at on the way, wherever that is. */
 const isAside = (path: string) => /^\/(words\/[\da-f]+-[\da-f-]+|settings\/[a-z]+)$/.test(path);
 

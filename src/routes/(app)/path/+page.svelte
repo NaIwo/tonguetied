@@ -1,30 +1,79 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import CanDos from '#lib/components/CanDos.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
-	import UnitWay from '#lib/components/UnitWay.svelte';
+	import Road from '#lib/components/Road.svelte';
+	import Traces from '#lib/components/Traces.svelte';
+	import Ways from '#lib/components/Ways.svelte';
+	import { scrollGently } from '#lib/in-view.ts';
 	import { LEVEL_NAMES, LEVELS } from '#lib/levels.ts';
+	import { CHECKPOINTS } from '#lib/path.ts';
+	import { isOver, STATE_NAMES } from '#lib/road.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const STATES = { current: 'Now', done: 'Done', claimed: 'Known', skipped: 'Skipped' };
-	/** The level on the page stays the same after a form, without JavaScript too. */
-	const here = $derived(`?level=${data.level}`);
+	/** Only as it was at first, so that what they have just marked stays open, with the way back. */
+	const first = $derived((data.level, untrack(() => data.current)));
+	const open = $derived(page.url.searchParams.get('stop') ?? first);
+	/** The level and the stop on the page stay the same after a form, without JavaScript too. */
+	const hrefTo = (stop: string | null) => `/path?level=${data.level}&stop=${stop ?? ''}`;
+
+	const at = $derived(LEVELS.indexOf(data.level));
+	const over = $derived(data.levels[at]?.over ?? 0);
+	const isReached = $derived(over === data.stops.length);
+
+	/** What they have tapped stays under the thumb, although something above it has closed. */
+	let tapped: { stop: HTMLElement; top: number } | null = null;
+	const hold = (stop: HTMLElement) => (tapped = { stop, top: stop.getBoundingClientRect().top });
+	afterNavigate(async ({ type, from, to }) => {
+		await tick();
+		if (tapped) {
+			const { stop, top } = tapped;
+			tapped = null;
+			scrollBy(0, stop.getBoundingClientRect().top - top);
+			const panel = stop.parentElement?.querySelector('section')?.getBoundingClientRect();
+			if (!panel) return;
+			const below = panel.bottom + 90 - innerHeight;
+			if (below > 0) scrollGently(Math.min(below, stop.getBoundingClientRect().top - 12));
+			return;
+		}
+		const isNew = type !== 'popstate' && from?.url.pathname !== to?.url.pathname;
+		if (!isNew || to?.url.hash || scrollY) return;
+		const now = document.getElementById('now');
+		const end = now?.closest('li')?.querySelector('section') ?? now;
+		if (now && end && end.getBoundingClientRect().bottom > innerHeight) now.scrollIntoView();
+	});
 </script>
 
 <svelte:head>
 	<title>Path – Tonguetied</title>
 </svelte:head>
 
-<Page title="Path" back={{ href: '/today', name: 'Today' }} narrow>
+{#snippet level(index: number)}
+	{const { level, of, over } = $derived(data.levels[index]!)}
+	<li class={{ passed: over === of }}>
+		<a href="/path?level={level}">
+			<strong>{level}</strong>
+			<span>
+				{LEVEL_NAMES[level]}
+				<small>{CHECKPOINTS[level]}</small>
+			</span>
+			<small class="count">{over ? `${over} of ${of}` : of}<span class="visually-hidden">{over ? ' over' : ' units'}</span></small>
+		</a>
+	</li>
+{/snippet}
+
+<Page title="Path">
 	{#snippet actions()}
 		{#if data.isFollowed}
 			<Menu>
-				<Form action="{here}&/follow">
+				<Form action="?level={data.level}&/follow">
 					{#snippet children()}
 						<button class="item" name="follow" value="off">Turn the path off</button>
 					{/snippet}
@@ -36,7 +85,7 @@
 	{#if !data.isFollowed}
 		<section class="panel off">
 			<p>The path is off.</p>
-			<Form action="{here}&/follow">
+			<Form action="?level={data.level}&/follow">
 				{#snippet children()}
 					<button class="button" name="follow" value="on" data-next>Follow it</button>
 				{/snippet}
@@ -44,69 +93,86 @@
 		</section>
 	{/if}
 
-	<nav aria-label="Levels">
-		{#each LEVELS as level (level)}
-			<a
-				href="/path?level={level}"
-				aria-label="{level} {LEVEL_NAMES[level]}"
-				aria-current={level === data.level ? 'page' : undefined}
-				data-sveltekit-replacestate
-				data-sveltekit-reset="false">{level}</a
-			>
-		{/each}
-	</nav>
-
-	{#if data.nextLevel}
-		<section class="panel off">
-			<p>Nothing is left in {data.level}.</p>
-			<Form action="?/next">
-				{#snippet children()}
-					<button class="button" name="level" value={data.nextLevel}>Go on to {data.nextLevel}</button>
-				{/snippet}
-			</Form>
-		</section>
+	{#if at}
+		<ol class="levels" aria-label="Levels before">
+			{#each LEVELS.slice(0, at) as name, index (name)}{@render level(index)}{/each}
+		</ol>
 	{/if}
 
-	<ol class="rows">
-		{#each data.units as { id, title, can, state }, index (id)}
-			<li>
-				<!-- Only at first, so that what was tapped stays in view, with the way back. -->
-				<details name="unit" open={untrack(() => state === 'current')}>
-					<summary>
-						<span class="number">{index + 1}</span>
-						<h2>{title}</h2>
-						<small class={state}>
-							{#if state === 'done' || state === 'claimed'}<Icon name="check" />{/if}
-							{state ? STATES[state] : ''}
-						</small>
-						<span class="arrow"><Icon name="next" /></span>
-					</summary>
-					<section aria-label={title}>
+	<section class="level" aria-labelledby="level-title">
+		<header>
+			<h2 id="level-title">{data.level} <span>{LEVEL_NAMES[data.level]}</span></h2>
+			<p class="muted">{over} of {data.stops.length}</p>
+		</header>
+
+		<Road stops={data.stops} {open} {hrefTo} character={data.character} onopen={hold}>
+			{#snippet children(id)}
+				{const stop = $derived(data.stops.find((one) => one.id === id)!)}
+				{const { state, can, traces } = $derived(stop)}
+				{const here = $derived(`?level=${data.level}&stop=${id}`)}
+				<div class="stop">
+					<header>
+						<h3>{stop.title}</h3>
+						{#if state}<small>{STATE_NAMES[state]}</small>{/if}
+					</header>
+					<div class="todo">
 						<CanDos {can} />
-						{#if state === 'current' && data.next}
-							<UnitWay way={data.next.main} unit={id} openLesson={data.next.openLesson} main />
+						{#if data.isConnected}
+							<Ways unit={id} next={state === 'now' ? data.next : null} />
+						{:else}
+							<p class="muted">Claude is not connected. <a href="/settings/claude">Connect</a></p>
+						{/if}
+					</div>
+					<div class="more">
+						{#if traces.length}
+							<section aria-label="Done here"><Traces {traces} lang={data.learning} /></section>
 						{/if}
 						<Form>
 							{#snippet children()}
 								<input type="hidden" name="unit" value={id} />
 								<div class="buttons">
-									{#if state !== 'current'}
-										<button class="button" formaction="?/start" data-next={state || undefined}>
-											Start here
+									{#if state !== 'now'}
+										<button class="chip" formaction="?/start" data-next={state || undefined}>
+											{state === 'done' ? 'Start over' : 'Go on from here'}
 										</button>
 									{/if}
-									{#if !state || state === 'current'}
-										<button class="button quiet" formaction="{here}&/know">I know this</button>
-										<button class="button quiet" formaction="{here}&/skip">Skip</button>
+									{#if !isOver(state)}
+										<button class="chip" formaction="{here}&/know">I know this</button>
+										<button class="chip" formaction="{here}&/skip">Skip</button>
 									{/if}
 								</div>
 							{/snippet}
 						</Form>
-					</section>
-				</details>
-			</li>
-		{/each}
-	</ol>
+					</div>
+				</div>
+			{/snippet}
+		</Road>
+
+		<section
+			class={['checkpoint', { reached: isReached }]}
+			id={data.nextLevel ? 'now' : undefined}
+			aria-label="By the end of {data.level}"
+		>
+			<strong>{data.level}</strong>
+			<div>
+				<p>{CHECKPOINTS[data.level]}</p>
+				{#if data.nextLevel}
+					<Form action="?/next">
+						{#snippet children()}
+							<button class="button" name="level" value={data.nextLevel}>Go on to {data.nextLevel}</button>
+						{/snippet}
+					</Form>
+				{/if}
+			</div>
+			{#if isReached}<Icon name="check" /><span class="visually-hidden">Reached</span>{/if}
+		</section>
+	</section>
+
+	{#if at + 1 < LEVELS.length}
+		<ol class="levels after" aria-label="Levels after">
+			{#each LEVELS.slice(at + 1) as name, index (name)}{@render level(at + 1 + index)}{/each}
+		</ol>
+	{/if}
 </Page>
 
 <style>
@@ -116,118 +182,164 @@
 		font-weight: 600;
 	}
 
-	nav {
-		display: grid;
-		grid-template-columns: repeat(6, minmax(0, 1fr));
-		padding: 0.2rem;
-		border-radius: 1.6rem;
-		background: var(--raised);
-	}
-
-	nav a {
-		display: grid;
-		place-items: center;
-		min-height: 2.75rem;
-		border-radius: 1.4rem;
-		color: var(--muted);
-		font-weight: 600;
-		text-decoration: none;
-	}
-
-	nav a:hover {
-		color: var(--text);
-	}
-
-	nav a[aria-current] {
-		background: var(--text);
-		color: var(--ground);
-	}
-
-	summary {
+	.level > header,
+	.stop header {
 		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-height: 3.5rem;
-		padding: 0.7rem clamp(1.1rem, 4vw, 1.5rem);
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 1rem;
 	}
 
-	/* On a phone the last one would stay lit after it has been tapped. */
-	@media (hover: hover) {
-		summary:hover {
-			background: var(--raised);
-		}
+	.level > header {
+		margin-bottom: 0.6rem;
 	}
 
-	summary:focus-visible {
-		outline-offset: -3px;
-	}
-
-	.number {
-		flex: none;
-		width: 1.3rem;
+	h2 span {
 		color: var(--muted);
+		font-weight: 500;
 	}
 
-	h2 {
-		flex: 1;
-		font: 600 1.0625rem / 1.35 var(--body);
-		letter-spacing: 0;
+	h3 {
+		font-size: 1.5rem;
 	}
 
-	small {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		white-space: nowrap;
-	}
-
-	.arrow {
-		display: grid;
-		margin-inline-end: -0.35rem;
-		color: var(--line);
-		rotate: 90deg;
-	}
-
-	[open] .arrow {
-		rotate: -90deg;
-	}
-
-	.current {
+	.stop header small {
 		color: var(--text);
 		font-weight: 650;
 	}
 
-	details > section {
+	.stop,
+	.todo,
+	.more {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 1rem;
-		padding: 0.2rem clamp(1.1rem, 4vw, 1.5rem) 1.4rem;
+		align-content: start;
+		gap: 1.1rem;
 	}
 
-
-	.buttons {
-		gap: 0.6rem;
-	}
-
-	@media (min-width: 40rem) {
-		details > section > :global(:is(.button, form:not(:has(.buttons)))) {
-			justify-self: start;
-		}
-	}
-
-	@media (max-width: 39.99rem) {
-		.buttons {
-			display: grid;
+	@media (min-width: 64rem) {
+		.stop {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 1.1rem 2.5rem;
 		}
 
-		.button {
-			padding-inline: 0.6rem;
-		}
-
-		/* The first of three. */
-		.button:nth-last-child(3) {
+		.stop header {
 			grid-column: 1 / -1;
+		}
+	}
+
+	.stop .buttons {
+		gap: 0.5rem;
+	}
+
+	/* Where the road leads. */
+	.checkpoint {
+		position: relative;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.6rem clamp(1rem, 4vw, 2rem);
+		padding: clamp(1.1rem, 4vw, 1.75rem);
+		border: 2px solid var(--line);
+		border-radius: var(--bubble-large);
+		background: var(--ground);
+		scroll-margin-block: 45svh 8rem;
+	}
+
+	.checkpoint strong {
+		font: 800 clamp(3.2rem, 15vw, 5rem) / 0.9 var(--display);
+		letter-spacing: -0.05em;
+	}
+
+	.checkpoint p {
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+
+	.checkpoint div {
+		display: grid;
+		justify-items: start;
+		gap: 0.9rem;
+	}
+
+	.reached {
+		border-color: var(--text);
+		background: var(--text);
+		color: var(--ground);
+	}
+
+	.reached > :global(svg) {
+		width: 2rem;
+		height: 2rem;
+	}
+
+	.levels a {
+		position: relative;
+		display: grid;
+		grid-template-columns: 4.4rem minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 1rem;
+		padding-block: 0.7rem;
+		font-weight: 600;
+		line-height: 1.35;
+		text-decoration: none;
+	}
+
+	.levels strong {
+		display: grid;
+		place-items: center;
+		height: 3.1rem;
+		border: 2px solid var(--line);
+		border-radius: var(--bubble);
+		background: var(--ground);
+		font: 700 1.3rem / 1 var(--display);
+	}
+
+	.levels a:hover strong {
+		border-color: var(--text);
+	}
+
+	.passed strong {
+		border-color: var(--text);
+		background: var(--text);
+		color: var(--ground);
+	}
+
+	.levels small {
+		display: block;
+		font-size: 0.95rem;
+		line-height: 1.4;
+	}
+
+	/* The road goes on, below the checkpoint. */
+	.after {
+		margin-top: -1.5rem;
+	}
+
+	.after li {
+		position: relative;
+	}
+
+	.after li::before {
+		position: absolute;
+		inset: 0 auto 0 1.05rem;
+		width: 2.25rem;
+		background: var(--raised);
+		content: '';
+	}
+
+	.after li:last-child::before {
+		bottom: 50%;
+	}
+
+	.after li:first-child a {
+		padding-top: 1.8rem;
+	}
+
+	/* One look ahead is enough there. */
+	@media (max-width: 47.99rem) {
+		.after li:not(:first-child) span > small {
+			display: none;
 		}
 	}
 </style>
