@@ -1,12 +1,14 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { fromAction } from 'svelte/attachments';
 	import { enhance } from '$app/forms';
 	import { afterNavigate, beforeNavigate, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import { FULL_SCREEN, MODES } from '#lib/modes.ts';
-	import { PROBLEMS } from '#lib/natural.ts';
+	import { describeProblem } from '#lib/natural.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { LayoutProps } from './$types';
 
@@ -27,7 +29,7 @@
 
 	$effect(() => player.setUp(data.voice));
 	$effect(() => player.watchBrowser());
-	// Whether this computer had to read instead shows only afterwards.
+	// Whether the built-in voice had to read instead shows only afterwards.
 	$effect(() => {
 		if (!data.voice.isNatural) return;
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -40,13 +42,18 @@
 			player.onanswer = () => {};
 		};
 	});
+	/** Not while they are in the middle of a page, as it would move away under their thumb. */
+	let isNews = $state(untrack(() => Boolean(data.voice.problem)));
 	/** On the page about it, it is written down anyway. */
-	const problem = $derived(page.url.pathname === '/settings/listening' ? null : data.voice.problem);
+	const problem = $derived(
+		page.url.pathname === '/settings/listening' || !isNews ? null : data.voice.problem
+	);
 	beforeNavigate(({ from, to }) => {
 		if (from?.url.pathname !== to?.url.pathname) player.stop();
 	});
 	// The voices take longer to start than the app.
 	afterNavigate(({ type }) => {
+		isNews = Boolean(data.voice.problem);
 		if (type !== 'enter' && !data.voice.isUp) void invalidate('app:voice');
 	});
 
@@ -92,23 +99,28 @@
 	{:else}
 		<header>
 			<Logo />
-			<form method="POST" action="/settings?/logout"><button class="link">Log out</button></form>
+			<Menu label="Account">
+				<form method="POST" action="/settings?/logout"><button class="item">Log out</button></form>
+				<a class="item" href="/settings/account">Delete account</a>
+			</Menu>
 		</header>
 	{/if}
-	<div class="notice" role="status">
-		{#if problem}
-			<div>
-				<p>
-					{PROBLEMS[problem]} This computer reads for now.
-					<a href="/settings/listening">Change</a>
-				</p>
-				<form method="POST" action="/settings/listening?/told" {@attach fromAction(close)}>
-					<button class="round" aria-label="Close"><Icon name="close" /></button>
-				</form>
-			</div>
-		{/if}
+	<div class="page" id="content" tabindex="-1" bind:this={content}>
+		<div class="notice" role="status">
+			{#if problem}
+				<div>
+					<p>
+						{describeProblem(problem)}
+						<a href="/settings/listening">Change</a>
+					</p>
+					<form method="POST" action="/settings/listening?/told" {@attach fromAction(close)}>
+						<button class="round" aria-label="Close"><Icon name="close" /></button>
+					</form>
+				</div>
+			{/if}
+		</div>
+		{@render children()}
 	</div>
-	<div class="page" id="content" tabindex="-1" bind:this={content}>{@render children()}</div>
 </div>
 
 <style>
@@ -154,14 +166,11 @@
 		translate: 0 -200%;
 	}
 
-	/* Over the title, where nothing is to be pressed that is not on the page before, too. */
+	/* Above the title and as wide as the page, so that it covers nothing. */
 	.notice {
-		position: fixed;
-		z-index: 6;
-		inset: 0.6rem 0.6rem auto calc(var(--side) + 0.6rem);
-		display: grid;
-		justify-content: center;
-		pointer-events: none;
+		width: min(100%, 64rem + 2 * var(--gutter));
+		margin-inline: auto;
+		padding-inline: var(--gutter);
 	}
 
 	/* Room for a thumb, without pushing the lines apart. */
@@ -176,14 +185,14 @@
 	.notice > div {
 		display: flex;
 		align-items: center;
+		justify-content: space-between;
 		gap: 0.5rem;
-		max-width: 34rem;
+		max-width: 42rem;
+		margin-top: 0.75rem;
 		padding: 0.6rem 0.5rem 0.6rem 1.1rem;
 		border-radius: var(--bubble);
 		background: var(--raised);
-		box-shadow: var(--shadow);
 		line-height: 1.4;
-		pointer-events: auto;
 	}
 
 	.place {
