@@ -1,55 +1,71 @@
-// Asks which version of the prompts gave the better lessons, without saying which is which. First
-// take the lessons with EVAL_OUT=before and EVAL_OUT=after, then:
-//   node evals/compare.ts before after [persona…]
-import { existsSync, readFileSync } from 'node:fs';
+// Asks which of two sets of answers from turns.ts is better, without saying which is which.
+import { readFileSync } from 'node:fs';
 import { askClaude } from '../src/lib/server/claude.ts';
 import { CRITERIA } from './criteria.ts';
 import { PERSONAS, type Persona } from './personas.ts';
+import type { Turn } from './turns.ts';
 
 const SCHEMA = {
 	type: 'object',
 	properties: {
-		first: { type: 'array', items: { type: 'string' } },
-		second: { type: 'array', items: { type: 'string' } },
-		better: { type: 'string', enum: ['first', 'second', 'neither'] },
-		why: { type: 'string' }
+		pairs: {
+			type: 'array',
+			items: {
+				type: 'object',
+				properties: {
+					pair: { type: 'integer' },
+					faultsOfA: { type: 'string' },
+					faultsOfB: { type: 'string' },
+					better: { type: 'string', enum: ['A', 'B', 'neither'] }
+				},
+				required: ['pair', 'faultsOfA', 'faultsOfB', 'better']
+			}
+		}
 	},
-	required: ['first', 'second', 'better', 'why']
+	required: ['pairs']
 };
-type Answer = { first: string[]; second: string[]; better: 'first' | 'second' | 'neither'; why: string };
+type Verdict = { pair: number; faultsOfA: string; faultsOfB: string; better: 'A' | 'B' | 'neither' };
 
-const [before = '', after = '', ...wanted] = process.argv.slice(2);
-const read = (folder: string, name: string) => readFileSync(`${folder}/${name}.md`, 'utf8');
+const [before = '', after = ''] = process.argv.slice(2);
+const read = (file: string): Turn[] => JSON.parse(readFileSync(file, 'utf8'));
+const olds = read(before);
+const news = read(after);
+const show = ({ answer, corrections }: Turn) =>
+	`${corrections.map((item) => `CORRECTION: ${JSON.stringify(item)}\n`).join('')}${answer.text}`;
 
-/** Each pair is judged both ways round, as judges tend to like one of the places better. */
-async function compare({ name, expect }: Persona, isSwapped: boolean) {
-	const [first, second] = isSwapped ? [after, before] : [before, after];
+const score = { before: 0, after: 0, neither: 0 };
+
+async function compare({ name, expect, native, learning, level, style }: Persona) {
+	const pairs = olds
+		.filter(({ persona }) => persona === name)
+		.flatMap((old) => {
+			const other = news.find(({ persona, soFar }) => persona === name && soFar.length === old.soFar.length);
+			return other ? [{ old, other, isSwapped: Math.random() < 0.5 }] : [];
+		});
+	if (!pairs.length) return;
 	const { data } = await askClaude({
 		user: name,
 		task: 'eval',
 		model: 'opus',
 		effort: 'medium',
-		system: `You are an experienced language teacher. Two teachers gave the same simulated learner a lesson in a chat. Say which lesson is better for a real learner. The learner's messages differ a little; judge only the teachers and the records. "first" and "second": the real faults of each, worst first, at most four, each with a quote, at most 30 words. "better": "neither" unless you would really send a friend to one of them rather than to the other. Length is not a merit. "why": at most 40 words.\n\nWhat matters:\n${[...CRITERIA, ...expect].map((text) => `- ${text}`).join('\n')}`,
-		prompt: `<first>\n${read(first, name)}\n</first>\n\n<second>\n${read(second, name)}\n</second>`,
+		system: `You are an experienced language teacher. At some places of a lesson in a chat, two teachers wrote the next message, each with their corrections of what the learner had just written. Native language of the learner: ${native}. Learning: ${learning}, ${level}. The teacher is supposed to be ${style}. For each pair, name the real faults of A and of B with a quote, in at most 30 words each ("none" is fine), and say which message you would rather have a friend get. "neither" if it hardly matters. A wrong or missed correction counts most. Length is not a merit.\n\nWhat matters, as far as it can be seen in one message:\n${[...CRITERIA, ...expect].map((text) => `- ${text}`).join('\n')}`,
+		prompt: pairs
+			.map(({ old, other, isSwapped }, index) => {
+				const lesson = old.soFar.map(({ author, text }) => `${author.toUpperCase()}: ${text}`).join('\n\n');
+				const [a, b] = isSwapped ? [other, old] : [old, other];
+				return `<pair number="${index + 1}">\n<lesson_so_far>\n${lesson}\n</lesson_so_far>\n<A>\n${show(a)}\n</A>\n<B>\n${show(b)}\n</B>\n</pair>`;
+			})
+			.join('\n\n'),
 		schema: SCHEMA
 	});
-	const answer = data as Answer;
-	const winner =
-		answer.better === 'neither' ? 'neither' : (answer.better === 'first') === isSwapped ? 'after' : 'before';
-	const faults = { before: isSwapped ? answer.second : answer.first, after: isSwapped ? answer.first : answer.second };
-	return [
-		`${name}: ${winner}. ${answer.why}`,
-		...(['before', 'after'] as const).flatMap((side) => faults[side].map((fault) => `  ${side}: ${fault}`))
-	].join('\n');
+	for (const { pair, faultsOfA, faultsOfB, better } of (data as { pairs: Verdict[] }).pairs) {
+		const { isSwapped } = pairs[pair - 1] ?? { isSwapped: false };
+		const winner = better === 'neither' ? 'neither' : (better === 'A') === isSwapped ? 'after' : 'before';
+		score[winner]++;
+		const [ofBefore, ofAfter] = isSwapped ? [faultsOfB, faultsOfA] : [faultsOfA, faultsOfB];
+		console.log(`\n${name} ${pair}: ${winner}\n  before: ${ofBefore}\n  after: ${ofAfter}`);
+	}
 }
 
-const chosen = PERSONAS.filter(
-	({ name }) =>
-		(!wanted.length || wanted.includes(name)) &&
-		[before, after].every((folder) => existsSync(`${folder}/${name}.md`))
-);
-await Promise.all(
-	chosen.flatMap((persona) =>
-		[false, true].map(async (isSwapped) => console.log(`\n${await compare(persona, isSwapped)}`))
-	)
-);
+await Promise.all(PERSONAS.map(compare));
+console.log(`\n${JSON.stringify(score)}`);

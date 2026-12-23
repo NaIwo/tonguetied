@@ -233,3 +233,10 @@ export const PERSONAS: Persona[] = [
 		]
 	}
 ];
+
+/** By their names, or all who are for "tuning" or for the "check" afterwards. */
+export const choose = (wanted: string[]) =>
+	PERSONAS.filter(
+		({ name, tuning }) =>
+			!wanted.length || wanted.includes(name) || wanted.includes(tuning ? 'tuning' : 'check')
+	);
