@@ -14,7 +14,7 @@ import {
 	type ListedCard,
 	type ListedWord
 } from '../../words.ts';
-import { formOf, isSameWord, looksLike, wordKey, type WordKey } from './keys.ts';
+import { beginsLike, formOf, isSameWord, looksLike, wordKey, type WordKey } from './keys.ts';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const isId = (id: string) => UUID.test(id);
@@ -220,8 +220,29 @@ async function link(
 			if ((counts.get(entry.id) ?? 0) >= LINKS_MAX) break;
 			if (looksLike(entry, other)) add(entry.id, other.id, 'confusable');
 		}
-	for (const part of chunks([...pairs.values()]))
-		await tx.insert(wordLinks).values(part).onConflictDoNothing();
+
+	// The others may have links from before.
+	const before = await countLinks(tx, [...counts.keys()]);
+	const values = [...pairs.values()].filter(({ wordId, otherId }) => {
+		const both = [wordId, otherId];
+		if (both.some((id) => (before.get(id) ?? 0) >= LINKS_MAX)) return false;
+		for (const id of both) before.set(id, (before.get(id) ?? 0) + 1);
+		return true;
+	});
+	for (const part of chunks(values)) await tx.insert(wordLinks).values(part).onConflictDoNothing();
+}
+
+async function countLinks(tx: Transaction, ids: string[]) {
+	const counts = new Map<string, number>();
+	for (const part of chunks(ids))
+		for (const side of [wordLinks.wordId, wordLinks.otherId])
+			for (const { id, links } of await tx
+				.select({ id: side, links: count() })
+				.from(wordLinks)
+				.where(inArray(side, part))
+				.groupBy(side))
+				counts.set(id, (counts.get(id) ?? 0) + links);
+	return counts;
 }
 
 /**
@@ -587,14 +608,72 @@ export const listDrafts = (courseId: string, limit: number) =>
 		.orderBy(words.id)
 		.limit(limit);
 
+/** Each of the meanings, and the longer words in them. */
+const meaningsIn = (text: string) =>
+	[
+		...text.toLowerCase().split(/[,;/]/).map((one) => one.trim()),
+		...(text.toLowerCase().match(/[\p{L}\p{M}]{4,}/gu) ?? [])
+	].filter(Boolean);
+
+/**
+ * Words of the course that may be worth seeing next to the drafts: they look alike, begin alike,
+ * mean something similar, or are about what was saved from the same place. The closest first.
+ */
+export async function listRelatives({ courseId, learning }: Course, drafts: string[], limit: number) {
+	const all = await db
+		.select({
+			...{ id: words.id, term: words.term, key: words.key, article: words.article },
+			...{ kind: words.kind, meaning: words.meaning, topic: words.topic },
+			...{ lessonId: words.lessonId, textId: words.textId }
+		})
+		.from(words)
+		.where(eq(words.courseId, courseId))
+		.orderBy(desc(words.id));
+	const own = all.filter(({ id }) => drafts.includes(id));
+	const others = all.filter(({ id, topic, meaning }) => !drafts.includes(id) && (topic || meaning));
+	const seen = own.map((word) => {
+		const nearby = others.filter(
+			({ lessonId, textId }) =>
+				(word.lessonId && lessonId === word.lessonId) || (word.textId && textId === word.textId)
+		);
+		return {
+			key: { ...wordKey(word.term, learning.code), kind: word.kind },
+			meaning: new Set(meaningsIn(word.meaning)),
+			topics: new Set(nearby.map(({ topic }) => topic).filter(Boolean))
+		};
+	});
+	const closeness = (other: (typeof others)[number]) =>
+		Math.max(
+			0,
+			...seen.map(({ key, meaning, topics }) =>
+				looksLike(key, other)
+					? 4
+					: beginsLike(key, other)
+						? 3
+						: meaningsIn(other.meaning).some((one) => meaning.has(one))
+							? 2
+							: topics.has(other.topic)
+								? 1
+								: 0
+			)
+		);
+	return others
+		.map((other) => ({ term: other.term, close: closeness(other) }))
+		.filter(({ close }) => close)
+		.sort((a, b) => b.close - a.close)
+		.slice(0, limit)
+		.map(({ term }) => term);
+}
+
 /** Topics by how many words they have. */
-export async function listTopics(courseId: string) {
-	const rows = await db
+export async function listTopics(courseId: string, limit?: number) {
+	const query = db
 		.select({ topic: words.topic })
 		.from(words)
 		.where(and(eq(words.courseId, courseId), sql`${words.topic} <> ''`))
 		.groupBy(words.topic)
 		.orderBy(desc(count()), words.topic);
+	const rows = await (limit ? query.limit(limit) : query);
 	return rows.map(({ topic }) => topic);
 }
 
