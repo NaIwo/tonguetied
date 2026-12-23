@@ -49,6 +49,8 @@
 		return () => clearTimeout(timer);
 	});
 
+	const hasDock = $derived(lines.length > 0 && (isHeard || !isSure));
+
 	const open = $derived(data.exercises.filter(({ result }) => !result));
 	const wrong = $derived(data.exercises.filter(({ result }) => result === 'wrong'));
 	const exercise = $derived.by(() => {
@@ -96,7 +98,7 @@
 	<Transcript {lines} words={data.words} {tape} canPlay={isHeard} {lang} {native} />
 {/snippet}
 
-<div class={{ clip: true, docked: lines.length }}>
+<div class={{ clip: true, docked: hasDock }}>
 	<Page
 		title={clip.title || (data.writing ? 'Writing…' : 'Not finished')}
 		titleLang={clip.title ? lang : undefined}
@@ -236,7 +238,7 @@
 				</ol>
 			</noscript>
 		{/if}
-		{#if lines.length && (isHeard || !isSure)}
+		{#if hasDock}
 			<Dock {tape} {speakers} isGrowing={Boolean(data.writing)} usual={data.voice.speed} />
 		{/if}
 	</Page>

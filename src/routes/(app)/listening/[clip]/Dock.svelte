@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The controls of the player, at the bottom of the page, where a thumb reaches them.
 	import Icon from '#lib/components/Icon.svelte';
+	import { speedName } from '#lib/speech.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { Tape } from './tape.svelte.ts';
 
@@ -51,7 +52,7 @@
 				type="button"
 				class="round speed"
 				aria-label="Speed: {player.speed} percent"
-				onclick={() => tape.slow(usual)}>{player.speed / 100}×</button
+				onclick={() => tape.slow(usual)}>{speedName(player.speed)}</button
 			>
 			<button type="button" class="round" aria-label="Back one line" onclick={() => tape.back()}>
 				<Icon name="previous" />

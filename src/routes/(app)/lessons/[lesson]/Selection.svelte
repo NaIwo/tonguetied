@@ -3,6 +3,7 @@
 	// each message.
 	import { untrack } from 'svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Speak from '#lib/components/Speak.svelte';
 	import { TERM_MAX, TEXT_MAX } from '#lib/words.ts';
 
 	// Messages have their id in data-message; the summary has an empty one.
@@ -15,7 +16,8 @@
 	let { lang, notice, onask }: Props = $props();
 
 	const WORDS_MAX = 8;
-	let marked = $state({ message: '', text: '' });
+	const NOTHING = { message: '', text: '', isLearned: false };
+	let marked = $state(NOTHING);
 	let bar = $state<HTMLElement>();
 
 	/** Saved from what is marked now. */
@@ -40,10 +42,14 @@
 		const isOurs =
 			selection && !selection.isCollapsed && message &&
 			message === messageOf(selection.focusNode) && /\p{L}/u.test(text);
+		// Next to it there are explanations in another language.
+		const isLearned = [selection?.anchorNode, selection?.focusNode].every(
+			(node) => node?.parentElement?.closest<HTMLElement>('[lang]')?.lang === lang
+		);
 		marked =
 			isOurs && text.length <= TEXT_MAX
-				? { message: message.dataset.message ?? '', text }
-				: { message: '', text: '' };
+				? { message: message.dataset.message ?? '', text, isLearned }
+				: NOTHING;
 		picked = [];
 	}
 
@@ -62,7 +68,7 @@
 	}
 	const close = () => {
 		getSelection()?.removeAllRanges();
-		marked = { message: '', text: '' };
+		marked = NOTHING;
 		picked = [];
 	};
 
@@ -108,13 +114,18 @@
 				{/snippet}
 			</Form>
 		{/if}
-		{#if marked.message}<button
-			class="chip ask"
-			onclick={() => {
-				onask(marked.message, marked.text);
-				close();
-			}}>Ask about it</button
-		>{/if}
+		{#if marked.message || marked.isLearned}
+			<div class="chips">
+				{#if marked.message}<button
+					class="chip"
+					onclick={() => {
+						onask(marked.message, marked.text);
+						close();
+					}}>Ask about it</button
+				>{/if}
+				{#if marked.isLearned}<Speak text={marked.text} language={lang} />{/if}
+			</div>
+		{/if}
 	</div>
 {/if}
 
@@ -167,9 +178,5 @@
 
 	.chip.picked:not(:hover) {
 		color: var(--success);
-	}
-
-	.ask {
-		justify-self: start;
 	}
 </style>

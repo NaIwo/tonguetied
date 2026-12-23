@@ -16,7 +16,7 @@
 	let { tape, index, line, look, canPlay, lang, native }: Props = $props();
 
 	const isOn = $derived(tape.isHearing(index));
-	const icon = $derived(isOn ? 'pause' : 'play');
+	const icon = $derived(isOn ? 'stop' : 'speak');
 </script>
 
 {#if look === 'text'}
@@ -54,10 +54,6 @@
 	.round {
 		background: var(--raised);
 		color: var(--text);
-	}
-
-	button :global(path) {
-		fill: currentColor;
 	}
 
 	.line {
