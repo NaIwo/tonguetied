@@ -29,8 +29,9 @@ const DAY = 24 * 60 * 60_000;
 /** What nobody has come back to for this long is not waiting for anybody. */
 const FORGOTTEN_AFTER = 14 * DAY;
 
-/** Where somebody has stopped, or nothing if they have not begun. */
-export const placeIn = (done: number, total: number) => (done ? `${done} of ${total}` : '');
+/** Where somebody has stopped. Nothing if they have not begun, or if only what comes back is left. */
+export const placeIn = (done: number, total: number) =>
+	done && done < total ? `${done} of ${total}` : '';
 
 const describe = (...parts: string[]) => parts.filter(Boolean).join(', ');
 

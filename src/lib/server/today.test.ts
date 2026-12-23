@@ -7,7 +7,7 @@ import { currentLearner, type Learner } from './learner.ts';
 import { addExercises, answerExercise, createRound, findRound } from './practice/rounds.ts';
 import { addText, fillText, finishText, setPosition, unfinishedText } from './reading/store.ts';
 import { clips, lessons, messages, texts, users } from './schema.ts';
-import { listUnfinished } from './today.ts';
+import { listUnfinished, placeIn } from './today.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -108,4 +108,8 @@ it('has one thing to press first: reviews, what to say again, what is open, the 
 	expect(firstOf({ ...nothing, unfinished: [1], nextLevel: 'A2' })).toBe('unfinished');
 	expect(firstOf({ ...nothing, nextLevel: 'A2' })).toBe('level');
 	expect(firstOf(nothing)).toBe('unit');
+});
+
+it('says how far somebody is, unless they have not begun or only what comes back is left', () => {
+	expect([placeIn(0, 8), placeIn(3, 8), placeIn(8, 8)]).toEqual(['', '3 of 8', '']);
 });
