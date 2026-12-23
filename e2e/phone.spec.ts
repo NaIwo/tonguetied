@@ -761,6 +761,48 @@ const hum = () => {
 		return microphone.stream;
 	};
 	Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+
+	// WebKit on Linux has nothing that records. This hums for half a second.
+	if ('MediaRecorder' in window) return;
+	type Fake = Pick<MediaRecorder, 'state' | 'start' | 'stop'> & {
+		ondataavailable?: (event: { data: Blob }) => void;
+		onstop?: () => void;
+	};
+	function Recorder(): Fake {
+		const recorder: Fake = {
+			state: 'inactive',
+			start: () => void (recorder.state = 'recording'),
+			stop() {
+				recorder.state = 'inactive';
+				setTimeout(() => {
+					recorder.ondataavailable?.({ data: humming() });
+					recorder.onstop?.();
+				});
+			}
+		};
+		return recorder;
+	}
+	/** A WAV: one channel with 16,000 samples of 16 bits a second. */
+	function humming() {
+		const wav = new DataView(new ArrayBuffer(44 + 16_000));
+		const text = (at: number, letters: string) =>
+			[...letters].forEach((letter, index) => wav.setUint8(at + index, letter.charCodeAt(0)));
+		text(0, 'RIFF');
+		wav.setUint32(4, wav.byteLength - 8, true);
+		text(8, 'WAVEfmt ');
+		wav.setUint32(16, 16, true);
+		wav.setUint16(20, 1, true);
+		wav.setUint16(22, 1, true);
+		wav.setUint32(24, 16_000, true);
+		wav.setUint32(28, 32_000, true);
+		wav.setUint16(32, 2, true);
+		wav.setUint16(34, 16, true);
+		text(36, 'data');
+		wav.setUint32(40, wav.byteLength - 44, true);
+		for (let at = 0; at < 8000; at++) wav.setInt16(44 + at * 2, Math.sin(at / 6) * 9000, true);
+		return new Blob([wav]);
+	}
+	Object.defineProperty(window, 'MediaRecorder', { value: Recorder });
 };
 
 /** Somebody with a microphone and with Azure to listen to them. */
@@ -923,23 +965,7 @@ test('exercises with the keyboard', async ({ page }) => {
 	}
 });
 
-/** Headless browsers have no microphone. This one hums, unless it is to be refused. */
-const hum = () => {
-	const getUserMedia = async () => {
-		if (localStorage.getItem('refused')) throw new DOMException('', 'NotAllowedError');
-		const context = new AudioContext();
-		await context.resume();
-		const [tone, volume] = [context.createOscillator(), context.createGain()];
-		const microphone = context.createMediaStreamDestination();
-		volume.gain.value = 0.3;
-		tone.connect(volume).connect(microphone);
-		tone.start();
-		return microphone.stream;
-	};
-	Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
-};
-
-test('talking', async ({ page, browserName }) => {
+test('talking', async ({ page }) => {
 	await page.addInitScript(hum);
 	await setUp(page);
 	const mic = page.getByRole('button', { name: 'Speak' });
@@ -960,16 +986,6 @@ test('talking', async ({ page, browserName }) => {
 	await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
 	await field.fill('');
 	await mic.tap();
-	if (browserName === 'webkit') {
-		// Without a screen it cannot record. Writing works all the same.
-		await expect(page.getByText('This browser could not record.')).toBeVisible();
-		await expectComfortable(page);
-		await field.fill('Hola');
-		await page.getByRole('button', { name: 'Send' }).tap();
-		await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
-		return;
-	}
-	await page.setViewportSize({ width: 320, height: 568 });
 	await expect(page.getByText('0:01')).toBeVisible();
 	await expectComfortable(page);
 	await done.tap();
