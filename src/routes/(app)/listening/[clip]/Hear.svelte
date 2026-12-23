@@ -32,10 +32,12 @@
 {/if}
 
 {#snippet button()}
+	<!-- Without a script it is one of the players at the end of the page. -->
+	{#if look !== 'icon'}<noscript><p class="muted">Line {index + 1}</p></noscript>{/if}
 	{#if canPlay}
 		<button
 			type="button"
-			class={look === 'button' ? 'button quiet' : 'round'}
+			class={look === 'button' ? 'button main' : 'round'}
 			aria-label={isOn ? 'Stop the line' : 'Play the line'}
 			onclick={() => tape.hear(index)}
 		>
@@ -46,9 +48,14 @@
 {/snippet}
 
 <style>
-	.button {
+	/* What the exercise is about, so it comes before everything else. */
+	.main {
 		justify-self: start;
-		font-size: 1.1rem;
+		min-height: 3.5rem;
+		padding-inline: 1.6rem;
+		background: var(--text);
+		color: var(--ground);
+		font-size: 1.15rem;
 	}
 
 	.round {

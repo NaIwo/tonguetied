@@ -53,7 +53,7 @@
 					<Field
 						name="about"
 						label="What about?"
-						hint="Leave it empty for a surprise."
+						placeholder="A surprise"
 						value={form?.about ?? ''}
 						error={form?.aboutError}
 						autocomplete="off"
@@ -78,7 +78,7 @@
 						options={LENGTHS}
 						value={form?.length ?? 'medium'}
 					/>
-					<button class="button go">{pending ? 'Starting…' : 'Write it'}</button>
+					<button class="button wide">{pending ? 'Starting…' : 'Write it'}</button>
 					{#if data.ideas?.length}
 						<Ideas ideas={data.ideas} name="idea" lang={data.explainedIn} />
 					{:else if data.ideasJob}

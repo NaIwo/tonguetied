@@ -270,8 +270,7 @@
 				<Bubble author="teacher" typing />
 			</div>
 		{:else}
-			<Failure reason={form?.textError ?? data.failure ?? 'It was interrupted.'} />
-			<div class="buttons">
+			<Failure reason={form?.textError ?? data.failure ?? 'It was interrupted.'}>
 				{#if data.canRetry}
 					<Form action={to('again')}>
 						{#snippet children()}<button class="button">Try again</button>{/snippet}
@@ -282,7 +281,7 @@
 				<Form action={to('delete')}>
 					{#snippet children()}<button class="button quiet">Delete</button>{/snippet}
 				</Form>
-			</div>
+			</Failure>
 		{/if}
 	{:else}
 		{#if isNew}<p class="muted">Tap a word or mark a phrase.</p>{/if}
