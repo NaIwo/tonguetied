@@ -295,6 +295,13 @@ test('very large text', async ({ page }) => {
 		scrollWidth: document.documentElement.scrollWidth
 	}));
 	expect(scrollWidth).toBeLessThanOrEqual(width);
+
+	const usual = page.viewportSize()?.width;
+	for (const path of ['/today', '/path', '/progress']) {
+		await page.goto(path);
+		await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+		expect(await page.evaluate(() => innerWidth), path).toBe(usual);
+	}
 });
 
 test('the settings', async ({ page }) => {
