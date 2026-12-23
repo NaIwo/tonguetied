@@ -109,6 +109,8 @@ if (import.meta.main) {
 		names.split(' ').map((name) => (name === wrong ? { name, score: 10, heard } : { name, score: 95 }));
 	troubles.está = { score: 30, sounds: [fine, off, fine, fine] };
 	troubles.calle = { score: 30, sounds: [fine, fine, off, fine] };
+	// Only whoever asks about "guitara" finds out.
+	troubles.guitarra = { score: 80 };
 	troubles.think = { score: 30, sounds: named('θ ɪ ŋ k', 'θ', 'f') };
 	troubles.sheep = { score: 30, sounds: named('ʃ i p', 'i', 'ɪ') };
 }

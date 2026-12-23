@@ -40,6 +40,13 @@ it('knows how it begins, and never shows that', () => {
 	expect(parseReply(whole.replace('<reply>', '<tone>♪</tone><reply>'))).toEqual(parseReply(whole));
 });
 
+it('never shows a cue that is in the wrong place', () => {
+	const odd = whole.replace('<reply>', '<reply><tone>amused</tone>\n').replace('la una <3', 'la <tone>sad</tone>una <3');
+	for (let end = 0; end <= odd.length; end++)
+		expect(parseReply(odd.slice(0, end)).text).not.toMatch(/tone|mused|sad|<t/);
+	expect(parseReply(odd, true)).toEqual(parseReply(whole, true));
+});
+
 it('ignores corrections it cannot use', () => {
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 	expect(parseReply('<mistakes>[oops</mistakes><reply>Hola</reply>', true)).toMatchObject({ corrections: [], text: 'Hola' });

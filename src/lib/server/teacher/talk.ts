@@ -3,6 +3,7 @@
 import { error } from '@sveltejs/kit';
 import type { Judgement } from '../../pronunciation.ts';
 import { canJudge, judge } from '../ear/judge.ts';
+import { mixUpsIn } from '../ear/mix-ups.ts';
 import type { Recorded } from '../ear/recording.ts';
 import { currentJob, onlyOnce } from '../jobs.ts';
 import { rememberSaid, type Learner } from '../learner.ts';
@@ -30,7 +31,8 @@ export const say = (learner: Learner, lessonId: string, { takeId, recording }: T
 		const alongside =
 			correctsPronunciation && (await canJudge(userId, learning.code))
 				? async (messageId: string) => {
-						const said = { language: learning.code, text, recording: recording.wav };
+						const mixUps = () => mixUpsIn(learner, text);
+						const said = { language: learning.code, text, recording: recording.wav, mixUps };
 						const judgement = await judge(userId, said);
 						if (isElsewhere(judgement) || !(await isStill(messageId, text))) return;
 						const wrong = mispronounced(await rememberSaid(courseId, null, judgement));

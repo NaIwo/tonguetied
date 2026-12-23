@@ -2,6 +2,7 @@
 // sounded like, or the letters and a word that everybody knows the sound from, and a tip if there is one.
 import type { HeardSound, HeardWord } from '../../pronunciation.ts';
 import type { Learner } from '../learner.ts';
+import { knownMixUps } from './mix-ups.ts';
 import { twinOf } from './pairs.ts';
 import { knownTips } from './tips.ts';
 
@@ -27,11 +28,18 @@ function named(language: string, sound: HeardSound): HeardSound {
 export async function explained(learner: Learner, words: HeardWord[]): Promise<HeardWord[]> {
 	const { code } = learner.learning;
 	const off = words.filter(({ verdict, isMissing }) => verdict === 'off' && !isMissing);
-	const tips = await knownTips(learner, off);
+	const [tips, mixUps] = await Promise.all([
+		knownTips(learner, off),
+		knownMixUps(learner, off.map(({ word }) => word))
+	]);
 	return words.map((one) => {
 		const at = off.indexOf(one);
 		if (at < 0) return one;
-		const [like, tip] = [one.like ?? twinOf(code, one.word, one.sounds), tips[at]];
+		const like = one.like ?? twinOf(code, one.word, one.sounds);
+		// One that was written beforehand is about what goes wrong most often, so not if it was something else.
+		const [mostly] = mixUps[at]?.said ?? [];
+		const isUsual = one.like ? one.like.toLowerCase() === mostly?.toLowerCase() : !one.sounds.some(({ sure, heard }) => sure && heard);
+		const tip = tips[at] || (isUsual && mixUps[at]?.tip);
 		const sounds = one.sounds.map((sound) => named(code, sound));
 		return { ...one, sounds, ...(like && { like }), ...(tip && { tip }) };
 	});

@@ -256,6 +256,14 @@ describe('the verdict', () => {
 		]);
 	});
 
+	it('knows only that something was off where Azure names no other sound', () => {
+		const sounds = [{ name: 'x', score: 90 }, { name: 'ue 2', score: 10 }];
+		const answer = JSON.stringify(answerWith([{ word: '学', score: 30, sounds }])).replaceAll('NBest', 'No');
+		const [word] = wordsIn(readAnswer(answer.replace('No', 'NBest'), '学', 'zh'));
+		expect(word).toMatchObject({ verdict: 'off', sounds: [{ at: 1, sure: true }] });
+		expect(word?.sounds[0]).not.toHaveProperty('expected');
+	});
+
 	it('takes no time for the longest text', () => {
 		const text = 'na '.repeat(166).trim();
 		const said = text.split(' ').map((word) => ({ word }));

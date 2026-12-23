@@ -1,5 +1,5 @@
 {
-  "id": "77165844-8acd-4b36-9bba-063f0f4722ce",
+  "id": "25e5585a-5b81-4719-9267-43a19e724254",
   "prevId": "43ca8e60-5c56-44ce-b6c0-e5fbb29edf93",
   "version": "7",
   "dialect": "postgresql",
@@ -908,6 +908,12 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
+        "like": {
+          "name": "like",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "times": {
           "name": "times",
           "type": "integer",
@@ -1110,19 +1116,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "topic": {
-          "name": "topic",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ideas": {
-          "name": "ideas",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
         },
         "claude_session": {
           "name": "claude_session",

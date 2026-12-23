@@ -7,7 +7,7 @@ const word = (term: string, example = '', isInProgress = true) => ({
 	isInProgress
 });
 const hard = (word: string, more: Partial<HardWord> = {}): HardWord => ({
-	...{ word, said: word, sounds: [], step: 0, isDue: true },
+	...{ word, said: word, sounds: [], like: null, step: 0, isDue: true },
 	...more
 });
 const nothing = { hard: [], words: [], corrected: [], recent: [], language: 'es', native: 'pl' };

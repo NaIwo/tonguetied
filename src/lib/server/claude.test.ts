@@ -32,6 +32,15 @@ it('does not let one person keep the others waiting', async () => {
 	expect(order.indexOf('eva')).toBeLessThan(3);
 });
 
+it('has what nobody waits for let the rest go first', async () => {
+	const order: string[] = [];
+	const from = (name: string, isAhead = false) =>
+		ask({ model: 'half-a-second', isAhead }).then(() => order.push(name));
+	await Promise.all([from('ahead 1', true), from('ahead 2', true), from('one'), from('two')]);
+	expect(order.at(-1)).toBe('ahead 2');
+	expect(order.slice(0, 3).toSorted()).toEqual(['ahead 1', 'one', 'two']);
+});
+
 it('returns data that follows a schema', async () => {
 	const { data } = await ask({ schema: { properties: { greeting: {} } } });
 	expect(data).toHaveProperty('greeting');

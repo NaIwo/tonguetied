@@ -38,6 +38,8 @@ export type ClaudeRequest = {
 	session?: string | null;
 	/** Nobody will continue this one, so it is not kept. */
 	once?: boolean;
+	/** Nobody waits for it, so it lets everything else go first. */
+	isAhead?: boolean;
 	/** JSON Schema of the answer, which is then in `data`. Never continued either. */
 	schema?: object;
 	/** May search the web, and nothing else: opening pages could lead into the network of the app. */
@@ -130,30 +132,33 @@ export const forgetRefusal = () => void (refusedAt = 0);
 
 type Turn = { request: ClaudeRequest; start: () => void; drop: (error: ClaudeError) => void };
 const waiting: Turn[] = [];
-/** The user of every running process. */
-const active: string[] = [];
+/** What every running process is for. */
+const active: ClaudeRequest[] = [];
 
-/** Starts whoever has the fewest processes running, and among equals who came first. */
+/**
+ * Starts whoever has the fewest processes running, and among equals who came first. What nobody waits
+ * for comes after everything else, and never takes the last place of a user.
+ */
 function startNext() {
 	if (active.length >= MAX_PROCESSES) return;
-	const share = ({ request }: Turn) => active.filter((user) => user === request.user).length;
-	const fewest = Math.min(...waiting.map(share));
-	if (fewest >= MAX_PER_USER) return;
-	const [turn] = waiting.splice(waiting.findIndex((turn) => share(turn) === fewest), 1);
+	const share = ({ request }: Turn) => active.filter(({ user }) => user === request.user).length;
+	const mostOf = ({ request }: Turn) => (request.isAhead ? MAX_PER_USER - 1 : MAX_PER_USER);
+	const rank = (turn: Turn) => share(turn) + (turn.request.isAhead ? MAX_PER_USER : 0);
+	const [turn] = waiting.filter((turn) => share(turn) < mostOf(turn)).toSorted((a, b) => rank(a) - rank(b));
 	if (!turn) return;
-	active.push(turn.request.user);
+	waiting.splice(waiting.indexOf(turn), 1);
+	active.push(turn.request);
 	turn.start();
 	startNext();
 }
 
 async function takeTurn(request: ClaudeRequest) {
-	const { user } = request;
 	await new Promise<void>((start, drop) => {
 		waiting.push({ request, start, drop });
 		startNext();
 	});
 	return () => {
-		active.splice(active.indexOf(user), 1);
+		active.splice(active.indexOf(request), 1);
 		startNext();
 	};
 }
