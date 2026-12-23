@@ -50,6 +50,7 @@ COPY drizzle ./drizzle
 # Run on their own, see apart.ts.
 COPY src/lib/server/anki ./src/lib/server/anki
 COPY src/lib/server/pdf ./src/lib/server/pdf
+COPY src/lib/server/web ./src/lib/server/web
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --start-interval=1s \
