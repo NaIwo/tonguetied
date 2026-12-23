@@ -90,16 +90,9 @@
 	}
 
 	h1 {
-		margin: 0 0 2.5rem;
-		overflow-wrap: anywhere;
-		font: 800 clamp(2.35rem, 11.5vw, 4.5rem) / 1.16 var(--display);
-		letter-spacing: -0.015em;
-	}
-
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
+		margin-bottom: 2.25rem;
+		font-size: clamp(2.5rem, 12vw, 4.5rem);
+		line-height: 1.12;
 	}
 
 	main ul {
@@ -109,10 +102,10 @@
 
 	main li {
 		display: grid;
-		gap: 0.3rem;
+		gap: 0.2rem;
 		max-width: 27rem;
 		padding: 1.1rem 1.4rem 1.2rem;
-		border-radius: 1.75rem 1.75rem 1.75rem 0.3rem;
+		border-radius: var(--bubble-large);
 		background: var(--surface);
 		transform-origin: 0 100%;
 		animation: say 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
@@ -121,18 +114,24 @@
 	main li:nth-child(even) {
 		justify-self: end;
 		border-radius: 1.75rem 1.75rem 0.3rem 1.75rem;
-		background: var(--accent);
-		color: var(--on-accent);
+		background: var(--text);
+		color: var(--ground);
 		transform-origin: 100% 100%;
 	}
 
 	main li:nth-child(2) {
 		animation-delay: 0.35s;
 	}
+
 	main li:nth-child(3) {
+		background: var(--accent);
+		color: var(--on-accent);
 		animation-delay: 0.7s;
 	}
+
 	main li:nth-child(4) {
+		background: var(--raised);
+		color: var(--text);
 		animation-delay: 1.05s;
 	}
 

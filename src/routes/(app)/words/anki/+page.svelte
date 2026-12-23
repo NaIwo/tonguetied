@@ -42,6 +42,7 @@
 </svelte:head>
 
 <Page title="Anki" back={{ href: '/words', name: 'Words' }}>
+	<div class="ways">
 	{#if data.done}
 		<p class="done" role="status" tabindex="-1" data-next>
 			{words(data.done.added)} added{data.done.merged
@@ -54,7 +55,7 @@
 
 	{#if data.waiting}
 		{const waiting = $derived(data.waiting)}
-		<section aria-labelledby="waiting-title">
+		<section class="panel" aria-labelledby="waiting-title">
 			<h2 id="waiting-title" tabindex="-1" data-next>{waiting.name.replace(/\.\w+$/, '').replaceAll('_', ' ')}</h2>
 			<Form action="?/import">
 				{#snippet children(pending)}
@@ -106,13 +107,13 @@
 					{#if form?.importError}<p class="error" role="alert">{form.importError}</p>{/if}
 					<div class="buttons">
 						<button class="button">{pending ? 'Adding…' : 'Add words'}</button>
-						<button class="link" formaction="?/discard">Cancel</button>
+						<button class="button quiet" formaction="?/discard">Cancel</button>
 					</div>
 				{/snippet}
 			</Form>
 		</section>
 	{:else}
-		<section aria-labelledby="import-title">
+		<section class="panel" aria-labelledby="import-title">
 			<h2 id="import-title">From Anki</h2>
 			<p class="muted">
 				In Anki: File, Export, an .apkg file, with “Include scheduling information”.
@@ -140,7 +141,7 @@
 		</section>
 	{/if}
 
-	<section aria-labelledby="export-title">
+	<section class="panel" aria-labelledby="export-title">
 		<h2 id="export-title">To Anki</h2>
 		{#if data.counts.all}
 			<form method="POST" action="/words/anki/export" onsubmit={refresh}>
@@ -175,7 +176,7 @@
 				{#if data.nothing}<p class="error" role="alert">There was nothing to export.</p>{/if}
 				<div class="buttons">
 					<button class="button">Download</button>
-					<a class="link" href="/settings/words">Card design</a>
+					<a class="button quiet" href="/settings/words">Card design</a>
 				</div>
 			</form>
 		{:else}
@@ -184,61 +185,44 @@
 	</section>
 
 	{#if data.decks.length}
-		<section aria-labelledby="decks-title">
+		<section class="wide" aria-labelledby="decks-title">
 			<h2 id="decks-title">In Anki</h2>
-			<ul>
+			<ul class="rows">
 				{#each data.decks as { name, words: count, exportedAt } (name)}
 					<li>
 						<a href="/words?show=anki&deck={encodeURIComponent(name)}">
-							{name.replaceAll('::', ' › ')}
+							<span>{name.replaceAll('::', ' › ')}</span>
+							<small>{words(count)}{exportedAt ? `, exported ${when(exportedAt)}` : ''}</small>
 						</a>
-						<small>{words(count)}{exportedAt ? `, exported ${when(exportedAt)}` : ''}</small>
 					</li>
 				{/each}
 			</ul>
 		</section>
 	{/if}
+	</div>
 </Page>
 
 <style>
-	h2 {
-		margin: 0 0 0.75rem;
-		font: 650 1.35rem / 1.3 var(--display);
-		overflow-wrap: anywhere;
+	.ways {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+		align-items: start;
+		gap: 1rem;
 	}
 
-	section + section {
-		padding-top: 1.75rem;
-		border-top: 1px solid var(--separator);
+	.wide,
+	.done,
+	.ways > .error {
+		grid-column: 1 / -1;
 	}
 
-	p {
-		margin: 0;
-	}
-
-	.muted {
-		margin-bottom: 1rem;
-		color: var(--muted);
-	}
-
-	form .muted {
-		margin: 0;
-	}
-
-	small {
-		color: var(--muted);
-		font-size: 0.95rem;
-		font-weight: 400;
-	}
-
-	.error {
-		color: var(--error);
-		font-weight: 550;
+	.wide h2 {
+		margin: 0.75rem 0 0.75rem;
 	}
 
 	.done {
 		padding: 1rem 1.25rem;
-		border-radius: 1.4rem 1.4rem 1.4rem 0.3rem;
+		border-radius: var(--bubble);
 		background: var(--raised);
 	}
 
@@ -248,36 +232,6 @@
 		gap: 1.25rem;
 	}
 
-	fieldset {
-		min-width: 0;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-
-	legend {
-		padding: 0;
-		margin-bottom: 0.4rem;
-		font-weight: 650;
-		overflow-wrap: anywhere;
-	}
-
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.8rem;
-		min-height: 2.75rem;
-		overflow-wrap: anywhere;
-		cursor: pointer;
-	}
-
-	.check input {
-		flex: none;
-		width: 1.25rem;
-		height: 1.25rem;
-		margin: 0;
-	}
-
 	.off {
 		color: var(--muted);
 		cursor: default;
@@ -285,7 +239,7 @@
 
 	.roles {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 		gap: 0.75rem 1.25rem;
 	}
 
@@ -299,19 +253,6 @@
 		color: var(--muted);
 	}
 
-	select {
-		width: 100%;
-		min-width: 0;
-		min-height: 2.9rem;
-		padding: 0.5rem 0.75rem;
-		border: 2px solid var(--line);
-		border-radius: 0.9rem;
-		background: var(--ground);
-		color: inherit;
-		font: inherit;
-		text-overflow: ellipsis;
-	}
-
 	.upload {
 		display: flex;
 		flex-wrap: wrap;
@@ -319,45 +260,11 @@
 		gap: 0.5rem 1.25rem;
 	}
 
-	input[type='file'] {
-		max-width: 100%;
-		color: var(--muted);
-		font: inherit;
+	.rows span {
+		flex: 1 1 12rem;
 	}
 
-	input[type='file']::file-selector-button {
-		min-height: 3rem;
-		margin-right: 1rem;
-		padding: 0.6rem 1.4rem;
-		border: 0;
-		border-radius: 1.5rem 1.5rem 1.5rem 0.3rem;
-		background: var(--raised);
-		color: var(--text);
-		font: 650 1.0625rem var(--body);
-		cursor: pointer;
-	}
-
-	.buttons {
-		display: flex;
+	.rows a {
 		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 1.75rem;
-	}
-
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	li {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0 1.5rem;
-		min-height: 3rem;
-		border-top: 1px solid var(--separator);
-		overflow-wrap: anywhere;
 	}
 </style>

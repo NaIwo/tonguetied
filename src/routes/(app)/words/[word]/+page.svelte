@@ -2,7 +2,9 @@
 	import CardFace from '#lib/components/CardFace.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Level from '#lib/components/Level.svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Save from '#lib/components/Save.svelte';
 	import {
@@ -48,33 +50,54 @@
 	<title>{word.term} – Tonguetied</title>
 </svelte:head>
 
-<Page title={word.term} back={{ href: '/words', name: 'Words' }}>
+<Page
+	title={word.term}
+	titleLang={data.learning.code}
+	back={{ href: '/words', name: 'Words' }}
+>
 	{#snippet actions()}
-		<span class="level"><Level level={data.level} decorative /> {LEVEL_NAMES[data.level]}</span>
+		<Menu label="This word">
+			{#if word.known}
+				<Form action="?/unknown">
+					{#snippet children()}<button class="item">I don’t know it after all</button>{/snippet}
+				</Form>
+			{:else}
+				<Form action="?/known">
+					{#snippet children()}<button class="item">I know it</button>{/snippet}
+				</Form>
+				{#if data.cards.length}
+					<Form action={paused ? '?/resume' : '?/pause'}>
+						{#snippet children()}<button class="item">{paused ? 'Resume' : 'Pause'}</button>{/snippet}
+					</Form>
+				{/if}
+			{/if}
+			{#if data.cards.length === 1}
+				<Form action="?/otherCard">
+					{#snippet children()}<button class="item">Add the other direction</button>{/snippet}
+				</Form>
+			{/if}
+			{#if answered}
+				<details>
+					<summary class="item">Start over</summary>
+					<Form action="?/reset">
+						{#snippet children()}
+							<button class="item danger">Learn it from the beginning</button>
+						{/snippet}
+					</Form>
+				</details>
+			{/if}
+			<details>
+				<summary class="item">Delete</summary>
+				<Form action="?/delete">
+					{#snippet children()}<button class="item danger">Delete for good</button>{/snippet}
+				</Form>
+			</details>
+		</Menu>
 	{/snippet}
 
-	<div class="buttons">
-		{#if word.known}
-			<Form action="?/unknown">
-				{#snippet children()}<button class="button">I don’t know it after all</button>{/snippet}
-			</Form>
-		{:else}
-			{#if !data.cards.length}
-				<Form action="?/cards">
-					{#snippet children()}<button class="button">Make flashcards</button>{/snippet}
-				</Form>
-			{/if}
-			<Form action="?/known">
-				{#snippet children()}<button class="link">I know it</button>{/snippet}
-			</Form>
-			{#if data.cards.length}
-				<Form action={paused ? '?/resume' : '?/pause'}>
-					{#snippet children()}<button class="link">{paused ? 'Resume' : 'Pause'}</button>{/snippet}
-				</Form>
-			{/if}
-		{/if}
-	</div>
-
+	<p class="level"><Level level={data.level} decorative /> {LEVEL_NAMES[data.level]}</p>
+	<div class="word">
+	<div class="side">
 	{#if data.cards.length && word.meaning}
 		<div class="card">
 			<CardFace
@@ -86,12 +109,16 @@
 				native={data.native}
 			/>
 		</div>
+	{:else if !data.cards.length && !word.known}
+		<Form action="?/cards">
+			{#snippet children()}<button class="button">Make flashcards</button>{/snippet}
+		</Form>
 	{/if}
 
 	{#if data.links.length}
 		<section aria-labelledby="links-title">
 			<h2 id="links-title">Related</h2>
-			<ul class="links">
+			<ul class="rows links">
 				{#each data.links as { id, term, meaning, how } (id)}
 					<li>
 						<a href="/words/{id}">
@@ -120,7 +147,7 @@
 	{#if data.cards.length}
 		<section aria-labelledby="cards-title">
 			<h2 id="cards-title">Flashcards</h2>
-			<table>
+			<table class="panel">
 				<tbody>
 					{#each data.cards as { direction, dueIn, recall, lapses, suspended } (direction)}
 						<tr>
@@ -132,11 +159,6 @@
 					{/each}
 				</tbody>
 			</table>
-			{#if data.cards.length < 2}
-				<Form action="?/otherCard">
-					{#snippet children()}<button class="link">Add the other direction</button>{/snippet}
-				</Form>
-			{/if}
 			{#if data.history.length}
 				<details>
 					<summary class="link">Answers so far</summary>
@@ -154,7 +176,20 @@
 		</section>
 	{/if}
 
-	<section aria-labelledby="edit-title">
+	{#if word.lessonId || word.textId || word.ankiDeck}
+		<div class="from">
+			{#if word.lessonId}
+				<a class="chip" href="/lessons/{word.lessonId}"><Icon name="lessons" /> The lesson it is from</a>
+			{/if}
+			{#if word.textId}
+				<a class="chip" href="/reading/{word.textId}"><Icon name="reading" /> The text it is from</a>
+			{/if}
+			{#if word.ankiDeck}<p class="muted">In Anki: {word.ankiDeck}</p>{/if}
+		</div>
+	{/if}
+	</div>
+
+	<section class="panel" aria-labelledby="edit-title">
 		<h2 id="edit-title">Edit</h2>
 		<Form action="?/save">
 			{#snippet children(pending)}
@@ -194,46 +229,33 @@
 			{/snippet}
 		</Form>
 	</section>
-
-	<section class="buttons">
-		{#if answered}
-			<details>
-				<summary class="link">Start over</summary>
-				<Form action="?/reset">
-					{#snippet children()}<button class="button">Learn it from the beginning</button>{/snippet}
-				</Form>
-			</details>
-		{/if}
-		<details>
-			<summary class="link">Delete</summary>
-			<Form action="?/delete">
-				{#snippet children()}<button class="button">Delete for good</button>{/snippet}
-			</Form>
-		</details>
-		{#if word.lessonId}<a class="link" href="/teacher/{word.lessonId}">The lesson it is from</a>{/if}
-		{#if word.textId}<a class="link" href="/reading/{word.textId}">The text it is from</a>{/if}
-		{#if word.ankiDeck}<p>In Anki: {word.ankiDeck}</p>{/if}
-	</section>
+	</div>
 </Page>
 
 <style>
 	.level {
-		display: inline-flex;
+		display: flex;
+		margin-top: -1.5rem;
 		align-items: center;
 		gap: 0.6rem;
 		color: var(--muted);
 	}
 
-	.buttons {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.25rem 1.75rem;
+	.word {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+		align-items: start;
+		gap: 1.5rem;
 	}
 
-	.buttons p {
-		margin: 0;
-		color: var(--muted);
+	.side {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.5rem;
+	}
+
+	.side:empty {
+		display: none;
 	}
 
 	/* The card lies on the page itself; its own ground is for Anki. */
@@ -248,15 +270,11 @@
 	}
 
 	h2 {
-		margin: 0 0 0.9rem;
-		font: 650 1.25rem / 1.3 var(--display);
+		margin-bottom: 0.75rem;
 	}
 
-	ul,
-	ol {
+	.panel > h2 {
 		margin: 0;
-		padding: 0;
-		list-style: none;
 	}
 
 	.links li {
@@ -264,13 +282,13 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0 1.25rem;
-		border-top: 1px solid var(--separator);
+		padding-inline: clamp(1.1rem, 4vw, 1.5rem);
 	}
 
 	.links a {
 		display: grid;
 		flex: 1 1 10rem;
-		padding-block: 0.6rem;
+		padding-block: 0.7rem;
 		font-weight: 400;
 		text-decoration: none;
 		overflow-wrap: anywhere;
@@ -280,43 +298,42 @@
 		text-decoration: underline;
 	}
 
-	.links span,
-	small {
+	.links span {
 		color: var(--muted);
 		font-size: 0.95rem;
-	}
-
-	summary {
-		list-style: none;
-	}
-
-	summary::-webkit-details-marker {
-		display: none;
 	}
 
 	.links summary {
+		color: var(--muted);
 		font-weight: 500;
 		font-size: 0.95rem;
-		color: var(--muted);
+	}
+
+	table,
+	tbody {
+		display: grid;
+		gap: 0;
 	}
 
 	table {
-		width: 100%;
-		border-collapse: collapse;
+		padding-block: 0.4rem;
 	}
 
 	tr {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0 1.5rem;
-		padding-block: 0.6rem;
+		padding-block: 0.7rem;
+	}
+
+	tr + tr {
 		border-top: 1px solid var(--separator);
 	}
 
 	th {
 		flex: 1 0 10rem;
 		font-weight: 600;
-		text-align: left;
+		text-align: start;
 	}
 
 	td {
@@ -341,19 +358,16 @@
 		font-weight: 600;
 	}
 
+	.from {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.6rem;
+	}
+
 	.kind {
 		display: grid;
 		gap: 0.4rem;
 		font-weight: 650;
-	}
-
-	select {
-		min-height: 3.25rem;
-		padding: 0.75rem 1rem;
-		border: 2px solid var(--line);
-		border-radius: 0.9rem;
-		background: var(--ground);
-		color: inherit;
-		font: 400 1.0625rem var(--body);
 	}
 </style>

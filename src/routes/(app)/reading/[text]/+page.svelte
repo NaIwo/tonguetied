@@ -5,9 +5,11 @@
 	import { afterNavigate } from '$app/navigation';
 	import { page as here } from '$app/state';
 	import Bubble from '#lib/components/Bubble.svelte';
+	import Failure from '#lib/components/Failure.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import { Glossary, NOTE_NAMES, sentenceAt, withoutMarks, type Gloss, type Passage } from '#lib/reading.ts';
 	import type { NoteSoFar, TextSoFar } from '#lib/server/reading/writer.ts';
@@ -132,7 +134,7 @@
 		const sheet = document.querySelector<HTMLElement>('.sheet');
 		const [first, last] = [passage[0], passage.at(-1)];
 		// Next to the text it covers nothing, and what was scrolled away on purpose stays there.
-		if (!first || !last || !sheet || first.right < sheet.offsetLeft) return;
+		if (!first || !last || !sheet || first.right < sheet.getBoundingClientRect().left) return;
 		if (last.bottom < 0 || first.top > innerHeight) return;
 		const below = last.bottom + 20 - (innerHeight - sheet.offsetHeight);
 		// Of a long passage, the beginning is what to see.
@@ -232,7 +234,32 @@
 {/if}
 
 <div class="reader">
-<Page title={page || isWriting ? title : 'Not finished'} back={{ href: '/reading', name: 'Reading' }}>
+<Page
+	title={page || isWriting ? title : 'Not finished'}
+	titleLang={page ? lang : undefined}
+	back={{ href: '/reading', name: 'Reading' }}
+	narrow
+>
+	{#snippet actions()}
+		{#if page}
+			<Menu label="This text">
+				{#if data.canBeEasier}
+					<Form action={to('easier')}>
+						{#snippet children(pending)}
+							<button class="item">{pending ? 'Starting…' : 'Make it easier'}</button>
+						{/snippet}
+					</Form>
+				{/if}
+				<details>
+					<summary class="item">Delete</summary>
+					<Form action={to('delete')}>
+						{#snippet children()}<button class="item danger">Delete for good</button>{/snippet}
+					</Form>
+				</details>
+			</Menu>
+		{/if}
+	{/snippet}
+
 	{#if !page}
 		{#if data.writing}
 			{#if data.about && !liveText}<p class="about" dir="auto">{data.about}</p>{/if}
@@ -243,9 +270,7 @@
 				<Bubble author="teacher" typing />
 			</div>
 		{:else}
-			<p class="error" role="alert">
-				{form?.textError ?? data.failure ?? 'It was interrupted.'}
-			</p>
+			<Failure reason={form?.textError ?? data.failure ?? 'It was interrupted.'} />
 			<div class="buttons">
 				{#if data.canRetry}
 					<Form action={to('again')}>
@@ -255,7 +280,7 @@
 					<a class="button" href="/reading/new">Another file</a>
 				{/if}
 				<Form action={to('delete')}>
-					{#snippet children()}<button class="link">Delete</button>{/snippet}
+					{#snippet children()}<button class="button quiet">Delete</button>{/snippet}
 				</Form>
 			</div>
 		{/if}
@@ -274,7 +299,7 @@
 			<!-- Every page has its words explained, so none is loaded before it is asked for. -->
 			<nav aria-label="Pages" data-sveltekit-preload-data="false">
 				{#if page.number > 1}
-					<a class="link" href="/reading/{data.id}?page={page.number - 1}" rel="prev">Back</a>
+					<a class="button quiet" href="/reading/{data.id}?page={page.number - 1}" rel="prev">Back</a>
 				{/if}
 				<span>{page.number} of {page.pages}</span>
 				{#if page.number < page.pages}
@@ -283,6 +308,7 @@
 			</nav>
 		{/if}
 
+		{#if form?.textError}<p class="error" role="alert">{form.textError}</p>{/if}
 		<div class="more">
 			{#if page.glossing}
 				<noscript><a class="link" href="/reading/{data.id}?page={page.number}">Show the words</a></noscript>
@@ -290,8 +316,8 @@
 			{#if form?.saveError && !marked}<p class="error" role="alert">{form.saveError}</p>{/if}
 			{#if words.length}
 				<details>
-					<summary class="link">Words on this page</summary>
-					<ul>
+					<summary class="button quiet">Words on this page</summary>
+					<ul class="rows">
 						{#each words as { base, meaning, start } (base)}
 							<li>
 								<b {lang} dir="auto">{base}</b>
@@ -319,7 +345,7 @@
 			<!-- With a script the passage is marked in the text. -->
 			{#if !hasScript}
 			<details open={Boolean(failedNote)}>
-				<summary class="link">Ask about a passage</summary>
+				<summary class="button quiet">Ask about a passage</summary>
 				<Form action={to('note')} reset>
 					{#snippet children(pending)}
 						<input type="hidden" name="page" value={page.number} />
@@ -374,22 +400,6 @@
 				</section>
 			{/if}
 
-			{#if form?.textError}<p class="error" role="alert">{form.textError}</p>{/if}
-			<div class="buttons">
-				{#if data.canBeEasier}
-					<Form action={to('easier')}>
-						{#snippet children(pending)}
-							<button class="link">{pending ? 'Starting…' : 'Make it easier'}</button>
-						{/snippet}
-					</Form>
-				{/if}
-				<details>
-					<summary class="link">Delete</summary>
-					<Form action={to('delete')}>
-						{#snippet children()}<button class="button">Delete for good</button>{/snippet}
-					</Form>
-				</details>
-			</div>
 		</div>
 	{/if}
 </Page>
@@ -426,26 +436,19 @@
 </div>
 
 <style>
-	/* The column of the text. Where the panel does not fit next to it, it moves to the left. */
-	.reader {
-		--start: calc(max(0px, (100vw - 52rem) / 2) + var(--gutter));
-
-		display: contents;
-	}
-
-	@media (min-width: 66rem) {
+	/* Where there is room, the panel has a column of its own, so that the text stays where it is. */
+	@media (min-width: 72rem) {
 		.reader {
-			--start: min((100vw - 52rem) / 2 + var(--gutter), 100vw - 62.5rem);
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 21rem;
+			width: min(100%, 64rem + 2 * var(--gutter));
+			margin-inline: auto;
+			padding-right: var(--gutter);
 		}
 
 		.reader :global(main) {
-			margin-inline-start: calc(var(--start) - var(--gutter));
+			margin-inline: 0;
 		}
-	}
-
-	p,
-	h2 {
-		margin: 0;
 	}
 
 	.about {
@@ -455,74 +458,48 @@
 
 	.hint {
 		position: fixed;
-		inset: auto auto calc(1.25rem + env(safe-area-inset-bottom)) var(--start);
+		inset: auto auto calc(1.25rem + env(safe-area-inset-bottom)) calc(var(--side) + var(--gutter));
 		padding: 0.7rem 1.1rem;
-		border-radius: 1.4rem 1.4rem 1.4rem 0.3rem;
+		border-radius: var(--bubble);
 		background: var(--raised);
 		box-shadow: 0 0 2rem #000b;
 		font-weight: 600;
 		pointer-events: none;
 	}
 
-	.error {
-		color: var(--error);
-	}
-
 	.draft {
 		display: grid;
 		gap: 1.1em;
-		max-width: 38rem;
 		font-size: 1.2rem;
 		line-height: 1.75;
 		overflow-wrap: anywhere;
 		white-space: pre-line;
 	}
 
-	nav,
-	.buttons {
+	nav {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem 1.5rem;
-	}
-
-	nav {
-		max-width: 38rem;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
 	}
 
 	nav span {
 		color: var(--muted);
 	}
 
-	nav [rel='next'] {
-		margin-inline-start: auto;
-	}
-
 	.more {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
-		max-width: 38rem;
-		padding-top: 1.25rem;
-		border-top: 1px solid var(--separator);
 	}
 
-	summary {
-		list-style: none;
-	}
-
-	summary::-webkit-details-marker {
+	.more:not(:has(*)) {
 		display: none;
 	}
 
-	details[open] > summary {
-		margin-bottom: 0.5rem;
-	}
-
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
+	details[open] > .button {
+		margin-bottom: 0.9rem;
 	}
 
 	li {
@@ -530,8 +507,7 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 0 0.9rem;
-		padding-block: 0.3rem;
-		border-top: 1px solid var(--separator);
+		padding: 0.4rem clamp(1.1rem, 4vw, 1.5rem);
 		overflow-wrap: anywhere;
 	}
 
@@ -551,11 +527,27 @@
 	}
 
 	h2 {
-		margin-block: 1rem 0.5rem;
-		font: 650 1.25rem / 1.3 var(--display);
+		margin-block: 0.75rem;
 	}
 
 	.note {
+		padding-inline: clamp(1.1rem, 4vw, 1.5rem);
+		background: var(--surface);
+	}
+
+	.note:first-of-type {
+		border-radius: 1.3rem 1.3rem 0 0;
+	}
+
+	.note:last-of-type {
+		border-radius: 0 0 1.3rem 0.3rem;
+	}
+
+	.note:only-of-type {
+		border-radius: var(--bubble);
+	}
+
+	.note + .note {
 		border-top: 1px solid var(--separator);
 	}
 
@@ -563,8 +555,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0 0.75rem;
-		padding-block: 0.7rem;
-		cursor: pointer;
+		padding-block: 0.8rem;
 		overflow-wrap: anywhere;
 	}
 
@@ -577,7 +568,7 @@
 	}
 
 	.note[open] {
-		padding-bottom: 0.75rem;
+		padding-bottom: 0.9rem;
 	}
 
 	q {
@@ -594,7 +585,7 @@
 		height: 55svh;
 	}
 
-	@media (min-width: 66rem) {
+	@media (min-width: 72rem) {
 		.room {
 			display: none;
 		}

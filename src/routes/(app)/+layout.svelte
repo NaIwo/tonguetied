@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
-	import { MODES } from '#lib/modes.ts';
+	import { FULL_SCREEN, MODES } from '#lib/modes.ts';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { data, children }: LayoutProps = $props();
 
-	const tabs = [...MODES, { href: '/settings', name: 'Settings' }];
-	const isOpen = (href: string) =>
-		page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
+	const isFullScreen = $derived(FULL_SCREEN.some((path) => page.route.id === `/(app)${path}`));
 
 	// So that a day of flashcards starts and ends where the learner is, see server/day.ts.
 	$effect(() => {
@@ -17,75 +16,171 @@
 	});
 </script>
 
-<div class="app">
-	<header>
-		<Logo compact />
-		<nav aria-label="Main">
-			{#each tabs as { href, name } (href)}
-				<a
-					{href}
-					class={{ open: isOpen(href) }}
-					aria-current={page.url.pathname === href ? 'page' : undefined}
-				>
-					{name}
-				</a>
-			{/each}
-		</nav>
-	</header>
+{#snippet place(href: string, name: string, icon: (typeof MODES)[number]['icon'])}
+	{const isInside = $derived(`${page.url.pathname}/`.startsWith(`${href}/`))}
+	<a
+		{href}
+		class={['place', { inside: isInside, settings: href === '/settings' }]}
+		aria-current={page.url.pathname === href ? 'page' : undefined}
+	>
+		<Icon name={icon} />
+		{name}
+	</a>
+{/snippet}
 
-	{@render children()}
+<div class={['app', { full: isFullScreen, menu: data.hasCourse }]}>
+	{#if data.hasCourse}
+		<nav aria-label="Main">
+			<div class="logo"><Logo quiet /></div>
+			{#each MODES as { href, name, icon } (href)}{@render place(href, name, icon)}{/each}
+			{@render place('/settings', 'Settings', 'settings')}
+		</nav>
+	{:else}
+		<header><Logo /></header>
+	{/if}
+	<div class="page">{@render children()}</div>
 </div>
 
 <style>
-	.app {
+	.app,
+	.page {
 		display: flex;
 		flex-direction: column;
+	}
+
+	.app {
 		min-height: 100svh;
 	}
 
-	.app > * {
-		flex: none;
+	.page {
+		flex: 1 0 auto;
+		min-width: 0;
 	}
 
 	header {
+		padding: 1rem var(--gutter) 0;
+	}
+
+	.place {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0 clamp(0.9rem, 5vw, 2.5rem);
-		width: min(100%, 80rem);
-		margin-inline: auto;
-		padding: 1rem var(--gutter);
-	}
-
-	nav {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 clamp(0.9rem, 4.5vw, 1.5rem);
-	}
-
-	/* All of them on one line. */
-	@media (max-width: 22rem) {
-		nav {
-			gap: 0 0.7rem;
-			font-size: 1rem;
-		}
-	}
-
-	a {
-		display: inline-flex;
-		align-items: center;
-		min-height: 2.75rem;
-		border-block: 2px solid transparent;
 		color: var(--muted);
+		font-weight: 600;
 		text-decoration: none;
 	}
 
-	a:hover {
+	.place:hover,
+	.inside {
 		color: var(--text);
 	}
 
-	.open {
-		border-bottom-color: var(--accent);
-		color: var(--text);
+	.place :global(svg) {
+		border-radius: var(--bubble);
+	}
+
+	.app {
+		/* What the menu takes on the left. */
+		--side: 0rem;
+	}
+
+	/* On a phone: tabs within reach of a thumb. */
+	@media (max-width: 63.99rem) {
+		.menu:not(.full) {
+			--tabs: calc(4.25rem + env(safe-area-inset-bottom));
+		}
+
+		.logo {
+			display: none;
+		}
+
+		nav {
+			position: fixed;
+			z-index: 4;
+			inset: auto 0 0;
+			display: grid;
+			grid-template-columns: repeat(5, minmax(0, 1fr));
+			justify-content: center;
+			height: var(--tabs);
+			padding: 0 max(0.25rem, 50vw - 17rem) env(safe-area-inset-bottom);
+			border-top: 1px solid var(--separator);
+			background: var(--surface);
+		}
+
+		.full nav {
+			display: none;
+		}
+
+		.place {
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 0.2rem;
+			/* As in other apps, these do not grow with the text: there are five on one line. */
+			font-size: 12px;
+			line-height: 1.2;
+		}
+
+		.place :global(svg) {
+			width: 3.4rem;
+			height: 1.85rem;
+			padding: 0.2rem;
+		}
+
+		.inside :global(svg) {
+			background: var(--text);
+			color: var(--ground);
+		}
+	}
+
+	@media (min-width: 64rem) {
+		.menu {
+			--side: 14.5rem;
+			--indent: max(0px, (100% - 64rem - 2 * var(--gutter)) / 2);
+
+			display: grid;
+			grid-template-columns: var(--side) minmax(0, 1fr);
+		}
+
+		nav {
+			position: sticky;
+			top: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 0.25rem;
+			height: 100svh;
+			padding: 1.6rem 0.9rem 1rem;
+			overflow-y: auto;
+			background: var(--surface);
+		}
+
+		.logo {
+			padding: 0 0.9rem 1.4rem;
+		}
+
+		.place {
+			align-items: center;
+			gap: 0.8rem;
+			min-height: 3rem;
+			padding-inline: 0.9rem;
+			border-radius: var(--bubble);
+		}
+
+		.place :global(svg) {
+			width: 1.45rem;
+			height: 1.45rem;
+		}
+
+		.place:hover {
+			background: var(--raised);
+		}
+
+		.inside,
+		.inside:hover {
+			background: var(--text);
+			color: var(--ground);
+		}
+
+		.settings {
+			margin-top: auto;
+		}
 	}
 </style>

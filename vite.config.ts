@@ -38,6 +38,8 @@ export default defineConfig({
 		// The styles of the flashcards are a part of what goes to Anki.
 		css: true,
 		// The database tests share one database.
-		fileParallelism: false
+		fileParallelism: false,
+		// Each says itself how long what it waits for may take. This is only for what never ends.
+		testTimeout: 30_000
 	}
 });

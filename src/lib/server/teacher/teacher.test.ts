@@ -82,7 +82,8 @@ async function send(lessonId: string, text: string) {
 }
 
 beforeAll(async () => {
-	if (process.env.PGHOST !== 'test-db') throw new Error('Run the tests with compose.dev.yaml');
+	if (process.env.PGHOST !== 'test-db' && !process.env.PGDATABASE?.startsWith('test_'))
+		throw new Error('Run the tests with compose.dev.yaml');
 	await migrate();
 });
 beforeEach(async () => {

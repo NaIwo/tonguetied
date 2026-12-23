@@ -13,7 +13,7 @@ import {
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
-	if (locals.user) redirect(303, '/teacher');
+	if (locals.user) redirect(303, '/today');
 };
 
 export const actions: Actions = {
@@ -44,6 +44,6 @@ export const actions: Actions = {
 
 		if (locals.sessionId) await deleteSession(locals.sessionId);
 		setSessionCookie(cookies, url, session.token, session.expiresAt);
-		redirect(303, '/teacher');
+		redirect(303, '/today');
 	}
 };

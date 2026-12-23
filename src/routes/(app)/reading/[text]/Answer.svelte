@@ -69,11 +69,6 @@
 		font-size: 1rem;
 	}
 
-	p,
-	h3 {
-		margin: 0;
-	}
-
 	h3 {
 		color: var(--muted);
 		font: 600 0.95rem var(--body);
@@ -86,14 +81,7 @@
 
 	.small {
 		color: var(--muted);
-	}
-
-	.small {
 		font-size: 0.95rem;
 		font-weight: 500;
-	}
-
-	.error {
-		color: var(--error);
 	}
 </style>

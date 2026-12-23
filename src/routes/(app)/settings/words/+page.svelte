@@ -3,7 +3,9 @@
 	import CardFace from '#lib/components/CardFace.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Page from '#lib/components/Page.svelte';
 	import Save from '#lib/components/Save.svelte';
+	import Segments from '#lib/components/Segments.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -23,98 +25,95 @@
 </script>
 
 <svelte:head>
-	<title>Words settings – Tonguetied</title>
+	<title>Flashcards – Tonguetied</title>
 </svelte:head>
 
-<section class="wide" aria-labelledby="design-title">
-	<h2 id="design-title">Card design</h2>
-	<Form action="?/design" keepLatest>
-		{#snippet children(_pending, choice)}
-			{#if form?.designError}<p class="error" role="alert">{form.designError}</p>{/if}
-			<ul class="designs">
-				{#each CARD_DESIGNS as design (design)}
-					{const chosen = $derived(design === (choice ?? data.limits.cardDesign))}
-					<li>
-						<button name="design" value={design} aria-pressed={chosen}>
-							<span class="sides" aria-hidden="true">
-								<span class="front">
-									<CardFace {word} direction="produce" side="front" {design} {lang} {native} />
+<Page title="Flashcards" back={{ href: '/settings', name: 'Settings' }}>
+	<section aria-labelledby="design-title">
+		<h2 id="design-title">Design</h2>
+		<Form action="?/design" keepLatest>
+			{#snippet children(_pending, choice)}
+				{#if form?.designError}<p class="error" role="alert">{form.designError}</p>{/if}
+				<ul class="designs">
+					{#each CARD_DESIGNS as design (design)}
+						{const chosen = $derived(design === (choice ?? data.limits.cardDesign))}
+						<li>
+							<button name="design" value={design} aria-pressed={chosen}>
+								<span class="sides" aria-hidden="true">
+									<span class="front">
+										<CardFace {word} direction="produce" side="front" {design} {lang} {native} />
+									</span>
+									<span class="back">
+										<CardFace {word} direction="produce" side="back" {design} {lang} {native} />
+									</span>
 								</span>
-								<span class="back">
-									<CardFace {word} direction="produce" side="back" {design} {lang} {native} />
-								</span>
-							</span>
-							<span class="name">{CARD_DESIGN_NAMES[design]}</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
-		{/snippet}
-	</Form>
-</section>
+								<span class="name">{CARD_DESIGN_NAMES[design]}</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/snippet}
+		</Form>
+	</section>
 
-<section aria-labelledby="review-title">
-	<h2 id="review-title">Reviewing</h2>
-	<Form action="?/review">
-		{#snippet children(pending)}
-			<fieldset>
-				<legend>New flashcards ask for</legend>
-				{#each [['', 'Both'], ['recognise', 'The meaning'], ['produce', 'The word']] as [value, name] (value)}
-					<label>
-						<input
-							type="radio"
-							name="direction"
-							{value}
-							checked={(values.cardDirection ?? '') === value}
-						/>
-						{name}
-					</label>
-				{/each}
-			</fieldset>
-			<Field
-				name="newPerDay"
-				label="New cards a day"
-				value={values.newPerDay}
-				error={form?.newError}
-				inputmode="numeric"
-				autocomplete="off"
-			/>
-			<Field
-				name="reviewsPerDay"
-				label="Reviews a day, at most"
-				value={values.reviewsPerDay}
-				error={form?.reviewsError}
-				inputmode="numeric"
-				autocomplete="off"
-			/>
-			<Field
-				name="retention"
-				label="How much to remember, in percent"
-				hint="A higher number means more reviews. Anki uses 90."
-				value={values.retention}
-				error={form?.retentionError}
-				inputmode="numeric"
-				autocomplete="off"
-			/>
-			<Save label="Save" {pending} saved={form?.saved} />
-		{/snippet}
-	</Form>
-</section>
+	<section class="review" aria-labelledby="review-title">
+		<h2 id="review-title">Reviewing</h2>
+		<Form action="?/review">
+			{#snippet children(pending)}
+				<Segments
+					name="direction"
+					label="New flashcards ask for"
+					options={[
+						['', 'Both'],
+						['recognise', 'The meaning'],
+						['produce', 'The word']
+					]}
+					value={values.cardDirection ?? ''}
+				/>
+				<Field
+					name="newPerDay"
+					label="New cards a day"
+					value={values.newPerDay}
+					error={form?.newError}
+					inputmode="numeric"
+					autocomplete="off"
+				/>
+				<Field
+					name="reviewsPerDay"
+					label="Reviews a day, at most"
+					value={values.reviewsPerDay}
+					error={form?.reviewsError}
+					inputmode="numeric"
+					autocomplete="off"
+				/>
+				<Field
+					name="retention"
+					label="How much to remember, in percent"
+					hint="A higher number means more reviews. Anki uses 90."
+					value={values.retention}
+					error={form?.retentionError}
+					inputmode="numeric"
+					autocomplete="off"
+				/>
+				<Save label="Save" {pending} saved={form?.saved} />
+			{/snippet}
+		</Form>
+	</section>
+</Page>
 
 <style>
-	.error {
-		margin: 0;
-		color: var(--error);
-		font-weight: 600;
+	h2 {
+		margin-bottom: 1rem;
+	}
+
+	.review {
+		max-width: 42rem;
 	}
 
 	ul {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
 		gap: 1rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
 	}
 
 	/* All designs in a row on a phone, or the settings below would be a long way down. */
@@ -141,7 +140,7 @@
 		width: 100%;
 		padding: 0.6rem 0.6rem 0.8rem;
 		border: 2px solid transparent;
-		border-radius: 1.6rem 1.6rem 1.6rem 0.4rem;
+		border-radius: 1.6rem 1.6rem 1.6rem 0.3rem;
 		background: var(--surface);
 		color: var(--text);
 		font: 650 1.1rem var(--display);
@@ -198,32 +197,5 @@
 		button:hover .front {
 			opacity: 1;
 		}
-	}
-
-	fieldset {
-		display: grid;
-		gap: 0;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-
-	legend {
-		margin-bottom: 0.3rem;
-		font-weight: 650;
-	}
-
-	fieldset label {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		min-height: 2.75rem;
-		cursor: pointer;
-	}
-
-	fieldset input {
-		width: 1.25rem;
-		height: 1.25rem;
-		margin: 0;
 	}
 </style>

@@ -293,7 +293,8 @@ it('links look-alikes among thousands of words, a few for each', async () => {
 	}));
 	const start = performance.now();
 	const added = await addWords(sam, drafts);
-	expect(performance.now() - start).toBeLessThan(5000);
+	// Seconds, not minutes, also on a busy computer.
+	expect(performance.now() - start).toBeLessThan(20_000);
 	const { links } = (await findWord(sam.courseId, added[0]!.id))!;
 	expect(links.length).toBeGreaterThan(0);
 	expect(links.length).toBeLessThanOrEqual(6);

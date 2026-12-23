@@ -2,6 +2,8 @@
 	import { tick } from 'svelte';
 	import CardFace from '#lib/components/CardFace.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import type { PageProps } from './$types';
 
@@ -71,12 +73,30 @@
 	<title>Review – Tonguetied</title>
 </svelte:head>
 
-<Page title="Review" back={{ href: '/words', name: 'Words' }}>
+<Page title="Review" back={{ href: '/words', name: 'Words' }} centered>
 	{#snippet actions()}
 		{#if data.canUndo}
 			<Form action="?{at}undo">
-				{#snippet children()}<button class="link">Undo</button>{/snippet}
+				{#snippet children()}
+					<button class="round" aria-label="Undo"><Icon name="undo" /></button>
+				{/snippet}
 			</Form>
+		{/if}
+		{#if data.card}
+			{const word = $derived(data.card.word.id)}
+			<Menu label="This word">
+				<Form action="?{at}known">
+					{#snippet children()}
+						<button class="item" name="word" value={word}>I know this word</button>
+					{/snippet}
+				</Form>
+				<Form action="?{at}pause">
+					{#snippet children()}
+						<button class="item" name="word" value={word}>Pause it</button>
+					{/snippet}
+				</Form>
+				<a class="item" href="/words/{word}">Edit</a>
+			</Menu>
 		{/if}
 	{/snippet}
 
@@ -132,22 +152,6 @@
 					{/snippet}
 				</Form>
 			</div>
-			<details>
-				<summary class="link">More</summary>
-				<div class="more">
-					<Form action="?{at}known">
-						{#snippet children()}
-							<button class="link" name="word" value={word.id}>I know this word</button>
-						{/snippet}
-					</Form>
-					<Form action="?{at}pause">
-						{#snippet children()}
-							<button class="link" name="word" value={word.id}>Pause it</button>
-						{/snippet}
-					</Form>
-					<a class="link" href="/words/{word.id}">Edit</a>
-				</div>
-			</details>
 		{:else}
 			<a
 				class="button show"
@@ -159,7 +163,7 @@
 			>
 		{/if}
 	{:else}
-		<div class="done">
+		<div class="panel done">
 			<h2 tabindex="-1" data-next>
 				{#if !data.hasCards}
 					No flashcards yet
@@ -178,7 +182,7 @@
 			{/if}
 		</div>
 		{#if data.coming?.some(Boolean)}
-			<section aria-labelledby="coming">
+			<section class="panel" aria-labelledby="coming">
 				<h2 id="coming">Reviews coming up</h2>
 				<ol>
 					{#each data.coming as cards, index (index)}
@@ -199,7 +203,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0 1.25rem;
-		margin: -0.75rem 0 -0.75rem;
+		margin-block: -0.75rem;
 		color: var(--muted);
 	}
 
@@ -217,7 +221,7 @@
 
 	.face {
 		display: grid;
-		min-height: min(25rem, 52svh);
+		min-height: min(26rem, 54svh);
 	}
 
 	/* The card lies on the page itself; its own ground is for Anki. */
@@ -277,7 +281,7 @@
 		min-height: 4rem;
 		padding: 0.6rem 0.25rem;
 		border: 2px solid var(--line);
-		border-radius: 1.3rem 1.3rem 1.3rem 0.3rem;
+		border-radius: var(--bubble);
 		background: var(--surface);
 		color: var(--text);
 		font: 600 1.0625rem / 1.3 var(--body);
@@ -297,7 +301,7 @@
 	}
 
 	.r1 {
-		border-color: var(--tongue);
+		border-color: var(--accent);
 	}
 
 	.r3 {
@@ -312,61 +316,20 @@
 
 	.r3:hover,
 	.r3.chosen {
-		background: #ff937f;
+		background: var(--accent-lighter);
 	}
 
 	.r4 {
 		border-color: var(--success);
 	}
 
-	details {
-		margin-top: -1rem;
-	}
-
-	summary {
-		width: fit-content;
-		color: var(--muted);
-		list-style: none;
-	}
-
-	summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.more {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 1.75rem;
-	}
-
 	.done {
-		display: grid;
 		justify-items: start;
-		gap: 1.25rem;
-		padding-block: 1rem;
-	}
-
-	h2 {
-		margin: 0;
-		font: 650 1.35rem / 1.3 var(--display);
-	}
-
-	section {
-		display: grid;
-		gap: 0.75rem;
-	}
-
-	section h2 {
-		font-size: 1.1rem;
 	}
 
 	ol {
 		display: grid;
 		gap: 0.35rem;
-		max-width: 26rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
 	}
 
 	li {
@@ -388,7 +351,7 @@
 		height: 0.6rem;
 		border: 0;
 		border-radius: 1rem;
-		background: var(--surface);
+		background: var(--raised);
 		appearance: none;
 	}
 
@@ -397,7 +360,7 @@
 		height: 0.6rem;
 		border: 0;
 		border-radius: 1rem;
-		background: var(--surface);
+		background: var(--raised);
 	}
 
 	meter::-webkit-meter-optimum-value {

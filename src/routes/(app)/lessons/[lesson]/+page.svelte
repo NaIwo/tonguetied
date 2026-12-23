@@ -3,9 +3,10 @@
 	import { afterNavigate } from '$app/navigation';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Chat from '#lib/components/Chat.svelte';
-	import LearnerMessage from '#lib/components/LearnerMessage.svelte';
+	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
+	import LearnerMessage from '#lib/components/LearnerMessage.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import type { AsideSoFar } from '#lib/server/teacher/asides.ts';
 	import type { Reply } from '#lib/server/teacher/reply.ts';
@@ -49,7 +50,7 @@
 	// Follows the reply as it grows, unless the reader has scrolled up, and only until the message
 	// it answers reaches the top: its corrections are there to be read.
 	const NEAR_END = 160;
-	const BAR = 64;
+	const BAR = 68;
 	let list = $state<HTMLOListElement>();
 	function followReply() {
 		const { scrollHeight } = document.documentElement;
@@ -93,13 +94,13 @@
 
 <JobWatcher
 	job={data.job}
-	url="/teacher/{data.lessonId}/events"
+	url="/lessons/{data.lessonId}/events"
 	onprogress={(progress: Reply | null) => (live = progress)}
 />
 
 <JobWatcher
 	job={data.asking}
-	url="/teacher/{data.lessonId}/events?aside"
+	url="/lessons/{data.lessonId}/events?aside"
 	onprogress={(progress: AsideSoFar | null) => (liveAside = progress)}
 />
 
@@ -108,6 +109,7 @@
 	<Chat
 		title={data.title}
 		titleLang={data.lessonLanguage}
+		back={{ href: '/lessons', name: 'Lessons' }}
 		character={data.character}
 		action="?/send"
 		busy={Boolean(data.job)}
@@ -117,10 +119,9 @@
 		{#snippet actions()}
 			{#if data.canFinish && !data.job}
 				<Form action="?/finish">
-					{#snippet children()}<button class="link">Finish</button>{/snippet}
+					{#snippet children()}<button class="button quiet">Finish</button>{/snippet}
 				</Form>
 			{/if}
-			<a class="link lessons" href="/teacher/lessons">Lessons</a>
 		{/snippet}
 
 		{#snippet above()}
@@ -174,14 +175,14 @@
 		{/if}
 
 		{#if data.summary}
-			<section aria-labelledby="summary-title" data-message="">
+			<section class="panel" aria-labelledby="summary-title" data-message="">
 				<h2 id="summary-title" tabindex="-1" data-next {@attach showSummary}>To remember</h2>
 				<div lang={data.lessonLanguage}><Markdown text={data.summary} boldLang={lang} /></div>
-				<div class="after">
-					<a class="button" href="/teacher">New lesson</a>
+				<div class="buttons">
+					<a class="button" href="/today">New lesson</a>
 					{#if data.toSave}
 						<Form action="?/saveAll">
-							{#snippet children()}<button class="link">Save all to words</button>{/snippet}
+							{#snippet children()}<button class="button quiet">Save all to words</button>{/snippet}
 						</Form>
 					{/if}
 				</div>
@@ -193,14 +194,16 @@
 				<span class="visually-hidden">The teacher is writing</span>
 			{:else if data.job}
 				Going over the lesson…
-			{:else if data.failure}
-				<span class="error">{data.failure}</span>
 			{/if}
 		</p>
-		{#if data.waitsForReply && !data.job}
-			<Form action="?/retry">
-				{#snippet children()}<button class="button">Try again</button>{/snippet}
-			</Form>
+		{#if !data.job && (data.failure || data.waitsForReply)}
+			<Failure reason={data.failure ?? 'The teacher has not answered yet.'}>
+				{#if data.waitsForReply}
+					<Form action="?/retry">
+						{#snippet children()}<button class="button">Try again</button>{/snippet}
+					</Form>
+				{/if}
+			</Failure>
 		{/if}
 	</Chat>
 {/key}
@@ -209,66 +212,25 @@
 	ol {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 1.1rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
+		gap: 1.25rem;
 	}
 
 	li {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 0.7rem;
-	}
-
-	h2:focus {
-		outline: none;
-	}
-
-	h2 {
-		margin: 0;
-		font: 650 1.1rem / 1.3 var(--display);
-	}
-
-	section {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		justify-items: start;
-		gap: 0.9rem;
-		padding-top: 1.4rem;
-		border-top: 1px solid var(--separator);
+		gap: 0.6rem;
 	}
 
 	section > div {
 		width: 100%;
 	}
 
-	.after {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 1.75rem;
-	}
-
 	.status {
-		margin: 0;
 		color: var(--muted);
 	}
 
 	.status:not(:has(*)):empty,
 	.status:has(.visually-hidden) {
 		height: 0;
-	}
-
-	.error {
-		color: var(--error);
-		font-weight: 550;
-		overflow-wrap: anywhere;
-	}
-
-	@media (min-width: 64rem) {
-		.lessons {
-			display: none;
-		}
 	}
 </style>

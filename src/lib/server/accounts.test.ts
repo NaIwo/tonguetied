@@ -38,7 +38,8 @@ async function signIn(user: Verified) {
 
 beforeAll(async () => {
 	// This suite empties tables, so it must never run against a real database.
-	if (process.env.PGHOST !== 'test-db') throw new Error('Run the tests with compose.dev.yaml');
+	if (process.env.PGHOST !== 'test-db' && !process.env.PGDATABASE?.startsWith('test_'))
+		throw new Error('Run the tests with compose.dev.yaml');
 	await migrate();
 });
 beforeEach(async () => {

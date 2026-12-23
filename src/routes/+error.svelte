@@ -25,7 +25,6 @@
 	.page {
 		min-height: 100svh;
 		padding: 1rem var(--gutter);
-		background: var(--ground);
 	}
 
 	main {
@@ -34,8 +33,7 @@
 	}
 
 	h1 {
-		margin: 0 0 2rem;
-		font: 800 clamp(2rem, 7vw, 3.75rem) / 1.08 var(--display);
-		letter-spacing: -0.015em;
+		margin-bottom: 2rem;
+		font-size: clamp(2rem, 7vw, 3.5rem);
 	}
 </style>

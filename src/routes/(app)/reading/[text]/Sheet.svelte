@@ -3,6 +3,7 @@
 	// comes up from the bottom; where there is room, it lies next to the text.
 	import type { ComponentProps } from 'svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import {
 		NOTE_NAMES,
 		QUESTION_MAX,
@@ -126,7 +127,7 @@
 			{#if saved}
 				<a class="chip done" href="/words/{saved}" data-next>
 					Saved
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4.5 4.5L19 7" /></svg>
+					<Icon name="check" />
 				</a>
 			{:else if term.length <= TERM_MAX}
 				<Form action={to('save')}>
@@ -140,8 +141,8 @@
 					{/snippet}
 				</Form>
 			{/if}
-			<button type="button" class="close" aria-label="Close" onclick={onclose}>
-				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+			<button type="button" class="round" aria-label="Close" onclick={onclose}>
+				<Icon name="close" />
 			</button>
 		</div>
 	</div>
@@ -202,14 +203,14 @@
 						aria-describedby={failed?.questionError ? 'question-error' : undefined}
 					/>
 					<button
-						class="send"
+						class="round send"
 						name="kind"
 						value="question"
 						aria-label="Ask"
 						aria-disabled={isBusy}
 						{onclick}
 					>
-						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg>
+						<Icon name="send" />
 					</button>
 				</div>
 			</div>
@@ -231,15 +232,16 @@
 
 	.sheet {
 		position: fixed;
-		inset: auto auto 0 max(0px, var(--start) - 1.25rem);
-		z-index: 2;
+		inset: auto 0 0 var(--side);
+		z-index: 4;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
 		gap: 0.8rem;
-		width: min(100%, 40.5rem);
+		max-width: 44rem;
 		max-height: 62svh;
-		padding: 0 1.25rem calc(1rem + env(safe-area-inset-bottom));
+		margin-inline: auto;
+		padding: 0 var(--gutter) calc(1rem + env(safe-area-inset-bottom));
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		border-radius: 1.6rem 1.6rem 0 0;
@@ -248,12 +250,17 @@
 		animation: arrive 0.16s ease-out;
 	}
 
-	@media (min-width: 66rem) {
+	@media (min-width: 72rem) {
 		.sheet {
-			inset: auto auto 1.5rem calc(var(--start) + 40rem);
+			position: sticky;
+			inset: 1.5rem auto auto;
+			align-self: start;
 			width: 21rem;
-			max-height: calc(100svh - 7rem);
-			border-radius: 1.6rem 1.6rem 1.6rem 0.3rem;
+			max-height: calc(100svh - 3rem);
+			margin-top: 1.5rem;
+			padding-inline: 1.25rem;
+			border-radius: var(--bubble-large);
+			box-shadow: none;
 		}
 	}
 
@@ -273,6 +280,7 @@
 		display: flex;
 		flex: none;
 		gap: 0.25rem;
+		margin-right: -0.6rem;
 	}
 
 	.head {
@@ -282,7 +290,6 @@
 	}
 
 	p {
-		margin: 0;
 		overflow-wrap: anywhere;
 	}
 
@@ -299,17 +306,9 @@
 		line-clamp: 3;
 	}
 
-	.muted,
 	.form {
 		color: var(--muted);
-	}
-
-	.form {
 		font-size: 0.95rem;
-	}
-
-	.error {
-		color: var(--error);
 	}
 
 	.small {
@@ -317,51 +316,18 @@
 		font-size: 0.95rem;
 	}
 
-	.close {
-		display: grid;
-		flex: none;
-		place-items: center;
-		width: 2.75rem;
-		height: 2.75rem;
-		margin-right: -0.6rem;
-		padding: 0;
-		border: 0;
-		border-radius: 50%;
-		background: none;
-		color: var(--muted);
-		cursor: pointer;
-	}
-
-	.close:hover {
-		background: var(--raised);
-		color: var(--text);
-	}
-
-	svg {
-		width: 1.25rem;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2.5;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-
 	.asks,
 	.own {
 		display: flex;
-		gap: 0.5rem;
-	}
-
-	/* The three fit next to each other on the smallest phone, unless the letters are very large. */
-	.asks,
-	.own {
 		flex-wrap: wrap;
+		gap: 0.5rem;
 	}
 
 	.own .chip {
 		white-space: nowrap;
 	}
 
+	/* The three fit next to each other on the smallest phone, unless the letters are very large. */
 	.asks .chip {
 		flex: 1 1 auto;
 		justify-content: center;
@@ -383,43 +349,19 @@
 		gap: 0.7rem;
 	}
 
-	.chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-		min-height: 2.75rem;
-		padding: 0.35rem 1rem;
-		border: 0;
-		border-radius: 1.3rem 1.3rem 1.3rem 0.3rem;
-		background: var(--raised);
-		color: var(--text);
-		font: 600 1rem / 1.3 var(--body);
-		text-align: start;
-		text-decoration: none;
-		cursor: pointer;
-	}
-
-	.chip svg {
-		width: 1.1rem;
-		color: var(--success);
-	}
-
 	.main {
 		background: var(--accent);
 		color: var(--on-accent);
 	}
 
-	/* On a phone the last button would stay lit after it has been tapped. */
-	@media (hover: hover) {
-		.chip:not(.done, [aria-disabled='true']):hover {
-			background: var(--accent);
-			color: var(--on-accent);
-		}
+	.chip.done {
+		padding-inline: 0;
+		background: none;
+		color: var(--text);
 	}
 
-	.done {
-		background: none;
-		padding-inline: 0;
+	.done :global(svg) {
+		color: var(--success);
 	}
 
 	.done:hover {
@@ -439,43 +381,16 @@
 	}
 
 	.ask input {
-		width: 100%;
 		min-height: 2.75rem;
-		padding: 0.4rem 3rem 0.4rem 1rem;
-		border: 2px solid var(--line);
+		padding: 0.3rem 3rem 0.3rem 1rem;
 		border-radius: 1.5rem;
-		background: var(--ground);
-		color: inherit;
-		font: inherit;
-	}
-
-	.ask input::placeholder {
-		color: var(--muted);
-		opacity: 1;
-	}
-
-	.ask [aria-invalid] {
-		border-color: var(--error);
 	}
 
 	.send {
 		position: absolute;
 		top: 0;
 		right: 0;
-		display: grid;
-		place-items: center;
-		width: 2.75rem;
-		height: 2.75rem;
-		padding: 0;
-		border: 0;
-		border-radius: 50%;
-		background: none;
 		color: var(--accent);
-		cursor: pointer;
-	}
-
-	.send:hover {
-		background: var(--raised);
 	}
 
 	.send[aria-disabled='true'] {
@@ -499,7 +414,6 @@
 		min-height: 2.75rem;
 		color: var(--muted);
 		font-weight: 600;
-		cursor: pointer;
 		overflow-wrap: anywhere;
 	}
 

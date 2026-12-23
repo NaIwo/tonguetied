@@ -95,12 +95,12 @@
 				{#snippet children()}
 					<input type="hidden" name="message" value={marked.message} />
 					<p>Save to words</p>
-					<div class="terms" {lang}>
+					<div class="chips" {lang}>
 						{#each terms as term (term)}
 							<button
 								name="term"
 								value={term}
-								class={{ picked: picked.includes(term) }}
+								class={['chip', { picked: picked.includes(term) }]}
 								onclick={() => (picked = [...picked, term])}>{term}</button
 							>
 						{/each}
@@ -109,7 +109,7 @@
 			</Form>
 		{/if}
 		{#if marked.message}<button
-			class="ask"
+			class="chip ask"
 			onclick={() => {
 				onask(marked.message, marked.text);
 				close();
@@ -133,7 +133,7 @@
 		max-height: 45svh;
 		overflow-y: auto;
 		padding: 0.8rem 1rem 1rem;
-		border-radius: 1.4rem 1.4rem 1.4rem 0.3rem;
+		border-radius: var(--bubble);
 		background: var(--raised);
 		box-shadow: 0 0.5rem 2rem #000a;
 		animation: arrive 0.15s ease-out;
@@ -144,7 +144,6 @@
 	}
 
 	p {
-		margin: 0;
 		color: var(--muted);
 		font-size: 0.95rem;
 	}
@@ -156,39 +155,18 @@
 	.shown {
 		margin-bottom: 0.5rem;
 		padding: 0.6rem 1.1rem;
-		border-radius: 1.3rem 1.3rem 1.3rem 0.3rem;
+		border-radius: var(--bubble);
 		background: var(--text);
 		color: var(--ground);
 		font-weight: 600;
 	}
 
-	.terms {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-
-	button {
-		min-height: 2.75rem;
-		max-width: 100%;
-		padding: 0.35rem 1rem;
-		border: 0;
-		border-radius: 1.3rem 1.3rem 1.3rem 0.3rem;
+	.chip:not(:hover) {
 		background: var(--ground);
-		color: var(--text);
-		font: 600 1rem / 1.3 var(--body);
-		text-align: start;
-		overflow-wrap: anywhere;
-		cursor: pointer;
 	}
 
-	.picked {
+	.chip.picked:not(:hover) {
 		color: var(--success);
-	}
-
-	button:hover {
-		background: var(--accent);
-		color: var(--on-accent);
 	}
 
 	.ask {

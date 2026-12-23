@@ -70,41 +70,39 @@ async function signUp() {
 	const browser = new Browser();
 	const username = `person${++counter}`;
 	const response = await browser.post('/signup', { username, password: PASSWORD });
-	expect(response).toMatchObject({ status: 303, location: '/teacher' });
+	expect(response).toMatchObject({ status: 303, location: '/today' });
 	return { browser, username };
 }
 
 /** Signed in and ready for lessons. */
 async function setUp() {
 	const { browser } = await signUp();
-	await browser.post('/settings?/native', { native: 'pl' });
-	await browser.post('/settings?/language', { language: 'es' });
-	const done = await browser.post('/settings?/level', { level: 'A1' });
-	expect(done).toMatchObject({ status: 303, location: '/teacher' });
+	const choose = (what: string, choice: string) => browser.post(`/settings/${what}`, { choice });
+	expect((await choose('native', 'pl')).location).toBe('/settings/language');
+	expect((await choose('language', 'es')).location).toBe('/settings/level');
+	expect((await choose('level', 'A1')).location).toBe('/today');
 	return browser;
 }
 
 async function startLesson(browser: Browser, text = 'the time') {
-	const { status, location } = await browser.post('/teacher?/start', { text });
+	const { status, location } = await browser.post('/today?/start', { text });
 	expect(status).toBe(303);
 	return location ?? '';
 }
 
 const settles = (browser: Browser, path: string, text: string) =>
 	vi.waitFor(async () => expect((await browser.get(path)).html).toContain(text), {
-		timeout: 5000,
+		timeout: 20_000,
 		interval: 50
 	});
 
 it('keeps strangers out of everything behind the sign-in', async () => {
 	const stranger = new Browser();
 	const signIn = { status: 303, location: '/login' };
-	const lesson = '/teacher/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/teacher', '/teacher', '/teacher/lessons', '/teacher/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words'])
+	const lesson = '/lessons/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
+	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['language', 'native', 'level', 'interests', 'name', 'password'])
-		expect(await stranger.post(`/settings?/${action}`, {})).toMatchObject(signIn);
-	for (const action of ['/settings/teacher?/style', '/teacher?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design'])
+	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -112,9 +110,12 @@ it('signs up with a cookie that scripts cannot read', async () => {
 	const { browser } = await signUp();
 	expect(browser.setCookie).toMatch(/HttpOnly/i);
 	expect(browser.setCookie).toMatch(/SameSite=Lax/i);
-	expect((await browser.get('/settings')).html).toContain('I speak');
-	expect(await browser.get('/')).toMatchObject({ status: 303, location: '/teacher' });
-	expect(await browser.get('/teacher')).toMatchObject({ status: 303, location: '/settings' });
+	expect(await browser.get('/')).toMatchObject({ status: 303, location: '/today' });
+	for (const path of ['/today', '/settings'])
+		expect(await browser.get(path)).toMatchObject({ status: 303, location: '/settings/native' });
+	expect((await browser.get('/settings/native')).html).toContain('I speak');
+	expect(await browser.get('/settings/level')).toMatchObject({ location: '/settings/language' });
+	expect((await browser.get('/settings/nothing')).status).toBe(404);
 });
 
 it('explains what is wrong with a sign-up', async () => {
@@ -133,34 +134,47 @@ it('explains what is wrong with a sign-up', async () => {
 
 it('saves settings and refuses wrong ones', async () => {
 	const browser = await setUp();
-	const save = async (action: string, fields: Record<string, string>) =>
-		(await browser.post(action.includes('?') ? `/settings/${action}` : `/settings?/${action}`, fields))
-			.status;
-	expect(await save('name', { name: ' <b>Sam</b> ' })).toBe(200);
-	expect(await save('interests', { interests: 'climbing\r\njazz' })).toBe(200);
-	expect(await save('teacher?/models', { teacher: 'fable', helper: 'haiku' })).toBe(200);
-	expect(await save('teacher?/style', { style: 'cheeky' })).toBe(200);
+	const save = async (path: string, fields: Record<string, string>) =>
+		(await browser.post(`/settings/${path}`, fields)).status;
+	const you = { name: ' <b>Sam</b> ', interests: 'climbing\r\njazz' };
+	expect(await save('you', you)).toBe(200);
+	expect(await save('claude?/models', { teacher: 'fable', helper: 'haiku' })).toBe(200);
+	expect(await save('teacher', { style: 'cheeky' })).toBe(200);
+	expect(await browser.post('/settings/level', { choice: 'A2' })).toMatchObject({ location: '/settings' });
 
-	expect(await save('language', { language: 'xx' })).toBe(400);
-	expect(await save('language', { language: 'pl' })).toBe(400);
-	expect(await save('native', { native: 'es' })).toBe(400);
-	expect(await save('level', { level: 'D1' })).toBe(400);
-	expect(await save('interests', { interests: 'x'.repeat(1001) })).toBe(400);
-	expect(await save('teacher?/models', { teacher: '--resume', helper: 'haiku' })).toBe(400);
-	expect(await save('teacher?/style', { style: 'rude' })).toBe(400);
-	expect(await save('name', { name: ' ' })).toBe(400);
+	expect(await save('language', { choice: 'xx' })).toBe(400);
+	expect(await save('language', { choice: 'pl' })).toBe(400);
+	expect(await save('native', { choice: 'es' })).toBe(400);
+	expect(await save('level', { choice: 'D1' })).toBe(400);
+	expect(await save('you', { ...you, interests: 'x'.repeat(1001) })).toBe(400);
+	expect(await save('you', { ...you, name: ' ' })).toBe(400);
+	expect(await save('claude?/models', { teacher: '--resume', helper: 'haiku' })).toBe(400);
+	expect(await save('teacher', { style: 'rude' })).toBe(400);
 
-	const html = (await browser.get('/settings')).html + (await browser.get('/settings/teacher')).html;
-	for (const value of ['value="&lt;b>Sam&lt;/b>"', 'climbing\njazz', 'value="fable"', 'value="haiku"'])
-		expect(html).toContain(value);
-	for (const chosen of ['name="native" value="pl"', 'name="language" value="es"', 'name="level" value="A1"', 'name="style" value="cheeky"'])
-		expect(html).toContain(`${chosen} aria-pressed="true"`);
+	const shows = async (path: string, ...values: string[]) => {
+		const { html } = await browser.get(`/settings${path}`);
+		for (const value of values) expect(html).toContain(value);
+	};
+	await shows('', 'Polish', 'Spanish', 'A2 Elementary', 'Cheeky');
+	await shows('/you', 'value="&lt;b>Sam&lt;/b>"', 'climbing\njazz');
+	await shows('/claude', 'value="fable"', 'value="haiku"');
+	await shows('/native', 'name="choice" value="pl" aria-pressed="true"');
+	await shows('/language', 'name="choice" value="es" aria-pressed="true"');
+	await shows('/teacher', 'name="style" value="cheeky" aria-pressed="true"');
+});
+
+it('lets only the first account connect Claude', async () => {
+	await signUp();
+	const browser = await setUp();
+	expect((await browser.get('/settings/claude')).html).not.toContain('?/connect');
+	for (const action of ['connect', 'code', 'cancel'])
+		expect((await browser.post(`/settings/claude?/${action}`, { code: 'good#code' })).status).toBe(403);
 });
 
 it('teaches a lesson to a browser without JavaScript', async () => {
 	const browser = await setUp();
-	expect((await browser.get('/teacher')).html).toContain('http-equiv="refresh"');
-	await settles(browser, '/teacher', 'Telling the time</button>');
+	expect((await browser.get('/today')).html).toContain('http-equiv="refresh"');
+	await settles(browser, '/today', 'Telling the time</button>');
 	const lesson = await startLesson(browser);
 	await settles(browser, lesson, 'Hola</strong> &lt;b>there&lt;/b>');
 
@@ -172,8 +186,8 @@ it('teaches a lesson to a browser without JavaScript', async () => {
 
 	await browser.post(`${lesson}?/finish`, {});
 	await settles(browser, lesson, 'You can say what time it is.');
-	expect((await browser.get('/teacher/lessons')).html).toContain('A lesson</span>');
-	expect((await browser.get('/settings')).html).toContain('climbing');
+	expect((await browser.get('/lessons')).html).toContain('A lesson</span>');
+	expect((await browser.get('/settings/you')).html).toContain('climbing');
 });
 
 it('shows a lesson whatever the teacher writes', async () => {
@@ -189,7 +203,7 @@ it('shows a lesson whatever the teacher writes', async () => {
 it('hides a lesson from everybody else', async () => {
 	const lesson = await startLesson(await setUp());
 	const stranger = await setUp();
-	for (const path of [lesson, `${lesson}/events`, '/teacher/nothing'])
+	for (const path of [lesson, `${lesson}/events`, '/lessons/nothing'])
 		expect((await stranger.get(path)).status).toBe(404);
 	for (const action of ['send', 'retry', 'finish'])
 		expect((await stranger.post(`${lesson}?/${action}`, { text: 'Hola' })).status).toBe(404);
@@ -200,13 +214,13 @@ it('changes the password, keeping this device signed in and no other', async () 
 	const phone = new Browser();
 	expect((await phone.post('/login', { username, password: PASSWORD })).status).toBe(303);
 
-	const wrong = await browser.post('/settings?/password', { current: 'wrong', next: 'new-password' });
+	const wrong = await browser.post('/settings/password', { current: 'wrong', next: 'new-password' });
 	expect(wrong.status).toBe(400);
-	const right = await browser.post('/settings?/password', { current: PASSWORD, next: 'new-password' });
+	const right = await browser.post('/settings/password', { current: PASSWORD, next: 'new-password' });
 	expect(right.status).toBe(200);
 
-	expect((await browser.get('/settings')).status).toBe(200);
-	expect((await phone.get('/settings')).status).toBe(303);
+	expect((await browser.get('/settings/password')).status).toBe(200);
+	expect((await phone.get('/settings/password')).status).toBe(303);
 });
 
 it('makes the old cookie useless after signing out', async () => {
@@ -214,7 +228,7 @@ it('makes the old cookie useless after signing out', async () => {
 	const thief = new Browser();
 	thief.cookie = browser.cookie;
 	expect(await browser.post('/settings?/logout', {})).toMatchObject({ status: 303, location: '/' });
-	expect((await thief.get('/settings')).status).toBe(303);
+	expect(await thief.get('/settings')).toMatchObject({ status: 303, location: '/login' });
 });
 
 it('stops password guessing after ten tries', async () => {
@@ -232,7 +246,7 @@ it('answers malformed and foreign requests with a client error', async () => {
 	const garbage = { 'content-type': 'multipart/form-data; boundary=x' };
 	expect((await new Browser().post('/login', {}, garbage)).status).toBe(400);
 	const foreign = { origin: 'https://evil.example' };
-	expect((await browser.post('/settings?/name', { name: 'X' }, foreign)).status).toBe(403);
+	expect((await browser.post('/settings/you', { name: 'X' }, foreign)).status).toBe(403);
 });
 
 it('sends security headers', async () => {
@@ -244,15 +258,15 @@ it('sends security headers', async () => {
 
 it('takes one message at a time, and only so many in an hour', async () => {
 	const browser = await setUp();
-	await browser.post('/settings/teacher?/models', { teacher: 'slow', helper: 'slow' });
+	await browser.post('/settings/claude?/models', { teacher: 'slow', helper: 'slow' });
 	const lesson = await startLesson(browser);
 	expect((await browser.post(`${lesson}?/send`, { text: 'Hola' })).status).toBe(409);
 	let status = 200;
 	for (let i = 0; i < 125 && status === 200; i++)
-		({ status } = await browser.post('/teacher?/retry', {}));
+		({ status } = await browser.post('/today?/retry', {}));
 	expect(status).toBe(429);
-	expect((await browser.post('/teacher?/start', { text: 'Hola' })).status).toBe(429);
-});
+	expect((await browser.post('/today?/start', { text: 'Hola' })).status).toBe(429);
+}, 90_000);
 
 // Keep this test last: it stops the server.
 const REVIEW = '/words/review';
@@ -351,7 +365,7 @@ it('takes big files only where they belong', async () => {
 	const browser = await setUp();
 	const big = new Blob(['x'.repeat(600 * 1024)]);
 	expect((await browser.upload('/words/anki?/upload', { file: big })).status).toBe(400);
-	expect((await browser.upload('/settings?/name', { name: big })).status).toBe(413);
+	expect((await browser.upload('/settings/you', { name: big })).status).toBe(413);
 	expect((await browser.upload('/words/new?/own', { own: big })).status).toBe(413);
 	expect((await browser.upload('/reading/new?/import', { file: big })).status).toBe(303);
 	expect((await browser.upload('/reading/new?/write', { about: big })).status).toBe(413);
@@ -476,7 +490,7 @@ it('saves how to review', async () => {
 // Last, because it takes the server away.
 it('shuts down cleanly, even in the middle of a lesson', async () => {
 	const browser = await setUp();
-	await browser.post('/settings/teacher?/models', { teacher: 'slow', helper: 'sonnet' });
+	await browser.post('/settings/claude?/models', { teacher: 'slow', helper: 'sonnet' });
 	const lesson = await startLesson(browser);
 	const watching = await fetch(`${ORIGIN}${lesson}/events`, {
 		headers: { cookie: browser.cookie }

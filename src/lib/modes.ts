@@ -1,8 +1,14 @@
-type Mode = { href: string; name: string; settings?: string };
+import type { IconName } from './icons.ts';
 
-/** The ways of learning. Each one is a tab, and can have its own page in the settings. */
+type Mode = { href: string; name: string; icon: IconName };
+
+/** The parts of the app, as in the menu. Each way of learning has its own. */
 export const MODES: Mode[] = [
-	{ href: '/teacher', settings: '/settings/teacher', name: 'Teacher' },
-	{ href: '/reading', name: 'Reading' },
-	{ href: '/words', settings: '/settings/words', name: 'Words' }
+	{ href: '/today', name: 'Today', icon: 'home' },
+	{ href: '/lessons', name: 'Lessons', icon: 'lessons' },
+	{ href: '/reading', name: 'Reading', icon: 'reading' },
+	{ href: '/words', name: 'Words', icon: 'words' }
 ];
+
+/** Pages that fill a phone, so that the menu makes room for them. Their own way back stays. */
+export const FULL_SCREEN = ['/lessons/[lesson]', '/reading/[text]', '/words/review'];

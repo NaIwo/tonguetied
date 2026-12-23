@@ -2,6 +2,7 @@
 	// Under a message: its words, ready to be saved, and questions that stay out of the lesson.
 	import { tick, untrack } from 'svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Phrases from '#lib/components/Phrases.svelte';
 	import type { Aside, AsideSoFar } from '#lib/server/teacher/asides.ts';
@@ -130,8 +131,8 @@
 							aria-invalid={failed ? 'true' : undefined}
 							aria-describedby={failed ? `${message}-error` : undefined}
 						/>
-						<button class="send" aria-label="Ask" aria-disabled={pending || asking}>
-							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg>
+						<button class="round" aria-label="Ask" aria-disabled={pending || asking}>
+							<Icon name="send" />
 						</button>
 					</div>
 					{#if failed}<p class="error" id="{message}-error">{failed.askError}</p>{/if}
@@ -155,20 +156,11 @@
 		min-width: 0;
 	}
 
-	summary {
-		list-style: none;
-		cursor: pointer;
-	}
-
-	summary::-webkit-details-marker {
-		display: none;
-	}
-
 	.tools summary {
 		display: inline-flex;
 		align-items: center;
 		min-height: 2.75rem;
-		margin-block: -0.6rem;
+		margin-block: -0.5rem;
 		color: var(--muted);
 		font-size: 0.95rem;
 		font-weight: 550;
@@ -181,19 +173,10 @@
 	}
 
 	.panel {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
 		gap: 0.9rem;
 		margin-top: 0.6rem;
-	}
-
-	.send svg {
-		width: 1.1rem;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2.5;
-		stroke-linecap: round;
-		stroke-linejoin: round;
+		padding: 0.9rem;
+		border-radius: var(--bubble);
 	}
 
 	.ask {
@@ -201,46 +184,18 @@
 	}
 
 	.ask input {
-		width: 100%;
-		min-height: 3rem;
-		padding: 0.5rem 3.5rem 0.5rem 1.1rem;
-		border: 2px solid var(--line);
+		padding-right: 3.5rem;
 		border-radius: 1.5rem;
-		background: var(--ground);
-		color: inherit;
-		font: inherit;
 	}
 
-	.ask input::placeholder {
-		color: var(--muted);
-		opacity: 1;
-	}
-
-	.ask [aria-invalid] {
-		border-color: var(--error);
-	}
-
-	.send {
+	.ask .round {
 		position: absolute;
 		top: 0.125rem;
 		right: 0.125rem;
-		display: grid;
-		place-items: center;
-		width: 2.75rem;
-		height: 2.75rem;
-		padding: 0;
-		border: 0;
-		border-radius: 50%;
-		background: none;
 		color: var(--accent);
-		cursor: pointer;
 	}
 
-	.send:hover {
-		background: var(--raised);
-	}
-
-	.send[aria-disabled='true'] {
+	.round[aria-disabled='true'] {
 		opacity: 0.45;
 		cursor: progress;
 	}
@@ -250,7 +205,6 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 1rem;
-		margin: 0;
 	}
 
 	q {
@@ -289,15 +243,5 @@
 		color: var(--muted);
 		font-size: 0.95rem;
 		font-weight: 500;
-	}
-
-	.muted,
-	.error {
-		margin: 0;
-		color: var(--muted);
-	}
-
-	.error {
-		color: var(--error);
 	}
 </style>

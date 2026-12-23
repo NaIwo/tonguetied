@@ -1,149 +1,70 @@
 <script lang="ts">
-	import Choices from '#lib/components/Choices.svelte';
-	import Field from '#lib/components/Field.svelte';
-	import Form from '#lib/components/Form.svelte';
-	import Save from '#lib/components/Save.svelte';
-	import { LEVEL_NAMES, LEVELS } from '#lib/levels.ts';
+	import { CARD_DESIGN_NAMES } from '#lib/card-designs.ts';
+	import { CHOICE_NAMES } from '#lib/choices.ts';
+	import Icon from '#lib/components/Icon.svelte';
+	import Page from '#lib/components/Page.svelte';
+	import { LEVEL_NAMES } from '#lib/levels.ts';
+	import { TEACHER_STYLE_NAMES } from '#lib/teacher-styles.ts';
 	import type { PageProps } from './$types';
 
-	let { data, form }: PageProps = $props();
+	let { data }: PageProps = $props();
 
 	const settings = $derived(data.settings);
-	/** Everything else can wait until there is enough to start a lesson. */
-	const ready = $derived(settings.nativeLanguage && settings.learningLanguage && settings.level);
-	const languages = $derived(
-		data.languages.map(({ code, name, greeting, rtl, taught }) => ({
-			value: code,
-			title: greeting,
-			note: name,
-			lang: code,
-			rtl,
-			taught
-		}))
-	);
-	const levels = LEVELS.map((level) => ({ value: level, title: level, note: LEVEL_NAMES[level] }));
+	/** Where each setting is, and what it is now. */
+	const groups = $derived([
+		[
+			['native', CHOICE_NAMES.native, data.native],
+			['language', CHOICE_NAMES.language, data.learning],
+			['level', CHOICE_NAMES.level, settings.level && `${settings.level} ${LEVEL_NAMES[settings.level]}`]
+		],
+		[
+			['teacher', 'Teacher', TEACHER_STYLE_NAMES[settings.teacherStyle].title],
+			['words', 'Flashcards', CARD_DESIGN_NAMES[data.design]],
+			['claude', 'Claude', data.isConnected ? 'Connected' : 'Not connected']
+		],
+		[
+			['you', 'About you', settings.name],
+			['password', 'Password', '']
+		]
+	]);
 </script>
 
 <svelte:head>
 	<title>Settings – Tonguetied</title>
 </svelte:head>
 
-{#snippet problem(error: string | undefined)}
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
-{/snippet}
+<Page title="Settings" narrow>
+	{#each groups as group, index (index)}
+		<ul class="rows">
+			{#each group as [path, name, value] (path)}
+				<li>
+					<a href="/settings/{path}">
+						<span>{name}</span>
+						<small>{value}</small>
+						<Icon name="next" />
+					</a>
+				</li>
+			{/each}
+		</ul>
+	{/each}
 
-<section class="wide" aria-labelledby="native-title">
-	<h2 id="native-title">I speak</h2>
-	<Form action="?/native" keepLatest>
-		{#snippet children(_pending, choice)}
-			{@render problem(form?.nativeError)}
-			<Choices name="native" options={languages} chosen={choice ?? settings.nativeLanguage} />
-		{/snippet}
-	</Form>
-</section>
-
-<section class="wide" aria-labelledby="language-title">
-	<h2 id="language-title">I am learning</h2>
-	<Form action="?/language" keepLatest>
-		{#snippet children(_pending, choice)}
-			{@render problem(form?.languageError)}
-			<Choices
-				name="language"
-				options={languages.filter(({ taught }) => taught)}
-				chosen={choice ?? settings.learningLanguage}
-			/>
-		{/snippet}
-	</Form>
-</section>
-
-<section class="wide" aria-labelledby="level-title">
-	<h2 id="level-title">My level</h2>
-	<Form action="?/level" keepLatest>
-		{#snippet children(_pending, choice)}
-			{@render problem(form?.levelError)}
-			<Choices name="level" options={levels} chosen={choice ?? settings.level} />
-		{/snippet}
-	</Form>
-</section>
-
-{#if ready}
-	<section aria-labelledby="interests-title">
-		<h2 id="interests-title">Interests</h2>
-		<Form action="?/interests">
-			{#snippet children(pending)}
-				<Field
-					name="interests"
-					label="Interests"
-					hideLabel
-					hint="One per line. The teacher adds what you mention in lessons."
-					rows={5}
-					value={form?.interests ?? settings.interests}
-					error={form?.interestsError}
-				/>
-				<Save label="Save interests" {pending} saved={form?.interestsSaved} />
-			{/snippet}
-		</Form>
-	</section>
-
-	<section aria-labelledby="name-title">
-		<h2 id="name-title">Name</h2>
-		<Form action="?/name">
-			{#snippet children(pending)}
-				<Field
-					name="name"
-					label="Name"
-					hideLabel
-					hint="You still log in as {settings.username}."
-					value={form?.name ?? settings.name}
-					error={form?.nameError}
-					autocomplete="given-name"
-				/>
-				<Save label="Save name" {pending} saved={form?.nameSaved} />
-			{/snippet}
-		</Form>
-	</section>
-
-	<section aria-labelledby="password-title">
-		<h2 id="password-title">Password</h2>
-		<Form action="?/password" reset>
-			{#snippet children(pending)}
-				<input
-					type="text"
-					name="username"
-					defaultValue={settings.username}
-					autocomplete="username"
-					readonly
-					hidden
-				/>
-				<Field
-					name="current"
-					type="password"
-					label="Current password"
-					error={form?.currentError}
-					autocomplete="current-password"
-				/>
-				<Field
-					name="next"
-					type="password"
-					label="New password"
-					hint="At least 8 characters. Logs out your other devices."
-					error={form?.nextError}
-					autocomplete="new-password"
-				/>
-				<Save label="Change password" {pending} saved={form?.passwordSaved} />
-			{/snippet}
-		</Form>
-	</section>
-{/if}
-
-<form class="wide" method="POST" action="?/logout">
-	<button class="link">Log out</button>
-</form>
+	<form method="POST" action="?/logout">
+		<button class="button quiet">Log out</button>
+	</form>
+</Page>
 
 <style>
-	.error {
-		margin: 0;
-		color: var(--error);
-		font-weight: 600;
+	span {
+		flex: 1 0 auto;
+	}
+
+	small {
+		font-size: 1rem;
+		text-align: end;
+	}
+
+	a :global(svg) {
+		margin-inline: -0.35rem;
+		color: var(--line);
 	}
 </style>

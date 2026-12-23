@@ -138,7 +138,6 @@
 	.text {
 		display: grid;
 		gap: 1.1em;
-		max-width: 38rem;
 		font-size: 1.2rem;
 		line-height: 1.75;
 		overflow-wrap: anywhere;
@@ -147,13 +146,12 @@
 
 	p,
 	h2 {
-		margin: 0;
 		white-space: pre-line;
 	}
 
 	h2 {
 		margin-top: 0.4em;
-		font: 650 1.4rem / 1.35 var(--display);
+		font-size: 1.4rem;
 	}
 
 	.word {

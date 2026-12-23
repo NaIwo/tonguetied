@@ -1,8 +1,11 @@
 <script lang="ts">
+	import Failure from '#lib/components/Failure.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Ideas from '#lib/components/Ideas.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import Segments from '#lib/components/Segments.svelte';
 	import type { WordsSoFar } from '#lib/server/words/writer.ts';
 	import { BATCH_MAX, LINK_NAMES } from '#lib/words.ts';
 	import type { PageProps } from './$types';
@@ -10,7 +13,7 @@
 	let { data, form }: PageProps = $props();
 
 	let live = $state<WordsSoFar | null>(null);
-	const COUNTS = [10, 20, 30];
+	const COUNTS = ['10', '20', '30'];
 	const CHOICES = [
 		['learn', 'Learn'],
 		['know', 'Know'],
@@ -73,122 +76,129 @@
 										</p>
 									{/each}
 								</div>
-								<fieldset>
-									<legend class="visually-hidden">{word.term}</legend>
-									{#each CHOICES as [value, name] (value)}
-										<label>
-											<input type="radio" name="word{index}" {value} checked={value === 'learn'} />
-											<span>{name}</span>
-										</label>
-									{/each}
-								</fieldset>
+								<Segments
+									name="word{index}"
+									label={word.term}
+									hideLabel
+									options={CHOICES}
+									value="learn"
+								/>
 							</li>
 						{/each}
 					</ul>
-					<div class="buttons">
+					<div class="buttons sticky">
 						<button class="button">{pending ? 'Saving…' : 'Make flashcards'}</button>
-						<button class="link" formaction="?/discard">Discard all</button>
+						<button class="button quiet" formaction="?/discard">Discard all</button>
 					</div>
 				{/snippet}
 			</Form>
 		{:else}
-			<p>You already have the words that belong here. Try a narrower topic.</p>
+			<p class="muted">You already have the words that belong here. Try a narrower topic.</p>
 			<Form action="?/discard">
 				{#snippet children()}<button class="button">Another topic</button>{/snippet}
 			</Form>
 		{/if}
 	{:else}
-		<Form action="?/propose">
-			{#snippet children(pending)}
-				{#if data.failure}<p class="error" role="alert">{data.failure}</p>{/if}
-				<Field
-					name="topic"
-					label="Topic"
-					value={form?.topic ?? ''}
-					error={form?.topicError}
-					autocomplete="off"
-					maxlength={200}
-				/>
-				<fieldset class="count">
-					<legend>How many</legend>
-					{#each COUNTS as option (option)}
-						<label>
-							<input type="radio" name="count" value={String(option)} bind:group={count} />
-							<span>{option}</span>
-						</label>
-					{/each}
-					<label class="other">
-						<span class="visually-hidden">Another number, up to {BATCH_MAX}</span>
-						<input
-							type="number"
-							name="other"
-							min="1"
-							max={BATCH_MAX}
-							inputmode="numeric"
-							placeholder="Other"
-							aria-invalid={form?.countError ? 'true' : undefined}
-							aria-describedby={form?.countError ? 'count-error' : undefined}
-							value={COUNTS.map(String).includes(count) ? '' : count}
-							oninput={({ currentTarget }) => (count = currentTarget.value || '20')}
+		{#if data.failure}<Failure reason={data.failure} />{/if}
+		<div class="ways">
+			<section class="panel" aria-labelledby="topic-title">
+				<h2 id="topic-title">By topic</h2>
+				<Form action="?/propose">
+					{#snippet children(pending)}
+						<Field
+							name="topic"
+							label="Topic"
+							value={form?.topic ?? ''}
+							error={form?.topicError}
+							autocomplete="off"
+							maxlength={200}
 						/>
-					</label>
-				</fieldset>
-				{#if form?.countError}<p class="error" id="count-error">{form.countError}</p>{/if}
-				<button class="button go">{pending ? 'Starting…' : 'Find words'}</button>
+						{#if data.topics?.length}
+							<Ideas ideas={data.topics} name="idea" lang={data.explainedIn} />
+						{:else if data.topicsJob}
+							<p class="muted">Thinking of topics…</p>
+						{/if}
+						<div class="count">
+							<Segments
+								name="count"
+								label="How many"
+								options={COUNTS.map((option) => [option, option] as const)}
+								value={count}
+								onpick={(option) => (count = option)}
+							/>
+							<input
+								type="number"
+								name="other"
+								min="1"
+								max={BATCH_MAX}
+								inputmode="numeric"
+								aria-label="Another number, up to {BATCH_MAX}"
+								placeholder="Other"
+								aria-invalid={form?.countError ? 'true' : undefined}
+								aria-describedby={form?.countError ? 'count-error' : undefined}
+								value={COUNTS.includes(count) ? '' : count}
+								oninput={({ currentTarget }) => (count = currentTarget.value || '20')}
+							/>
+						</div>
+						{#if form?.countError}<p class="error" id="count-error">{form.countError}</p>{/if}
+						<button class="button go">{pending ? 'Starting…' : 'Find words'}</button>
+					{/snippet}
+				</Form>
+			</section>
 
-				{#if data.topics?.length}
-					<ul class="ideas" aria-label="Ideas" lang={data.explainedIn}>
-						{#each data.topics as topic (topic)}
-							<li><button name="idea" value={topic}>{topic}</button></li>
-						{/each}
-					</ul>
-				{:else if data.topicsJob}
-					<p class="muted">Thinking of topics…</p>
-				{/if}
-			{/snippet}
-		</Form>
-
-		<section aria-labelledby="own-title">
-			<h2 id="own-title">Your own</h2>
-			<Form action="?/own">
-				{#snippet children(pending)}
-					<Field
-						name="own"
-						label="Your own words"
-						hideLabel
-						hint="One on each line. With the meaning, if you like: word = meaning"
-						rows={4}
-						value={form?.own ?? ''}
-						error={form?.ownError}
-					/>
-					<button class="button go">{pending ? 'Saving…' : 'Save'}</button>
-				{/snippet}
-			</Form>
-		</section>
+			<section class="panel" aria-labelledby="own-title">
+				<h2 id="own-title">Your own</h2>
+				<Form action="?/own">
+					{#snippet children(pending)}
+						<Field
+							name="own"
+							label="Your own words"
+							hideLabel
+							hint="One on each line. With the meaning, if you like: word = meaning"
+							rows={6}
+							value={form?.own ?? ''}
+							error={form?.ownError}
+						/>
+						<button class="button go">{pending ? 'Saving…' : 'Save'}</button>
+					{/snippet}
+				</Form>
+			</section>
+		</div>
 	{/if}
 </Page>
 
 <style>
-	.muted,
-	.error {
-		margin: 0;
-		color: var(--muted);
-	}
-
-	.error {
-		color: var(--error);
-		font-weight: 550;
-		overflow-wrap: anywhere;
+	.ways {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+		align-items: start;
+		gap: 1rem;
 	}
 
 	.go {
 		justify-self: start;
 	}
 
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
+	.count {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: 0.6rem;
+	}
+
+	.count input {
+		width: 6rem;
+		border-radius: 1.6rem;
+		text-align: center;
+	}
+
+	.words {
+		border-radius: var(--bubble-large);
+		background: var(--surface);
+	}
+
+	.words:empty {
+		display: none;
 	}
 
 	.words li {
@@ -196,10 +206,13 @@
 		flex-wrap: wrap;
 		align-items: start;
 		justify-content: space-between;
-		gap: 0.6rem 1.5rem;
-		padding-block: 1rem;
-		border-top: 1px solid var(--separator);
+		gap: 0.7rem 1.5rem;
+		padding: 1.1rem clamp(1.1rem, 4vw, 1.75rem);
 		overflow-wrap: anywhere;
+	}
+
+	.words li + li {
+		border-top: 1px solid var(--separator);
 	}
 
 	.text {
@@ -217,7 +230,7 @@
 	}
 
 	.words p {
-		margin: 0.35rem 0 0;
+		margin-top: 0.35rem;
 		font-size: 0.975rem;
 		line-height: 1.45;
 	}
@@ -241,131 +254,12 @@
 		animation: arrive 0.25s ease-out;
 	}
 
-	fieldset {
-		display: flex;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-
-	fieldset label {
-		position: relative;
-		cursor: pointer;
-	}
-
-	fieldset input[type='radio'] {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		margin: 0;
-		opacity: 0;
-		cursor: pointer;
-	}
-
-	fieldset label > span:not(.visually-hidden) {
-		display: grid;
-		place-items: center;
-		min-width: 3.6rem;
-		min-height: 2.75rem;
-		padding-inline: 0.8rem;
-		background: var(--surface);
-		color: var(--muted);
-		font-weight: 600;
-	}
-
-	fieldset label:first-of-type > span {
-		border-radius: 1.2rem 0 0 0.3rem;
-	}
-
-	li fieldset label:last-of-type > span {
-		border-radius: 0 1.2rem 1.2rem 0;
-	}
-
-	fieldset label:hover > span {
-		color: var(--text);
-	}
-
-	fieldset input:checked + span {
-		background: var(--text) !important;
-		color: var(--ground) !important;
-	}
-
-	fieldset input:focus-visible + span {
-		outline: 3px solid var(--text);
-		outline-offset: 2px;
-	}
-
-	.count {
-		flex-wrap: wrap;
-		align-items: stretch;
-	}
-
-	legend {
-		margin-bottom: 0.4rem;
-		font-weight: 650;
-	}
-
-	.other input {
-		width: 5.5rem;
-		height: 100%;
-		min-height: 2.75rem;
-		padding: 0 0.8rem;
-		border: 0;
-		border-radius: 0 1.2rem 1.2rem 0;
-		background: var(--surface);
-		color: var(--text);
-		font: 600 1.0625rem var(--body);
-		text-align: center;
-	}
-
-	.other input::placeholder {
-		color: var(--muted);
-	}
-
-	.other input:not(:placeholder-shown) {
-		background: var(--text);
-		color: var(--ground);
-	}
-
-	.buttons {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 2rem;
-	}
-
-	.ideas {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.6rem;
-	}
-
-	.ideas button {
-		min-height: 2.75rem;
-		padding: 0.5rem 1.1rem;
-		border: 0;
-		border-radius: 1.4rem 1.4rem 0.3rem;
-		background: var(--raised);
-		color: var(--text);
-		font: 550 1rem / 1.35 var(--body);
-		text-align: left;
-		cursor: pointer;
-	}
-
-	.ideas button:hover {
-		background: var(--accent);
-		color: var(--on-accent);
-	}
-
-	h2 {
-		margin: 0 0 1rem;
-		font: 650 1.25rem / 1.3 var(--display);
-	}
-
-	section {
-		margin-top: 1rem;
-		padding-top: 1.75rem;
-		border-top: 1px solid var(--separator);
+	/* Always at hand, however long the list is. */
+	.sticky {
+		position: sticky;
+		z-index: 1;
+		bottom: var(--tabs);
+		padding-block: 0.75rem;
+		background: var(--ground);
 	}
 </style>
