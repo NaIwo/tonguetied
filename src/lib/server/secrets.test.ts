@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { canKeepSecrets, seal, unseal } from './secrets.ts';
+import { canKeepSecrets, isStamp, seal, stampOf, unseal } from './secrets.ts';
 
 const place = { userId: 'marek', purpose: 'elevenlabs' };
 let folder = '';
@@ -45,7 +45,7 @@ it('makes up a key at the first start, which only the app can read', () => {
 	const key = readFileSync(path, 'latin1');
 	expect(Buffer.from(key, 'base64')).toHaveLength(32);
 	// Somebody else in between, and back: as after a new start.
-	vi.stubEnv('TONGUETIED_SECRET', 'another');
+	vi.stubEnv('TONGUETIED_SECRET', 'another one, also long enough to count');
 	expect(unseal(sealed, place)).toBeNull();
 	vi.stubEnv('TONGUETIED_SECRET', '');
 	expect(unseal(sealed, place)).toBe('sk_1');
@@ -61,9 +61,23 @@ it('says that it cannot be read when the key is lost', () => {
 
 it('prefers the secret from the environment', () => {
 	vi.stubEnv('SECRET_FILE', '');
-	vi.stubEnv('TONGUETIED_SECRET', 'long and random');
+	vi.stubEnv('TONGUETIED_SECRET', 'x'.repeat(32));
 	const sealed = seal('sk_1', place);
 	expect(unseal(sealed, place)).toBe('sk_1');
+});
+
+it('does not trust a secret that can be guessed', () => {
+	vi.stubEnv('TONGUETIED_SECRET', 'changeme');
+	expect(canKeepSecrets()).toBe(false);
+	expect(() => seal('sk_1', place)).toThrow('at least 32');
+});
+
+it('knows its own stamps', () => {
+	const stamp = stampOf(place);
+	expect(isStamp(stamp, place)).toBe(true);
+	for (const wrong of ['', stamp.slice(1), stampOf({ ...place, userId: 'ola' })]) expect(isStamp(wrong, place)).toBe(false);
+	vi.stubEnv('SECRET_FILE', '');
+	expect(isStamp(stamp, place)).toBe(false);
 });
 
 it('keeps nothing without a key, and does not overwrite what it does not understand', () => {

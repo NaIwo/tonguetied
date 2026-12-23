@@ -148,6 +148,13 @@
       "when": 1798018218673,
       "tag": "0020_pronunciation",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798028019212,
+      "tag": "0021_own_sounds",
+      "breakpoints": true
     }
   ]
 }

@@ -52,6 +52,14 @@ it('counts what an answer has cost that was cut off', async () => {
 	trackUsage(() => {});
 });
 
+it('counts what a search takes', async () => {
+	const seen: ClaudeUsage[] = [];
+	trackUsage((_, usage) => seen.push(usage));
+	await ask({ prompt: '[search]', web: true });
+	trackUsage(() => {});
+	expect(seen).toEqual([{ input: 103, cacheWrites: 5, cacheReads: 7, output: 31 }]);
+});
+
 it('keeps tools, the project and secrets out of reach', async () => {
 	process.env.PGPASSWORD ??= 'secret';
 	vi.stubEnv('TONGUETIED_SECRET', 'secret');

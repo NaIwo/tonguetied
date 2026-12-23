@@ -15,5 +15,6 @@ export const GET: RequestHandler = async ({ locals, params, request }) => {
 	const spoken = spokenOf(line, learner.learning.code);
 	const read = { ...spoken, text: speakable(spoken.text) };
 	// Asked for again every time, as a recording that failed halfway is written anew.
-	return answerWith(read, learner.userId, request, 'private, no-cache');
+	const caching = 'private, no-cache';
+	return answerWith(read, { userId: learner.userId, request, isKnown: true, caching });
 };

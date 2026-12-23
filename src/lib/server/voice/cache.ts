@@ -32,10 +32,10 @@ export class SoundCache {
 		return kept.sound;
 	}
 
-	async write(key: string, sound: Buffer, isPaid = false) {
+	async write(key: string, sound: Buffer, userId?: string) {
 		const added = await db
 			.insert(sounds)
-			.values({ key, sound, size: sound.length, isPaid })
+			.values({ key, sound, size: sound.length, userId })
 			.onConflictDoNothing()
 			.returning({ key: sounds.key });
 		if (!added.length) return;
@@ -56,7 +56,7 @@ export class SoundCache {
 		await db.execute(sql`
 			delete from ${sounds} where key in (
 				select key from (
-					select key, sum(size) over (order by is_paid desc, used_at desc, key) as total from ${sounds}
+					select key, sum(size) over (order by user_id is null, used_at desc, key) as total from ${sounds}
 				) as latest where total > ${Math.floor(this.#max * 0.9)}
 			)`);
 		this.#size = Promise.resolve(await this.#measure());

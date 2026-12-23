@@ -20,7 +20,7 @@ beforeAll(async () => {
 	const more = {
 		...{ PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M', ADDRESS_HEADER: 'x-address' },
 		...{ VOICE_URL: voice.url, ELEVENLABS_URL: natural.url, AZURE_SPEECH_URL: azure.url },
-		TONGUETIED_SECRET: 'only for tests'
+		TONGUETIED_SECRET: 'only for tests, and long enough to count'
 	};
 	server = spawn('node', ['build'], {
 		env: { ...process.env, ...more },
@@ -664,8 +664,14 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 	expect((await save()).status).toBe(200);
 	for (const wrong of [{ quality: 'x' }, { limit: '0' }, { limit: '' }, { limit: '1.5' }, { limit: '1e9' }, { woman: 'Nobody00000000' }])
 		expect((await save(wrong)).status).toBe(400);
-	expect((await ola.get(hello)).html).toContain('Marta: Una voz');
-	expect((await ola.get('/voice/es/man?text=Una+voz+natural')).html).toContain('man: Una voz');
+	const ours = { 'sec-fetch-site': 'same-origin' };
+	// Without a word from the browser about where it was asked, the address has to be from a page of theirs.
+	expect((await ola.get(`${hello}&v=abcdefgh.${'x'.repeat(22)}`)).html).toContain('woman: Una voz');
+	const tag = /tag:\s*"([^"]+)"/.exec((await ola.get('/today')).html)?.[1] ?? '';
+	expect((await jan.get(`${hello}&v=${tag}`)).html).toContain('woman: Una voz');
+	expect(natural.said).toHaveLength(1);
+	expect((await ola.get(`${hello}&v=${tag}`)).html).toContain('Marta: Una voz');
+	expect((await ola.get('/voice/es/man?text=Una+voz+natural', ours)).html).toContain('man: Una voz');
 
 	expect((await jan.post(`${settings}?/remove`, {})).status).toBe(200);
 	expect((await ola.get(settings)).html).toContain('Marta');
@@ -691,7 +697,7 @@ it('says once that this computer reads instead', async () => {
 	const browser = await setUp();
 	await browser.post('/settings/listening?/connect', { key: 'sk_test_no_credits_' });
 	expect((await browser.get('/today')).html).not.toContain('credits');
-	const heard = await browser.get('/voice/es/woman?text=Sin+dinero');
+	const heard = await browser.get('/voice/es/woman?text=Sin+dinero', { 'sec-fetch-site': 'same-origin' });
 	expect(heard.html).toContain('woman: Sin dinero');
 	expect(heard.headers.get('cache-control')).toBe('no-store');
 	expect((await browser.get('/today')).html).toContain('credits for your key are used up');
