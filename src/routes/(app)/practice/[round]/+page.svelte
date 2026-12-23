@@ -88,7 +88,7 @@
 					</p>
 					{#if coming}
 						<ul class="coming" aria-label="Coming up">
-							{#each PRACTICE_KINDS.filter(({ kind }) => coming?.kinds.includes(kind)) as { kind, name } (kind)}
+							{#each PRACTICE_KINDS.filter(({ kind }) => coming?.kinds.some((one) => one === kind)) as { kind, name } (kind)}
 								<li>{name}</li>
 							{/each}
 						</ul>

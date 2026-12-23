@@ -10,6 +10,7 @@ import {
 	addExercises,
 	answerExercise,
 	createRound,
+	dropAloud,
 	findDisputed,
 	findRound,
 	finishRound,
@@ -48,6 +49,7 @@ async function newRound(contents: Exercise[], round: Partial<NewRound> = {}): Pr
 	if (!found) throw new Error('no such round');
 	return found;
 }
+const aloud = (text: string): Exercise => ({ kind: 'aloud', target: { name: text }, why: '', text, meaning: '' });
 const results = async (round: Round) => (await readRound(round)).map(({ result }) => result);
 const isFinished = async ({ id }: Round) => Boolean((await findRound(sam.courseId, id))?.finishedAt);
 const progress = () => db.select().from(canDos).where(eq(canDos.courseId, sam.courseId));
@@ -316,4 +318,42 @@ it('goes with the course', async () => {
 	await db.delete(users);
 	expect(await db.select().from(rounds).where(eq(rounds.id, round.id))).toEqual([]);
 	await addExercises(round.id, [gap('soy')]);
+});
+
+describe('what is said aloud', () => {
+	it('is right or wrong like everything else, and says nothing about the path', async () => {
+		const round = await newRound([aloud('perro'), aloud('calle')]);
+		await answerExercise(round, 1, 'fine');
+		await answerExercise(round, 2, '0-5');
+		const shown = await readRound(round);
+		expect(shown.map(({ result }) => result)).toEqual(['right', 'wrong', null]);
+		expect(shown[1]).toMatchObject({ canDispute: true });
+		expect(shown[2]).toMatchObject({ isAgain: true, asked: { kind: 'aloud', text: 'calle' }, canHelp: false });
+		expect(await listOpenMistakes(sam.courseId)).toEqual([]);
+		expect(await progress()).toEqual([]);
+
+		await settleDispute(round, 2, { isRight: true, why: '' });
+		expect(await results(round)).toEqual(['right', 'right']);
+		expect(await isFinished(round)).toBe(true);
+	});
+
+	it('goes when they cannot talk, and nothing counts as wrong', async () => {
+		const round = await newRound([aloud('perro'), gap('soy'), aloud('calle')]);
+		await answerExercise(round, 1, 'fine');
+		expect(await dropAloud(round)).toBe(true);
+		expect(await results(round)).toEqual(['right', null]);
+		await answerExercise(round, 2, 'soy');
+		expect(await isFinished(round)).toBe(true);
+
+		const last = await newRound([gap('soy'), aloud('calle')]);
+		await answerExercise(last, 1, 'soy');
+		expect(await isFinished(last)).toBe(false);
+		await dropAloud(last);
+		expect(await isFinished(last)).toBe(true);
+
+		// Nothing is left of a round that was only that.
+		const only = await newRound([aloud('perro')], { kind: 'aloud' });
+		expect(await dropAloud(only)).toBe(false);
+		expect(await findRound(sam.courseId, only.id)).toBeNull();
+	});
 });

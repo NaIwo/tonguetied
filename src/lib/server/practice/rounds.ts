@@ -262,6 +262,24 @@ export async function answerExercise(round: Round, number: number, answer: strin
 	return saved.checked;
 }
 
+/**
+ * "Can't talk now": what is left to be said aloud goes, and nothing counts as wrong. What they have
+ * trouble with comes back another time anyway. Returns whether anything is left of the round.
+ */
+export async function dropAloud({ id }: Round) {
+	const isAloud = sql`${exercises.content} ->> 'kind' = 'aloud'`;
+	const left = await db.transaction(async (tx) => {
+		await lock(tx, id);
+		await tx.delete(exercises).where(and(eq(exercises.roundId, id), isNull(exercises.result), isAloud));
+		const some = await tx.$count(exercises, eq(exercises.roundId, id));
+		if (some || currentJob(roundJob(id))) return true;
+		await tx.delete(rounds).where(eq(rounds.id, id));
+		return false;
+	});
+	if (left && !currentJob(roundJob(id))) await finishRound(id);
+	return left;
+}
+
 /** An answer that was wrong, for somebody to judge once more. */
 export async function findDisputed(round: Round, number: number) {
 	const [row] = await db.select().from(exercises).where(isExercise(round.id, number));

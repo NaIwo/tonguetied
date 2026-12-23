@@ -2,7 +2,11 @@ import type { AnswerMode, Exercise, ExerciseKind } from '../../exercises/types.t
 import { explainedIn, type Learner } from '../learner.ts';
 import { genderRules, notTheOwner } from '../teacher/prompts.ts';
 
-export type PracticeKind = Exclude<ExerciseKind, 'question' | 'missing' | 'dictation' | 'spot' | 'details'>;
+/** The kinds that Claude writes. What is to be said aloud is made here, see aloud.ts. */
+export type PracticeKind = Exclude<
+	ExerciseKind,
+	'question' | 'missing' | 'dictation' | 'spot' | 'details' | 'aloud'
+>;
 
 /** How each kind is written. Only those that are asked for go into the prompt. */
 function kindRules(kind: PracticeKind, mode: AnswerMode, L: string, N: string, E: string) {

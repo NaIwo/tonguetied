@@ -187,6 +187,16 @@ export type Details = Base & {
 	fields: { label: string; accepted: string[]; line: number }[];
 };
 
+/** Something to say aloud, for those who have somebody to listen. */
+export type Aloud = Base & {
+	kind: 'aloud';
+	text: string;
+	/** In the native language. Or empty. */
+	meaning: string;
+	/** It is two words that differ in one sound. */
+	isPair?: true;
+};
+
 export type Exercise =
 	| Gap
 	| Build
@@ -200,7 +210,8 @@ export type Exercise =
 	| Dictation
 	| Missing
 	| Spot
-	| Details;
+	| Details
+	| Aloud;
 export type ExerciseKind = Exercise['kind'];
 
 /** The kinds for practice, in the order they are shown, with the level they start at. */
@@ -212,7 +223,8 @@ export const PRACTICE_KINDS = [
 	{ kind: 'change', name: 'Change it', from: 'A2' },
 	{ kind: 'say', name: 'Say it', from: 'A2' },
 	{ kind: 'guess', name: 'Guess the word', from: 'A2' },
-	{ kind: 'pair', name: 'Which word', from: 'B1' }
+	{ kind: 'pair', name: 'Which word', from: 'B1' },
+	{ kind: 'aloud', name: 'Say it', from: 'A1' }
 ] as const;
 
 /** The kinds that go with something to listen to. `reply` works there too. */
