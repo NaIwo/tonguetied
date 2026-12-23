@@ -2,7 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 /** What makes a page awkward on a phone, whatever is on it. */
 async function expectComfortable(page: Page) {
-	const problems = await page.evaluate(() => {
+	const problems = await page.evaluate(async () => {
+		// Nothing has its size while it moves. What never stops, such as dots, has it all the time.
+		const moves = document.getAnimations().filter(({ effect }) => Number(effect?.getComputedTiming().endTime) < 5000);
+		await Promise.allSettled(moves.map(({ finished }) => finished));
 		const found: string[] = [];
 		const { clientWidth, scrollWidth } = document.documentElement;
 		if (scrollWidth > clientWidth) found.push(`scrolls sideways: ${scrollWidth} > ${clientWidth}`);
