@@ -224,7 +224,8 @@ class Player {
 		};
 		audio.ontimeupdate = prepare;
 		audio.onplaying = () => {
-			if (turn !== this.#turn) return;
+			// The news may come late, when somebody has stopped it already to say something.
+			if (turn !== this.#turn || audio.paused) return;
 			this.state = 'playing';
 			prepare();
 			if (!line.take) this.onanswer();

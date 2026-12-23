@@ -1729,6 +1729,40 @@ test.describe('without JavaScript', () => {
 	});
 });
 
+test('speaking when the teacher has only just begun', async ({ page }) => {
+	await page.addInitScript(hum);
+	// A busy phone tells late that a sound has begun.
+	await page.addInitScript(() => {
+		const { set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'onplaying') ?? {};
+		const late = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'onplaying')?.set ?? set;
+		Object.defineProperty(HTMLMediaElement.prototype, 'onplaying', {
+			configurable: true,
+			set(tell: () => void) {
+				late?.call(this, () => setTimeout(tell, 1500));
+			}
+		});
+	});
+	await setUp(page);
+	await page.goto('/settings/listening');
+	await page.getByLabel('Key', { exact: true }).first().fill('sk_test_0123456789abcdef');
+	await page.getByRole('button', { name: 'Connect', exact: true }).first().tap();
+	await expect(page.getByText('credits left')).toBeVisible();
+	await page.goto('/today');
+	const mic = page.getByRole('button', { name: 'Speak' });
+	const time = page.getByText(/^0:(0[1-9]|[1-5]\d)$/);
+	await mic.tap();
+	await expect(time).toBeVisible();
+	const sound = page.waitForResponse(/\/voice\//);
+	await page.getByRole('button', { name: 'Done' }).tap();
+	await page.waitForURL('**/lessons/*');
+	await sound;
+	await mic.tap();
+	await expect(time).toBeVisible();
+	// It still listens once the news has come.
+	await expect(page.getByText(/^0:0[3-9]$/)).toBeVisible();
+	await expect(page.getByText('You were interrupted.')).toBeHidden();
+});
+
 test('talking', async ({ page }) => {
 	await page.addInitScript(hum);
 	await setUp(page);
