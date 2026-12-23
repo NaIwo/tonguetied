@@ -9,7 +9,7 @@ import { describeError } from '../log.ts';
 import { SoundCache } from './cache.ts';
 
 /** Change it with anything in `voice/` that changes how a line sounds. */
-const MODEL = 'supertonic-3-int8/1';
+const MODEL = 'supertonic-3-int8/2';
 /** One line takes a few seconds, on a slow computer maybe a minute. */
 const TIMEOUT = 120_000;
 /** Nobody waits longer for a tap to be answered. The sound is still finished and kept. */
