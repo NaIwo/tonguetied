@@ -426,6 +426,15 @@ describe('words from Claude', () => {
 		expect(apple).toMatchObject({ meaning: 'meaning of la manzana', context: '', draft: false });
 	});
 
+	it('remembers a form of a word that was itself still a draft', async () => {
+		await add({ term: 'manzanas', draft: true }, { term: 'la manzana', draft: true });
+		startCompletion(sam.courseId);
+		await jobFinished(completionJob(sam.courseId));
+		expect(await terms()).toEqual(['la manzana']);
+		await add({ term: 'manzanas', draft: true });
+		expect(await listDrafts(sam.courseId, 9)).toEqual([]);
+	});
+
 	it('goes on with saved words after a failure only when asked', async () => {
 		await setModels(sam.userId, 'opus', 'no-words');
 		await add({ term: 'casas', draft: true });
