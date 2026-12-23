@@ -86,8 +86,15 @@ export async function soundOf(userId: string, line: Spoken, mayBuy = true): Prom
 export async function prepareSounds(userId: string, lines: Spoken[]) {
 	if (!hasLocalVoice()) return;
 	const natural = await getNatural(userId);
-	if (natural && modelOf(natural)) return;
+	const isNatural = Boolean(natural && modelOf(natural));
+	const isAnybody = new Set(lines.map(({ voice = 'woman' }) => voice)).size === 1;
+	/** Those lines this computer reads anyway, as there is nobody in the account for them. */
+	const isOurs = ({ language, voice = 'woman' }: Pick<Spoken, 'language' | 'voice'>) => {
+		const cast = natural?.casts[language];
+		return !isNatural || Boolean(cast && !cast[isAnybody && voice === 'woman' ? narratorOf(cast, language) : voice]);
+	};
 	for (const { text, ...rest } of lines) {
+		if (!isOurs(rest)) continue;
 		const line = { ...rest, text: speakable(text) };
 		const key = keyOf(line);
 		if (line.text && !(await sounds.has(key))) readLater({ key, line }, keeper(key));

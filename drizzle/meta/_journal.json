@@ -225,6 +225,13 @@
       "when": 1798061874970,
       "tag": "0031_talks",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798064174652,
+      "tag": "0032_own_language",
+      "breakpoints": true
     }
   ]
 }

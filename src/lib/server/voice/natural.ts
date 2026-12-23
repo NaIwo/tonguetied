@@ -210,9 +210,9 @@ export const markTold = (userId: string) =>
 /** For a language they have not had anything read in. */
 async function findCast(userId: string, natural: Natural, language: string) {
 	const account = resting.get(userId) ? null : await getAccount(userId, natural);
-	const cast = castFor(account?.voices ?? [], language);
 	// There may be some later.
-	if (!Object.keys(cast).length) return null;
+	if (!account?.voices.length) return null;
+	const cast = castFor(account.voices, language);
 	await db
 		.update(naturalVoices)
 		.set({ casts: withCast(language, cast) })

@@ -46,6 +46,11 @@
 	);
 
 	const voices = $derived(natural?.voices ?? []);
+	/** Somebody is read by this computer, as nobody left in the account speaks the language at home. */
+	const lacksNatives = $derived(
+		VOICES.some((role) => !cast[role]) &&
+			!voices.some(({ id, isNative }) => isNative && !Object.values(cast).includes(id))
+	);
 	const groups = $derived(
 		[
 			{ name: 'Women', voices: voices.filter(({ gender }) => gender === 'female') },
@@ -164,6 +169,14 @@
 									{:else}<span></span>{/if}
 								{/each}
 							</div>
+							{#if lacksNatives}
+								<p>
+									Other voices in your account would have an accent.
+									<a class="link" href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noreferrer">
+										Add {data.learning.name} ones
+									</a>
+								</p>
+							{/if}
 						{:else if natural.voices}
 							<p>There are no voices in your account.</p>
 							<a class="link" href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noreferrer">
