@@ -6,7 +6,7 @@ import { startFakeVoice } from '../../../test/fake-voice.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import type { AccountVoice } from '../elevenlabs.ts';
 import { apiKeys, naturalVoices, purchases, sounds, users } from '../schema.ts';
-import { castFor } from './cast.ts';
+import { castFor, narratorOf } from './cast.ts';
 import { costOf, giveBack, reserve, spentThisMonth } from './costs.ts';
 import {
 	buy,
@@ -347,6 +347,18 @@ describe('the limit', () => {
 		expect(costOf({ model: 'scribe_v3', seconds: 3600 })).toBe(200_000);
 		expect(costOf({ model: 'gone', characters: 10 })).toBe(800);
 		expect(await reserve(await somebody(), tenth)).toBe(false);
+	});
+});
+
+describe('narratorOf', () => {
+	const one = (language: string) => ({ id: language, name: language, language });
+	it('takes somebody whose own language it is', () => {
+		expect(narratorOf({ woman: one('en'), man: one('it') }, 'it')).toBe('man');
+		expect(narratorOf({ woman: one('it'), man: one('it') }, 'it')).toBe('woman');
+	});
+	it('stays with the woman when there is nobody, or nobody knows', () => {
+		expect(narratorOf({ woman: one('en'), man: { id: 'a', name: 'A' } }, 'it')).toBe('woman');
+		expect(narratorOf({}, 'it')).toBe('woman');
 	});
 });
 

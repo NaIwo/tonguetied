@@ -205,6 +205,25 @@ async function findCast(userId: string, natural: Natural, language: string) {
 	return cast;
 }
 
+/** Casts from before the app knew whose language is whose. Nobody waits for it. */
+export function learnLanguages(userId: string, natural: Natural, language: string) {
+	const cast = natural.casts[language] ?? {};
+	if (Object.values(cast).every((one) => one.language !== undefined) || resting.get(userId)) return;
+	void getAccount(userId, natural)
+		.then(async (account) => {
+			if (!account) return;
+			const known = Object.entries(cast).map(([role, one]) => {
+				const found = account.voices.find(({ id }) => id === one.id);
+				return [role, { ...one, language: found?.language.split('-')[0] ?? '' }];
+			});
+			await db
+				.update(naturalVoices)
+				.set({ casts: withCast(language, Object.fromEntries(known)) })
+				.where(eq(naturalVoices.userId, userId));
+		})
+		.catch(log);
+}
+
 export type Offer = {
 	userId: string;
 	/** Of the sound. Of this person alone, or others could find out what they have had read. */
@@ -242,14 +261,20 @@ const buying = new Map<string, Promise<Buffer | null>>();
 /** Nobody waits longer. What was asked for is still kept once it is there, as it has been paid for. */
 const PATIENCE = 12 * SECOND;
 
+/** Where bought sounds are kept. */
+export type Shelf = { read: () => Promise<Buffer | null>; keep: (sound: Buffer) => Promise<unknown> };
+
 /** Null when it cannot be had now. */
-export async function buy(offer: Offer, keep: (sound: Buffer) => Promise<unknown>): Promise<Buffer | null> {
+export async function buy(offer: Offer, { read, keep }: Shelf): Promise<Buffer | null> {
 	const { userId, key } = offer;
 	const name = `${userId}:${key}`;
 	if (resting.get(userId) || resting.get(`${userId}:${offer.speech.voice}`) || resting.get(name)) return null;
 	let purchase = buying.get(name);
 	if (!purchase) {
-		purchase = pay(offer, keep).finally(() => buying.delete(name));
+		// It may have been bought since they looked, by another tap that was a little earlier.
+		purchase = read()
+			.then((kept) => kept ?? pay(offer, keep))
+			.finally(() => buying.delete(name));
 		buying.set(name, purchase);
 	}
 	let timer: ReturnType<typeof setTimeout> | undefined;

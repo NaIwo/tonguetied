@@ -15,6 +15,16 @@ function suits({ language: own, verified, isLeaving }: AccountVoice, language: s
 	return speaks - (isLeaving ? 5 : 0);
 }
 
+const codeOf = (language: string) => language.split('-')[0] ?? '';
+const read = ({ id, name, language }: AccountVoice) => ({ id, name, language: codeOf(language) });
+
+/**
+ * Who reads what nobody in particular says, such as a word: somebody whose own language it is, as
+ * others have an accent. A learner would pick that up.
+ */
+export const narratorOf = (cast: Cast, language: string): Voice =>
+	(Object.keys(GENDERS) as Voice[]).find((role) => cast[role]?.language === language) ?? 'woman';
+
 /** Those that suit a language best come first. */
 export const byLanguage = (voices: AccountVoice[], language: string) =>
 	voices.toSorted((a, b) => suits(b, language) - suits(a, language));
@@ -29,12 +39,12 @@ export function castFor(voices: AccountVoice[], language: string, chosen: Cast =
 	const roles = Object.keys(GENDERS) as Voice[];
 	for (const role of roles) {
 		const kept = voices.find(({ id }) => id === chosen[role]?.id);
-		if (kept) cast[role] = { id: kept.id, name: kept.name };
+		if (kept) cast[role] = read(kept);
 	}
 	for (const role of roles) {
 		if (cast[role]) continue;
 		const found = byLanguage(voices, language).find(({ id, gender }) => gender === GENDERS[role] && !isTaken(id));
-		if (found) cast[role] = { id: found.id, name: found.name };
+		if (found) cast[role] = read(found);
 	}
 	return cast;
 }

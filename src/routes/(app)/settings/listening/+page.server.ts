@@ -91,7 +91,7 @@ export const actions: Actions = {
 				const before = natural.casts[learning.code]?.[role];
 				const voice = account?.voices.find((one) => one.id === id) ?? (before?.id === id ? before : null);
 				if (!voice) return fail(400, { voicesError: 'This voice is no longer there. Pick another one.' });
-				cast[role] = { id, name: voice.name };
+				cast[role] = { id, name: voice.name, language: voice.language?.split('-')[0] ?? '' };
 			}
 		}
 		await setNatural(userId, {

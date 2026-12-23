@@ -6,7 +6,8 @@ import { voiceLimit } from '../limits.ts';
 import { describeError } from '../log.ts';
 import { SoundCache } from './cache.ts';
 import { hasLocalVoice, isInTheMaking, isLocalUp, isWorthAsking, readLater, readNow } from './local.ts';
-import { buy, canHear, getNatural, modelOf, offerFor, tagOf } from './natural.ts';
+import { narratorOf } from './cast.ts';
+import { buy, canHear, getNatural, learnLanguages, modelOf, offerFor, tagOf } from './natural.ts';
 
 /** Change it with anything in `voice/` that changes how a line sounds. */
 const MODEL = 'supertonic-3-int8/2';
@@ -52,7 +53,10 @@ export async function soundOf(userId: string, line: Spoken, mayBuy = true): Prom
 		if (mayBuy) {
 			if (!voiceLimit.hit(userId)) return 'busy';
 			isCounted = true;
-			const sound = await buy(offer, keeper(offer.key, userId));
+			const sound = await buy(offer, {
+				read: () => sounds.read(offer.key),
+				keep: keeper(offer.key, userId)
+			});
 			if (sound) return { key: offer.key, sound, isStandIn: false };
 		}
 	}
@@ -91,13 +95,16 @@ export async function prepareSounds(userId: string, lines: Spoken[]) {
 }
 
 /** What a page has to know about the voices of somebody. */
-export async function getVoice(userId: string) {
+export async function getVoice(userId: string, language = '') {
 	const natural = await getNatural(userId);
 	const isNatural = Boolean(natural && modelOf(natural));
+	const cast = natural?.casts[language];
+	if (natural && isNatural && cast) learnLanguages(userId, natural, language);
 	const isUp = isLocalUp();
 	return {
 		isUp: isUp || isNatural,
 		isNatural,
+		narrator: isNatural && cast ? narratorOf(cast, language) : ('woman' as const),
 		/** Whether lessons can be spoken. If not, pages do not mention it. */
 		canTalk: canHear(natural),
 		tag: natural && isNatural ? tagOf(natural, userId) : TAG,

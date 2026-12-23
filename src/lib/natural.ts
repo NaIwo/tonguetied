@@ -21,7 +21,8 @@ export const ROLE_NAMES: Record<Voice, string> = {
 };
 
 /** Which voice of the account reads whom. Whoever has none is read by the built-in one. */
-export type Cast = Partial<Record<Voice, { id: string; name: string }>>;
+/** `language` is that of the person the voice was made from, or empty if nobody knows. */
+export type Cast = Partial<Record<Voice, { id: string; name: string; language?: string }>>;
 
 /** What the characters or seconds were bought for. */
 export const PURPOSES = ['reading', 'recording', 'trial', 'hearing', 'pronunciation'] as const;

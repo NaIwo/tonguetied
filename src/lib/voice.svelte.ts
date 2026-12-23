@@ -1,5 +1,6 @@
 // Plays lines one after another. There is one player for the whole app, so that whatever starts
 // stops what played before. The first line has to be played from a tap: phones allow nothing else.
+import type { Voice } from './listening.ts';
 import { addressOf, NATURAL_LANGUAGES, SPOKEN_LANGUAGES, type Spoken } from './speech.ts';
 import { writeWav } from './wav.ts';
 
@@ -19,6 +20,8 @@ const ALONE = 30 * 60_000;
 /** How long the voices of the app are left alone after they have not answered. */
 const REST = 60_000;
 
+type SetUp = { speed: number; isUp: boolean; isNatural?: boolean; tag?: string; narrator?: Voice };
+
 class Player {
 	/** What was given to `play`, the very same array: whose lines they are can be told by it. */
 	lines = $state.raw<readonly Spoken[]>([]);
@@ -37,6 +40,8 @@ class Player {
 	#languages = $state.raw(SPOKEN_LANGUAGES);
 	/** Which voices these are, see `addressOf`. */
 	#tag = '';
+	/** Who reads what nobody in particular says. */
+	#narrator: Voice = 'woman';
 	/** Called whenever a sound of the app has come, or has not. */
 	onanswer = () => {};
 	/** Languages the browser has voices for. Empty on the server and without JavaScript. */
@@ -69,7 +74,8 @@ class Player {
 	}
 
 	/** Tells the player what the server knows. Only in a browser. */
-	setUp({ speed, isUp, isNatural = false, tag = '' }: { speed: number; isUp: boolean; isNatural?: boolean; tag?: string }) {
+	setUp({ speed, isUp, isNatural = false, tag = '', narrator = 'woman' }: SetUp) {
+		this.#narrator = narrator;
 		this.#isUp = isUp;
 		this.#languages = isNatural ? NATURAL_LANGUAGES : SPOKEN_LANGUAGES;
 		this.#tag = tag;
@@ -200,7 +206,7 @@ class Player {
 		this.index = index;
 		this.state = 'waiting';
 		this.#isStandIn = this.#isSkipping = false;
-		const people = new Set(this.lines.map(({ voice }) => voice ?? 'woman')).size;
+		const people = this.#people;
 		// Another voice says nothing about the one they want to try out.
 		const canStandIn = people === 1 && !line.as && !line.take && line.text !== '';
 		const hasStandIn = canStandIn && this.#own.includes(line.language);
@@ -238,9 +244,18 @@ class Player {
 			if (hasStandIn) this.#standIn(line, turn);
 			else this.#fail();
 		};
-		audio.src = addressOf(line, this.#tag);
+		audio.src = this.#addressOf(line);
 		this.#setRate();
 		this.#run(audio, turn);
+	}
+
+	get #people() {
+		return new Set(this.lines.map(({ voice }) => voice ?? 'woman')).size;
+	}
+	/** Only where several people talk does it matter that the voice is a woman's. */
+	#addressOf(line: Spoken) {
+		const isAnybody = (line.voice ?? 'woman') === 'woman' && this.#people === 1;
+		return addressOf(isAnybody ? { ...line, voice: this.#narrator } : line, this.#tag);
 	}
 
 	#run(audio: HTMLAudioElement, turn: number) {
@@ -268,7 +283,7 @@ class Player {
 		if (!line || line.take || this.#next || this.#prepared === this.#turn) return;
 		this.#prepared = this.#turn;
 		this.#next = new AbortController();
-		fetch(addressOf(line, this.#tag), { signal: this.#next.signal })
+		fetch(this.#addressOf(line), { signal: this.#next.signal })
 			.then((response) => response.arrayBuffer())
 			.catch(() => {})
 			.finally(() => (this.#next = null));

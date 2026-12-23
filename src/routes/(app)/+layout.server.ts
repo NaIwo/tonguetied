@@ -8,10 +8,10 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async ({ locals, depends }) => {
 	depends('app:voice');
 	const { id } = requireUser(locals);
-	const [learner, speed, voice] = await Promise.all([
-		currentLearner(id),
+	const learner = await currentLearner(id);
+	const [speed, voice] = await Promise.all([
 		getListeningSpeed(id),
-		getVoice(id)
+		getVoice(id, learner?.learning.code)
 	]);
 	return {
 		/** Whether somebody listens to how they say something. Without, nothing mentions it. */
