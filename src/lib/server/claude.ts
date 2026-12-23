@@ -19,6 +19,8 @@ export type ClaudeRequest = {
 	task: string;
 	model: string;
 	effort: 'low' | 'medium' | 'high';
+	/** False for what there is nothing to think about. Even at low effort it can cost most of it. */
+	thinks?: boolean;
 	/** Instructions. A resumed session keeps the ones it started with. */
 	system: string;
 	prompt: string;
@@ -205,12 +207,12 @@ export function startClaude(args: string[], env: Record<string, string> = {}) {
 }
 
 async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
-	// What is read goes into a cache for an hour, at twice the price. A lesson needs that, because people
-	// take their time to answer; where nobody goes on, five minutes at 1.25 times the price are plenty.
-	const child = startClaude(
-		options(request),
-		isSingle(request) ? { FORCE_PROMPT_CACHING_5M: '1' } : {}
-	);
+	const child = startClaude(options(request), {
+		// A lesson keeps what it has read for an hour, at twice the price, because people take their time
+		// to answer. Where nobody goes on, that would be paid for nothing.
+		...(isSingle(request) && { DISABLE_PROMPT_CACHING: '1' }),
+		...(request.thinks === false && { MAX_THINKING_TOKENS: '0' })
+	});
 	const timer = setTimeout(() => child.kill('SIGKILL'), request.timeout ?? TIMEOUT);
 
 	let errors = '';
@@ -223,6 +225,9 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 	child.stdin.on('error', () => {});
 	child.stdin.end(input(request));
 
+	/** Of each message, as far as it has been told. All of it comes with the result, if there is one. */
+	const soFar: Usage[] = [];
+	let isTracked = false;
 	try {
 		let text = '';
 		let failure: ClaudeFailure | undefined;
@@ -230,21 +235,18 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 		for await (const line of createInterface({ input: child.stdout })) {
 			const event = parse(line);
 			if (event?.type === 'stream_event') {
-				if (event.event?.type === 'message_start') text = '';
+				if (event.event?.type === 'message_start') {
+					text = '';
+					soFar.push(event.event.message?.usage ?? {});
+				} else if (event.event?.usage) soFar.push({ ...soFar.pop(), ...event.event.usage });
 				if (event.event?.delta?.type !== 'text_delta') continue;
 				text += event.event.delta.text;
 				request.onText?.(text);
 			} else if (event?.type === 'assistant' && event.error) {
 				failure = FAILURES[event.error] ?? 'failed';
 			} else if (event?.type === 'result') {
-				const { usage } = event;
-				if (usage)
-					track(request, {
-						input: usage.input_tokens ?? 0,
-						cacheWrites: usage.cache_creation_input_tokens ?? 0,
-						cacheReads: usage.cache_read_input_tokens ?? 0,
-						output: usage.output_tokens ?? 0
-					});
+				isTracked = Boolean(event.usage);
+				if (event.usage) track(request, addUp([event.usage]));
 				if (event.is_error) errors = event.errors?.join(' ') || event.result || errors;
 				else
 					answer = {
@@ -262,7 +264,27 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 		throw new ClaudeError(failure ?? 'failed', errors.trim() || ending);
 	} finally {
 		clearTimeout(timer);
+		// It took too long, or the app is stopping.
+		if (!isTracked && soFar.length) track(request, addUp(soFar));
 	}
+}
+
+/** As the API counts, without what is not told. */
+type Usage = {
+	input_tokens?: number;
+	cache_creation_input_tokens?: number;
+	cache_read_input_tokens?: number;
+	output_tokens?: number;
+};
+
+function addUp(messages: Usage[]): ClaudeUsage {
+	const sum = (key: keyof Usage) => messages.reduce((total, usage) => total + (usage[key] ?? 0), 0);
+	return {
+		input: sum('input_tokens'),
+		cacheWrites: sum('cache_creation_input_tokens'),
+		cacheReads: sum('cache_read_input_tokens'),
+		output: sum('output_tokens')
+	};
 }
 
 function parse(line: string) {

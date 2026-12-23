@@ -174,6 +174,7 @@ export async function lookUp(learner: Learner, page: TextPage, word: { start: nu
 	const { text } = await askClaude({
 		...helper(learner),
 		task: 'look-up',
+		thinks: false,
 		system: lookUpPrompt(learner),
 		prompt: `[The text around it, with the word between >> and <<]\n${before}>>${word.text}<<${after}\n\n[The word]\n${word.text}`
 	});

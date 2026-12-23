@@ -10,13 +10,11 @@ trackUsage(({ user, task, model }, usage) => {
 
 /**
  * What it costs compared with a token that Opus reads for the first time, by the price list: writing
- * to the cache costs twice as much for an hour, as in lessons, and 1.25 times for five minutes.
- * Sonnet costs half of everything.
+ * to the cache, as only lessons do, costs twice as much. Sonnet costs half of everything.
  */
-const weigh = ({ task, model, input, cacheWrites, cacheReads, output }: Cost) =>
+const weigh = ({ model, input, cacheWrites, cacheReads, output }: Cost) =>
 	Math.round(
-		(input + (task === 'lesson' ? 2 : 1.25) * cacheWrites + 0.05 * cacheReads + 5 * output) *
-			(model === 'sonnet' ? 0.5 : 1)
+		(input + 2 * cacheWrites + 0.05 * cacheReads + 5 * output) * (model === 'sonnet' ? 0.5 : 1)
 	);
 
 export function costTable(rows: Cost[]) {
