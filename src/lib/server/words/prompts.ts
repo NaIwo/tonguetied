@@ -1,7 +1,7 @@
 import type { Level } from '../../levels.ts';
 import { explainedIn, type Learner } from '../learner.ts';
 import type { Guidance } from '../path.ts';
-import { NO_OWNER, notTheOwner } from '../teacher/prompts.ts';
+import { NO_OWNER, notTheOwner, usageOf } from '../teacher/prompts.ts';
 
 /** How an entry of the vocabulary looks, whatever it is written for. */
 function entryRules(learner: Learner) {
@@ -91,7 +91,7 @@ export function completionPrompt(learner: Learner) {
 
 ${entryRules(learner)}
 
-${NO_OWNER}`;
+${NO_OWNER}${usageOf(learner.learning.code)}`;
 }
 
 export function completionRequest(

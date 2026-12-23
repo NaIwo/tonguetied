@@ -30,7 +30,7 @@ export const UNITS: Unit[] = [
 			es: 'set phrases; tú / usted; ¿cómo estás?',
 			de: 'set phrases; du / Sie; wie geht’s?',
 			fr: 'set phrases; tu / vous; ça va?',
-			it: 'set phrases; tu / Lei; come stai?'
+			it: 'set phrases; tu / lei; come stai?'
 		}
 	},
 	{
@@ -646,7 +646,7 @@ export const UNITS: Unit[] = [
 			es: 'llevar + gerund; perfecto vs indefinido; desde hace; formal usted',
 			de: 'n-declension; relative clauses with prepositions; formal letter phrases',
 			fr: 'depuis, pendant, il y a; dont; formal letter phrases',
-			it: 'da / per; relative cui; formal Lei'
+			it: 'da / per; relative cui; formal lei'
 		}
 	},
 	{
@@ -835,7 +835,7 @@ export const UNITS: Unit[] = [
 			es: 'softening with imperfect and conditional; pronoun order; verbs with prepositions',
 			de: 'Konjunktiv II for tact; nouns with fixed prepositions; modal particles',
 			fr: 'softening with conditional; double pronouns; subjunctive of request',
-			it: 'softening with conditional; double pronouns; formal Lei commands'
+			it: 'softening with conditional; double pronouns; formal lei commands'
 		}
 	},
 	{
@@ -852,7 +852,7 @@ export const UNITS: Unit[] = [
 			es: 'formal formulas; le rogaría que + subjunctive; gerund, correct uses',
 			de: 'formal formulas; noun–verb phrases; genitive prepositions',
 			fr: 'formal formulas; present participle; après + past infinitive',
-			it: 'formal formulas; gerund and past infinitive; La prego di'
+			it: 'formal formulas; gerund and past infinitive; la prego di'
 		}
 	},
 	{
