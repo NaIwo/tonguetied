@@ -18,15 +18,10 @@
 	};
 	let { text, language, as, model, spoken, named = false }: Props = $props();
 
-	/** By itself, as other lines would stop the sound whenever the page gets its data again. */
-	const voice = $derived(as?.id);
-	const lines = $derived(
-		model
-			? [model]
-			: (spoken ?? linesOf(text, language).map((text): Spoken => ({
-					...{ text, language, ...(voice && { as: voice }) }
-				})))
-	);
+	const own = $derived(linesOf(text, language).map((text): Spoken => ({ text, language, ...(as && { as: as.id }) })));
+	/** Only new when they say something else, as other lines stop the sound: a page gets its data again and again. */
+	const written = $derived(JSON.stringify(model ? [model] : (spoken ?? own)));
+	const lines = $derived(JSON.parse(written) as Spoken[]);
 	const state = $derived(player.lines === lines ? player.state : 'idle');
 	const isOn = $derived(state === 'waiting' || state === 'playing');
 	const said = $derived(as?.name ?? speakable(text));

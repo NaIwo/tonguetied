@@ -29,6 +29,10 @@
 	let text = $derived(failed?.text ?? '');
 	let field = $state<HTMLTextAreaElement>();
 	const isEmpty = $derived(!text.trim());
+	/** Nobody can talk without JavaScript, so there they have to be able to send. */
+	let isAlive = $state(false);
+	$effect(() => void (isAlive = true));
+	const canTalk = $derived(isAlive && ontalk && isEmpty);
 
 	function setUp(field: HTMLTextAreaElement) {
 		// On a phone this would open the keyboard over the conversation.
@@ -53,7 +57,7 @@
 	{#snippet children(pending)}
 		{#if failed?.error}<p class="error" role="alert">{failed.error}</p>{/if}
 		{@render notice?.()}
-		<div class={['composer', { quiet: quiet && isEmpty, talks: ontalk && isEmpty }]}>
+		<div class={['composer', { quiet: quiet && isEmpty, talks: canTalk }]}>
 			<textarea
 				name="text"
 				rows="1"
@@ -70,7 +74,7 @@
 				oninput={() => (talk.isOn = false)}
 				{@attach setUp}
 			></textarea>
-			{#if ontalk && isEmpty}
+			{#if canTalk}
 				<button type="button" class="send talk" onclick={ontalk}><Icon name="microphone" />Talk</button>
 			{:else}
 				<button class="send" aria-label="Send" aria-disabled={pending || busy} onclick={skipEmpty}>

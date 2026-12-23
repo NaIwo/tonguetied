@@ -14,6 +14,7 @@
 <script lang="ts">
 	// Tap to record, tap to stop. Nothing is kept or sent from here: `ontake` gets what was said. In a
 	// conversation it can also begin and end by itself, see pause.ts.
+	import { tick } from 'svelte';
 	import { Listener } from '#lib/pause.ts';
 	import {
 		RecorderError,
@@ -43,7 +44,7 @@
 		onrecording?: (isRecording: boolean) => void;
 		/** Gets what was said until something else ended it. It is dropped if left out. */
 		oninterrupted?: (take: Take) => void;
-		/** What they say is a part of a conversation: it closes when nobody says anything. */
+		/** What they say is a part of a conversation: if it has opened by itself, it closes when nobody says anything. */
 		converses?: boolean;
 		/** It ends by itself after a pause. */
 		endsItself?: boolean;
@@ -105,7 +106,11 @@
 	}
 
 	let button = $state<HTMLButtonElement>();
-	export const focus = () => button?.focus({ preventScroll: true });
+	export async function focus() {
+		// It is only there once the page is alive.
+		if (!button) await tick();
+		button?.focus({ preventScroll: true });
+	}
 
 	/** Opens it for somebody who has tapped something else, or nothing at all: then it is `byItself`. */
 	export function open(byItself: boolean) {
@@ -117,11 +122,9 @@
 		level = now;
 		if (!listener) return;
 		listener.hear(now, performance.now());
-		if (listener.isLeft) {
-			cancel();
-			if (!isAlone) show('Nothing was heard.');
-			return;
-		}
+		if (listener.isLeft && isAlone) return cancel();
+		// Whoever has tapped it may have a quiet voice, so it is not up to this to say that there was none.
+		if (listener.isLeft && endsItself) return void stop();
 		if (!endsItself || listener.pause === pause) return;
 		pause = listener.pause;
 		onpause?.(pause);

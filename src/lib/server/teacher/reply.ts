@@ -58,7 +58,7 @@ export const isWhole = (written: string) => {
 function replyText(written: string, start: number, finished: boolean) {
 	if (start < 0) {
 		// Better than no answer at all, but only once it is certain that no <reply> will follow.
-		return finished ? written.replace(/^[\s\S]*<\/(title|mistakes|tone)>/, '').trim() : '';
+		return finished ? written.replace(/<(title|mistakes|tone)>[\s\S]*?<\/\1>/g, '').trim() : '';
 	}
 	// A cue belongs in front of it, but nobody must see one that is in here after all.
 	const text = written

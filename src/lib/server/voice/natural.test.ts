@@ -74,9 +74,7 @@ describe('a key', () => {
 			casts: {
 				es: {
 					woman: { id: 'Lucia0000000000', name: 'Lucía' },
-					man: { id: 'Pablo0000000000', name: 'Pablo' },
-					'other-woman': { id: 'Marta0000000000', name: 'Marta' },
-					'other-man': { id: 'Adam0000000000', name: 'Adam' }
+					man: { id: 'Pablo0000000000', name: 'Pablo' }
 				}
 			}
 		});
@@ -227,8 +225,17 @@ describe('reading with a key', () => {
 
 	it('finds voices for another language when it is needed', async () => {
 		const ola = await somebody(GOOD_KEY);
-		expect(await hear(ola, 'Guten Tag', { language: 'de' })).toBe('Lucia: Guten Tag');
-		expect(Object.keys((await getNatural(ola))?.casts ?? {}).toSorted()).toEqual(['de', 'es']);
+		expect(await hear(ola, 'Good morning', { language: 'en' })).toBe('Marta: Good morning');
+		expect(Object.keys((await getNatural(ola))?.casts ?? {}).toSorted()).toEqual(['en', 'es']);
+	});
+
+	it('leaves a language to this computer that is nobody\'s own', async () => {
+		const ola = await somebody(GOOD_KEY);
+		expect(await hear(ola, 'Guten Tag', { language: 'de' })).toBe('woman: Guten Tag');
+		expect((await getNatural(ola))?.casts.de).toEqual({});
+		// As for one of several people for whom there is no voice.
+		expect(await hear(ola, 'Hola', { voice: 'other-man' })).toBe('other-man: Hola');
+		expect(natural.said).toEqual([]);
 	});
 
 	it('waits for voices in an account that has none', async () => {
@@ -441,13 +448,13 @@ describe('castFor', () => {
 	const ids = (...all: Parameters<typeof castFor>) =>
 		Object.fromEntries(Object.entries(castFor(...all)).map(([role, { id }]) => [role, id]));
 
-	it('prefers those who speak the language, and avoids those who leave', () => {
+	it('takes only those whose own language it is, and avoids those who leave', () => {
 		const voices = [
 			...[voice('old', { language: 'es', isLeaving: true }), voice('plain'), voice('checked', { verified: ['es-MX'] })],
-			...[voice('native', { language: 'es' }), voice('x', { gender: null })]
+			...[voice('native', { language: 'es-MX' }), voice('x', { gender: null })]
 		];
-		expect(ids(voices, 'es')).toEqual({ woman: 'native', 'other-woman': 'checked' });
-		expect(ids(voices, 'it')).toEqual({ woman: 'plain', 'other-woman': 'checked' });
+		expect(ids(voices, 'es')).toEqual({ woman: 'native', 'other-woman': 'old' });
+		expect(ids(voices, 'it')).toEqual({});
 	});
 
 	it('keeps what was chosen, as long as it is there', () => {

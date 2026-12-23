@@ -7,7 +7,7 @@ import { readForm } from '#lib/server/request.ts';
 import { canKeepSecrets } from '#lib/server/secrets.ts';
 import { requireLearner, requireUser } from '#lib/server/user.ts';
 import { getListeningSpeed, setListeningSpeed } from '#lib/server/users.ts';
-import { byLanguage, castFor } from '#lib/server/voice/cast.ts';
+import { byLanguage, castFor, isNative } from '#lib/server/voice/cast.ts';
 import { spentThisMonth } from '#lib/server/voice/costs.ts';
 import {
 	getAccount,
@@ -41,7 +41,10 @@ async function describe(userId: string, language: string) {
 		isLost: !key,
 		cast: account ? stillThere(casts[language] ?? {}, account.voices, language) : (casts[language] ?? {}),
 		/** Null when ElevenLabs does not answer. */
-		voices: voices?.map(({ id, name, gender }) => ({ id, name, gender })) ?? null,
+		voices: voices?.map((one) => ({
+			...{ id: one.id, name: one.name, gender: one.gender },
+			isNative: isNative(one, language)
+		})) ?? null,
 		balance: account?.balance ?? null
 	};
 }

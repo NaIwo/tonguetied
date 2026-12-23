@@ -35,10 +35,17 @@ class Talk {
 	#isHandsFree = $state(false);
 	#unsent = $state.raw<Unsent[]>([]);
 
+	/** It has begun, but its lesson may not be there yet. */
+	#begunAt = 0;
+	get isAboutToBegin() {
+		return Date.now() - this.#begunAt < 1000;
+	}
+
 	/** Call it right in a tap: without one, phones would play nothing. */
 	begin(first: 'teacher' | 'learner' = 'teacher') {
 		player.unlock();
 		this.first = first;
+		this.#begunAt = Date.now();
 		this.isOn = true;
 	}
 

@@ -9,6 +9,7 @@
 	import type { Take } from '#lib/recorder.ts';
 	import { talk, type Unsent } from '#lib/talk.svelte.ts';
 	import type { Tape } from '#lib/tape.svelte.ts';
+	import { player } from '#lib/voice.svelte.ts';
 
 	type Props = {
 		lesson: string;
@@ -22,8 +23,10 @@
 		onwrite: () => void;
 		/** What went wrong with the answer. */
 		failure?: Snippet | undefined;
+		/** To try that again is what to press now. */
+		quiet?: boolean;
 	};
-	let { lesson, answer, usual, onsend, onlistening, onwrite, failure }: Props = $props();
+	let { lesson, answer, usual, onsend, onlistening, onwrite, failure, quiet = false }: Props = $props();
 
 	/** In seconds. Less than this says nothing. */
 	const SHORTEST = 0.5;
@@ -58,6 +61,16 @@
 		problem = '';
 		problem = await onsend(one);
 	}
+	$effect(() => {
+		// Another answer has begun, so what was wrong before is over.
+		void answer;
+		problem = '';
+	});
+	async function drop(one: Unsent) {
+		talk.forget(one);
+		await tick();
+		focus();
+	}
 	const focusOn = (button: HTMLButtonElement) => button.focus({ preventScroll: true });
 	async function again(one: Unsent) {
 		const outcome = send(one);
@@ -74,6 +87,7 @@
 	export function listen() {
 		const { activeElement } = document;
 		const isWriting = activeElement?.matches('input:not([type=checkbox]), textarea');
+		if (player.isLeftAlone) return;
 		if (talk.isHandsFree && !unsent && !isWriting && getSelection()?.isCollapsed !== false) microphone?.open(true);
 	}
 
@@ -97,7 +111,7 @@
 	{#if unsent?.problem}
 		<div class="unsent">
 			<p class="error" role="alert">{unsent.problem}</p>
-			<button type="button" class="link" onclick={() => talk.forget(unsent)}>Delete</button>
+			<button type="button" class="link" onclick={() => drop(unsent)}>Delete</button>
 		</div>
 	{:else if problem}
 		<p class="error" role="alert">{problem}</p>
@@ -127,6 +141,7 @@
 			<Microphone
 				bind:this={microphone}
 				large
+				{quiet}
 				converses
 				endsItself={talk.isHandsFree}
 				ontake={(said) => send(talk.keep(said, saidIn))}

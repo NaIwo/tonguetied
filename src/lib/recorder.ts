@@ -99,9 +99,10 @@ export async function startRecording({ onlevel, onfull }: Options = {}): Promise
 			context.createMediaStreamSource(stream).connect(analyser);
 			const samples = new Float32Array(analyser.fftSize);
 			const look = () => {
+				// First, as whoever hears the level may end the recording, and this with it.
+				frame = requestAnimationFrame(look);
 				analyser.getFloatTimeDomainData(samples);
 				onlevel(levelOf(samples));
-				frame = requestAnimationFrame(look);
 			};
 			look();
 		}
