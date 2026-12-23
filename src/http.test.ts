@@ -618,6 +618,12 @@ it('practises', async () => {
 	expect((await browser.get(round)).html).not.toContain('soy');
 	expect((await answer({ answer: ' ' })).status).toBe(400);
 	expect((await browser.post(`${round}?/hint`, { number })).status).toBe(200);
+	for (const action of ['answer', 'hint', 'dispute']) {
+		const statusOf = async (forged: string) =>
+			(await browser.post(`${round}?/${action}`, { number: forged, answer: 'soy' })).status;
+		expect([await statusOf('1.5'), await statusOf('x')]).toEqual([400, 400]);
+		expect([await statusOf('99999'), await statusOf('-3'), await statusOf('')]).toEqual([404, 404, 404]);
+	}
 
 	const stranger = await setUp();
 	expect((await stranger.get(round)).status).toBe(404);
