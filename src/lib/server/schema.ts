@@ -18,7 +18,7 @@ import {
 	uuid
 } from 'drizzle-orm/pg-core';
 import { CARD_DESIGNS } from '../card-designs.ts';
-import { ALOUD, IN_WRITING } from '../corrections.ts';
+import { IN_WRITING } from '../corrections.ts';
 import type { Checked } from '../exercises/check.ts';
 import { ANSWER_MODES, RESULTS, type Exercise, type ExerciseKind } from '../exercises/types.ts';
 import { CLIP_FORMS, type Line } from '../listening.ts';
@@ -72,7 +72,8 @@ export const quality = pgEnum('quality', QUALITIES);
 export const purpose = pgEnum('purpose', PURPOSES);
 export const judge = pgEnum('judge', JUDGES);
 export const inWriting = pgEnum('in_writing', IN_WRITING);
-export const aloud = pgEnum('aloud', ALOUD);
+/** In the order they were added, as another one would mean a migration. */
+export const aloud = pgEnum('aloud', ['matters', 'all', 'never']);
 
 export const languages = pgTable('languages', {
 	/** BCP 47 tag, also used as the HTML `lang` of words in this language. */

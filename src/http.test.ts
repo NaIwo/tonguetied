@@ -262,6 +262,13 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	expect(await today()).toMatch(/Go on<\/h2>[^]*El gato/);
 	expect((await browser.post(`${text}?/finish`, {})).html).toContain('One more');
 	expect(await today()).not.toContain('El gato');
+	// An idea helps with the unit too. What they ask for themselves does not.
+	for (const [asked, unit] of [[{ idea: 'A lost key' }, 'first-words'], [{ about: 'Cats' }, '']] as const) {
+		const other = (await browser.post('/reading?/start', asked)).location ?? '';
+		await settles(browser, other, 'El gato');
+		const { html } = await browser.post(`${other}?/finish`, {});
+		expect(html).toMatch(new RegExp(`name="unit" value="${unit}"[^>]*>\\s*<input type="hidden" name="about"`));
+	}
 
 	expect((await act('know', 'first-words')).status).toBe(200);
 	expect(await today()).toContain('About me');
@@ -806,6 +813,7 @@ it('has a lesson in which one talks', async () => {
 	// Nobody else can say anything in it.
 	const other = await setUp();
 	expect((await say(take(2), lesson, { cookie: other.cookie })).status).toBe(404);
+	expect((await say(take(1), '', { cookie: other.cookie })).status).toBe(400);
 	expect((await other.post(`${path}?/putRight`, { message, text: 'x' })).status).toBe(404);
 
 	// One recording at a time, and none of the rest of the app waits for it.
@@ -846,7 +854,10 @@ it('holds corrections back until the end, for those who want it', async () => {
 	expect((await browser.get(`${path}/__data.json`)).html).not.toContain('One hour.');
 	await browser.post(`${path}?/finish`, {});
 	await settles(browser, path, 'To remember');
-	expect((await browser.get(path)).html).toMatch(/Mistakes<.*One hour\./s);
+	// Once, in what they have written.
+	const [lesson, mistakes] = (await browser.get(path)).html.split('Mistakes<');
+	expect(lesson).not.toContain('One hour.');
+	expect(mistakes).toMatch(/<del[^>]*>son<\/del>.*<ins[^>]*>es<\/ins>.*la una.*One hour\./s);
 }, 60_000);
 
 it('says once that the built-in voice reads instead', async () => {

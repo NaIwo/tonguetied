@@ -20,8 +20,8 @@ function wordsIn(judgement: Judgement) {
 	if (judgement.kind !== 'heard') throw new Error(`nothing heard: ${judgement.why}`);
 	return judgement.words;
 }
-const read = (text: string, said: ({ word: string } & Trouble)[], more = {}) =>
-	readAnswer(JSON.stringify(answerWith(said, more)), text);
+const read = (text: string, said: ({ word: string } & Trouble)[], more = {}, language = 'es') =>
+	readAnswer(JSON.stringify(answerWith(said, more)), text, language);
 const verdicts = (words: HeardWord[]) => words.map(({ word, verdict }) => `${word}: ${verdict}`);
 
 beforeAll(async () => {
@@ -128,7 +128,7 @@ describe('what goes wrong', () => {
 		'{"RecognitionStatus":"Error"}',
 		'{"RecognitionStatus":"constructor"}'
 	])('is no verdict: %s', async (answer) => {
-		expect(() => readAnswer(answer, 'Hola')).toThrow(AzureError);
+		expect(() => readAnswer(answer, 'Hola', 'es')).toThrow(AzureError);
 	});
 
 	it.each([
@@ -136,7 +136,7 @@ describe('what goes wrong', () => {
 		['BabbleTimeout', 'other'],
 		['NoMatch', 'other']
 	])('%s is not their pronunciation', (RecognitionStatus, why) => {
-		expect(readAnswer(JSON.stringify({ RecognitionStatus }), 'Hola')).toEqual({ kind: 'unheard', why });
+		expect(readAnswer(JSON.stringify({ RecognitionStatus }), 'Hola', 'es')).toEqual({ kind: 'unheard', why });
 	});
 
 	it('does not judge what is another text', () => {
@@ -240,8 +240,19 @@ describe('the verdict', () => {
 			]
 		};
 		const answer = JSON.stringify({ RecognitionStatus: 'Success', NBest: [{ Words: [word] }] });
-		expect(wordsIn(readAnswer(answer, 'Hello.'))).toMatchObject([
+		expect(wordsIn(readAnswer(answer, 'Hello.', 'en'))).toMatchObject([
 			{ from: 750, to: 2130, verdict: 'off', sounds: [{ expected: 'ɛ', heard: 'i' }] }
+		]);
+	});
+
+	it('knows the letters, and which two sounds were mixed up', () => {
+		const sounds = [{ name: 'ʃ', score: 95 }, { name: 'i', score: 10, heard: 'ɪ' }, { name: 'p', score: 95 }];
+		expect(wordsIn(read('A sheep', [{ word: 'a' }, { word: 'sheep', score: 30, sounds }], {}, 'en'))[1]?.sounds).toEqual([
+			{ at: 1, expected: 'i', heard: 'ɪ', sure: true, contrast: 'en-ee-i', letters: { start: 2, end: 4 } }
+		]);
+		const unnamed = [{ score: 95 }, { score: 5 }, { score: 95 }, { score: 95 }];
+		expect(wordsIn(read('está', [{ word: 'está', score: 30, sounds: unnamed }]))[0]?.sounds).toEqual([
+			{ at: 1, sure: true, letters: { start: 1, end: 2 } }
 		]);
 	});
 

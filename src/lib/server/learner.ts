@@ -244,7 +244,7 @@ const HARD_WORDS_SHOWN = 30;
 export type HardWord = Pick<typeof hardWords.$inferSelect, 'word' | 'said' | 'sounds' | 'step'> & {
 	isDue: boolean;
 };
-const keyOfWord = (word: string) => word.normalize('NFC').toLowerCase();
+export const keyOfWord = (word: string) => word.normalize('NFC').toLowerCase();
 const fine = (word: HeardWord): HeardWord => ({ ...word, verdict: 'fine', sounds: [] });
 
 /**

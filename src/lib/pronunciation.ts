@@ -11,8 +11,12 @@ export type HeardSound = {
 	/** In IPA, if the judge knows it for this language. */
 	expected?: string;
 	heard?: string;
-	/** What explains it, see server/ear/contrasts.ts. */
+	/** The two sounds that were mixed up, see server/ear/pairs.ts. */
 	contrast?: string;
+	/** Its letters in the word, if that is certain. */
+	letters?: { start: number; end: number };
+	/** What was heard, as the letters of a word that everybody knows. */
+	near?: { letters: string; word: string };
 	/** If not, it may only be shown as a doubt. */
 	sure: boolean;
 };
@@ -31,6 +35,8 @@ export type HeardWord = {
 	isMissing: boolean;
 	/** Another word that it sounded like. */
 	like?: string;
+	/** How to say it, if that has been explained before. */
+	tip?: string;
 	/** Only those that were not fine. */
 	sounds: HeardSound[];
 };

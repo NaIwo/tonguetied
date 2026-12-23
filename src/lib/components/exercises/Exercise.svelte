@@ -220,7 +220,7 @@
 		{:else if done}
 			{const { checked, exercise: content, result, answer } = $derived(done)}
 			{const right = $derived(rightAnswer(content))}
-			<div class="verdict">
+			<div class="verdict" tabindex="-1" data-next>
 				{#if answer.trim()}
 					<p class={result}>{VERDICTS[result]}</p>
 				{/if}
@@ -239,7 +239,7 @@
 	</div>
 	{#if done}
 		<div class="bar" bind:this={bar}>
-			<a class="button" href={next.href} data-main data-next onclick={goOn}>{next.name}</a>
+			<a class="button" href={next.href} data-main data-next={isAloud || undefined} onclick={goOn}>{next.name}</a>
 			{#if done.canDispute}
 				<div class="help">
 					<Form action={to('dispute')}>
@@ -325,6 +325,10 @@
 		gap: 1rem;
 		font: 700 1.3rem / 1.3 var(--display);
 		color: var(--success);
+	}
+
+	.verdict:focus-visible {
+		outline: none;
 	}
 
 	.verdict .wrong {

@@ -78,11 +78,16 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		waitsForReply: messages.at(-1)?.author !== 'teacher',
 		messages: messages.map(({ takeId: _, corrections, ...message }) => ({
 			...message,
-			corrections: corrections.filter(({ isHeld }) => !isHeld || isOver(lesson, message))
+			corrections: corrections.filter(
+				({ isHeld }) => !isHeld || (!summary && isOver(lesson, message))
+			)
 		})),
-		/** What they wanted to see only now. */
+		/** What they wanted to see only now. It is with the summary, as nobody would look for it further up. */
 		held: summary
-			? messages.flatMap(({ corrections }) => corrections.filter(({ isHeld }) => isHeld))
+			? messages.flatMap(({ id, text, corrections }) => {
+					const held = corrections.filter(({ isHeld }) => isHeld);
+					return held.length ? [{ id, text, corrections: held }] : [];
+				})
 			: [],
 		/** The message that may have been heard wrongly. */
 		lastSaid: lastSaid(lesson, messages)?.id ?? null,

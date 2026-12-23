@@ -51,10 +51,24 @@ const PAIRS: Record<string, Pairs[]> = {
 	]
 };
 
-/** The word that this one becomes when these sounds are mixed up. */
+/** What it should be and what it was, for those who name the sounds. */
+const MIXED_UP: Record<string, Record<string, string>> = {
+	en: {
+		...{ 'i ɪ': 'en-ee-i', 'æ ɛ': 'en-a-e', 'æ ʌ': 'en-a-u', 'θ t': 'en-th-t', 'θ s': 'en-th-s', 'w v': 'en-w-v' },
+		...{ 'd t$': 'en-final-voice', 'ɡ k$': 'en-final-voice', 'z s$': 'en-final-voice', 'v f$': 'en-final-voice' }
+	}
+};
+export const contrastOf = (language: string, expected: string, heard: string, isLast: boolean) => {
+	const known = MIXED_UP[language];
+	const both = `${expected.replace('g', 'ɡ')} ${heard}`;
+	return known?.[both] ?? (isLast ? known?.[`${both}$`] : undefined);
+};
+
+/** The word that this one becomes when these sounds are mixed up, and nothing else is off. */
 export function twinOf(language: string, word: string, sounds: HeardSound[]) {
-	const own = (PAIRS[language] ?? []).filter(({ contrast }) =>
-		sounds.some((sound) => sound.sure && sound.contrast === contrast)
+	const sure = sounds.filter((sound) => sound.sure);
+	const own = (PAIRS[language] ?? []).filter(
+		({ contrast }) => sure.length && sure.every((sound) => sound.contrast === contrast)
 	);
 	const same = (one: string) => one.toLowerCase() === word.normalize('NFC').toLowerCase();
 	return own.flatMap(({ pairs }) => pairs).find(([right]) => same(right))?.[1];

@@ -10,6 +10,8 @@ import {
 	type HeardWord,
 	type Judgement
 } from '../../pronunciation.ts';
+import { lettersOf } from './letters.ts';
+import { contrastOf } from './pairs.ts';
 import type { Recorded } from './recording.ts';
 
 export type AzureFailure =
@@ -138,7 +140,7 @@ export async function assess(account: Account, { language, text, recording }: As
 			body: recording.wav
 		})
 	);
-	return readAnswer(answer, text);
+	return readAnswer(answer, text, language);
 }
 
 type Fields = Record<string, unknown>;
@@ -156,7 +158,7 @@ const NOTHING_SAID: Record<string, Judgement> = {
 	NoMatch: { kind: 'unheard', why: 'other' }
 };
 
-export function readAnswer(answer: string, text: string): Judgement {
+export function readAnswer(answer: string, text: string, language: string): Judgement {
 	let all: Fields;
 	try {
 		all = fieldsOf(JSON.parse(answer));
@@ -169,7 +171,7 @@ export function readAnswer(answer: string, text: string): Judgement {
 	const said = list(best?.Words).filter((word) => typeof word.Word === 'string');
 	if (status !== 'Success' || !said.length) throw new AzureError('down', 'no words in the answer', true);
 	const isNoisy = (numberOf(all.SNR) ?? Infinity) < NOISY;
-	const words = placed(text, said).map((word) => judged(word, isNoisy));
+	const words = placed(text, said).map((word) => judged(word, isNoisy, language));
 	// They have said something else, and that is no matter of pronunciation.
 	if (words.filter(({ isMissing }) => isMissing).length * 2 > words.length)
 		return { kind: 'unheard', why: 'other' };
@@ -178,7 +180,7 @@ export function readAnswer(answer: string, text: string): Judgement {
 
 type Placed = { word: string; start: number; end: number; said: Fields[] };
 
-const lettersOf = (text: string) => [...text.normalize('NFC').toLowerCase().matchAll(/[\p{L}\p{N}]/gu)];
+const charactersOf = (text: string) => [...text.normalize('NFC').toLowerCase().matchAll(/[\p{L}\p{N}]/gu)];
 
 /**
  * Finds the words of the text in the answer, which writes them in its own way and may cut them
@@ -191,10 +193,10 @@ function placed(text: string, said: Fields[]): Placed[] {
 		const start = index + core.index;
 		return [{ word: core[0], start, end: start + core[0].length, said: [] }];
 	});
-	const ours = words.flatMap(({ word }, index) => lettersOf(word).map(([letter]) => ({ letter, index })));
+	const ours = words.flatMap(({ word }, index) => charactersOf(word).map(([letter]) => ({ letter, index })));
 	const kept = said.filter((word) => assessed(word).ErrorType !== 'Insertion');
 	const theirs = kept.flatMap((word, index) =>
-		lettersOf(String(word.Word)).map(([letter]) => ({ letter, index }))
+		charactersOf(String(word.Word)).map(([letter]) => ({ letter, index }))
 	);
 	const found = kept.map(() => new Map<number, number>());
 	for (const [mine, other] of common(ours, theirs, (one, two) => one.letter === two.letter)) {
@@ -205,7 +207,7 @@ function placed(text: string, said: Fields[]): Placed[] {
 		const one = kept[index] as Fields;
 		const [most] = [...counts].sort(([, a], [, b]) => b - a);
 		// A few letters in common say nothing.
-		if (most && most[1] * 2 > lettersOf(String(one.Word)).length) words[most[0]]?.said.push(one);
+		if (most && most[1] * 2 > charactersOf(String(one.Word)).length) words[most[0]]?.said.push(one);
 	});
 	return words;
 }
@@ -261,7 +263,7 @@ function soundsOf(word: Fields, offset: number): HeardSound[] {
 	});
 }
 
-function judged({ word, start, end, said }: Placed, isNoisy: boolean): HeardWord {
+function judged({ word, start, end, said }: Placed, isNoisy: boolean, language: string): HeardWord {
 	const spoken = said.filter((one) => assessed(one).ErrorType !== 'Omission');
 	const place = { word, start, end };
 	if (!spoken.length) {
@@ -269,10 +271,18 @@ function judged({ word, start, end, said }: Placed, isNoisy: boolean): HeardWord
 		return { ...place, from: 0, to: 0, verdict: isMissing ? 'off' : 'unsure', isMissing, sounds: [] };
 	}
 	let count = 0;
+	const names = spoken.flatMap((one) => list(one.Phonemes).map(({ Phoneme }) => String(Phoneme ?? '')));
+	const letters = lettersOf(language, word, names);
 	const sounds = spoken.flatMap((one) => {
 		const found = soundsOf(one, count);
 		count += list(one.Phonemes).length;
-		return found.map((sound) => ({ ...sound, sure: sound.sure && !isNoisy }));
+		return found.map((sound): HeardSound => {
+			const { at, expected, heard } = sound;
+			const contrast = expected && heard && contrastOf(language, expected, heard, at === names.length - 1);
+			const place = letters[at];
+			const more = { ...(contrast && { contrast }), ...(place && { letters: place }) };
+			return { ...sound, ...more, sure: sound.sure && !isNoisy };
+		});
 	});
 	const scores = spoken.map((one) => numberOf(assessed(one).AccuracyScore));
 	const isLow = scores.some((score) => score !== null && score < WORD_OFF);

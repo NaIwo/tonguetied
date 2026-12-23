@@ -147,12 +147,14 @@ it('forgets what was prepared only when the unit changes', async () => {
 	const prepare = () => db.update(courses).set(prepared).where(eq(courses.id, courseId));
 	const left = async () => {
 		const [course] = await db.select().from(courses).where(eq(courses.id, courseId));
-		return [course?.opening, course?.topics, course?.textIdeas].filter(Boolean).length;
+		// They have nothing to do with the unit.
+		expect(course?.textIdeas).toEqual(prepared.textIdeas);
+		return [course?.opening, course?.topics].filter(Boolean).length;
 	};
 	await prepare();
 	await setUnitState(courseId, 'my-day', 'skipped');
 	await recordEvidence(courseId, [wrote(0), wrote(1), wrote(2)], Date.now() - DAY);
-	expect(await left()).toBe(3);
+	expect(await left()).toBe(2);
 	await recordEvidence(courseId, [wrote(0), wrote(1), wrote(2)]);
 	expect(await left()).toBe(0);
 	await prepare();
@@ -164,7 +166,7 @@ it('forgets what was prepared only when the unit changes', async () => {
 	// Then it was not for a unit.
 	await prepare();
 	await setUnitState(courseId, 'numbers', 'claimed');
-	expect(await left()).toBe(3);
+	expect(await left()).toBe(2);
 });
 
 it('knows what has been done in a unit', async () => {

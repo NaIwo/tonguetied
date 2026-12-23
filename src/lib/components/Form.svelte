@@ -114,10 +114,10 @@
 				invalid?.blur();
 				invalid?.focus();
 			} else if (document.activeElement === document.body) {
-				// What was used may be gone. Then the nearest thing to go on with is next.
+				// What was used may be gone or over. Then the nearest thing to go on with is next.
 				const around = place?.isConnected ? place : location.pathname === path ? document : null;
 				const next =
-					focused?.isConnected
+					focused?.isConnected && !focused.matches(':disabled')
 						? focused
 						: (around?.querySelector('[data-next]') ?? document.querySelector('main h1'));
 				if (next instanceof HTMLElement) next.focus({ preventScroll: true });

@@ -1,5 +1,6 @@
 // Talking in a lesson: what somebody says becomes a message like any other. The recording is heard
 // and forgotten. The same one can come twice, and is neither paid for nor answered again.
+import { error } from '@sveltejs/kit';
 import type { Judgement } from '../../pronunciation.ts';
 import { canJudge, judge } from '../ear/judge.ts';
 import type { Recorded } from '../ear/recording.ts';
@@ -19,8 +20,10 @@ export const say = (learner: Learner, lessonId: string | null, take: Take) =>
 	onlyOnce(`take ${learner.userId} ${take.takeId}`, async () => {
 		const { userId, courseId, learning } = learner;
 		const { takeId, recording } = take;
-		const sent = await lessonOfTake(userId, takeId);
-		if (sent) return sent;
+		const sent = await lessonOfTake(takeId);
+		// Every recording has an id of its own, so this one is made up.
+		if (sent && sent.userId !== userId) error(400, 'Bad Request');
+		if (sent) return sent.id;
 		// Before anything is paid for.
 		if (lessonId && currentJob(lessonJob(lessonId))) throw new NotHeard(WAIT);
 		const text = await writeDown(userId, { takeId, language: learning.code, recording });

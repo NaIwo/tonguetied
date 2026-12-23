@@ -13,6 +13,7 @@ import {
 } from '../learner.ts';
 import { hardWords, users } from '../schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from '../users.ts';
+import { explained } from './explain.ts';
 import { tipFor } from './tips.ts';
 
 let sam: Learner;
@@ -119,4 +120,24 @@ it('explains a word once in a course', async () => {
 	// What others have asked stays with them.
 	expect(await tipFor(await newLearner('Ida'), { word: 'carro', sounds })).toContain('carro');
 	await expect(tipFor({ ...sam, helperModel: 'crash' }, { word: 'mesa', sounds: [] })).rejects.toThrow();
+});
+
+it('says what was off in letters and words they know, with a tip that is there already', async () => {
+	const s = { at: 0, expected: 'θ', heard: 's', sure: true, letters: { start: 0, end: 2 } };
+	const words = [heard('Three', 'off', { sounds: [s] }), heard('one', 'unsure', { sounds: [{ ...s, sure: false }] })];
+	await setLearningLanguage(sam.userId, 'en');
+	await setLevel(sam.userId, 'en', 'A2');
+	const learner = (await currentLearner(sam.userId)) as Learner;
+	const near = { letters: 's', word: 'sun' };
+	expect(await explained(learner, words)).toEqual([{ ...words[0], sounds: [{ ...s, near }] }, words[1]]);
+	await rememberSaid(learner.courseId, 'Three one', said(...words));
+	const kept = await findHardWord(learner.courseId, 'three');
+	const tip = await tipFor(learner, kept!);
+	expect(tip).toBeTruthy();
+	expect(await explained(learner, words)).toMatchObject([{ tip }, {}]);
+	// About another sound, it would be wrong.
+	const [other] = await explained(learner, [heard('three', 'off', { sounds: [{ ...s, heard: 't' }] })]);
+	expect(other).not.toHaveProperty('tip');
+	const twin = await explained(learner, [heard('three', 'off', { sounds: [{ ...s, heard: 't', contrast: 'en-th-t' }] })]);
+	expect(twin).toMatchObject([{ like: 'tree' }]);
 });

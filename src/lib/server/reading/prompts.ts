@@ -1,7 +1,6 @@
 import type { Level } from '../../levels.ts';
 import { LENGTHS, type Length, type NoteKind } from '../../reading.ts';
 import { explainedIn, type Learner } from '../learner.ts';
-import type { Guidance } from '../path.ts';
 import { genderRules, NO_OWNER, notTheOwner, pick, WEB_RULES } from '../teacher/prompts.ts';
 
 const FORMAT = `# Format
@@ -23,20 +22,22 @@ const LEVELS: Record<Level, string> = {
 export function writerPrompt(
 	learner: Learner,
 	length: Length,
-	{ hasUnit, web }: { hasUnit: boolean; web: boolean }
+	{ hasUnit, hasWish, web }: { hasUnit: boolean; hasWish: boolean; web: boolean }
 ) {
 	const { learning, level } = learner;
-	const goal =
-		hasUnit &&
-		`
-- It goes with the unit they are on: people in it do what the unit is for, several times and in different ways, with the grammar it brings in, so that the reader could say the same afterwards. What they ask for, if anything, decides about the setting and the story. The text never mentions the unit.`;
-	return `You write something to read for one person who is learning ${learning.name} at level ${level} (CEFR). They read it because they want to know how it goes on, and pick up the language on the way.
+	const goal = hasWish
+		? 'It also helps with the unit they are on: where the subject has room for it, people do what the unit is for, and the grammar it brings in comes up. The subject and the facts go first, so nothing is bent for that.'
+		: 'It goes with the unit they are on: people in it do what the unit is for, several times and in different ways, with the grammar it brings in, so that the reader could say the same afterwards.';
+	const subject = hasWish
+		? 'What they want to read decides about the subject, the form and the mood: a story, a dialogue, a letter, a news item, a recipe, a review. They may write it in any language. If it is a title, the text keeps what that promises: how it is done, what it costs, what happened and how it ended, with the names and numbers. If it takes something for a fact that is none, write what is true. If they have read about just that already, take another case or another side of it.'
+		: `They want nothing in particular, so you choose: ${pick([...STORIES, ...PEOPLE])}. Or, now and then, one of their interests. Nothing like the texts they have read.`;
+	return `You write something to read for one person who is learning ${learning.name} at level ${level} (CEFR). They read it because they want to know what it says, and pick up the language on the way.
 
 # What to write
 
-- What they ask for decides about the topic, the form and the mood: a story, a dialogue, a letter, a news item, a recipe, a review. They may write it in any language. If they ask for nothing in particular, surprise them: something they would not expect, now and then about one of their interests, and nothing like the texts they have read.${goal || ''}
+- ${subject}${hasUnit ? `\n- ${goal} The text never mentions the unit.` : ''}
 - About ${LENGTHS[length]} words. No more than a fifth above or below.
-- It has a point: a small mystery, a misunderstanding, a decision, a fact few people know. It starts in the middle of things and ends with a turn or a good last line, never with a moral or a summary.
+- It is for a grown-up, also when the language is very simple. Something is at stake, or one knows afterwards what one did not know before. It starts in the middle of things and ends with the last thing worth telling, never with a moral or a summary. Nothing cute, no charming strangers, no funny little mishap, unless they ask for it.
 - Be concrete: this street, this dish, this argument, with names and details from places where ${learning.name} is spoken. Nobody is "passionate", nothing is "a magical place", and no morning begins with the sun shining through the window.
 - Facts have to be true. In a text about something real, leave out what you are not certain of, and do not make up quotes, studies or people.
 - It is about its topic and never about learning a language, and it does not talk to the reader about themselves.
@@ -193,53 +194,57 @@ ${TASKS[kind](learner)}
 ${notTheOwner(learner)}${web ? `\n\n${WEB_RULES}` : ''}`;
 }
 
-/** Some of these at random, as Claude would have the same ideas for everybody every time. */
+/** What the five ideas are about: one that is of use, one about people, and the rest from all over life. */
+const PRACTICAL = [
+	'what something there really costs or pays, and why',
+	'a trap to keep out of there, or how to do something the way people there do, where it saves money or trouble',
+	'a dish worth cooking or ordering, and what is behind it'
+];
+const PEOPLE = [
+	'love and family: a divorce, an inheritance, a late marriage, who lives with whom',
+	'work: a job one knows nothing about, a boss, a strike, a firm that went under',
+	'a law or a habit there that people elsewhere can hardly believe',
+	'a made-up story about grown-ups with something to lose: an affair, a debt between friends, a lie at work'
+];
 const STORIES = [
-	'something that is where it cannot be',
-	'somebody who is taken for somebody else',
-	'a rule in a house that nobody can explain',
-	'a promise that turns out hard to keep',
-	'something found that somebody does not want back',
-	'a stranger who knows too much'
+	'a crime, a con or a case that nobody has solved',
+	'a life that sounds made up',
+	'sport: a match, a cheat, a feud, a comeback',
+	'a place with a story: a house, a village, an island, a prison',
+	'an accident, a rescue, a way out',
+	'music, film or television: a ban, a lawsuit, a shoot that went wrong',
+	'history: a spy, a queen, an escape, a mistake that changed a war'
 ];
-const TALKS = [
-	'the wrong thing was ordered, sent or booked',
-	'the two mean different things without noticing',
-	'an excuse gets out of hand',
-	'a secret slips out',
-	'somebody asks for a strange favour'
-];
-const FORMS = [
-	...['a complaint', 'a small ad', 'a page of a diary', 'instructions', 'a bad review', 'a note on a door'],
-	...['a letter that comes years too late', 'an interview', 'a notice about something lost', 'a recipe']
-];
-const forms = () => `- a story: ${pick(STORIES)},
-- a conversation or messages: ${pick(TALKS)},
-- ${pick(FORMS)}, about something one would not expect it for`;
-const FACT = `- something true that sounds made up, about one place, person, animal or thing from where the language is spoken. Say what it is. Not what every guidebook tells, and only what you are certain of`;
 
-/** Which ideas, by how much the path decides. */
-const ideas = (guidance: Guidance) =>
-	({
-		none: `${forms()},
-${FACT},
-- one about one of their interests, from a side that even they do not know, or about food if none are known.`,
-		some: `${forms()},
-${FACT},
-- one about one of their interests, from a side that even they do not know, or about food if none are known.
-Two of them take place where one needs what the unit they are on is for, and one where one needs what comes after it or is worth coming back to. Put the one that fits the unit best first.`,
-		all: `${forms()},
-- two about ordinary moments of a day that go a little differently.
-In all of them people need what the unit they are on is for, the most basic of it first, and little else, so that somebody who has just begun can follow them. Nothing about their interests.`
-	})[guidance];
+/** Claude chooses the fields it is told, as it would have the same ideas every time. */
+function pages(hasInterests: boolean) {
+	const [one, two, three] = [...STORIES].sort(() => Math.random() - 0.5);
+	return [
+		...[one, pick(PRACTICAL), two, pick(PEOPLE)],
+		hasInterests
+			? 'one of their interests: what somebody who knows it well would still want to read'
+			: three
+	];
+}
 
-export function ideasPrompt(learner: Learner, guidance: Guidance) {
-	const { learning, level } = learner;
-	return `You suggest what somebody learning ${learning.name} at level ${level} (CEFR) could read next. You get what is known about them.
+export function ideasPrompt(learner: Learner) {
+	const { learning, level, interests } = learner;
+	const explain = explainedIn(learner).name;
+	return `You choose what goes into a magazine that people read on the bus. It is about life where ${learning.name} is spoken, for grown-ups who could just as well look at anything else on their phone. This issue is for one reader, who is learning ${learning.name} at level ${level} (CEFR). You get what is known about them. Each title they tap is written for them as a short text at their level.
 
-Write five ideas, four to ten words each, in ${explainedIn(learner).name}, starting with a capital letter:
-${ideas(guidance)}
-Each tells what happens or what is strange, with one detail that makes one want to know more: "A neighbour complains about a parrot", not "A funny story", "Little-known facts about birds" or "A mysterious guest". It makes sense at once, nothing is odd only to be odd, and it is worded the way one would tell a friend. The five have nothing in common, neither the subject nor the place. Nothing like the texts they have read, nothing about learning languages, and do not name the unit or what it teaches. Do not write to them or about them.
+It has five pages:
+${pages(Boolean(interests.trim())).map((page, index) => `${index + 1}. ${page}`).join('\n')}
+
+"candidates": three titles for each page, about different things.
+"ideas": for each page the one that most people would tap. No two are built alike, no more than one is a question, and no more than one is about a crime.
+
+# A title
+
+- Three to seven words in ${explain}${explain === learning.name ? ` that somebody at level ${level} understands` : ''}, with capital letters only where a sentence has them.
+- One sees at once what it is about, from the one detail that makes it worth reading: a number, a place, what was at stake. Somebody who is not known everywhere is "a nun" or "a fake minister" and not a name. It does not tell how it ends.
+- What is told as real is real, and you are certain of it.
+- Nothing that every learner of ${learning.name} and every guidebook has already, such as late dinners, famous festivals and pilgrim ways. Nothing cute or heart-warming, no little mishap, no riddle, nothing vague such as "First day in a new job", no "Should …?", and nothing that sounds like a leaflet or a lesson.
+- Their level is a matter of the language alone, and the unit they are on is for whoever writes the text: no title has anything to do with either. Nothing like the texts they have read, and nothing about learning languages. Do not write to them or about them.
 
 ${notTheOwner(learner)}`;
 }

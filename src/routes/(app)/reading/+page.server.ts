@@ -65,7 +65,7 @@ export const actions: Actions = {
 			return fail(429, { about, length, error: TOO_MANY_REQUESTS });
 		if (idea) await dropIdea(courseId, idea);
 		// What they ask for themselves says nothing about the unit they are on.
-		const unit = about ? null : ((await unitFor(learner, asked))?.id ?? null);
+		const unit = about && !idea ? null : ((await unitFor(learner, asked))?.id ?? null);
 		const wish = { about, length };
 		const id = await onlyOnce(`text ${courseId} ${unit} ${length} ${about}`, async () => {
 			const id = await addText(courseId, wish, unit);
