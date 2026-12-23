@@ -1,5 +1,6 @@
 // What a learner has to listen to. The exercises about it are a round, see practice/rounds.ts.
 import { and, count, desc, eq, isNull, lt, ne, or } from 'drizzle-orm';
+import type { Exercise } from '../../exercises/types.ts';
 import type { ClipForm } from '../../listening.ts';
 import { db } from '../db.ts';
 import { finishRound, type Round } from '../practice/rounds.ts';
@@ -48,14 +49,26 @@ export async function addClip(
 	return added.id;
 }
 
+/** Saves what is said together with the exercises about it, or neither of them. */
 export const fillClip = (
 	id: string,
-	{ title, situation, form, lines, sources }: Script & { sources?: string[] }
+	script: Script & { sources?: string[] },
+	round: Round | null,
+	contents: Exercise[]
 ) =>
-	db
-		.update(clips)
-		.set({ title, situation, lines, sources, ...(form && { form }) })
-		.where(eq(clips.id, id));
+	db.transaction(async (tx) => {
+		const { title, situation, form, lines, sources } = script;
+		const filled = await tx
+			.update(clips)
+			.set({ title, situation, lines, sources, ...(form && { form }) })
+			.where(eq(clips.id, id))
+			.returning({ id: clips.id });
+		// It may have been deleted in the meantime.
+		if (!filled.length || !round) return;
+		const rows = contents.map((content, index) => ({ roundId: round.id, number: index + 1, content }));
+		if (rows.length) await tx.insert(exercises).values(rows);
+		else await tx.update(rounds).set({ finishedAt: new Date() }).where(eq(rounds.id, round.id));
+	});
 
 export async function deleteClip(courseId: string, id: string) {
 	if (isId(id)) await db.delete(clips).where(and(eq(clips.id, id), eq(clips.courseId, courseId)));

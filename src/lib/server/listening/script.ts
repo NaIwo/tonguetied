@@ -200,7 +200,8 @@ function readExercise(data: Data, { lines, numbers, taken, cans }: Known): Exerc
 			(other) => other && Math.abs(count(other) - length) <= 2
 		);
 		const accepted = [...new Set([line.text, ...others])];
-		return { kind: 'dictation', target: target(), why: '', line: place, accepted };
+		const tiles = tilesFor(line, lines);
+		return { kind: 'dictation', target: target(), why: '', line: place, accepted, tiles };
 	}
 	if ('spot' in data) {
 		const found = take(data.spot);
@@ -276,6 +277,12 @@ export function readScript(written: string, asker: Asker): Script {
 		}
 	}
 	return script;
+}
+
+/** The words of a line to pick from, without what tells their order, and a few that sound like them. */
+function tilesFor(line: Line, lines: Line[]) {
+	const right = wordsOf(line.text).map(bare).filter(Boolean);
+	return shuffled([...right, ...gapsIn(line, lines).decoys]);
 }
 
 /** How many letters two words begin and end with together. */

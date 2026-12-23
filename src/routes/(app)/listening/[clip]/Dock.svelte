@@ -13,10 +13,14 @@
 		isGrowing: boolean;
 		/** The speed from the settings. */
 		usual: number;
+		/** What else is on the page: nothing, exercises about all of it, or one about a single line. */
+		beside: 'nothing' | 'whole' | 'line';
 		/** There is something else to press first. */
 		quiet: boolean;
+		/** As a row, where the rest of the page needs the room. */
+		isThin: boolean;
 	};
-	let { tape, speakers, isGrowing, usual, quiet }: Props = $props();
+	let { tape, speakers, isGrowing, usual, beside, quiet, isThin }: Props = $props();
 
 	const line = $derived(tape.current);
 	const isAlone = $derived(new Set(speakers).size < 2);
@@ -35,7 +39,7 @@
 
 <svelte:window {onkeydown} />
 
-<section class="dock" aria-label="Player">
+<section class={{ dock: true, thin: isThin }} aria-label="Player">
 	<div class="inside">
 		<div class="lines" aria-hidden="true">
 			{#each speakers as _, index (index)}
@@ -49,9 +53,11 @@
 				aria-label="Speed: {player.speed} percent"
 				onclick={() => tape.slow(usual)}>{speedName(player.speed)}</button
 			>
-			<button type="button" class="round" aria-label="Back one line" onclick={() => tape.back()}>
-				<Icon name="previous" />
-			</button>
+			{#if beside !== 'line'}
+				<button type="button" class="round step" aria-label="Back one line" onclick={() => tape.back()}>
+					<Icon name="previous" />
+				</button>
+			{/if}
 			<button
 				type="button"
 				class={['play', { quiet, busy: tape.state === 'waiting' }]}
@@ -60,18 +66,21 @@
 			>
 				<Icon name={tape.isOn ? 'pause' : 'play'} />
 			</button>
-			<button
-				type="button"
-				class="round"
-				aria-label="Next line"
-				disabled={tape.at + 1 >= tape.length}
-				onclick={() => tape.forward()}
-			>
-				<Icon name="following" />
-			</button>
+			{#if beside !== 'line'}
+				<button
+					type="button"
+					class="round step"
+					aria-label="Next line"
+					disabled={tape.at + 1 >= tape.length}
+					onclick={() => tape.forward()}
+				>
+					<Icon name="following" />
+				</button>
+			{/if}
 			<p class="where">
 				{#if line >= 0 && !isAlone}<span>{speakers[line]}</span>{/if}
-				<span>
+				<!-- The exercises are counted then, and one number is enough. -->
+				<span class={{ 'visually-hidden': beside !== 'nothing' }}>
 					<span class="visually-hidden">Line</span>
 					{tape.at + 1} <span class="of">/ {tape.length}{isGrowing ? '…' : ''}</span>
 				</span>
@@ -90,6 +99,7 @@
 		bottom: 0;
 		margin-top: auto;
 		margin-inline: calc(-1 * var(--gutter));
+		container-type: inline-size;
 		padding: 0.6rem var(--gutter) calc(0.6rem + env(safe-area-inset-bottom));
 		border-top: 1px solid var(--separator);
 		background: var(--surface);
@@ -194,6 +204,45 @@
 
 	.play :global(path) {
 		fill: currentColor;
+	}
+
+	.thin .inside {
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: 1rem;
+	}
+
+	.thin .controls {
+		display: flex;
+		gap: 0.25rem;
+	}
+
+	.thin .lines {
+		order: 1;
+	}
+
+	.thin .where {
+		display: none;
+	}
+
+	.thin .play {
+		width: 2.9rem;
+		height: 2.9rem;
+		border-radius: 50% 50% 50% 0.5rem;
+		font-size: 1.3rem;
+	}
+
+	@container (max-width: 19rem) {
+		.thin:has(.step) .lines {
+			display: none;
+		}
+	}
+
+	/* With very large letters, what is not needed all the time makes room. */
+	@container (max-width: 17rem) {
+		.step {
+			display: none;
+		}
 	}
 
 	@keyframes turn {

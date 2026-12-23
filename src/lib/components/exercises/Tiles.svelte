@@ -75,9 +75,15 @@
 	.line {
 		min-height: 7.75rem;
 		padding: 0.6rem;
-		border: 2px solid var(--separator);
+		border: 2px solid var(--line);
 		border-radius: var(--bubble);
 		background: var(--ground);
+	}
+
+	@media (max-height: 42rem) {
+		.line {
+			min-height: 4.35rem;
+		}
 	}
 
 	.tile {
