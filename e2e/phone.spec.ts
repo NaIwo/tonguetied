@@ -606,7 +606,7 @@ test('reading a text', async ({ page }) => {
 	await expect(list).toBeHidden();
 	await player.getByRole('link', { name: 'Words' }).tap();
 	await expect(list.getByRole('heading', { name: 'Words on this page' })).toBeInViewport();
-	await expect(list.getByText('el gato')).toBeInViewport();
+	await expect(list.getByText('el gato', { exact: true })).toBeInViewport();
 	await expectComfortable(page);
 	await list.getByRole('button', { name: 'Save: darse cuenta' }).tap();
 	await expect(list.getByRole('button', { name: 'Save: darse cuenta' })).toHaveCount(0);
@@ -857,7 +857,9 @@ test('reading with the keyboard', async ({ page }) => {
 	await expect(page.locator('.word.marked')).toHaveText(['gato', 'mira']);
 	await page.keyboard.press('Enter');
 	const sheet = page.getByRole('region', { name: 'Marked text' });
-	await expect(sheet.getByText('gato mira')).toBeFocused();
+	// Also once it is explained.
+	await expect(sheet.getByText('meaning of gato mira')).toBeVisible();
+	await expect(sheet.getByText('base gato mira')).toBeFocused();
 	await sheet.getByRole('button', { name: 'Save' }).press('Enter');
 	await expect(sheet.getByRole('link', { name: 'Saved' })).toBeFocused();
 	await sheet.getByRole('button', { name: 'Whole sentence' }).press('Enter');

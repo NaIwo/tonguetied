@@ -14,7 +14,7 @@ import {
 	setModels,
 	setNativeLanguage
 } from '../users.ts';
-import { paragraphsOf, type Gloss } from '../../reading.ts';
+import { Glossary, paragraphsOf, type Gloss } from '../../reading.ts';
 import { addWords, levelsOf } from '../words/store.ts';
 import { importBody, importFiles } from './import.ts';
 import { findOnPage } from './known.ts';
@@ -165,6 +165,10 @@ it('explains only what was tapped', async () => {
 	const { page } = await open('El gato mira. Ana se dio cuenta.');
 	expect(await lookUp(sam, page, { start: 0, text: 'El gato' })).toMatchObject({ start: 0, text: 'El gato' });
 	expect(currentJob(glossJob(page.id))).toBeNull();
+	// What several words mean together is not what one of them means.
+	const explained = (await getPage(page.textId, 1))!;
+	expect(new Glossary(explained.glosses).find(3, 'gato')).toBeNull();
+	expect(new Glossary(explained.glosses).find(0, 'El gato')).toMatchObject({ asMarked: true });
 	expect(await getPage(page.textId, 1)).toMatchObject({ isExplained: false, glosses: [{ text: 'El gato' }] });
 });
 

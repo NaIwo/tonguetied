@@ -237,10 +237,10 @@ export async function findMeaning(learner: Learner, page: TextPage, word: Passag
 	if (placed) {
 		const { offset, ...found } = placed;
 		const start = word.start + offset;
-		if (page.body.startsWith(found.text, start)) return saveGloss(page, { start, ...found });
+		if (page.body.startsWith(found.text, start)) return saveGloss(page, { start, ...found }, word);
 	}
 	const sure = meaning && sureMeaning(meaning);
-	return sure ? saveGloss(page, { ...word, ...sure }) : null;
+	return sure ? saveGloss(page, { ...word, ...sure }, word) : null;
 }
 
 /** Explains one word, once for whoever taps it twice. Null if Claude could make nothing of it. */
@@ -255,11 +255,12 @@ export function lookUp(learner: Learner, page: TextPage, word: Passage): Promise
 		const placed: Placed = { ...found, offset: start - word.start };
 		await remember([{ question: here, answer: placed, from: page }]);
 		await learnMeaning(learner, page, word.text, gloss);
-		return saveGloss(page, { start, ...found });
+		return saveGloss(page, { start, ...found }, word);
 	});
 }
 
-async function saveGloss(page: TextPage, gloss: Gloss) {
+async function saveGloss(page: TextPage, found: Gloss, { text }: Passage) {
+	const gloss = /\s/.test(text) && found.text === text ? { ...found, asMarked: true } : found;
 	await addGlosses(page.id, [gloss]);
 	return gloss;
 }

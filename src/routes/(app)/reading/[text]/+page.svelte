@@ -207,7 +207,13 @@
 			const result = deserialize(await response.text());
 			// Its place says nothing on another page.
 			if (page?.body !== on) return;
-			if (result.type === 'success') lookedUp.push(result.data?.gloss as Gloss);
+			if (result.type === 'success') {
+				const hadFocus = document.activeElement?.matches('[data-head]');
+				lookedUp.push(result.data?.gloss as Gloss);
+				// What it says now is another element.
+				if (hadFocus && turn === asked)
+					void tick().then(() => document.querySelector<HTMLElement>('[data-head]')?.focus({ preventScroll: true }));
+			}
 			problem =
 				result.type === 'success'
 					? ''

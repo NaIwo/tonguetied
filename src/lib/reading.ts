@@ -62,6 +62,8 @@ export type Gloss = {
 	meaning: string;
 	/** What form it is here, or empty. */
 	note: string;
+	/** Somebody has marked just these words, which says nothing about each of them. */
+	asMarked?: boolean;
 };
 
 /** A piece of a paragraph; everything that is not a word is there too. */
@@ -197,7 +199,10 @@ export class Glossary {
 	}
 	find(start: number, text: string) {
 		const end = start + text.length;
-		const covers = (gloss: Gloss) => gloss.start <= start && gloss.start + gloss.text.length >= end;
+		const covers = (gloss: Gloss) =>
+			gloss.asMarked
+				? gloss.start === start && gloss.text === text
+				: gloss.start <= start && gloss.start + gloss.text.length >= end;
 		// Of a word and an expression it is part of, the expression says more. What was said last was
 		// said about this very place.
 		const here = this.#glosses
