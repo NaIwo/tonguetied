@@ -1700,7 +1700,25 @@ test('a whole day', async ({ page }) => {
 		await skip();
 		await expect(heading('Done').or(page.getByRole('button', { name: 'I don’t know' })).first()).toBeVisible();
 	}
+	await leadsTo('Listen');
+	await first.tap();
+
+	// A recording.
+	await page.waitForURL('**/listening/*');
+	await skip();
+	await page.getByRole('main').getByRole('link', { name: 'Listening' }).tap();
+	// The exercise says "1 of 5", too.
+	await page.waitForURL('**/listening');
+	await expect(main.getByText('1 of 5')).toBeVisible();
+	await expect(first).toHaveText('Go on');
+	await first.tap();
+	for (const place of [2, 3, 4, 5]) {
+		await expect(main.getByText(`${place} of 5`)).toBeVisible();
+		await skip();
+	}
+	await expect(heading('Done')).toBeVisible();
 	await leadsTo('Read');
+	await expect(first).toBeInViewport({ ratio: 1 });
 	await first.tap();
 
 	// A text.
@@ -1714,23 +1732,6 @@ test('a whole day', async ({ page }) => {
 	await today();
 	await expect(first).toHaveAccessibleName('Send');
 	await expect(heading('Go on')).toHaveCount(0);
-
-	// A recording.
-	await startListening(page);
-	await skip();
-	await page.getByRole('main').getByRole('link', { name: 'Listening' }).tap();
-	// The exercise says "1 of 5", too.
-	await page.waitForURL('**/listening');
-	await expect(main.getByText('1 of 5')).toBeVisible();
-	await expect(first).toHaveText('Go on');
-	await first.tap();
-	for (const place of [2, 3, 4, 5]) {
-		await expect(main.getByText(`${place} of 5`)).toBeVisible();
-		await skip();
-	}
-	await expect(heading('Done')).toBeVisible();
-	await leadsTo('Start the lesson');
-	await expect(first).toBeInViewport({ ratio: 1 });
 });
 
 test.describe('without JavaScript', () => {
