@@ -9,11 +9,15 @@ trackUsage(({ user, task, model }, usage) => {
 });
 
 /**
- * What it costs compared with a token that Opus reads for the first time, by the price list: what is
- * kept in the cache for an hour costs twice as much to write, and Sonnet half of everything.
+ * What it costs compared with a token that Opus reads for the first time, by the price list: writing
+ * to the cache costs twice as much for an hour, as in lessons, and 1.25 times for five minutes.
+ * Sonnet costs half of everything.
  */
-const weigh = ({ model, input, cacheWrites, cacheReads, output }: Cost) =>
-	Math.round((input + 2 * cacheWrites + 0.05 * cacheReads + 5 * output) * (model === 'sonnet' ? 0.5 : 1));
+const weigh = ({ task, model, input, cacheWrites, cacheReads, output }: Cost) =>
+	Math.round(
+		(input + (task === 'lesson' ? 2 : 1.25) * cacheWrites + 0.05 * cacheReads + 5 * output) *
+			(model === 'sonnet' ? 0.5 : 1)
+	);
 
 export function costTable(rows: Cost[]) {
 	const line = (cells: (string | number)[]) =>
