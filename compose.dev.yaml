@@ -35,7 +35,6 @@ services:
     environment:
       <<: *db-env
       VOICE_URL: http://voice:8080
-      VOICE_CACHE: /sounds
     ports:
       - "127.0.0.1:${TONGUETIED_DEV_PORT:-5173}:5173"
     volumes:
@@ -43,7 +42,6 @@ services:
       - ./static:/app/static:ro
       - ./drizzle:/app/drizzle
       - claude:/claude
-      - sounds:/sounds
 
   voice:
     build: voice
@@ -99,4 +97,3 @@ services:
 volumes:
   db:
   claude:
-  sounds:

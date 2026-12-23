@@ -33,7 +33,7 @@ export default defineConfig({
 			cwd: '..',
 			url: `http://localhost:${VOICE_PORT}/health`
 		},
-		...phones.map(({ name, port }) => ({
+		...phones.map(({ port }) => ({
 			command: 'node build',
 			cwd: '..',
 			url: `http://localhost:${port}/health`,
@@ -41,8 +41,7 @@ export default defineConfig({
 				PORT: String(port),
 				ORIGIN: `http://localhost:${port}`,
 				CLAUDE_BIN: '/app/src/test/fake-claude.ts',
-				VOICE_URL: `http://localhost:${VOICE_PORT}`,
-				VOICE_CACHE: `/tmp/sounds-${name}`
+				VOICE_URL: `http://localhost:${VOICE_PORT}`
 			}
 		}))
 	]

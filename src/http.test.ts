@@ -1,9 +1,6 @@
 // Talks to the production build over HTTP, the way a browser without JavaScript does.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { startFakeVoice } from './test/fake-voice.ts';
 
@@ -11,14 +8,12 @@ const ORIGIN = 'http://localhost:3999';
 const PASSWORD = 'good-password';
 let server: ChildProcess;
 let voice: Awaited<ReturnType<typeof startFakeVoice>>;
-let sounds: string;
 let counter = 0;
 let addresses = 0;
 
 beforeAll(async () => {
 	voice = await startFakeVoice();
-	sounds = await mkdtemp(join(tmpdir(), 'sounds-'));
-	const more = { PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M', VOICE_URL: voice.url, VOICE_CACHE: sounds, ADDRESS_HEADER: 'x-address' };
+	const more = { PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M', VOICE_URL: voice.url, ADDRESS_HEADER: 'x-address' };
 	server = spawn('node', ['build'], {
 		env: { ...process.env, ...more },
 		stdio: ['ignore', 'ignore', 'inherit']
@@ -32,7 +27,6 @@ beforeAll(async () => {
 afterAll(async () => {
 	server.kill('SIGKILL');
 	await voice.close();
-	await rm(sounds, { recursive: true, force: true });
 });
 
 class Browser {

@@ -3,9 +3,9 @@ FROM node:24-alpine AS claude
 RUN apk add --no-cache bash \
 	&& npm install --global @anthropic-ai/claude-code@2.1.355 \
 	&& npm cache clean --force
-# Its sign-in and sessions, and what was read aloud; compose.yaml keeps both in volumes.
+# Its sign-in and sessions; compose.yaml keeps them in a volume.
 ENV CLAUDE_CONFIG_DIR=/claude
-RUN mkdir /claude /sounds && chown node:node /claude /sounds
+RUN mkdir /claude && chown node:node /claude
 
 FROM node:24-alpine AS deps
 WORKDIR /app

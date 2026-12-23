@@ -56,7 +56,7 @@ when it starts.
   the cards people have.
 - `voice/` is a service of its own that turns a line into an MP3 (Supertonic 3 with sherpa-onnx), without a
   network and without a published port. `server/voice/` asks it for lines, one at a time and what was
-  tapped last first, and keeps the sounds on a volume; the app has to work when it is missing, slow or
+  tapped last first, and keeps the sounds in the database; the app has to work when it is missing, slow or
   broken. `/voice/[language]/[voice]?text=` has the sound of a line. `voice.svelte.ts` is the one player
   of the app, `Speak.svelte` the button for a text. Speed is a matter of playing, never of a second sound.
   Change `MODEL` in `server/voice/voice.ts` with anything that changes how lines sound.
