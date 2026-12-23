@@ -10,6 +10,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CLAUDE_SIGNED_OUT } from '../failures.ts';
+import { inOneAlphabet } from './alphabets.ts';
 import { describeError } from './log.ts';
 import { sourcesOf } from './sources.ts';
 
@@ -20,7 +21,7 @@ export type ClaudeRequest = {
 	/** Whom it is for, so that one person cannot keep everybody else waiting. */
 	user: string;
 	/** Ids of what else it belongs to, to end it with that. See `endClaude`. */
-	belongsTo?: string[];
+	belongsTo?: readonly string[];
 	/** What it is for, such as "lesson", to see what costs how much. */
 	task: string;
 	model: string;
@@ -335,7 +336,7 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 				}
 				if (event.event?.delta?.type !== 'text_delta') continue;
 				text += event.event.delta.text;
-				request.onText?.(text);
+				request.onText?.(inOneAlphabet(text));
 			} else if (event?.type === 'user') {
 				hasSearched = true;
 				searches.push(event.tool_use_result);
@@ -347,8 +348,8 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 				if (event.is_error) errors = event.errors?.join(' ') || event.result || errors;
 				else
 					answer = {
-						text: event.result ?? '',
-						data: event.structured_output,
+						text: inOneAlphabet(event.result ?? ''),
+						data: event.structured_output && JSON.parse(inOneAlphabet(JSON.stringify(event.structured_output))),
 						session: event.session_id,
 						sources: sourcesOf(searches, event.result ?? ''),
 						hasSearched
