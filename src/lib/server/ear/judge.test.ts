@@ -55,10 +55,10 @@ it('is off until somebody wants it', async () => {
 	expect(await getPronunciation(sam)).toMatchObject({ judge: 'off', azure: null, problem: null });
 	expect(await canJudge(sam, 'es')).toBe(false);
 	expect(await say()).toEqual({ kind: 'unheard', why: 'down' });
-	// There is none on this computer yet, whatever the settings say.
-	await setPronunciation(sam, { judge: 'local' });
+	// Without a key there is nobody, whatever the settings say.
+	await setPronunciation(sam, { judge: 'azure' });
 	expect(await canJudge(sam, 'es')).toBe(false);
-	expect(await say()).toEqual({ kind: 'unheard', why: 'down' });
+	expect(await say()).toEqual({ kind: 'unheard', why: 'key' });
 	expect(azure.asked).toEqual([]);
 });
 

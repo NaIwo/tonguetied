@@ -923,7 +923,7 @@ it('has Azure listen with a key of somebody’s own, which nobody ever sees agai
 	const { headers } = keep(await ola.get(settings));
 	expect(headers.get('permissions-policy')).toContain('microphone=(self)');
 	// Nobody can turn on what is not there.
-	for (const judged of ['azure', 'local', 'constructor', '']) expect((await judge({ judge: judged })).status).toBe(400);
+	for (const judged of ['azure', 'constructor', '']) expect((await judge({ judge: judged })).status).toBe(400);
 	for (const [key, region, message] of [
 		['', 'westeurope', 'Paste a key.'],
 		['not a key', 'westeurope', 'does not know this key'],

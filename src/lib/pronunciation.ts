@@ -66,7 +66,7 @@ export const UNHEARD: Record<Unheard, string> = {
 export type Judgement = { kind: 'heard'; words: HeardWord[] } | { kind: 'unheard'; why: Unheard };
 
 /** Who listens. */
-export const JUDGES = ['off', 'local', 'azure'] as const;
+export const JUDGES = ['off', 'azure'] as const;
 export type JudgeName = (typeof JUDGES)[number];
 
 /** Why Azure does not listen any more although there is a key. */

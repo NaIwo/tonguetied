@@ -11,7 +11,6 @@ import {
 	connectAzure,
 	getPronunciation,
 	listenedThisMonth,
-	local,
 	removeAzure,
 	setPronunciation
 } from '#lib/server/ear/judge.ts';
@@ -23,14 +22,13 @@ import { field } from '#lib/validation.ts';
 
 /** What the page may know. Never the key. */
 export async function describePronunciation(userId: string) {
-	const [settings, seconds, hasLocal] = await Promise.all([
+	const [settings, seconds] = await Promise.all([
 		getPronunciation(userId),
-		listenedThisMonth(userId),
-		local?.isReady() ?? false
+		listenedThisMonth(userId)
 	]);
 	const { judge, azure, monthLimit, problem } = settings;
 	return {
-		...{ judge, monthLimit, problem, hasLocal },
+		...{ judge, monthLimit, problem },
 		azure: azure && { region: azure.region, isLost: !azure.key },
 		minutes: Math.ceil(seconds / 60)
 	};
@@ -46,8 +44,8 @@ export const pronunciationActions = {
 		const { id } = requireUser(locals);
 		const data = await readForm(request);
 		const judge = JUDGES.find((one) => one === field(data, 'judge'));
-		const { azure, hasLocal } = await describePronunciation(id);
-		const isThere = judge === 'off' || (judge === 'azure' ? azure && !azure.isLost : hasLocal);
+		const { azure } = await describePronunciation(id);
+		const isThere = judge === 'off' || (judge === 'azure' && azure && !azure.isLost);
 		if (!judge || !isThere) return fail(400, { judgeError: 'Pick one from the list.' });
 		const monthLimit = data.has('minutes') ? Number(field(data, 'minutes') || NaN) : undefined;
 		if (monthLimit !== undefined && !isPronunciationLimit(monthLimit))

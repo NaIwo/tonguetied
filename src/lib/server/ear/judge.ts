@@ -1,6 +1,5 @@
-// Who listens to how somebody says something: a model on this computer, or Azure with their own key.
-// Neither of them does until they want it, and then pronunciation shows up in the app. A recording is
-// judged and forgotten. Whatever people or a network do, there is always a judgement.
+// Who listens to how somebody says something: Azure with their own key, or nobody. Nobody does until
+// they want it, and then pronunciation shows up in the app. A recording is judged and forgotten. Whatever people or a network do, there is always a judgement.
 import { and, eq, gte, sql } from 'drizzle-orm';
 import {
 	PRONUNCIATION_LIMIT,
@@ -20,15 +19,6 @@ import { readRecording, type Recorded } from './recording.ts';
 import { rivalsOf } from './rivals.ts';
 
 type Asked = { language: string; text: string; recording: Recorded };
-/** Never fails for what people or a network can cause. */
-export type LocalJudge = {
-	languages: string[];
-	/** Whether the model is there. */
-	isReady: () => boolean | Promise<boolean>;
-	judge: (asked: Asked) => Promise<Judgement>;
-};
-/** The one on this computer, once there is one. */
-export const local = null as LocalJudge | null;
 
 const PROVIDER = 'azure';
 const placeOf = (userId: string) => ({ userId, purpose: PROVIDER });
@@ -60,7 +50,6 @@ export async function getPronunciation(userId: string): Promise<Pronunciation> {
 /** Whether pronunciation is there at all for somebody. If not, pages do not mention it. */
 export async function canJudge(userId: string, language: string) {
 	const { judge, azure, problem } = await getPronunciation(userId);
-	if (judge === 'local') return Boolean(local?.languages.includes(language) && (await local.isReady()));
 	return judge === 'azure' && Boolean(azure?.key) && problem !== 'key' && AZURE_LANGUAGES.includes(language);
 }
 
@@ -208,7 +197,6 @@ export async function judge(
 		const asked = { language, text, recording };
 		if (settings.judge === 'azure' && AZURE_LANGUAGES.includes(language))
 			return await askAzure(userId, settings, asked);
-		if (settings.judge === 'local' && local && (await local.isReady())) return await local.judge(asked);
 	} catch (error) {
 		console.error(`Pronunciation: ${describeError(error)}`);
 	}

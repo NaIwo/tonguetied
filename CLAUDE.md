@@ -120,7 +120,7 @@ when it starts.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `talk.ts` tries what is said aloud, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
-  and `listening.ts` judge exercises. `ear.ts` has the judges of pronunciation hear the same recordings. Run the one that fits after changing a prompt.
+  and `listening.ts` judge exercises. `ear.ts` has Azure hear recordings of words said well and badly. Run the one that fits after changing a prompt.
 - Tests use `src/test/fake-claude.ts` in place of Claude Code and `src/test/fake-voice.ts` and
   `fake-elevenlabs.ts` in place of the voices. `fake-azure.ts` listens in place of Azure. Never call the
   real ones in a test.

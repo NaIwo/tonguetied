@@ -1,5 +1,5 @@
-// Lets both judges of pronunciation listen to the same recordings, and shows what each of them found.
-//   node evals/ear.ts LIST.json [local] [azure]
+// Lets Azure listen to recordings of words said well and badly, and shows what it found.
+//   node evals/ear.ts LIST.json
 // The list is [{ "file": "00003.wav", "language": "es", "text": "perro", "word": 0, "said": "pero",
 // "isGood": false }], where `word` is the place of the word that went wrong. The files are next to it.
 // MOST=50 takes fewer or more than 100 of them, from all over the list. Azure takes its key from
@@ -9,7 +9,6 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { isAzureRegion, type HeardWord, type Judgement } from '../src/lib/pronunciation.ts';
 import { assess, AZURE_LANGUAGES, AzureError } from '../src/lib/server/ear/azure.ts';
-import { local } from '../src/lib/server/ear/judge.ts';
 import { readRecording, type Recorded } from '../src/lib/server/ear/recording.ts';
 
 type Take = {
@@ -25,9 +24,8 @@ type Listen = (take: Take, recording: Recorded) => Promise<Judgement>;
 /** Without the free tier, December 2026. https://azure.microsoft.com/pricing/details/speech */
 const DOLLARS_AN_HOUR = 1;
 
-const [list, ...names] = process.argv.slice(2);
+const [list] = process.argv.slice(2);
 if (!list) throw new Error('Which list?');
-const isWanted = (name: string) => !names.length || names.includes(name);
 const all: Take[] = JSON.parse(readFileSync(list, 'utf8'));
 const step = Math.max(1, all.length / (Number(process.env.MOST) || 100));
 const takes = all.filter((_, index) => Math.floor(index / step) !== Math.floor((index - 1) / step));
@@ -56,16 +54,7 @@ async function askAzure(): Promise<Listen | null> {
 }
 
 const judges: { name: string; listen: Listen }[] = [];
-if (isWanted('local')) {
-	const model = local;
-	if (model && (await model.isReady()))
-		judges.push({
-			name: 'local',
-			listen: ({ language, text }, recording) => model.judge({ language, text, recording })
-		});
-	else console.log('This computer: no model');
-}
-const azure = isWanted('azure') ? await askAzure() : null;
+const azure = await askAzure();
 if (azure) judges.push({ name: 'azure', listen: azure });
 
 function show({ word, verdict, isMissing, sounds }: HeardWord) {

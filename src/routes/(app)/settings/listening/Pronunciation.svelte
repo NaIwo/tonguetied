@@ -4,7 +4,6 @@
 	import Form from '#lib/components/Form.svelte';
 	import Save from '#lib/components/Save.svelte';
 	import Segments from '#lib/components/Segments.svelte';
-	import { BUILT_IN } from '#lib/natural.ts';
 	import {
 		AZURE_REGIONS,
 		PRONUNCIATION_LIMIT_MAX,
@@ -14,12 +13,11 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: Pick<PageProps, 'data' | 'form'> = $props();
-	const { judge, azure, hasLocal, minutes, monthLimit, problem } = $derived(data.pronunciation);
+	const { judge, azure, minutes, monthLimit, problem } = $derived(data.pronunciation);
 	const hasAzure = $derived(Boolean(azure && !azure.isLost));
 
 	const judges = $derived<[JudgeName, string][]>([
 		['off', 'Off'],
-		...(hasLocal ? [['local', BUILT_IN] as [JudgeName, string]] : []),
 		...(hasAzure ? [['azure', 'Azure'] as [JudgeName, string]] : [])
 	]);
 	const id = $props.id();
