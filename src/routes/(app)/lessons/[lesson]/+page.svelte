@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Chat from '#lib/components/Chat.svelte';
 	import Corrections from '#lib/components/Corrections.svelte';
@@ -53,11 +53,19 @@
 		(index === data.messages.length - 1 && live?.corrections) ||
 		(data.messages[index]?.corrections ?? []);
 
+	const notPutRight = (message: string) => (form?.heardIn === message ? form : null);
+	// The page was from before something else that they have said.
+	$effect(() => {
+		if (form?.isOld) void invalidateAll();
+	});
+
 	/** The reply as it is read aloud, for those who talk. */
 	let answer = $state.raw<Tape | null>(null);
 	const reply = $derived(replying ? data.job?.id : undefined);
 	$effect(() => {
 		if (!reply) return;
+		// Nobody wants to hear the end of an answer to something else.
+		untrack(() => answer?.stop());
 		const tape = untrack(() => talk.isOn) ? new Tape() : null;
 		tape?.expect();
 		answer = tape;
@@ -70,6 +78,15 @@
 		untrack(() => answer?.fill(isComplete ? lines : lines.slice(0, -1), isComplete));
 	});
 	$effect(() => answer?.follow());
+	// The next lesson may be shown by the same page. Only its id, as the rest changes all the time.
+	const lesson = $derived(data.lessonId);
+	$effect(() => {
+		void lesson;
+		return () => {
+			answer?.stop();
+			answer = null;
+		};
+	});
 
 	const scrollToEnd = () => scrollTo({ top: document.documentElement.scrollHeight });
 
@@ -184,7 +201,7 @@
 							explainedIn={data.lessonLanguage}
 						/>
 						{#if id === data.lastSaid && !data.job}
-							<Heard text={form?.heard ?? text} error={form?.heardError} {lang} />
+							<Heard message={id} text={notPutRight(id)?.heard ?? text} error={notPutRight(id)?.heardError} {lang} />
 						{/if}
 					{/if}
 					<Extras

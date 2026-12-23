@@ -156,8 +156,15 @@ export async function lessonOfTake(userId: string, takeId: string) {
 	return row?.id ?? null;
 }
 
-export const setMispronounced = (messageId: string, mispronounced: string[]) =>
-	db.update(messages).set({ mispronounced }).where(eq(messages.id, messageId));
+/** Whether a message still says this. It may have been put right, or deleted. */
+const stillSays = (messageId: string, text: string) =>
+	and(eq(messages.id, messageId), eq(messages.text, text));
+export const isStill = async (messageId: string, text: string) =>
+	(await db.$count(messages, stillSays(messageId, text))) > 0;
+
+/** Marks words of a message, unless it says something else by now. */
+export const setMispronounced = (messageId: string, text: string, mispronounced: string[]) =>
+	db.update(messages).set({ mispronounced }).where(stillSays(messageId, text));
 
 /** What can still be put right: what they have said last, until the lesson is over. */
 export function lastSaid(lesson: Pick<Lesson, 'reviewedUpTo'>, conversation: Message[]) {

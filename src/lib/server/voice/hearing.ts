@@ -51,7 +51,9 @@ export async function writeDown(
 
 async function pay(userId: string, { language, recording }: { language: string; recording: Recorded }) {
 	const natural = await getNatural(userId);
-	if (!natural?.key || !canHear(natural)) throw new NotHeard(PROBLEMS.key);
+	if (!natural) throw new NotHeard('Talking needs a key for ElevenLabs.');
+	if (!natural.key) throw new NotHeard('Enter your ElevenLabs key again.');
+	if (!canHear(natural)) throw new NotHeard(PROBLEMS.key);
 	const purchase = { purpose: 'hearing', model: MODEL, seconds: Math.ceil(recording.seconds) } as const;
 	if (!(await reserve(userId, purchase))) throw new NotHeard(PROBLEMS.limit);
 	try {

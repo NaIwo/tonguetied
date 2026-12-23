@@ -9,6 +9,7 @@
 	import { FULL_SCREEN, MODES } from '#lib/modes.ts';
 	import { PROBLEMS } from '#lib/natural.ts';
 	import { say } from '#lib/say.svelte.ts';
+	import { talk } from '#lib/talk.svelte.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { LayoutProps } from './$types';
 
@@ -68,6 +69,13 @@
 		content.focus();
 	}
 </script>
+
+<!-- What they have said and what has not arrived is only on this page. -->
+<svelte:window
+	onbeforeunload={(event) => {
+		if (talk.hasUnsent) event.preventDefault();
+	}}
+/>
 
 <div class={['app', { full: isFullScreen, menu: data.hasCourse }]}>
 	<a class="button skip" href="#content" onclick={skip}>Skip to content</a>

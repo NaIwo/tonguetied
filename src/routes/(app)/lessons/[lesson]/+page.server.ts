@@ -108,14 +108,21 @@ export const actions: Actions = {
 	/** Changes what was heard to what they have said. */
 	putRight: async ({ request, locals, params }) => {
 		const lesson = await requireLesson(locals, params.lesson);
-		const text = field(await readForm(request), 'text').replace(/\s+/g, ' ').trim();
+		const data = await readForm(request);
+		const text = field(data, 'text').replace(/\s+/g, ' ').trim();
+		const failed = { heardIn: field(data, 'message'), heard: text };
 		const heardError = textError(text, MESSAGE_MAX, 'a message');
-		if (heardError) return fail(400, { heard: text, heardError });
+		if (heardError) return fail(400, { ...failed, heardError });
+		// So that what they have written can still be sent.
+		const old = () => fail(409, { text, error: 'Only what you said last can be changed.', isOld: true });
 		const last = lastSaid(lesson, await listMessages(lesson.id));
-		if (!last || last.text === text) return;
+		if (last?.id !== failed.heardIn) return old();
+		if (last.text === text) return;
 		if (!claudeLimit.hit(requireUser(locals).id))
-			return fail(429, { heard: text, heardError: TOO_MANY_REQUESTS });
-		if (!(await putRight(lesson.id, last.id, text))) return fail(409, { heard: text, heardError: WAIT });
+			return fail(429, { ...failed, heardError: TOO_MANY_REQUESTS });
+		const outcome = await putRight(lesson.id, last.id, text);
+		if (outcome === 'old') return old();
+		if (outcome === 'busy') return fail(409, { ...failed, heardError: WAIT });
 	},
 
 	retry: async ({ locals, params }) => {

@@ -39,6 +39,8 @@
 		onproblem?: (problem: string) => void;
 		/** While it listens, so that everything else can make room. */
 		onrecording?: (isRecording: boolean) => void;
+		/** Gets what was said until something else ended it. It is dropped if left out. */
+		oninterrupted?: (take: Take) => void;
 	};
 	let {
 		ontake,
@@ -48,7 +50,8 @@
 		quiet = false,
 		main = false,
 		onproblem,
-		onrecording
+		onrecording,
+		oninterrupted
 	}: Props = $props();
 
 	let phase = $state<'idle' | 'asking' | 'recording' | 'ending'>('idle');
@@ -74,9 +77,19 @@
 		change('idle');
 	}
 
+	/** Not because they wanted it. */
+	function interrupt() {
+		const ended = oninterrupted && recording;
+		if (!ended) return cancel();
+		turn++;
+		recording = null;
+		change('idle');
+		ended.stop().then(oninterrupted, fail);
+	}
+
 	async function start() {
 		stopOther();
-		stopOther = cancel;
+		stopOther = interrupt;
 		// Or it would be recorded, too.
 		if (player.state !== 'idle') player.pause();
 		player.unlock();
@@ -102,7 +115,7 @@
 		change('ending');
 		try {
 			const take = await ended.stop();
-			if (own !== turn) return;
+			if (own !== turn) return oninterrupted?.(take);
 			change('idle');
 			ontake(take);
 		} catch (error) {
@@ -123,13 +136,13 @@
 
 	// Whoever wants to hear something now does not want to be heard.
 	$effect(() => {
-		if (phase === 'recording' && (player.state === 'waiting' || player.state === 'playing')) cancel();
+		if (phase === 'recording' && (player.state === 'waiting' || player.state === 'playing')) interrupt();
 	});
 	/** There is nothing to press without JavaScript. */
 	let isAlive = $state(false);
 	$effect(() => {
 		isAlive = true;
-		return cancel;
+		return interrupt;
 	});
 </script>
 

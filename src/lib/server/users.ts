@@ -142,6 +142,8 @@ export const setCardDesign = (id: string, cardDesign: CardDesign) =>
 export const setModels = (id: string, teacherModel: string, helperModel: string) =>
 	db.update(users).set({ teacherModel, helperModel }).where(eq(users.id, id));
 
+export const isUser = async (id: string) => (await db.$count(users, eq(users.id, id))) > 0;
+
 export async function getSettings(id: string) {
 	const [settings] = await db
 		.select({

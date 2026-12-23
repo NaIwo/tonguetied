@@ -719,10 +719,10 @@ it('has a lesson in which one talks', async () => {
 	await browser.post('/settings/listening?/connect', { key: GOOD_KEY });
 	natural.transcript = 'son la una';
 	natural.heard.length = 0;
-	expect(await say(take(1), '', { wav: quiet })).toEqual({ status: 422, problem: 'Nothing was heard.', isEmpty: true });
+	expect(await say(take(1), '', { wav: quiet })).toEqual({ status: 422, problem: 'Nothing was heard.', isFinal: true });
 	expect((await say('nonsense')).status).toBe(400);
 	expect((await say(take(1), '', { wav: new Blob(['no recording']) })).status).toBe(400);
-	expect((await say(take(1), take(1))).status).toBe(404);
+	expect(await say(take(1), take(1))).toEqual({ status: 404, problem: 'This lesson is gone.', isFinal: true });
 	// Another page cannot make them pay, whatever it sends.
 	expect((await say(take(1), '', { origin: 'https://elsewhere.example' })).status).toBe(403);
 	for (const type of ['audio/wav', 'application/json']) {
@@ -742,8 +742,12 @@ it('has a lesson in which one talks', async () => {
 
 	// What was heard is not what was said, which also goes without JavaScript.
 	expect((await browser.get(path)).html).toContain('I said something else');
-	expect((await browser.post(`${path}?/putRight`, { text: ' ' })).html).toContain('id="heard-error"');
-	expect((await browser.post(`${path}?/putRight`, { text: 'es la una' })).status).toBe(200);
+	const [, message = ''] = /name="message" value="([^"]+)"[^>]*>\s*<textarea/.exec((await browser.get(path)).html) ?? [];
+	expect((await browser.post(`${path}?/putRight`, { message, text: ' ' })).html).toContain('id="heard-error"');
+	const old = await browser.post(`${path}?/putRight`, { message: take(9), text: 'es la una' });
+	expect(old.status).toBe(409);
+	expect(old.html).toContain('Only what you said last can be changed.');
+	expect((await browser.post(`${path}?/putRight`, { message, text: 'es la una' })).status).toBe(200);
 	await vi.waitFor(
 		async () => {
 			const { html } = await browser.get(path);
@@ -757,7 +761,31 @@ it('has a lesson in which one talks', async () => {
 	// Nobody else can say anything in it.
 	const other = await setUp();
 	expect((await say(take(2), lesson, { cookie: other.cookie })).status).toBe(404);
-	expect((await other.post(`${path}?/putRight`, { text: 'x' })).status).toBe(404);
+	expect((await other.post(`${path}?/putRight`, { message, text: 'x' })).status).toBe(404);
+
+	// One recording at a time, and none of the rest of the app waits for it.
+	const listening = Promise.withResolvers<void>();
+	natural.until = listening.promise;
+	natural.heard.length = 0;
+	const first = say(take(3), lesson);
+	await vi.waitFor(() => expect(natural.heard).toHaveLength(1));
+	const more = await Promise.all([4, 5, 6].map((last) => say(take(last), lesson)));
+	expect(more.map(({ status }) => status)).toEqual([429, 429, 429]);
+	expect(more[0].problem).toBe('Something you said is still on its way.');
+	// The lesson goes while it is being heard.
+	await browser.post(`${path}?/delete`, {});
+	listening.resolve();
+	expect(await first).toEqual({ status: 404, problem: 'This lesson is gone.', isFinal: true });
+
+	// And so does the account.
+	const again = Promise.withResolvers<void>();
+	natural.until = again.promise;
+	const last = say(take(7));
+	await vi.waitFor(() => expect(natural.heard).toHaveLength(2));
+	expect((await browser.post('/settings/account', { password: PASSWORD })).status).toBe(303);
+	again.resolve();
+	natural.until = Promise.resolve();
+	expect(await last).toEqual({ status: 401, problem: 'This account is gone.', isFinal: true });
 }, 60_000);
 
 it('holds corrections back until the end, for those who want it', async () => {

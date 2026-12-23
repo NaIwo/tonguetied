@@ -10,6 +10,8 @@ export type PlayerState = 'idle' | 'waiting' | 'playing' | 'paused' | 'failed';
 const BREATH = 350;
 /** Between two parts of a sentence. */
 const PAUSE = 60;
+/** How long before the end of a line the next one is bought. */
+const AHEAD = 3000;
 /** How long the voices of the app are left alone after they have not answered. */
 const REST = 60_000;
 
@@ -38,6 +40,10 @@ class Player {
 	#audio: HTMLAudioElement | null = null;
 	/** Changes with every line started, so that nothing old has a say. */
 	#turn = 0;
+	/** Whether every line costs them something. */
+	#isPaid = false;
+	/** The line that was asked for in advance, of this turn. */
+	#prepared = 0;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#next: AbortController | null = null;
 	#restUntil = 0;
@@ -58,6 +64,7 @@ class Player {
 		this.#isUp = isUp;
 		this.#languages = isNatural ? NATURAL_LANGUAGES : SPOKEN_LANGUAGES;
 		this.#tag = tag;
+		this.#isPaid = isNatural;
 		// Every form sent brings this again, also while somebody tries out another speed.
 		if (speed === this.#saved) return;
 		this.#saved = speed;
@@ -159,10 +166,17 @@ class Player {
 			return hasStandIn ? this.#standIn(line, turn) : this.#fail();
 
 		const audio = (this.#audio ??= new Audio());
+		// Whoever stops early has not paid for a line that they never hear.
+		const prepare = () => {
+			if (this.state !== 'playing') return;
+			const left = ((audio.duration - audio.currentTime) * 1000) / audio.playbackRate;
+			if (turn === this.#turn && !(this.#isPaid && left > AHEAD)) this.#prepare(index + 1);
+		};
+		audio.ontimeupdate = prepare;
 		audio.onplaying = () => {
 			if (turn !== this.#turn) return;
 			this.state = 'playing';
-			this.#prepare(index + 1);
+			prepare();
 			if (!line.take) this.onanswer();
 		};
 		audio.onwaiting = () => {
@@ -203,7 +217,8 @@ class Player {
 	/** Has the next line made while this one plays. */
 	#prepare(index: number) {
 		const line = this.lines[index];
-		if (!line || line.take || this.#next) return;
+		if (!line || line.take || this.#next || this.#prepared === this.#turn) return;
+		this.#prepared = this.#turn;
 		this.#next = new AbortController();
 		fetch(addressOf(line, this.#tag), { signal: this.#next.signal })
 			.then((response) => response.arrayBuffer())

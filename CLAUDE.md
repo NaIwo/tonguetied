@@ -105,9 +105,10 @@ when it starts.
 - `teacher/talk.ts` is talking in a lesson: a recording becomes a message like any other. `voice/hearing.ts`
   writes it down and keeps the text for a while by the id the browser gave the take, so that nothing is paid
   or answered twice; the recording is never stored. The microphone stands where Send is (`Composer.svelte`),
-  `talk.svelte.ts` keeps what could not be sent and `tape.svelte.ts` reads replies out. Before that `aloud`
-  in `speech.ts` leaves out what is only for the eyes and gives each language its voice: what is bold is in
-  the learned one.
+  `talk.svelte.ts` keeps what did not arrive with its lesson, and nothing else is said there until it is sent
+  or deleted; `tape.svelte.ts` reads replies out. A line that costs something is bought just before it is
+  heard, never earlier. `aloud` in `speech.ts` leaves out what is only for the eyes and gives each language
+  its voice: what is bold is in the learned one.
 - How much is corrected (`src/lib/corrections.ts`) and that somebody talks changes from message to message,
   so `notesFor` puts it with the message: a changed system prompt would lose the cache of the session.
   Mistakes held back until the end are kept with `isHeld` and shown once the lesson is over.

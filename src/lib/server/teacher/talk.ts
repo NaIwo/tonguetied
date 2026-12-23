@@ -7,7 +7,7 @@ import { currentJob, onlyOnce } from '../jobs.ts';
 import { rememberSaid, type Learner } from '../learner.ts';
 import { getCorrectionSettings } from '../users.ts';
 import { NotHeard, writeDown } from '../voice/hearing.ts';
-import { lessonOfTake, setMispronounced } from './lessons.ts';
+import { isStill, lessonOfTake, setMispronounced } from './lessons.ts';
 import { lessonJob, sendMessage, startLesson } from './teacher.ts';
 
 export const WAIT = 'Wait for the teacher first.';
@@ -30,9 +30,9 @@ export const say = (learner: Learner, lessonId: string | null, take: Take) =>
 				? async (messageId: string) => {
 						const said = { language: learning.code, text, recording: recording.wav };
 						const judgement = await judge(userId, said);
-						if (isElsewhere(judgement)) return;
+						if (isElsewhere(judgement) || !(await isStill(messageId, text))) return;
 						const wrong = mispronounced(await rememberSaid(courseId, null, judgement));
-						if (wrong.length) await setMispronounced(messageId, wrong);
+						if (wrong.length) await setMispronounced(messageId, text, wrong);
 					}
 				: undefined;
 		if (!lessonId) return startLesson(courseId, text, { takeId, alongside });

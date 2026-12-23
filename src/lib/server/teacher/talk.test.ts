@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { azureKey, startFakeAzure } from '../../../test/fake-azure.ts';
 import { GOOD_KEY, startFakeElevenLabs } from '../../../test/fake-elevenlabs.ts';
@@ -8,10 +9,10 @@ import { connectAzure } from '../ear/judge.ts';
 import { readRecording } from '../ear/recording.ts';
 import { jobFinished } from '../jobs.ts';
 import { currentLearner, listHardWords, listOpenMistakes, trustWords, type Learner } from '../learner.ts';
-import { messages, naturalVoices, purchases, users } from '../schema.ts';
+import { apiKeys, messages, naturalVoices, purchases, users } from '../schema.ts';
 import { createUser, setCorrectionSettings, setLearningLanguage, setLevel, setModels, setNativeLanguage } from '../users.ts';
 import { getNatural, saveKey, setNatural } from '../voice/natural.ts';
-import { getLesson, lastSaid, listMessages } from './lessons.ts';
+import { getLesson, lastSaid, listMessages, setMispronounced } from './lessons.ts';
 import { notesFor } from './prompts.ts';
 import { isElsewhere, mispronounced, say } from './talk.ts';
 import { lessonJob, putRight, sendMessage, startLesson, startReview } from './teacher.ts';
@@ -81,6 +82,14 @@ describe('saying something', () => {
 		expect(await bought()).toEqual([{ purpose: 'hearing', calls: 2, seconds: 5 }]);
 	});
 
+	it('makes a lesson of each of two recordings with the same words', async () => {
+		const learner = await newLearner();
+		const both = await Promise.all([say(learner, null, newTake()), say(learner, null, newTake())]);
+		await Promise.all(both.map(answered));
+		expect(new Set(both).size).toBe(2);
+		for (const id of both) expect(await listMessages(id)).toHaveLength(2);
+	});
+
 	it('neither pays nor answers twice when the same recording comes again', async () => {
 		const learner = await newLearner();
 		const take = newTake();
@@ -147,6 +156,18 @@ describe('saying something', () => {
 		expect((await getNatural(learner.userId))?.problem).toBe('key');
 	});
 
+	it('says what is true about a key that is missing or cannot be read', async () => {
+		const none = await newLearner(null);
+		await expect(say(none, null, newTake())).rejects.toThrow('Talking needs a key');
+		await saveKey(none.userId, GOOD_KEY, 'es');
+		await db.update(apiKeys).set({ sealed: Buffer.from('from another server') });
+		await expect(say(none, null, newTake())).rejects.toThrow('Enter your ElevenLabs key again.');
+		await saveKey(none.userId, GOOD_KEY, 'es');
+		await db.update(naturalVoices).set({ problem: 'key' });
+		await expect(say(none, null, newTake())).rejects.toThrow('does not accept your key');
+		expect(natural.heard).toEqual([]);
+	});
+
 	it('does not answer silence, and does not pay for it twice', async () => {
 		const learner = await newLearner();
 		natural.transcript = '…';
@@ -166,7 +187,7 @@ describe('something that was heard wrongly', () => {
 		const [heard] = await listMessages(id);
 		expect(await listOpenMistakes(learner.courseId)).toHaveLength(1);
 		expect(lastSaid(await getLesson(id), await listMessages(id))?.id).toBe(heard?.id);
-		expect(await putRight(id, heard?.id ?? '', 'es la una [debug]')).toBe(true);
+		expect(await putRight(id, heard?.id ?? '', 'es la una [debug]')).toBe('done');
 		await answered(id);
 		const conversation = await listMessages(id);
 		expect(conversation).toHaveLength(2);
@@ -176,6 +197,21 @@ describe('something that was heard wrongly', () => {
 		const seen = JSON.parse(conversation[1]?.text ?? '');
 		expect(seen.args).not.toContain('--resume');
 		expect(seen.prompt).not.toContain('son la una');
+	});
+
+	it('stays when something else was said since', async () => {
+		const learner = await newLearner();
+		const id = await say(learner, null, newTake());
+		await answered(id);
+		const [first] = await listMessages(id);
+		natural.transcript = 'dos cafés';
+		await say(learner, id, newTake());
+		await answered(id);
+		const before = await listMessages(id);
+		// From a tab in which the first one is still the last.
+		expect(await putRight(id, first?.id ?? '', 'es la una')).toBe('old');
+		await answered(id);
+		expect(await listMessages(id)).toEqual(before);
 	});
 
 	it('is only what was said last, before the lesson is over', async () => {
@@ -267,6 +303,28 @@ describe('pronunciation', () => {
 		await answered(id);
 		expect((await listMessages(id))[2]?.mispronounced).toEqual([]);
 		expect(azure.asked).toHaveLength(1);
+	});
+
+	it('is not marked in a message that was put right in the meantime', async () => {
+		const learner = await newLearner();
+		await connectAzure(learner.userId, { key: azureKey(), region: 'westeurope' });
+		azure.asked.length = 0;
+		azure.troubles = { perro: { score: 10, error: 'Mispronunciation', sounds: [{ score: 5 }] } };
+		natural.transcript = 'tengo un perro muy grande';
+		const judging = Promise.withResolvers<void>();
+		azure.until = judging.promise;
+		const id = await say(learner, null, newTake());
+		await vi.waitFor(() => expect(azure.asked).toHaveLength(1));
+		const [message] = await listMessages(id);
+		await db.update(messages).set({ text: 'tengo un perro' }).where(eq(messages.id, message?.id ?? ''));
+		judging.resolve();
+		azure.until = Promise.resolve();
+		await answered(id);
+		expect((await listMessages(id))[0]?.mispronounced).toEqual([]);
+		expect(await listHardWords(learner.courseId)).toEqual([]);
+		// Nor when it comes to that only at the very end.
+		await setMispronounced(message?.id ?? '', 'tengo un perro muy grande', ['perro']);
+		expect((await listMessages(id))[0]?.mispronounced).toEqual([]);
 	});
 
 	it('is not marked where they have said that it was right', async () => {

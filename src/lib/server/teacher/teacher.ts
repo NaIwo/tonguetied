@@ -28,6 +28,7 @@ import {
 	getLesson,
 	getOpening,
 	lastAnswerAt,
+	lastSaid,
 	listAbandonedLessons,
 	listLessonsSince,
 	listMessages,
@@ -82,21 +83,34 @@ export async function sendMessage(lessonId: string, text: string, said?: Said) {
 
 /** Starts a lesson with a message. */
 export const startLesson = (courseId: string, text: string, said?: Said) =>
-	onlyOnce(`lesson ${courseId} ${text}`, async () => {
+	onlyOnce(`lesson ${courseId} ${said?.takeId ?? text}`, async () => {
 		const { id } = await createLesson(courseId);
 		await sendMessage(id, text, said);
 		return id;
 	});
 
-/** Has the teacher answer what they have really said. Returns false when the teacher is busy. */
-export async function putRight(lessonId: string, messageId: string, text: string) {
-	const saved = Promise.withResolvers<void>();
-	const started = startReply(lessonId, () => {
-		saved.resolve(replaceMessage(lessonId, messageId, text));
-		return saved.promise;
+/**
+ * Has the teacher answer what they have really said. It is `old` when it is not what they have said
+ * last any more, as in a tab that was left open, and `busy` when the teacher is.
+ */
+export async function putRight(
+	lessonId: string,
+	messageId: string,
+	text: string
+): Promise<'done' | 'old' | 'busy'> {
+	const replaced = Promise.withResolvers<boolean>();
+	const replace = async () => {
+		const last = lastSaid(await getLesson(lessonId), await listMessages(lessonId));
+		if (last?.id !== messageId) return false;
+		await replaceMessage(lessonId, messageId, text);
+		return true;
+	};
+	const started = startReply(lessonId, async () => {
+		replaced.resolve(replace());
+		return (await replaced.promise) ? {} : 'nothing';
 	});
-	if (started) await saved.promise;
-	return started;
+	if (!started) return 'busy';
+	return (await replaced.promise) ? 'done' : 'old';
 }
 
 /** Lessons to go on with, the latest first, and not those that are being reviewed or soon will be. */
@@ -139,17 +153,20 @@ const PATIENCE = 5000;
 
 /**
  * Answers whatever the learner has written since the teacher's last message, or begins. `before` may
- * start something that belongs to it, which gets a moment to end when the reply is there.
+ * start something that belongs to it, which gets a moment to end when the reply is there, or find that
+ * there is nothing to answer.
  */
 export const startReply = (
 	lessonId: string,
-	before?: () => Promise<{ alongside?: Promise<void> } | void>
+	before?: () => Promise<{ alongside?: Promise<void> } | 'nothing'>
 ) =>
 	startJob<ReplySoFar>(
 		lessonJob(lessonId),
 		'reply',
 		async (report) => {
-			const { alongside } = (await before?.()) ?? {};
+			const begun = (await before?.()) ?? {};
+			if (begun === 'nothing') return;
+			const { alongside } = begun;
 			alongside?.catch((error) => console.error(describeError(error)));
 			const lesson = await getLesson(lessonId);
 			const learner = await learnerOfCourse(lesson.courseId);

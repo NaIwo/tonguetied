@@ -10,11 +10,13 @@ class FakeAudio {
 	static works = true;
 	src = '';
 	currentTime = 0;
+	duration = NaN;
 	ended = false;
 	playbackRate = 1;
 	defaultPlaybackRate = 1;
 	paused = true;
 	onplaying?: () => void;
+	ontimeupdate?: () => void;
 	onended?: () => void;
 	onerror?: () => void;
 	constructor() {
@@ -98,6 +100,26 @@ it('plays lines one after another and has the next one made', () => {
 	FakeAudio.last.begin();
 	FakeAudio.last.end();
 	expect(player).toMatchObject({ lines: [], index: -1, state: 'idle' });
+});
+
+it('buys the next line only when this one is nearly over', () => {
+	setUp();
+	player.setUp({ speed: 100, isUp: true, isNatural: true });
+	player.play([es('uno'), es('dos'), es('tres')]);
+	const audio = FakeAudio.last;
+	// Before it plays, it may still tell the time of the line before.
+	audio.ontimeupdate?.();
+	expect(fetched).toEqual([]);
+	audio.duration = 10;
+	audio.begin();
+	audio.currentTime = 6;
+	audio.ontimeupdate?.();
+	expect(fetched).toEqual([]);
+	for (audio.currentTime = 7.5; audio.currentTime < 10; audio.currentTime += 0.5) audio.ontimeupdate?.();
+	expect(fetched).toEqual(['dos']);
+	player.stop();
+	audio.ontimeupdate?.();
+	expect(fetched).toEqual(['dos']);
 });
 
 it('goes on where it was paused', () => {

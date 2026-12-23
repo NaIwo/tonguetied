@@ -4,19 +4,21 @@
 	import { MESSAGE_MAX } from '#lib/validation.ts';
 
 	type Props = {
+		message: string;
 		/** What was heard. */
 		text: string;
 		error?: string;
 		/** The language being learned. */
 		lang: string;
 	};
-	let { text, error, lang }: Props = $props();
+	let { message, text, error, lang }: Props = $props();
 </script>
 
 <details open={Boolean(error)}>
 	<summary class="link">I said something else</summary>
 	<Form action="?/putRight">
 		{#snippet children()}
+			<input type="hidden" name="message" value={message} />
 			<textarea
 				name="text"
 				rows="2"

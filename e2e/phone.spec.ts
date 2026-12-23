@@ -1009,10 +1009,19 @@ test('talking', async ({ page }) => {
 	await done.tap();
 	await expect(page.getByText('There is no connection.')).toBeVisible();
 	await expectComfortable(page);
+	// Nothing else can be said before that, and it waits in its lesson.
+	await expect(mic).toBeHidden();
+	const { pathname } = new URL(page.url());
+	await page.getByRole('link', { name: 'Lessons' }).first().tap();
+	await page.waitForURL('**/lessons');
+	await page.locator(`a[href="${pathname}"]`).tap();
+	await expect(page.getByText('There is no connection.')).toBeVisible();
+	await expect(mic).toBeHidden();
 	await page.unroute('**/say');
 	await page.getByRole('button', { name: 'Send again' }).tap();
 	await expect(teacher).toHaveCount(2);
 	await expect(page.getByText('There is no connection.')).toBeHidden();
+	await expect(again).toBeVisible();
 
 	// It was understood wrongly.
 	await page.getByText('I said something else').tap();
@@ -1029,6 +1038,17 @@ test('talking', async ({ page }) => {
 	await page.getByRole('button', { name: 'Send' }).tap();
 	await expect(teacher).toHaveCount(3);
 	await expect(again).toBeHidden();
+
+	// Whoever leaves in the middle finds what they have said.
+	await mic.tap();
+	await expect(page.getByText('0:01')).toBeVisible();
+	await page.getByRole('link', { name: 'Lessons' }).first().tap();
+	await page.waitForURL('**/lessons');
+	await page.locator(`a[href="${pathname}"]`).tap();
+	await expect(page.getByText('You were interrupted.')).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Delete', exact: true }).last().tap();
+	await expect(mic).toBeVisible();
 
 	await page.goto('/settings/teacher');
 	await expect(page.getByText('Aloud')).toBeVisible();

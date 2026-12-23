@@ -1,53 +1,64 @@
 // Talking to the teacher instead of typing. It goes on from the page where a lesson begins to the
-// lesson itself. What was said stays here until it has arrived.
+// lesson itself. What was said stays here, with its lesson, until it has arrived or they delete it.
 import type { Take } from './recorder.ts';
 
-/** What the server says to a recording. */
-export type Answer = { lesson: string } | { problem: string; isEmpty?: boolean };
-
-type Kept = { id: string; take: Take; lesson: string | null };
+/** What the server says to a recording. Sending it again is of no use if it `isFinal`. */
+export type Answer = { lesson: string } | { problem: string; isFinal?: boolean };
 
 const PATIENCE = 90_000;
+
+/** Something said that has not arrived yet. */
+export class Unsent {
+	readonly id = crypto.randomUUID();
+	readonly take: Take;
+	/** Null for a new one. */
+	readonly lesson: string | null;
+	isSending = $state(false);
+	/** Why it has not arrived. */
+	problem = $state('');
+	constructor(take: Take, lesson: string | null) {
+		this.take = take;
+		this.lesson = lesson;
+	}
+}
 
 class Talk {
 	/** Whether the teacher's answers are read aloud and the microphone takes the place of the field. */
 	isOn = $state(false);
-	isSending = $state(false);
-	/** What has not arrived yet. */
-	kept = $state.raw<Kept | null>(null);
-	/** Why not, or why there is no recording. */
-	problem = $state('');
+	#unsent = $state.raw<Unsent[]>([]);
 
-	/** Sends a recording, and keeps it if it does not arrive. Null then, otherwise the lesson it is in. */
-	send(take: Take, lesson: string | null) {
-		this.kept = { id: crypto.randomUUID(), take, lesson };
-		return this.sendAgain();
+	/** What is to be sent or deleted before anything else can be said in this lesson. */
+	unsentIn(lesson: string | null) {
+		return this.#unsent.find((one) => one.lesson === lesson) ?? null;
+	}
+	get hasUnsent() {
+		return this.#unsent.length > 0;
 	}
 
-	/** The same as before, so the server knows it if it has come after all. */
-	async sendAgain(): Promise<string | null> {
-		const { kept } = this;
-		if (!kept || this.isSending) return null;
-		this.isSending = true;
-		this.problem = '';
-		const answer = await post(kept);
-		this.isSending = false;
-		if ('lesson' in answer) {
-			this.kept = null;
-			return answer.lesson;
-		}
-		if (answer.isEmpty) this.kept = null;
-		this.problem = answer.problem;
-		return null;
+	/** Keeps something without sending it, and says why. */
+	keep(take: Take, lesson: string | null, problem = '') {
+		const one = new Unsent(take, lesson);
+		one.problem = problem;
+		this.#unsent = [...this.#unsent, one];
+		return one;
+	}
+	forget(one: Unsent) {
+		this.#unsent = this.#unsent.filter((other) => other !== one);
 	}
 
-	forget() {
-		this.kept = null;
-		this.problem = '';
+	/** Every time the same, so the server knows it if it has come after all. */
+	async send(one: Unsent): Promise<Answer> {
+		one.isSending = true;
+		one.problem = '';
+		const answer = await post(one);
+		one.isSending = false;
+		if ('lesson' in answer || answer.isFinal) this.forget(one);
+		else one.problem = answer.problem;
+		return answer;
 	}
 }
 
-async function post({ id, take, lesson }: Kept): Promise<Answer> {
+async function post({ id, take, lesson }: Unsent): Promise<Answer> {
 	const body = new FormData();
 	body.set('take', id);
 	body.set('lesson', lesson ?? '');
@@ -58,6 +69,7 @@ async function post({ id, take, lesson }: Kept): Promise<Answer> {
 	} catch {
 		return { problem: 'There is no connection.' };
 	}
+	if (response.redirected) return { problem: 'You are not logged in any more.' };
 	const answer = (await response.json().catch(() => null)) as Answer | { message?: string } | null;
 	if (answer && ('lesson' in answer || 'problem' in answer)) return answer;
 	return { problem: 'That did not work.' };

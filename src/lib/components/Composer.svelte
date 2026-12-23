@@ -5,7 +5,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Take } from '#lib/recorder.ts';
-	import { talk } from '#lib/talk.svelte.ts';
+	import { talk, type Unsent } from '#lib/talk.svelte.ts';
 	import type { Tape } from '#lib/tape.svelte.ts';
 	import { MESSAGE_MAX } from '#lib/validation.ts';
 	import Form from './Form.svelte';
@@ -29,13 +29,19 @@
 	};
 	let { action, lesson = null, busy, language, failed, focused = true, answer }: Props = $props();
 
+	/** In seconds. Less than this says nothing. */
+	const SHORTEST = 0.5;
+
 	let text = $derived(failed?.text ?? '');
 	let isRecording = $state(false);
 	let seconds = $state(0);
 	let field = $state<HTMLTextAreaElement>();
 
 	const canTalk = $derived(Boolean(page.data.voice?.canTalk));
-	const kept = $derived(talk.kept?.lesson === lesson ? talk.kept : null);
+	/** What they have said and what has not arrived. Nothing else is said before that is settled. */
+	const unsent = $derived(talk.unsentIn(lesson));
+	/** Why there is nothing to send. */
+	let problem = $state('');
 	const isTalking = $derived(canTalk && talk.isOn);
 	const isEmpty = $derived(!text.trim());
 
@@ -66,52 +72,70 @@
 
 	/** On the way to a lesson that has begun here. */
 	let isLeaving = false;
-	async function arrive(sent: Promise<string | null>) {
-		const id = await sent;
-		if (!id) return;
-		if (id === lesson) return invalidateAll();
+	let isGone = false;
+	async function send(one: Unsent) {
+		talk.isOn = true;
+		problem = '';
+		const answer = await talk.send(one);
+		if ('problem' in answer) {
+			if (answer.isFinal) problem = answer.problem;
+			return;
+		}
+		const path = `/lessons/${answer.lesson}`;
+		// They may have gone somewhere else in the meantime, and come back.
+		if (location.pathname === path) return invalidateAll();
+		if (isGone) return;
 		isLeaving = true;
-		await goto(`/lessons/${id}`);
+		await goto(path);
 	}
 
+	/** The page may show another lesson by the time a recording has ended. */
+	let spokenIn: string | null = null;
 	function record(isOn: boolean) {
 		isRecording = isOn;
-		if (isOn) talk.isOn = true;
+		if (!isOn) return;
+		talk.isOn = true;
+		spokenIn = lesson;
 	}
 	function take(said: Take) {
 		answer?.stop();
-		void arrive(talk.send(said, lesson));
+		void send(talk.keep(said, spokenIn));
+	}
+	/** They have left the page or listened to something in the middle of it. */
+	function keep(said: Take) {
+		if (said.seconds >= SHORTEST) talk.keep(said, spokenIn, 'You were interrupted.');
 	}
 
 	function writeAgain() {
 		answer?.stop();
 		talk.isOn = false;
-		talk.problem = '';
+		problem = '';
 	}
 	onDestroy(() => {
+		isGone = true;
 		if (!isLeaving) talk.isOn = false;
 	});
 </script>
 
 <svelte:window
 	onbeforeunload={(event) => {
-		if (kept) event.preventDefault();
+		if (isRecording) event.preventDefault();
 	}}
 />
 
 <Form {action} reset>
 	{#snippet children(pending)}
 		{#if failed?.error}<p class="error" role="alert">{failed.error}</p>{/if}
-		{#if canTalk && talk.problem}
+		{#if unsent?.problem}
 			<div class="unsent">
-				<p class="error" role="alert">{talk.problem}</p>
-				{#if kept}
-					<div>
-						<button type="button" class="chip" onclick={() => arrive(talk.sendAgain())}>Send again</button>
-						<button type="button" class="link" onclick={() => talk.forget()}>Delete</button>
-					</div>
-				{/if}
+				<p class="error" role="alert">{unsent.problem}</p>
+				<div>
+					<button type="button" class="chip" onclick={() => send(unsent)}>Send again</button>
+					<button type="button" class="link" onclick={() => talk.forget(unsent)}>Delete</button>
+				</div>
 			</div>
+		{:else if problem}
+			<p class="error" role="alert">{problem}</p>
 		{/if}
 		<div class={['composer', { talking: isTalking }]}>
 			{#if isTalking}
@@ -146,21 +170,22 @@
 				></textarea>
 			{/if}
 			<div class="end">
-				{#if canTalk && (isTalking || isEmpty)}
+				{#if canTalk && (isTalking || isEmpty) && !unsent?.problem}
 					<Microphone
 						ontake={take}
-						busy={busy || pending || talk.isSending}
-						onproblem={(problem) => (talk.problem = problem)}
+						oninterrupted={keep}
+						busy={busy || pending || unsent !== null}
+						onproblem={(sentence) => (problem = sentence)}
 						onrecording={record}
 					/>
-				{:else}
+				{:else if !isTalking}
 					<button class="send" aria-label="Send" aria-disabled={pending || busy} onclick={skipEmpty}>
 						<Icon name="send" />
 					</button>
 				{/if}
 			</div>
 		</div>
-		<span class="visually-hidden" role="status">{talk.isSending ? 'Writing it down' : ''}</span>
+		<span class="visually-hidden" role="status">{unsent?.isSending ? 'Writing it down' : ''}</span>
 	{/snippet}
 </Form>
 
