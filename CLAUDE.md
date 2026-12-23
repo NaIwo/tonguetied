@@ -7,7 +7,8 @@ has to be enough. Everything is in English: interface, addresses, code, comments
 
 SvelteKit 3 (Svelte 5 runes, adapter-node), TypeScript, Postgres 18, Drizzle ORM, Docker Compose.
 Nothing has to be installed on the host except Docker. Lessons come from Claude Code in the app
-container, run as `claude -p`; there are no API keys and no other providers.
+container, run as `claude -p`. The one other provider is ElevenLabs, for natural voices and for talking: it
+is optional, everybody uses their own key, and the app has to be whole without it.
 
 | Task                  | Command                                                                     |
 | --------------------- | --------------------------------------------------------------------------- |
