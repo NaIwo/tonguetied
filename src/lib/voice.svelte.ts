@@ -1,6 +1,7 @@
 // Plays lines one after another. There is one player for the whole app, so that whatever starts
 // stops what played before. The first line has to be played from a tap: phones allow nothing else.
 import type { Voice } from './listening.ts';
+import { sentencesOf } from './sentences.ts';
 import { addressOf, NATURAL_LANGUAGES, SPOKEN_LANGUAGES, type Spoken } from './speech.ts';
 import { writeWav } from './wav.ts';
 
@@ -303,7 +304,7 @@ class Player {
 		this.#isStandIn = true;
 		speechSynthesis.cancel();
 		// Long ones break off in some browsers.
-		const sentences = [...new Intl.Segmenter(line.language, { granularity: 'sentence' }).segment(line.text)];
+		const sentences = sentencesOf(line.text, line.language);
 		sentences.forEach(({ segment }, index) => {
 			const utterance = new SpeechSynthesisUtterance(segment);
 			utterance.lang = accentOf(line.language);

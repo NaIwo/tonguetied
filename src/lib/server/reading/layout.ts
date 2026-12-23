@@ -1,6 +1,7 @@
 // Makes a readable text out of whatever was pasted, copied from a file or written by Claude:
 // paragraphs with an empty line between them, headings that start with "## ".
 import { BODY_MAX, TITLE_MAX } from '../../reading.ts';
+import { sentencesOf } from '../../sentences.ts';
 import { MARKS } from '../../validation.ts';
 
 /** Lines of a book or a letter are about this long; whole paragraphs are longer. */
@@ -155,9 +156,7 @@ function* parts(paragraph: string, language: string): Generator<string> {
 		return;
 	}
 	let part = '';
-	for (const { segment } of new Intl.Segmenter(language, { granularity: 'sentence' }).segment(
-		paragraph
-	)) {
+	for (const { segment } of sentencesOf(paragraph, language)) {
 		if (part && sizeOf(part + segment) > PAGE) {
 			yield part.trim();
 			part = '';

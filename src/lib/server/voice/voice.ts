@@ -10,7 +10,7 @@ import { narratorOf } from './cast.ts';
 import { buy, canHear, getNatural, learnLanguages, modelOf, offerFor, tagOf } from './natural.ts';
 
 /** Change it with anything in `voice/` that changes how a line sounds. */
-const MODEL = 'supertonic-3-int8/2';
+const MODEL = 'supertonic-3-int8/3';
 /** Nobody waits longer for a tap to be answered. The sound is still finished and kept. */
 const PATIENCE = 20_000;
 
