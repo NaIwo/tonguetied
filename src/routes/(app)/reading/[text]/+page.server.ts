@@ -33,7 +33,6 @@ import {
 import { locate } from '#lib/server/reading/glosses.ts';
 import { findOnPage } from '#lib/server/reading/known.ts';
 import {
-	ensureGlosses,
 	findMeaning,
 	glossJob,
 	lookUp,
@@ -44,6 +43,7 @@ import {
 	textJob
 } from '#lib/server/reading/writer.ts';
 import { readForm } from '#lib/server/request.ts';
+import type { TextRequest } from '#lib/server/schema.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { nextStep } from '#lib/server/ways.ts';
 import { findSaved, isId, levelsOf } from '#lib/server/words/store.ts';
@@ -100,14 +100,23 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 		next: text.finishedAt && number === pages ? await nextStep(learner, 'reading', text.unit) : null,
 		/** Another one like it, unless they have brought it themselves. */
 		more: text.request && {
-			about: 'about' in text.request ? text.request.about : '',
-			unit: text.unit ?? ''
+			wish: wishOf(text.request, text.unit),
+			/** A story can go on. */
+			isStory: 'kind' in text.request && text.request.kind === 'story'
 		},
 		/** Everybody who speaks, so that they sound the same on every page. In a book only on this one. */
 		speakers: speakersIn(pages > 1 && pages <= EASIER_MAX ? await getBody(text.id) : page.body),
 		page: { ...(await describePage(learner, page)), pages }
 	};
 };
+
+/** What was asked for, as the form for a new text has it. */
+function wishOf(request: TextRequest, unit: string | null): [name: string, value: string][] {
+	const { about, length, kind, ease } = 'about' in request ? request : { about: '' };
+	return Object.entries({ unit: unit ?? '', about, length, kind, ease }).filter(
+		(one): one is [string, string] => one[1] !== undefined
+	);
+}
 
 /** What was written for a beginner cannot get any easier. */
 const isEasierPossible = ({ level }: Learner, { request }: Text, pages: number) =>
@@ -195,10 +204,10 @@ export const actions: Actions = {
 		startWriting(text);
 	},
 
-	/** Has a word explained that has no explanation yet, and then the others of the page. */
+	/** Has a word explained, or a few together. */
 	look: async ({ request, locals, params }) => {
 		const data = await readForm(request);
-		const { learner, text, page } = await requirePage(locals, params.text, data);
+		const { learner, page } = await requirePage(locals, params.text, data);
 		const { quote, start } = placeOf(data, page.body);
 		const lookError = textError(quote, TERM_MAX, 'a word');
 		if (lookError || start < 0) return fail(400, { lookError: lookError ?? 'It is not on this page.' });
@@ -207,12 +216,9 @@ export const actions: Actions = {
 		const before = await findMeaning(learner, page, { start, text: quote });
 		if (before) return { gloss: before };
 		if (!lookUpLimit.hit(learner.userId)) return fail(429, { lookError: TOO_MANY_REQUESTS });
-		const word = lookUp(learner, page, { start, text: quote });
-		ensureGlosses(learner, text.title, page);
 		try {
-			const gloss = await word;
-			const glossing = currentJob(glossJob(page.id));
-			return gloss ? { gloss, glossing } : fail(404, { lookError: 'There is nothing to say about it.' });
+			const gloss = await lookUp(learner, page, { start, text: quote });
+			return gloss ? { gloss } : fail(404, { lookError: 'There is nothing to say about it.' });
 		} catch (error) {
 			if (!(error instanceof ClaudeError)) throw error;
 			return fail(502, { lookError: explainFailure(error) });

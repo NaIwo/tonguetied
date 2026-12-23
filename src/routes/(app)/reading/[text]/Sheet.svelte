@@ -15,6 +15,7 @@
 		type Passage
 	} from '#lib/reading.ts';
 	import type { NoteSoFar } from '#lib/server/reading/writer.ts';
+	import type { Spoken } from '#lib/speech.ts';
 	import { LEVEL_NAMES, TERM_MAX, type WordLevel } from '#lib/words.ts';
 	import Answer from './Answer.svelte';
 	import Beside from './Beside.svelte';
@@ -24,6 +25,8 @@
 		page: number;
 		passage: Passage;
 		gloss: Gloss | null;
+		/** The passage as it is read aloud. */
+		spoken: Spoken[];
 		/** Claude is being asked for the gloss. */
 		looking: boolean;
 		lookError: string;
@@ -52,6 +55,7 @@
 		page,
 		passage,
 		gloss,
+		spoken,
 		looking,
 		lookError,
 		saved,
@@ -119,7 +123,6 @@
 					<p class={quote.length > 40 ? 'passage' : 'term'} {lang} dir="auto" tabindex="-1" data-head>
 						{quote}
 					</p>
-					<Speak text={quote} language={lang} />
 				</div>
 				{#if looking}
 					<p class="muted">Looking it up…</p>
@@ -195,6 +198,7 @@
 				{/each}
 			</div>
 			<div class="own">
+				{#if !gloss}<Speak text={quote} language={lang} {spoken} named />{/if}
 				{#if onwiden}
 					<button type="button" class="chip" onclick={onwiden}>Whole sentence</button>
 				{/if}
@@ -304,7 +308,7 @@
 		gap: 0.5rem;
 	}
 
-	.own .chip {
+	.own :global(.chip) {
 		padding-inline: 0.9rem;
 		white-space: nowrap;
 	}
@@ -323,7 +327,7 @@
 	}
 
 	/* There is room to write once somebody does. */
-	.own:has(input:not(:placeholder-shown)) > .chip {
+	.own:has(input:not(:placeholder-shown)) > :global(.chip) {
 		display: none;
 	}
 

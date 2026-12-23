@@ -31,7 +31,7 @@ import {
 	type HeardSound,
 	type PronunciationProblem
 } from '../pronunciation.ts';
-import { NOTE_KINDS, type Gloss, type Length } from '../reading.ts';
+import { NOTE_KINDS, type Gloss, type Ease, type Kind, type Length } from '../reading.ts';
 import { TEACHER_STYLES } from '../teacher-styles.ts';
 import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
 import { CARD_STATES, DIRECTIONS, LINKS, WORD_KINDS } from '../words.ts';
@@ -347,7 +347,16 @@ export const hardWords = pgTable(
 );
 
 /** What Claude was asked to write, or which text to make easier. */
-export type TextRequest = { about: string; length: Length } | { easier: string };
+export type TextRequest =
+	| {
+			about: string;
+			length: Length;
+			kind?: Kind;
+			ease?: Ease;
+			/** The story that it goes on with. */
+			after?: string;
+	  }
+	| { easier: string };
 
 /** Something to read: written by Claude, or brought by the learner. */
 export const texts = pgTable(

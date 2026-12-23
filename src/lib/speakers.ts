@@ -48,6 +48,38 @@ export function turnsOf(lines: string[]): (Turn | null)[] {
 	);
 }
 
+const QUOTED = /«[^«»]+»|»[^«»]+«|„[^„“”"]+[“”"]|“[^“”]+”|"[^"]+"|「[^「」]+」/gu;
+/** A dash that opens or closes what is said, and not one inside of a word or a number. */
+const DASH = /(?<=^|\s)[—–]|[—–](?=[\s.,;:!?…]|$)/gu;
+
+/** Speech, and not a title or a word that is only mentioned. */
+const isSpeech = (inside: string, before: string, after: string) =>
+	/[.!?…,]$/.test(inside) || /:\s*$/.test(before) || (/(?:^|[.!?…]\s+)$/.test(before) && /^,?\s+\p{Ll}/u.test(after));
+
+/** Where somebody speaks inside of a paragraph that is told: in quotation marks, or behind a dash. */
+export function saidIn(paragraph: string): [from: number, to: number][] {
+	const said: [number, number][] = [];
+	let start = 0;
+	for (const line of paragraph.split('\n')) {
+		const begins = /^[—–]/.test(line);
+		let from = -1;
+		for (const { index } of line.matchAll(DASH)) {
+			if (from >= 0) {
+				said.push([start + from, start + index]);
+				from = -1;
+			} else if (begins || /[.!?…:]\s+$/.test(line.slice(0, index))) from = index;
+		}
+		if (from >= 0) said.push([start + from, start + line.length]);
+		start += line.length + 1;
+	}
+	if (said.length) return said;
+	return [...paragraph.matchAll(QUOTED)].flatMap(({ 0: quote, index }): [number, number][] => {
+		const end = index + quote.length;
+		const isSaid = isSpeech(quote.slice(1, -1).trim(), paragraph.slice(0, index), paragraph.slice(end));
+		return isSaid ? [[index, end]] : [];
+	});
+}
+
 /** Names and words that do not end the way most of them do. */
 const WOMEN = new Set(
 	'carmen isabel raquel pilar inés inès beatriz mercedes dolores rocío consuelo soledad miriam ruth ester esther judith sarah hannah deborah elisabeth elizabeth margaret kate jane grace claire marie sophie julie charlotte louise jeanne élise hélène anne alice irene beatrice chloé zoé manon marion alison susan helen carol lily lucy emily mary amy molly holly katie nancy betty rose joyce ingrid karin katrin kathrin birgit astrid gudrun doris agnes ines iris madame mme mademoiselle mlle mrs ms miss frau mother mum mom mère mutter mamá maman nurse waitress madre moglie mujer schwester tochter sœur sister daughter aunt'.split(' ')

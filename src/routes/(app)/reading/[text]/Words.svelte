@@ -76,19 +76,11 @@
 			<button type="button" class="round" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
 		</div>
 		{#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
-		{#if isMissing}
-			<Form action={to('words')}>
-				{#snippet children(pending)}
-					<input type="hidden" name="page" value={page} />
-					<button class="button quiet">{pending ? 'Starting…' : 'Explain them'}</button>
-				{/snippet}
-			</Form>
-			{#if error}<p class="error" role="alert">{error}</p>{/if}
-		{:else if isComing}
+		{#if isComing && !words.length}
 			<p class="muted" role="status">Looking them up…</p>
 			<noscript><a class="link" href="?page={page}">Show the words</a></noscript>
 		{:else if !words.length}
-			<p class="muted">There is nothing to explain.</p>
+			<p class="muted">{isMissing ? 'What you tap in the text is kept here.' : 'There is nothing to explain.'}</p>
 		{/if}
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<ul onpointerenter={() => (isHere = true)} onpointerleave={() => ((isHere = false), onpoint(null))}>
@@ -129,6 +121,17 @@
 				</li>
 			{/each}
 		</ul>
+		{#if isMissing}
+			<Form action={to('words')}>
+				{#snippet children(pending)}
+					<input type="hidden" name="page" value={page} />
+					<button class="button quiet">{pending ? 'Starting…' : 'Explain all words'}</button>
+				{/snippet}
+			</Form>
+			{#if error}<p class="error" role="alert">{error}</p>{/if}
+		{:else if isComing && words.length}
+			<p class="muted" role="status">Looking up the others…</p>
+		{/if}
 	</Beside>
 </div>
 

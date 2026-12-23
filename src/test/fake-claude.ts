@@ -353,7 +353,9 @@ if (schema.includes('"greeting"')) {
 		options.model === 'no-ideas' ? ['A story '.repeat(20)] : ['A cat at the market', 'A lost key'];
 	print({ type: 'result', is_error: false, result: '', structured_output: { ideas } });
 } else if (system.includes('You write something to read')) {
-	const asked = prompt.split('[What they want to read]\n')[1]?.split('\n')[0];
+	const asked = prompt.includes('[The story so far]\n# ')
+		? 'the story so far'
+		: prompt.split('[What they want to read]\n')[1]?.split('\n')[0];
 	const long = prompt.includes('[long]') ? Array(12).fill(`\n\n${'Llueve mucho. '.repeat(30)}`) : [];
 	write(['# El gato', `\n\nEl gato mira. Ana se dio cuenta.\n\nPide: ${asked}`, ...long]);
 } else if (system.includes('You rewrite a text')) {
@@ -363,7 +365,7 @@ if (schema.includes('"greeting"')) {
 	else write([`# Una foto\n\nEl gato mira.\n\n`, files.join(', ')]);
 } else if (system.includes('taps words they do not know')) {
 	writeGlosses();
-} else if (system.includes('has tapped a word')) {
+} else if (/has (?:tapped a word|marked a few words)/.test(system)) {
 	lookUp();
 } else if (system.includes('read a text in')) {
 	const kind = /They want ([a-z ]+)|They ask/.exec(system)?.[1] ?? 'question';

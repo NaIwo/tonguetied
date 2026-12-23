@@ -32,8 +32,8 @@ import {
 } from './store.ts';
 import {
 	dropIdea,
-	ensureGlosses,
 	ensureIdeas,
+	renewIdeas,
 	getIdeas,
 	glossJob,
 	ideasJob,
@@ -138,7 +138,7 @@ it('does not bring a deleted text back', async () => {
 
 it('explains the words of a page once', async () => {
 	const { page } = await open('El gato mira. Ana se dio cuenta.');
-	ensureGlosses(sam, 'Un texto', page);
+	startGlosses(sam, 'Un texto', page);
 	await jobFinished(glossJob(page.id));
 	const explained = (await getPage(page.textId, 1))!;
 	expect(explained.isExplained).toBe(true);
@@ -147,14 +147,11 @@ it('explains the words of a page once', async () => {
 		['el gato', 3],
 		['mirar', 8]
 	]);
-	ensureGlosses(sam, 'Un texto', explained);
-	await jobFinished(glossJob(page.id));
-	expect((await getPage(page.textId, 1))?.glosses).toHaveLength(3);
 });
 
 it('looks up a word while the others are being explained', async () => {
 	const { page } = await open('El gato mira. Ana se dio cuenta.');
-	ensureGlosses(sam, 'Un texto', page);
+	startGlosses(sam, 'Un texto', page);
 	const [gloss] = await Promise.all([
 		lookUp(sam, page, { start: 0, text: 'El' }),
 		jobFinished(glossJob(page.id))
@@ -162,6 +159,13 @@ it('looks up a word while the others are being explained', async () => {
 	expect(gloss).toMatchObject({ start: 0, text: 'El', base: 'base El', meaning: 'meaning of El' });
 	expect((await getPage(page.textId, 1))?.glosses).toHaveLength(4);
 	expect(await lookUp(sam, page, { start: 14, text: 'Ana' })).toBeNull();
+});
+
+it('explains only what was tapped', async () => {
+	const { page } = await open('El gato mira. Ana se dio cuenta.');
+	expect(await lookUp(sam, page, { start: 0, text: 'El gato' })).toMatchObject({ start: 0, text: 'El gato' });
+	expect(currentJob(glossJob(page.id))).toBeNull();
+	expect(await getPage(page.textId, 1)).toMatchObject({ isExplained: false, glosses: [{ text: 'El gato' }] });
 });
 
 it('explains nothing twice when two ask at once', async () => {
@@ -174,26 +178,6 @@ it('explains nothing twice when two ask at once', async () => {
 		await jobFinished(glossJob(page.id));
 	}
 	expect((await getPage(page.textId, 1))?.glosses).toHaveLength(4);
-});
-
-it('tries again later to explain a page that failed', async () => {
-	await useHelper('crash');
-	const { page } = await open('El gato mira.');
-	vi.useFakeTimers({ toFake: ['Date'] });
-	try {
-		ensureGlosses(sam, 'Un texto', page);
-		await jobFinished(glossJob(page.id));
-		await useHelper('sonnet');
-		ensureGlosses(sam, 'Un texto', page);
-		await jobFinished(glossJob(page.id));
-		expect((await getPage(page.textId, 1))?.isExplained).toBe(false);
-		vi.setSystemTime(Date.now() + 2 * 60_000);
-		ensureGlosses(sam, 'Un texto', page);
-		await jobFinished(glossJob(page.id));
-		expect((await getPage(page.textId, 1))?.isExplained).toBe(true);
-	} finally {
-		vi.useRealTimers();
-	}
 });
 
 it('does not write into a text that has its words already', async () => {
@@ -372,6 +356,26 @@ it('has ideas ready until they are used up', async () => {
 	await dropIdea(sam.courseId, 'A lost key');
 	const [course] = await db.select().from(courses).where(eq(courses.id, sam.courseId));
 	expect(course?.textIdeas).toBeNull();
+});
+
+it('thinks of other ideas when asked to', async () => {
+	await ensureIdeas(sam);
+	await jobFinished(ideasJob(sam.courseId));
+	await dropIdea(sam.courseId, 'A lost key');
+	await renewIdeas(sam);
+	await renewIdeas(sam);
+	await jobFinished(ideasJob(sam.courseId));
+	expect(await getIdeas(sam.courseId)).toHaveLength(2);
+});
+
+it('goes on with a story, as long as it is there', async () => {
+	const wish = { about: '', length: 'short', kind: 'story' } as const;
+	const first = await write({ ...wish, about: '[debug]' });
+	const second = await write({ ...wish, after: first });
+	expect((await getPage(second, 1))?.body).toContain('Pide: the story so far');
+	await deleteText(sam.courseId, first);
+	const other = await write({ ...wish, after: first });
+	expect((await getPage(other, 1))?.body).toContain('Pide: Nothing in particular.');
 });
 
 it('has no ideas for how they were before the settings were changed', async () => {
