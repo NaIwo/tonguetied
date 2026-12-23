@@ -1,8 +1,9 @@
 // Tries out the prompt for listening: has recordings written for a few learners. One Claude answers
-// the questions without having heard anything, and another looks for what it would not give to a
-// learner. Three requests for each. In Docker:
-//   docker compose -f compose.dev.yaml run --rm app node evals/listening.ts [name…]
+// the questions without having heard anything, a few times over, and another looks for what it would
+// not give to a learner. Two requests for each and three for all together. In Docker:
+//   docker compose -f compose.dev.yaml run --rm app node evals/listening.ts [--quick] [name…]
 import { eq } from 'drizzle-orm';
+import { shuffled } from '../src/lib/exercises/ask.ts';
 import type { Exercise } from '../src/lib/exercises/types.ts';
 import type { Level } from '../src/lib/levels.ts';
 import type { ClipForm, ClipKind, Line } from '../src/lib/listening.ts';
@@ -41,6 +42,8 @@ const CASES: Case[] = [
 	{ name: 'message', native: 'en', learning: 'fr', level: 'B1', form: 'message', kind: 'details', about: 'moving house' },
 	{ name: 'interview', native: 'pl', learning: 'en', level: 'B2', form: 'interview', about: 'working at night' },
 	{ name: 'story', native: 'pl', learning: 'es', level: 'B2', form: 'story' },
+	{ name: 'tour', native: 'pl', learning: 'es', level: 'A2', form: 'conversation', kind: 'question', about: 'planning a weekend' },
+	{ name: 'office', native: 'pl', learning: 'en', level: 'B1', form: 'conversation', kind: 'question', about: 'a problem at work' },
 	{ name: 'dictation', native: 'pl', learning: 'it', level: 'B1', kind: 'dictation' }
 ];
 
@@ -62,7 +65,7 @@ const JUDGE_SCHEMA = {
 const JUDGE = `You are an experienced language teacher and a native speaker of the language that is taught. A script was written for a learner, who hears it and does not see it, with exercises about it. An app marks the answers. Be strict but fair.
 
 "script": in at most 50 words, whether people really talk like that, whether it hangs together, and whether the language is correct and right for the level. Name what is wrong.
-"problems": only the exercises you would not give to a learner, with the reason in at most 25 words: more than one answer is right or the right one is wrong; what it is about is not in the script; another exercise, the title or the situation gives it away; the changed line in "spot" is not correct language; a word that is offered for a gap and called wrong fits as well; an explanation is false. Leave out what you would only have done differently.`;
+"problems": only the exercises you would not give to a learner, with the reason in at most 25 words: more than one answer is right or the right one is wrong; what it is about is not in the script; another exercise, the title or the situation gives it away; the changed line in "spot" is not correct language; a word that is offered for a gap and called wrong fits as well; an explanation is false; a wrong answer to a question is silly, or never comes up in the script. Leave out what you would only have done differently.`;
 
 const GUESS_SCHEMA = {
 	type: 'object',
@@ -70,7 +73,7 @@ const GUESS_SCHEMA = {
 	required: ['answers']
 };
 const GUESS =
-	'Somebody else has listened to a recording. You have not, but you are clever and want to pass the test. Pick the most likely answer to every question from its number, using the title, the situation, common sense and what the other questions give away. "answers" has one number for each question, in order.';
+	'Somebody else has listened to a few recordings. You have not, but you are clever and want to pass the tests. Pick the most likely answer to every question by its number, using the title, the situation, common sense, the way tests are made and what the other questions give away. "answers" has one number for each question, in the order of their numbers.';
 
 const spent = new Map<string, string>();
 trackUsage(({ user, task }, { input, cacheWrites, cacheReads, output }) => {
@@ -104,20 +107,37 @@ function describe(exercise: Exercise, lines: Line[]) {
 	}
 }
 
+type Question = Extract<Exercise, { kind: 'question' }>;
+type Heard = { name: string; facts: string; questions: Question[] };
+const TRIES = 3;
+/** Only the guesses, which show a change of the prompt for less. */
+const QUICK = '--quick';
+const isQuick = process.argv.includes(QUICK);
+
 /** How many of the questions can be answered by somebody who has not listened. */
-async function guess(name: string, about: string, contents: Exercise[]) {
-	const questions = contents.flatMap((one) => (one.kind === 'question' ? [one] : []));
-	const asked = questions.map(
-		({ question, options }, index) =>
-			`${index + 1}. ${question}\n${options.map(({ text }, place) => `   ${place + 1}) ${text}`).join('\n')}`
+async function guess(all: Heard[]) {
+	const tests = all.map(({ questions, ...one }) => ({
+		...one,
+		questions: questions.map(({ question, options }) => ({ question, options: shuffled(options) }))
+	}));
+	let number = 0;
+	const asked = tests.map(({ facts, questions }) =>
+		[
+			`# ${facts}`,
+			...questions.map(
+				({ question, options }) =>
+					`${++number}. ${question}\n${options.map(({ text }, place) => `   ${place + 1}) ${text}`).join('\n')}`
+			)
+		].join('\n')
 	);
 	const { data } = await askClaude({
-		...{ user: name, task: 'eval', model: 'sonnet', effort: 'low', system: GUESS },
-		...{ prompt: `${about}\n\n${asked.join('\n')}`, schema: GUESS_SCHEMA }
+		...{ user: 'eval', task: 'eval', model: 'sonnet', effort: 'low', system: GUESS },
+		...{ prompt: asked.join('\n\n'), schema: GUESS_SCHEMA }
 	});
 	const { answers } = data as { answers: number[] };
-	const guessed = questions.filter(({ options }, index) => options[(answers[index] ?? 0) - 1]?.wrong === '');
-	return `${guessed.length} of ${questions.length} questions guessed`;
+	return tests.map(({ questions }) =>
+		questions.map(({ options }) => options[(answers.shift() ?? 0) - 1]?.wrong === '')
+	);
 }
 
 async function judge(name: string, about: string, lines: Line[], asked: string[]) {
@@ -171,10 +191,9 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 		const contents = rows.map(({ content }) => content);
 		const asked = contents.map((one, index) => `${index + 1}. ${describe(one, lines)}`);
 		const facts = `${learner.learning.name}, level ${level}, for a speaker of ${learner.native.name}. ${clip.form}: ${title}. ${situation}`;
-		const [guessed, { script, problems }] = await Promise.all([
-			guess(name, facts, contents),
-			judge(name, facts, lines, asked)
-		]);
+		const { script, problems } = isQuick
+			? { script: '', problems: [] }
+			: await judge(name, facts, lines, asked);
 		const [settings] = await db.select().from(users).where(eq(users.id, user.id));
 		const plan = planFor(level, kind, settings!);
 		const wanted = Object.values(plan.exercises).reduce((sum, number) => sum + number, 0);
@@ -182,7 +201,7 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 		const unread = lines.filter(({ text, spoken }) => /\p{N}/u.test(text) && !spoken).length;
 		console.log(
 			[
-				`\n======== ${name}: ${words} of ${plan.words} words, ${contents.length} of ${wanted} exercises, ${problems.length} bad, ${guessed}, ${unread} lines with digits and nothing for the voice`,
+				`\n======== ${name}: ${words} of ${plan.words} words, ${contents.length} of ${wanted} exercises, ${isQuick ? '?' : problems.length} bad, ${unread} lines with digits and nothing for the voice`,
 				`The first line after ${waited} s, all after ${took}, ${spent.get(user.id)}`,
 				script,
 				...problems.map(({ number, problem }) => `- ${number}: ${problem}`),
@@ -191,19 +210,34 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 				...asked
 			].join('\n')
 		);
+		return { name, facts, questions: contents.filter((one) => one.kind === 'question') };
 	} finally {
 		await db.delete(users).where(eq(users.id, user.id));
 	}
 }
 
 await migrate();
-const wanted = process.argv.slice(2);
-await Promise.all(
+const wanted = process.argv.slice(2).filter((name) => name !== QUICK);
+const done = await Promise.all(
 	CASES.filter(({ name }) => !wanted.length || wanted.includes(name)).map((one) =>
 		tryOut(one).catch((error) => {
 			console.log(`\n======== ${one.name}: did not finish: ${error}`);
 			process.exitCode = 1;
+			return null;
 		})
 	)
 );
+const heard = done.filter((one) => one !== null);
+const tries = await Promise.all(Array.from({ length: TRIES }, () => guess(heard)));
+console.log('\n======== Right without listening, a third is chance');
+const rate = (guesses: boolean[]) =>
+	`${Math.round((100 * guesses.filter(Boolean).length) / guesses.length)} % of ${guesses.length / TRIES}`;
+heard.forEach(({ name, questions }, index) => {
+	if (questions.length) console.log(`${name}: ${rate(tries.flatMap((one) => one[index] ?? []))}`);
+	questions.forEach(({ question, options }, place) => {
+		const times = tries.filter((one) => one[index]?.[place]).length;
+		console.log(`  ${times}/${TRIES} ${question} ${options.find(({ wrong }) => !wrong)?.text}`);
+	});
+});
+console.log(`All: ${rate(tries.flat(2))}`);
 await closeDb();

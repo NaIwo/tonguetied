@@ -193,10 +193,9 @@ function writeClip() {
 	const isAnother = prompt.includes('[What they have just heard]');
 	const exercises: Record<string, object> = {
 		question: {
-			question: 'What does Ana want?',
-			right: 'A table',
-			wrong: [['A menu', 'She has one'], ['The bill', 'She has only arrived']],
-			line: 2,
+			three: ['A table', 'A menu', 'The bill'],
+			why: ['She calls for that', 'She has one', 'She has only arrived'],
+			ask: [['What does Ana want?', 1, 2]],
 			can: 1
 		},
 		details: { details: [['Time', 3, ['9', 'nueve']], ['People', 2, ['4', 'cuatro']]] },
@@ -230,7 +229,7 @@ function writeClip() {
 		line(7, 'Luis', '¿Algo más, señora?'),
 		'not a line\n',
 		...Object.entries(exercises).flatMap(([kind, exercise]) =>
-			asked.includes(`× ${kind}`) ? [`${JSON.stringify(exercise)}\n`] : []
+			asked.includes(`× ${kind === 'question' ? 'three' : kind}`) ? [`${JSON.stringify(exercise)}\n`] : []
 		)
 	];
 	write(parts, about === 'slowly' ? 4 : undefined);
@@ -249,7 +248,7 @@ function writeExercises() {
 		},
 		fix: { sentence: 'Ana son mi hermana.', wrong: 'son', right: ['es'], others: ['está', 'soy'], meaning: 'Ana is my sister.' },
 		change: { source: 'Hablo con Ana.', instruction: 'Yesterday, he', right: ['Habló con Ana.'] },
-		say: { situation: 'In a bar', meaning: 'I want a coffee.', use: '', right: ['Quiero un café.'] },
+		say: { situation: 'In a bar', meaning: 'I want a tea.', use: '', right: ['Quiero un té.'] },
 		guess: { clues: ['Es de papel.', 'La trae el camarero.', 'Dice cuánto hay que pagar.'], right: ['la cuenta'], wrong: ['la carta', 'el menú'] },
 		pair: { words: ['ser', 'estar'], sentences: [['Quiero ___ médico.', 0], ['Quiero ___ en casa.', 1]] }
 	};

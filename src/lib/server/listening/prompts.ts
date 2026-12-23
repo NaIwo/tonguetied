@@ -2,7 +2,7 @@ import type { ClipForm, Line } from '../../listening.ts';
 import type { Level } from '../../levels.ts';
 import { explainedIn, type Learner } from '../learner.ts';
 import { notTheOwner } from '../teacher/prompts.ts';
-import type { Plan } from './plan.ts';
+import { SPARE, type Plan } from './plan.ts';
 
 const FORMS: Record<ClipForm, string> = {
 	conversation: 'two people who want something from each other: friends, a couple, a customer and a clerk',
@@ -33,7 +33,8 @@ export function clipPrompt(learner: Learner) {
 
 - Something people really say, overheard and not written: it starts in the middle of a situation, somebody wants something, and there is a small hitch, a change of plan or a surprise. Not a textbook dialogue in which people tell each other what they both know, and no introductions unless it is about them.
 - Spoken ${L}: the fillers, short answers, repairs and turns of phrase of this language, as many as the level can take. What somebody says answers what was said before. Contractions as people say them. No stage directions, sounds or emoji, as the voice would read them out.
-- Concrete: names, places, prices and times from where ${L} is spoken. Few names, and none that sound alike. Times, places and who does what fit together from the first line to the last, and people keep to one form of address. Three to six facts worth asking about, spread over the whole recording, and next to some of them another one that could be mistaken for it: the old time and the new one, what she wanted and what he has.
+- Concrete: names, places, prices and times from where ${L} is spoken. Few names, and none that sound alike; only the speakers are there. Times, places and who does what fit together from the first line to the last, and people keep to one form of address. 
+- Things of the same kind come up next to each other, as they do when people talk: times, places, prices, ideas, what each of them brings or wants. Each belongs to another person, day or purpose, or is dropped again. Who gets what, and which idea wins, cannot be guessed from the situation.
 - ${SPEECH[level]}
 - If there is a unit, people do in the recording what the unit is for, and its grammar comes up several times.
 - About one word in thirty may be new for this level, and the rest of the recording makes its meaning clear. Check genders, agreement and verb forms.
@@ -41,7 +42,7 @@ export function clipPrompt(learner: Learner) {
 # Forms
 
 ${Object.entries(FORMS).map(([form, what]) => `- ${form}: ${what}`).join('\n')}
-Two speakers in a conversation and an interview. One in the others, where nobody answers: what is taken back or changed is said the way one does alone, "no, wait, at nine". Nobody has the name of the learner.
+Two speakers in a conversation and an interview. Who is introduced or talked about does not speak. One in the others, where nobody answers: what is taken back or changed is said the way one does alone, "no, wait, at nine". Nobody has the name of the learner.
 
 # The answer
 
@@ -58,14 +59,18 @@ The app plays it line by line while you write and the learner is waiting, so do 
 
 3. The exercises, in the order in which they are asked for. "line" is the "n" of the line that has the answer. "can" is the number of the can-do of the unit it shows; leave it out if there is no unit or none fits.
 
-{"question":…,"right":…,"wrong":[[…,why],[…,why]],"line":3,"can":1}
-A question in ${E} about what was said${isBeginner(learner) ? '' : ', in simpler words than were used'}. The first one asks about the whole: what somebody wants, why they call, how it ends. The others ask about one thing each, later in the recording each time.
-- Somebody who has read the title, the situation and all other questions, but has not listened, can only pick blindly. So ask about what could just as well have been otherwise, and give three answers that are all as likely in this situation, equally long and exact, and of the same kind: three times, three reasons, three plans. Never one that is silly, rude or extreme next to a sensible one.
-- The wrong ones come from the recording: something that is mentioned but is not the answer, or was true before the plan changed. Nothing that never came up: a weather, a drink or a number that nobody mentions is no answer. In the question about the whole, all three have the topic right and differ in what is wanted or how it ends. They must be clearly wrong for somebody who has understood. The right one is not the longest one, and not the only one that is exact or says two things. "why": what was really said about it, in at most eight ${E} words.
+{"three":[…,…,…],"why":[…,…,…],"ask":[[question,1,line],[question,3,line]],"can":1}
+Three things from the recording and questions about them. The app picks one of the questions and offers all three as answers. An example about another recording, in English; yours are all in ${E}, also the questions:
+{"three":["at 9:00","at 10:30","at 12:00"],"why":["The dentist opens then","The old plan","They meet then"],"ask":[["When do they meet?",3,8],["When did Pablo want to come at first?",2,3]]}
+"three": in ${E}, one kind of thing only, so that the same question word fits all of them: three times, or three places, three people, three things to buy, three reasons, three plans, three feelings. After "How long" come three lengths of time and no hour. Built alike, equally long, at most seven words. Somebody says each of them in the recording: where only two come up, take another subject. Each subject only once.
+"why": for each of the three what is true of it in the recording, never that it is not mentioned, in at most eight ${E} words.
+"ask": two or three questions in ${E}${isBeginner(learner) ? '' : ', in simpler words than were used'}, each with another one of the three as its only right answer, then the place of that answer in "three", then the "n" of the line that tells it. What was dropped, or what somebody else does, is as good a question as what they settle on.
+- The first three are about the whole: three wishes, plans or outcomes that are weighed up.
+- The test of a question: somebody who has not listened finds all three answers equally likely. So it does not describe the answer, "Where can people get help?" with an information desk, nor say what was decided or went wrong, and it gives away nothing that another one asks. "What does Pablo do on Saturday morning?" and not "Why can't Pablo come to the beach?".
 - ${
 		isBeginner(learner)
-			? `Answers in ${E}. Numbers and times as digits.`
-			: 'Put the right answer in other words than the recording, but days, numbers and names plainly. If it repeats a word from there, a wrong one has to do so too.'
+			? 'Numbers and times as digits.'
+			: 'All three in other words than the recording, with one word of it in each; days, numbers and names plainly.'
 	}
 
 {"missing":4,"words":[…,…],"decoys":[…,…]}
@@ -116,14 +121,14 @@ export function clipRequest({ about, form, path, interests, words, heard, before
 		before &&
 			`[What they have just heard]\n${before.title}\n${before.lines.map(({ text }) => text).join('\n')}\n\nThey want another one about the same topic: other people, another situation, other facts. Use many of its words again.`,
 		`[Form]\n${form ?? `The one that suits it best${heard.length ? ', and not always the same' : ''}.`}`,
-		`[Length of the script]\nAbout ${plan.words} words of the language they learn, no more than a fifth above or below.`,
+		`[Length of the script]\nAbout ${plan.words} words of the language they learn, no more than a fifth above or below: ${plan.lines} lines or so.`,
 		plan.exercises.dictation &&
 			`[Short lines]\nThe learner writes some lines down. For that, at least ${plan.exercises.dictation + 1} lines, not the first or the last, are one single sentence of 5 to 10 words, without digits and names.`,
 		`[Exercises]\n${
-			asked.map(([kind, count]) => `${count} × ${kind}`).join(', ') || 'None. End after the script.'
+			asked.map(([kind, count]) => kind === 'question' ? `${count + SPARE} × three` : `${count} × ${kind}`).join(', ') || 'None. End after the script.'
 		}`,
 		plan.isMix &&
-			'Leave out details if there is nothing one would note down, and reply if nobody would answer; write one more question for each.',
+			'Leave out details if there is nothing one would note down, and reply if nobody would answer; write one more three for each.',
 		'The learner is waiting. Do not plan or draft anything, begin with the first line at once.'
 	];
 	return parts.filter(Boolean).join('\n\n');

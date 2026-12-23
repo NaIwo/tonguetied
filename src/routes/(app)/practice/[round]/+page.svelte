@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
+	import Bubble from '#lib/components/Bubble.svelte';
 	import Exercise from '#lib/components/exercises/Exercise.svelte';
 	import Outcome from '#lib/components/exercises/Outcome.svelte';
 	import Failure from '#lib/components/Failure.svelte';
@@ -8,19 +9,20 @@
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Phrases from '#lib/components/Phrases.svelte';
+	import { PRACTICE_KINDS } from '#lib/exercises/types.ts';
 	import type { RoundSoFar } from '#lib/server/practice/writer.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	/** How many there will be, while they are still being written. */
-	let expected = $state(0);
-	let written = 0;
-	function onprogress(progress: RoundSoFar | null) {
-		expected = progress?.of ?? 0;
-		if (!progress || progress.written <= written) return;
-		written = progress.written;
-		void invalidateAll();
+	/** What there will be, while it is still being written. */
+	let progress = $state<RoundSoFar & { round: string }>();
+	const coming = $derived(data.job && progress?.round === data.id ? progress : null);
+	function onprogress(latest: RoundSoFar | null) {
+		if (!latest) return;
+		const isMore = progress?.round !== data.id || latest.written > progress.written;
+		progress = { ...latest, round: data.id };
+		if (isMore) void invalidateAll();
 	}
 
 	/** Which one is on the page. It stays there once it is answered, until they go on. */
@@ -34,12 +36,13 @@
 		if (current) on = { round: data.id, number: current.number };
 	});
 	const place = $derived(current ? data.exercises.indexOf(current) + 1 : 0);
-	const total = $derived(Math.max(data.exercises.length, expected));
 	const wrong = $derived(
 		data.exercises.flatMap((one) =>
 			one.result === 'wrong' && !one.exercise.again ? [one] : []
 		)
 	);
+	// What went wrong comes back at the end.
+	const total = $derived(Math.max(data.exercises.length, (coming?.of ?? 0) + wrong.length));
 	const isLast = $derived(!open && !data.job);
 
 	let main = $state<HTMLElement>();
@@ -78,8 +81,18 @@
 				next={{ href: '?', name: isLast ? 'Finish' : 'Next', onclick: goOn }}
 			/>
 		{:else if data.job}
-			<p class="muted" role="status">Writing exercises…</p>
-		{:else if !data.exercises.length}
+			<div class="panel">
+				<Bubble author="teacher" typing />
+				<p role="status">Writing exercises…</p>
+				{#if coming}
+					<ul class="coming" aria-label="Coming up">
+						{#each PRACTICE_KINDS.filter(({ kind }) => coming?.kinds.includes(kind)) as { kind, name } (kind)}
+							<li>{name}</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{:else if data.failure || !data.exercises.length}
 			<Failure reason={form?.roundError ?? data.failure ?? 'The exercises were not finished.'}>
 				<Form action="?/again">
 					{#snippet children()}<button class="button">Try again</button>{/snippet}
@@ -128,6 +141,13 @@
 
 	section {
 		gap: 0.8rem;
+	}
+
+	.coming {
+		display: grid;
+		gap: 0.35rem;
+		color: var(--muted);
+		font: 600 1.25rem / 1.3 var(--display);
 	}
 
 	.wrong {

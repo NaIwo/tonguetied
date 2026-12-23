@@ -3,13 +3,15 @@
 import { shuffled } from '../../exercises/ask.ts';
 import type { Exercise, Option, Target } from '../../exercises/types.ts';
 import { CLIP_FORMS, type ClipForm, type Line, type Voice } from '../../listening.ts';
-import { ORDER } from './plan.ts';
+import { ORDER, type Kind, type Plan } from './plan.ts';
 
 export type Script = {
 	title: string;
 	situation: string;
 	form: ClipForm | null;
 	lines: Line[];
+	/** Questions that share their answers, so only one of them is asked. */
+	questions: Question[][];
 	exercises: Exercise[];
 	/** Whether it has gone on to the exercises. */
 	isTold: boolean;
@@ -47,11 +49,14 @@ const HAS_DIGITS = /\p{N}/u;
 /** Whether the whole line can be kept in mind and written down. */
 const isWritable = ({ text }: Line) => !HAS_DIGITS.test(text) && count(text) >= 4 && count(text) <= 12;
 
-/** The voices of the people, by name. Two women do not get the same one. */
+/**
+ * The voices of the people, by name. Two women do not get the same one. A third person is not asked
+ * for but joins in now and then, and must not speak as somebody else.
+ */
 function voicesOf(speakers: unknown) {
 	const voices = new Map<string, Voice>();
 	if (!Array.isArray(speakers)) return voices;
-	for (const speaker of speakers.slice(0, 2)) {
+	for (const speaker of speakers.slice(0, 4)) {
 		const name = text(speaker?.name, 60);
 		const voice = speaker?.voice === 'man' ? 'man' : 'woman';
 		if (name) voices.set(name, [...voices.values()].includes(voice) ? `other-${voice}` : voice);
@@ -69,13 +74,44 @@ function readOptions({ right, wrong }: Data): Option[] | null {
 	return options[0]?.text && options.length > 2 && different.size === options.length ? options : null;
 }
 
+type Question = Extract<Exercise, { kind: 'question' }>;
+
+/** How much longer the right answer is than the others; people pick the long one. */
+function sticksOut({ options }: Pick<Question, 'options'>) {
+	const lengthOf = (isRight: boolean) =>
+		Math.max(...options.flatMap(({ text, wrong }) => (isRight === !wrong ? [text.length] : [])));
+	return lengthOf(true) / lengthOf(false) > 1.4;
+}
+
+/** The beginning of a word is enough, as the end changes with the sentence. */
+const stemsOf = (heard: string) => new Set(contentWords(heard).map((word) => word.slice(0, 4)));
+const share = (one: Set<string>, other: Set<string>) => [...one].some((word) => other.has(word));
+
+const hear = (lines: Line[]) =>
+	stemsOf(lines.map(({ text, spoken, meaning }) => `${text} ${spoken} ${meaning}`).join(' '));
+const isHeard = ({ text }: Option, heard: Set<string>) => share(stemsOf(text), heard);
+
 /** Whether somebody who has only caught a word or two would pick the right one, and no other. */
-function givesAway([right, ...wrong]: Option[], line: Line, lines: Line[]) {
-	const hear = (heard: Line[]) => new Set(heard.flatMap((one) => contentWords(`${one.text} ${one.spoken}`)));
-	const [here, anywhere] = [hear([line]), hear(lines)];
-	const isHeard = (option: Option | undefined, words: Set<string>) =>
-		contentWords(option?.text ?? '').some((word) => words.has(word));
-	return isHeard(right, here) && !wrong.some((option) => isHeard(option, anywhere));
+function givesAway({ options, line }: Question, lines: Line[]) {
+	const [here, anywhere] = [hear(lines.slice(line, line + 1)), hear(lines)];
+	return options.every((option) => isHeard(option, option.wrong ? anywhere : here) === !option.wrong);
+}
+
+/** Numbers are written in more than one way, and here nothing stands between the words. */
+const CANNOT_TELL = /[\p{N}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+
+/**
+ * Whether some of the answers come up and others do not, which are easily ruled out. When none does,
+ * they are in other words.
+ */
+function isMadeUp(answers: string[], lines: Line[]) {
+	const heard = new Set([...hear(lines), ...stemsOf(lines.map(({ speaker }) => speaker).join(' '))]);
+	const all = answers.map(stemsOf);
+	const known = all.flatMap((stems, index) => {
+		const own = new Set([...stems].filter((stem) => !all.every((other) => other.has(stem))));
+		return own.size && !CANNOT_TELL.test(answers[index]!) ? [share(own, heard)] : [];
+	});
+	return known.includes(true) && known.includes(false);
 }
 
 type Known = {
@@ -88,19 +124,43 @@ type Known = {
 type Asker = {
 	/** How many can-dos the unit has. */
 	cans: number;
-	/** Whether the questions are in the language of the recording, so that words can be recognised. */
-	isSameLanguage: boolean;
+};
+
+/** Reads questions with the same three answers, of which one is asked. */
+function readQuestions({ three, why, ask, can }: Data, { lines, numbers, cans }: Known): Question[] {
+	const [answers, whys] = [texts(three), texts(why)];
+	if (answers.length !== 3 || whys.length !== 3 || new Set(answers.map(bare)).size !== 3) return [];
+	// A price between two streets is easy to tell.
+	if (new Set(answers.map((answer) => HAS_DIGITS.test(answer))).size > 1) return [];
+	if (isMadeUp(answers, lines)) return [];
+	return (Array.isArray(ask) ? ask : []).flatMap((one) => {
+		if (!Array.isArray(one)) return [];
+		const [question, right, line] = [text(one[0]), Number(one[1]) - 1, numbers.indexOf(Number(one[2]))];
+		if (!question || !answers[right] || !lines[line]) return [];
+		const options = answers.map((answer, index) => ({
+			text: answer,
+			wrong: index === right ? '' : whys[index]!
+		}));
+		const target = targetOf(can, cans);
+		const said = { question, options: shuffled(options), line };
+		const read: Question = { kind: 'question', target, why: '', ...said };
+		return sticksOut(read) || givesAway(read, lines) ? [] : [read];
+	});
+}
+
+const targetOf = (can: unknown, cans: number, name = ''): Target => {
+	const index = Number(can) - 1;
+	return { name, ...(cans > index && index >= 0 && { can: index }) };
 };
 
 /** Reads one exercise. Null if it does not fit the script. */
-function readExercise(data: Data, { lines, numbers, taken, cans, isSameLanguage }: Known): Exercise | null {
+function readExercise(data: Data, { lines, numbers, taken, cans }: Known): Exercise | null {
 	const at = (number: unknown) => {
 		const place = numbers.indexOf(Number(number));
 		const line = lines[place];
 		return line ? { place, line } : null;
 	};
-	const can = Number(data.can) - 1;
-	const target = (name = ''): Target => ({ name, ...(cans > can && can >= 0 && { can }) });
+	const target = (name = '') => targetOf(data.can, cans, name);
 	/** For what shows or has written down a line: each of them needs one that was not seen before. */
 	const take = (number: unknown) => {
 		const found = at(number);
@@ -111,13 +171,6 @@ function readExercise(data: Data, { lines, numbers, taken, cans, isSameLanguage 
 	const placesOf = (words: string[], wanted: string[]) =>
 		wanted.map((word) => words.findIndex((one) => bare(one) !== '' && bare(one) === bare(word)));
 
-	if ('question' in data) {
-		const [question, options, found] = [text(data.question), readOptions(data), at(data.line)];
-		if (!question || !options || !found) return null;
-		if (isSameLanguage && givesAway(options, found.line, lines)) return null;
-		const { place: line } = found;
-		return { kind: 'question', target: target(), why: '', question, options: shuffled(options), line };
-	}
 	if ('missing' in data) {
 		const found = take(data.missing);
 		if (!found || HAS_DIGITS.test(found.line.text)) return null;
@@ -154,7 +207,8 @@ function readExercise(data: Data, { lines, numbers, taken, cans, isSameLanguage 
 		if (!found) return null;
 		const { words: heard, place: line } = found;
 		const words = wordsOf(spokenOnly(text(data.shown)));
-		const changed = words.flatMap((word, index) => (bare(word) === bare(heard[index] ?? '') ? [] : [index]));
+		const isChanged = (place: number) => bare(words[place]!) !== bare(heard[place] ?? '');
+		const changed = [...words.keys()].filter(isChanged);
 		if (words.length !== heard.length || !changed.length || changed.length > 3) return null;
 		taken.add(line);
 		const said = changed.map((place) => bare(heard[place]!));
@@ -185,7 +239,7 @@ function readExercise(data: Data, { lines, numbers, taken, cans, isSameLanguage 
 /** Reads what has been written so far. */
 export function readScript(written: string, asker: Asker): Script {
 	const script: Script = {
-		...{ title: '', situation: '', form: null, lines: [], exercises: [], isTold: false }
+		...{ title: '', situation: '', form: null, lines: [], questions: [], exercises: [], isTold: false }
 	};
 	let voices = new Map<string, Voice>();
 	const known: Known = { lines: script.lines, numbers: [], taken: new Set(), ...asker };
@@ -213,11 +267,110 @@ export function readScript(written: string, asker: Asker): Script {
 			});
 		} else if (script.lines.length) {
 			script.isTold = true;
+			if ('three' in data) {
+				script.questions.push(readQuestions(data, known));
+				continue;
+			}
 			const exercise = readExercise(data, known);
 			if (exercise) script.exercises.push(exercise);
 		}
 	}
-	const rank = ({ kind }: Exercise) => ORDER.findIndex((one) => one === kind);
-	script.exercises.sort((a, b) => rank(a) - rank(b));
 	return script;
+}
+
+/** How many letters two words begin and end with together. */
+const alike = (one: string, other: string) => {
+	const shorter = Math.min(one.length, other.length);
+	const same = (at: (index: number) => boolean) => {
+		let length = 0;
+		while (length < shorter && at(length)) length++;
+		return length;
+	};
+	const start = same((index) => one[index] === other[index]);
+	const end = same((index) => one.at(-1 - index) === other.at(-1 - index));
+	return Math.min(start + end, shorter) - Math.abs(one.length - other.length);
+};
+const GAPS = 2;
+/** Names begin like this; so does the first word, which is no loss. */
+const IS_CAPITAL = /^\p{Lu}/u;
+
+/** Gaps in a line, with the words of the recording that look most like what is missing. */
+function gapsIn(line: Line, lines: Line[]) {
+	const words = wordsOf(line.text).map(bare);
+	const all = lines.flatMap(({ text }) => wordsOf(text)).filter((word) => !IS_CAPITAL.test(word));
+	const others = [...new Set(all.map(bare))].filter(
+		(word) => word.length > 1 && !HAS_DIGITS.test(word) && !words.includes(word)
+	);
+	const found = wordsOf(line.text)
+		.map((word, place) => ({ word: IS_CAPITAL.test(word) ? '' : bare(word), place }))
+		.filter(({ word }) => word.length > 2)
+		.map(({ word, place }) => {
+			const decoy = others.toSorted((a, b) => alike(b, word) - alike(a, word))[0] ?? '';
+			return { word, place, decoy, fit: alike(decoy, word) };
+		})
+		.filter(({ fit }) => fit > 0)
+		.sort((a, b) => b.fit - a.fit);
+	const gaps: typeof found = [];
+	for (const one of found)
+		if (gaps.length < GAPS && gaps.every(({ place }) => Math.abs(place - one.place) > 1)) gaps.push(one);
+	return { words: gaps.map(({ word }) => word), decoys: gaps.map(({ decoy }) => decoy) };
+}
+
+/** Whether one of two questions helps with the other: it says the answer, or has the same ones. */
+function helpsWith(one: Question, other: Question, speakers: Set<string>) {
+	const tells = ({ question }: Question, { options }: Question) => {
+		const asked = stemsOf(question);
+		// Every question is about the speakers.
+		const isSaid = ({ text }: Option) =>
+			share(new Set([...stemsOf(text)].filter((word) => !speakers.has(word))), asked);
+		return options.every((option) => isSaid(option) === !option.wrong);
+	};
+	const answers = new Set(other.options.map(({ text }) => bare(text)));
+	const same = one.options.filter(({ text }) => answers.has(bare(text)));
+	return same.length > 1 || tells(one, other) || tells(other, one);
+}
+
+/** One question of each three, at random, or the last thing said would always be the answer. */
+function pick({ lines, questions }: Script, count: number) {
+	const speakers = stemsOf(lines.map(({ speaker }) => speaker).join(' '));
+	const picked: Question[] = [];
+	for (const three of questions) {
+		const isFair = (one: Question) => !picked.some((other) => helpsWith(one, other, speakers));
+		const question = shuffled(three).find(isFair);
+		if (question && picked.length < count) picked.push(question);
+	}
+	return picked;
+}
+
+/**
+ * The exercises for the learner: some of the questions, and where anything is missing, lines to write
+ * down or fill in, which can be made from the script alone.
+ */
+export function complete(script: Script, plan: Plan): Exercise[] {
+	const { lines } = script;
+	// Now and then there is more than was asked for.
+	const exercises = script.exercises.filter(
+		({ kind }, index, all) =>
+			all.slice(0, index).filter((one) => one.kind === kind).length < (plan.exercises[kind as Kind] ?? 0)
+	);
+	const total = Object.values(plan.exercises).reduce((sum, number) => sum + number, 0);
+	const count = Math.max(plan.exercises.question ?? 0, total - exercises.length);
+	const chosen: Exercise[] = [...pick(script, count), ...exercises];
+
+	const shown = exercises.flatMap((one) =>
+		one.kind === 'missing' || one.kind === 'dictation' || one.kind === 'spot' ? [one.line] : []
+	);
+	const numbers = lines.map((_, index) => index);
+	const known: Known = { lines, numbers, taken: new Set(shown), cans: 0 };
+	const kinds = (['dictation', 'missing'] as const).filter((kind) => plan.exercises[kind]);
+	const free = shuffled(numbers.slice(1, -1).filter((place) => isWritable(lines[place]!)));
+	for (const [index, place] of free.entries()) {
+		const kind = kinds[index % kinds.length];
+		if (chosen.length >= total || !kind) break;
+		const data = kind === 'missing' ? gapsIn(lines[place]!, lines) : {};
+		const made = readExercise({ ...data, [kind]: place }, known);
+		if (made) chosen.push(made);
+	}
+	const rank = ({ kind }: Exercise) => ORDER.findIndex((one) => one === kind);
+	return chosen.toSorted((a, b) => rank(a) - rank(b));
 }

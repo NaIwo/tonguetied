@@ -3,7 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { closeDb, db, migrate } from '../db.ts';
 import { jobFinished, lastFailure } from '../jobs.ts';
 import { currentLearner, listOpenMistakes, type Learner } from '../learner.ts';
-import { exercises, mistakes, users } from '../schema.ts';
+import { exercises, messages, mistakes, users } from '../schema.ts';
+import { createLesson } from '../teacher/lessons.ts';
 import {
 	createUser,
 	setLearningLanguage,
@@ -43,6 +44,14 @@ async function write(asked: Partial<Parameters<typeof newRound>[1]> = {}) {
 	startRound(round);
 	await jobFinished(roundJob(id));
 	return round;
+}
+
+async function say(wrong: string, right: string) {
+	const { id: lessonId } = await createLesson(sam.courseId);
+	const said = { lessonId, author: 'learner' as const, text: wrong };
+	const [message] = await db.insert(messages).values(said).returning({ id: messages.id });
+	const mistake = { courseId: sam.courseId, messageId: message?.id, wrong, right, why: 'x' };
+	await db.insert(mistakes).values(mistake);
 }
 
 describe('which kinds a round has', () => {
@@ -102,6 +111,41 @@ it('knows which mistake an exercise is about', async () => {
 	const [open] = await listOpenMistakes(sam.courseId);
 	expect(open?.ids).toHaveLength(2);
 	expect(done?.result && done.exercise.target.mistakes?.toSorted()).toEqual(open?.ids.toSorted());
+});
+
+it('begins with exercises of its own, and Claude writes fewer', async () => {
+	await setPracticeSettings(sam.userId, { roundLength: 6 });
+	await setLevel(sam.userId, 'es', 'A2');
+	await say('soy cansado hoy', 'estoy cansado hoy');
+	await say('soy triste ahora', 'estoy triste ahora');
+	const learner = await currentLearner(sam.userId);
+	if (!learner) throw new Error('No learner');
+	const id = await newRound(learner, { about: YOUR_MISTAKES, kind: null, mode: 'type' });
+	const round = await findRound(sam.courseId, id);
+	if (!round) throw new Error('No round');
+	const own = await readRound(round);
+	expect(own.map((one) => !one.result && one.asked.kind)).toEqual(['fix', 'fix']);
+
+	// Claude fails, but what is there stays, and trying again adds the rest.
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	await setModels(sam.userId, 'sonnet', 'no-exercises');
+	startRound(round);
+	await jobFinished(roundJob(id));
+	expect(lastFailure(roundJob(id))).toBeTruthy();
+	for (const { number } of own) await answerExercise(round, number, '0\nestoy');
+	expect((await findRound(sam.courseId, id))?.finishedAt).toBeTruthy();
+	await setModels(sam.userId, 'sonnet', 'sonnet');
+	startRound(round);
+	await jobFinished(roundJob(id));
+	expect(await readRound(round)).toHaveLength(6);
+	expect((await findRound(sam.courseId, id))?.finishedAt).toBeNull();
+});
+
+it('has nothing of its own for a topic', async () => {
+	await say('soy cansado hoy', 'estoy cansado hoy');
+	const id = await newRound(sam, { about: 'the time', kind: null, mode: 'choose' });
+	const round = await findRound(sam.courseId, id);
+	expect(round && (await readRound(round))).toEqual([]);
 });
 
 it('says so when nothing came of it', async () => {

@@ -69,8 +69,15 @@ export const addExercises = (roundId: string, contents: Exercise[]) =>
 	db.transaction(async (tx) => {
 		const [round] = await lock(tx, roundId);
 		// It may have been deleted in the meantime.
-		if (round) await append(tx, roundId, contents);
+		if (!round) return;
+		await append(tx, roundId, contents);
+		// What was there may be answered already, if the rest had to be written again.
+		await tx.update(rounds).set({ finishedAt: null }).where(eq(rounds.id, roundId));
 	});
+
+/** What the round has so far, without what comes back. */
+export const exercisesOf = async (roundId: string) =>
+	(await listRows(roundId)).map(({ content }) => content).filter(({ again }) => !again);
 
 export async function findRound(courseId: string, id: string): Promise<Round | null> {
 	if (!isId(id)) return null;
@@ -225,7 +232,7 @@ export async function answerExercise(round: Round, number: number, answer: strin
 		await tx.update(exercises).set(change).where(eq(exercises.id, row.id));
 		if (checked.result === 'wrong' && !content.again) {
 			if (!round.clipId) await append(tx, id, [{ ...content, again: true }]);
-			const mistake = mistakeIn(content, answer, checked);
+			const mistake = content.fromCard ? null : mistakeIn(content, answer, checked);
 			if (mistake) await tx.insert(mistakes).values({ courseId, ...mistake, why: content.why });
 		}
 		return { ...row, ...change, checked };

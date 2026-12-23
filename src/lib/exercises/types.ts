@@ -33,6 +33,8 @@ type Base = {
 	target: Target;
 	/** One line in the language of explanations: why the answer is what it is. */
 	why: string;
+	/** Made from a flashcard. Another word there is wrong, but no mistake in the language. */
+	fromCard?: true;
 	/** It went wrong a moment ago and comes back. */
 	again?: true;
 	/** What Claude said about an answer the learner thought was right too. */
@@ -57,10 +59,12 @@ export type Gap = Base & {
 	accepted: string[];
 };
 
-/** Words to put in order. */
+/** Words to put in order, or letters. */
 export type Build = Base & {
 	kind: 'build';
 	meaning: string;
+	/** The tiles are the letters of one word. */
+	isWord?: true;
 	/** With those that are not needed. No capital letter or full stop gives the order away. */
 	tiles: string[];
 	/** Every right order, the most natural one first, as tiles joined with a space. */

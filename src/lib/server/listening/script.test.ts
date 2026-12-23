@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { check } from '../../exercises/check.ts';
 import type { Exercise } from '../../exercises/types.ts';
-import { readScript } from './script.ts';
+import type { Plan } from './plan.ts';
+import { complete, readScript } from './script.ts';
 
 const HEAD = {
 	title: 'Una mesa',
@@ -25,10 +26,12 @@ const LINES = SAID.map(([who, text, spoken], index) => ({
 	...(spoken && { spoken })
 }));
 
-const read = (parts: unknown[], isSameLanguage = false) =>
-	readScript(parts.map((part) => JSON.stringify(part)).join('\n'), { cans: 2, isSameLanguage });
-const exercise = (written: object, isSameLanguage = false) =>
-	read([HEAD, ...LINES, written], isSameLanguage).exercises[0] ?? null;
+const read = (parts: unknown[]) =>
+	readScript(parts.map((part) => JSON.stringify(part)).join('\n'), { cans: 2 });
+const exercise = (written: object) => read([HEAD, ...LINES, written]).exercises[0] ?? null;
+const questions = (written: object, lines: object[] = LINES) =>
+	read([HEAD, ...lines, written]).questions[0] ?? [];
+const plan = (exercises: Plan['exercises']): Plan => ({ words: 70, lines: 10, exercises, isMix: true });
 const only = <K extends Exercise['kind']>(kind: K, written: object) => {
 	const found = exercise(written);
 	if (found?.kind !== kind) throw new Error(`Not ${kind}: ${JSON.stringify(found)}`);
@@ -53,6 +56,12 @@ describe('a script', () => {
 		expect(new Set(lines.map(({ voice }) => voice))).toEqual(new Set(['woman', 'other-woman']));
 	});
 
+	it('lets a third person speak as themselves', () => {
+		const speakers = [...HEAD.speakers, { name: 'Eva', voice: 'woman' }];
+		const { lines } = read([{ ...HEAD, speakers }, { n: 1, who: 'Eva', text: 'Soy Eva.' }]);
+		expect(lines[0]).toMatchObject({ speaker: 'Eva', voice: 'other-woman' });
+	});
+
 	it('does not take the line itself for what it means or how it is read', () => {
 		const same = { n: 1, who: 'Ana', text: 'Hola.', spoken: 'Hola.', meaning: 'Hola.' };
 		expect(read([HEAD, same]).lines[0]).toMatchObject({ spoken: '', meaning: '' });
@@ -67,55 +76,103 @@ describe('a script', () => {
 			'null',
 			'{"n":3,"who":"Ana","te'
 		].join('\n');
-		const { lines } = readScript(written, { cans: 0, isSameLanguage: false });
+		const { lines } = readScript(written, { cans: 0 });
 		expect(lines.map(({ text }) => text)).toEqual(['Hola, Luis.']);
 	});
 });
 
 describe('exercises about a script', () => {
-	const question = {
-		question: 'What does Ana want?',
-		right: 'A table',
-		wrong: [
-			['A menu', 'She did not ask'],
-			['A job', 'She did not ask']
-		],
-		line: 2,
+	const wish = {
+		three: ['A table', 'A menu', 'A job'],
+		why: ['Ana asks for it', 'She has one', 'Luis has one'],
+		ask: [['What does Ana want?', 1, 2], ['What has Ana got?', 2, 4], ['What has Luis got?', 3, 1]],
 		can: 2
 	};
+	const choice = { situation: 'You are Ana.', right: 'No.', wrong: [['A menu', 'x'], ['A job', 'x']] };
+
+	it('are questions with the same answers, each with another one that is right', () => {
+		const read = questions(wish);
+		expect(read.map(({ line, target }) => [line, target.can])).toEqual([[1, 1], [3, 1], [0, 1]]);
+		expect(read.map(({ options }) => options.find(({ wrong }) => !wrong)?.text)).toEqual(wish.three);
+		expect(read[0]?.options.find(({ text }) => text === 'A job')?.wrong).toBe('Luis has one');
+		expect(questions({ ...wish, can: 7 })[0]?.target).toEqual({ name: '' });
+	});
+
+	it('leave out a question whose answer or line is not there', () => {
+		const ask = [['What?', 4, 2], ['What?', 1, 9], ['', 1, 2], 'x', ['What does Ana want?', 1, 2]];
+		expect(questions({ ...wish, ask })).toHaveLength(1);
+		expect(questions({ ...wish, three: ['A table', 'a table.', 'A job'] })).toEqual([]);
+		expect(questions({ ...wish, three: wish.three.slice(1) })).toEqual([]);
+		expect(questions({ ...wish, ask: 'x' })).toEqual([]);
+	});
+
+	it('leave out a question that is answered by how the answers look', () => {
+		const three = ['A table near the window for four people', 'A menu', 'A job'];
+		expect(questions({ ...wish, three }).map(({ question }) => question)).not.toContain('What does Ana want?');
+		expect(questions({ ...wish, three: ['At 9:00', 'Near the window', 'On Friday'] })).toEqual([]);
+	});
+
+	it('leave out a question when only the right answer was heard', () => {
+		const ask = [['¿Qué quiere Ana?', 1, 2]];
+		expect(questions({ ...wish, ask, three: ['Una mesa', 'Un trabajo', 'Un taxi'] })).toEqual([]);
+		expect(questions({ ...wish, ask, three: ['Una mesa', 'La ventana', 'Un problema'] })).toHaveLength(1);
+		// What was said is known in their own language too.
+		const lines = LINES.map((line) => (line.n === 2 ? { ...line, meaning: 'I would like a table' } : line));
+		expect(questions({ ...wish, ask: [['What does Ana want?', 1, 2]] }, lines)).toEqual([]);
+	});
+
+	it('leave out a question with an answer that nobody mentions', () => {
+		const three = ['Near the window', 'Near the garden', 'Near the kitchen'];
+		const lines = [
+			...LINES,
+			{ n: 7, who: 'Ana', text: 'Gracias.', meaning: 'A table near the window, not the kitchen' }
+		];
+		expect(questions({ ...wish, three }, lines)).toEqual([]);
+		expect(questions({ ...wish, three: ['Window', 'Kitchen', 'Table'] }, lines)).not.toEqual([]);
+		// A name or a short word is no reason.
+		expect(questions({ ...wish, three: ['Ana', 'Luis', 'Kitchen'] }, lines)).not.toEqual([]);
+	});
+
+	it('ask one question of each three, and none that helps with another', () => {
+		const asked = (parts: object[], count = 3) =>
+			complete(read([HEAD, ...LINES, ...parts]), plan({ question: count })).flatMap((one) =>
+				one.kind === 'question' ? [one.question] : []
+			);
+		expect(asked([wish])).toHaveLength(1);
+		const again = { ...wish, three: ['A menu', 'A job', 'A taxi'], ask: [['What is dropped?', 3, 5]] };
+		expect(asked([wish, again])).toHaveLength(1);
+		const place = {
+			three: ['Near the door', 'Near the kitchen', 'Near the window'],
+			why: ['x', 'x', 'x'],
+			ask: [['Where is it?', 3, 4]]
+		};
+		expect(asked([wish, place])).toHaveLength(2);
+		expect(asked([wish, place], 1)).toHaveLength(1);
+		const telling = { ...place, ask: [['Where is the table?', 3, 4]] };
+		expect(asked([{ ...wish, ask: wish.ask.slice(0, 1) }, telling])).toEqual(['What does Ana want?']);
+	});
 
 	it('come in a sensible order, whatever the order they were written in', () => {
-		const reply = { ...question, question: undefined, reply: 6, situation: 'You are Ana.', why: 'x' };
-		const { exercises } = read([HEAD, ...LINES, reply, { dictation: 5 }, question]);
-		expect(exercises.map(({ kind }) => kind)).toEqual(['question', 'dictation', 'reply']);
+		const script = read([HEAD, ...LINES, { ...choice, reply: 6, why: 'x' }, { dictation: 5 }, wish]);
+		const made = complete(script, plan({ question: 1, dictation: 1, reply: 1 }));
+		expect(made.map(({ kind }) => kind)).toEqual(['question', 'dictation', 'reply']);
 	});
 
-	it('know the line and the can-do they are about', () => {
-		expect(only('question', question)).toMatchObject({ line: 1, target: { can: 1 } });
-		expect(only('question', { ...question, can: 7 }).target).toEqual({ name: '' });
+	it('are made from the script where some are missing', () => {
+		const more = [...LINES, { n: 7, who: 'Ana', text: 'No, gracias, hasta la noche.', meaning: 'x' }];
+		const script = read([HEAD, ...more, { dictation: 5 }]);
+		const made = complete(script, plan({ question: 1, missing: 1, dictation: 1 }));
+		// The other lines are too short, have digits, or are the first or the last one.
+		expect(made.map((one) => 'line' in one && one.line).toSorted()).toEqual([3, 4]);
+		for (const one of made)
+			if (one.kind === 'missing') expect(one.options.length).toBeGreaterThan(one.gaps.length);
+		expect(complete(script, plan({ question: 3 }))).toEqual([]);
 	});
 
-	it('are left out when an answer is there twice or the line is not', () => {
-		const twice = [
-			['a table.', 'x'],
-			['A job', 'x']
-		];
-		expect(exercise({ ...question, wrong: twice })).toBeNull();
-		expect(exercise({ ...question, line: 9 })).toBeNull();
-		expect(exercise({ ...question, wrong: question.wrong.slice(1) })).toBeNull();
-	});
-
-	it('are left out when a word that was heard gives them away', () => {
-		const inSpanish = {
-			...{ question: '¿Qué quiere Ana?', right: 'Una mesa', line: 2 },
-			wrong: [
-				['Un trabajo', 'x'],
-				['Un taxi', 'x']
-			]
-		};
-		expect(exercise(inSpanish, true)).toBeNull();
-		const fair = { ...inSpanish, wrong: [['La ventana', 'x'], ['Un taxi', 'x']] };
-		expect(exercise(fair, true)).toMatchObject({ kind: 'question' });
+	it('are not more than was asked for', () => {
+		const script = read([HEAD, ...LINES, { dictation: 4 }, { dictation: 5 }]);
+		expect(complete(script, plan({ dictation: 1 }))).toHaveLength(1);
+		expect(complete(script, plan({ missing: 0 }))).toEqual([]);
 	});
 
 	it('have gaps for the words, and what sounds like them', () => {
@@ -164,8 +221,8 @@ describe('exercises about a script', () => {
 	});
 
 	it('ask for a reply only to what was said last', () => {
-		const reply = { ...question, situation: 'You are Ana.', why: 'x' };
-		expect(exercise({ ...reply, question: undefined, reply: 6 })).toMatchObject({ line: 5, lines: [] });
-		expect(exercise({ ...reply, question: undefined, reply: 3 })).toBeNull();
+		const reply = { ...choice, why: 'x' };
+		expect(exercise({ ...reply, reply: 6 })).toMatchObject({ line: 5, lines: [] });
+		expect(exercise({ ...reply, reply: 3 })).toBeNull();
 	});
 });

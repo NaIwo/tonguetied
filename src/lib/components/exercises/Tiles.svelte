@@ -1,7 +1,14 @@
 <script lang="ts">
-	// Words to put in order by tapping them. Without a script they are only shown, and typed.
-	type Props = { tiles: string[]; label: string; lang: string };
-	let { tiles, label, lang }: Props = $props();
+	// Words or letters to put in order by tapping them. Without a script they are only shown, and typed.
+	type Props = {
+		tiles: string[];
+		label: string;
+		/** What it is called once it is put together. */
+		result?: string;
+		joint?: string;
+		lang: string;
+	};
+	let { tiles, label, result = 'Your sentence', joint = ' ', lang }: Props = $props();
 
 	/** The places of the tiles in use, in order. The same word can be there twice. */
 	let used = $state<number[]>([]);
@@ -11,7 +18,7 @@
 	});
 
 	let bank = $state<HTMLElement>();
-	const answer = $derived(used.map((index) => tiles[index]).join(' '));
+	const answer = $derived(used.map((index) => tiles[index]).join(joint));
 
 	function put(index: number) {
 		used.push(index);
@@ -29,7 +36,7 @@
 
 <div class="tiles" {lang}>
 	{#if isReady}<input type="hidden" name="answer" value={answer} />{/if}
-	<ol class="line" aria-label="Your sentence">
+	<ol class="line" aria-label={result}>
 		{#each used as index, place (index)}
 			<li>
 				<button type="button" class="tile" aria-label="Take back {tiles[index]}" onclick={() => takeBack(place)}>
@@ -46,7 +53,7 @@
 			</button>
 		{/each}
 	</div>
-	<noscript><input type="text" name="answer" aria-label="Your sentence" autocomplete="off" /></noscript>
+	<noscript><input type="text" name="answer" aria-label={result} autocomplete="off" /></noscript>
 </div>
 
 <style>
@@ -66,7 +73,7 @@
 
 	/* As high as two rows, so that nothing moves while it is filled. */
 	.line {
-		min-height: 7.25rem;
+		min-height: 7.75rem;
 		padding: 0.6rem;
 		border: 2px solid var(--separator);
 		border-radius: var(--bubble);

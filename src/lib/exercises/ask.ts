@@ -22,7 +22,7 @@ import type {
 type Shown<E extends Exercise, K extends keyof E> = Pick<E, K | Extract<'kind', keyof E>>;
 export type Asked =
 	| Shown<Gap, 'before' | 'after' | 'meaning' | 'cue' | 'options'>
-	| Shown<Build, 'meaning' | 'tiles'>
+	| Shown<Build, 'meaning' | 'isWord' | 'tiles'>
 	| (Shown<Reply, 'situation' | 'lines' | 'line'> & { options: string[] })
 	| Shown<Fix, 'words' | 'meaning' | 'options'>
 	| Shown<Change, 'source' | 'instruction' | 'tiles'>
@@ -43,8 +43,10 @@ export function hideAnswer(exercise: Exercise, mode: AnswerMode): Asked {
 			const { kind, before, after, meaning, cue, options } = exercise;
 			return { kind, before, after, meaning, cue, options: typed ? [] : options };
 		}
-		case 'build':
-			return { kind: 'build', meaning: exercise.meaning, tiles: exercise.tiles };
+		case 'build': {
+			const { kind, meaning, isWord, tiles } = exercise;
+			return { kind, meaning, isWord, tiles };
+		}
 		case 'reply': {
 			const { kind, situation, lines, line, options } = exercise;
 			return { kind, situation, lines, line, options: texts(options) };
@@ -95,6 +97,9 @@ export function hintFor(exercise: Exercise, mode: AnswerMode) {
 		case 'build':
 			return start(exercise.accepted[0] ?? '');
 		case 'gap':
+			// The start of the word may be there from the beginning.
+			if (exercise.cue === start(exercise.accepted[0] ?? '')) return null;
+			return isTyped(exercise, mode) ? start(exercise.accepted[0] ?? '') : null;
 		case 'fix':
 		case 'change':
 		case 'say':
