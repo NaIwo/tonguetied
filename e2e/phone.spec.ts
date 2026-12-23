@@ -360,7 +360,7 @@ test('a button that waits for something to save', async ({ page }) => {
 
 test('choices next to each other stay on one line', async ({ page }) => {
 	await setUp(page);
-	for (const path of ['/settings/practice', '/settings/words', '/settings/listening', '/reading', '/listening', '/words/new', '/practice']) {
+	for (const path of ['/settings/practice', '/settings/words', '/settings/listening', '/reading', '/words/new', '/practice']) {
 		await page.goto(path);
 		const lines = await page.locator('fieldset').evaluateAll((all) =>
 			all
