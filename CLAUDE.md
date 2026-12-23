@@ -47,8 +47,13 @@ when it starts.
   change the fields or the names of the templates of the exported note type: Anki would stop updating
   the cards people have.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
+- `src/lib/exercises/` says what an exercise is and whether an answer is right (`check.ts`, `compare.ts`),
+  without Claude and the same in the browser and on the server. `practice/` has rounds of them:
+  `rounds.ts` is the only way to the tables, `writer.ts` has Claude write them, `written.ts` drops what
+  does not add up. `components/exercises/` shows one exercise, whatever its kind and wherever it is.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
-- `evals/` tries out the prompts: simulated learners take lessons and another Claude judges them.
+- `evals/` tries out the prompts: simulated learners take lessons and another Claude judges them, and
+  `evals/practice.ts` does so with exercises.
   Run it after changing a prompt.
 - Tests use `src/test/fake-claude.ts` in place of Claude Code.
 

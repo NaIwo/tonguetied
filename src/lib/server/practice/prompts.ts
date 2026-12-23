@@ -16,7 +16,7 @@ The gap is one to three words. "cue" is the dictionary form of the word if a for
 		case 'build':
 			return `"build": the words of a sentence, to be put in order.
 {"kind": "build", "target": …, "meaning": "the sentence in ${N}", "right": ["the sentence", "every other correct order"], "extra": ["a word that does not belong"], "why": …}
-4 to 9 words, chosen because the order or the small words are worth practising. No punctuation, and no capital at the start unless the word always has one, or it would give the start away. Every other order in "right" uses exactly the same words. "extra" has one or two words that learners would wrongly put in, such as another form of a word in it. Try to build the sentence with each: if that works, take another word.`;
+4 to 8 words, chosen because the order or the small words are worth practising, and because there are at most two or three orders that people would say: no loose time or place that could stand anywhere. No punctuation, and no capital at the start unless the word always has one, or it would give the start away. Every other order in "right" uses exactly the same words. "extra" has one or two words that learners would wrongly put in, such as another form of a word in it. Try to build the sentence with each: if that works, take another word.`;
 		case 'reply':
 			return `"reply": what to say next in a conversation.
 {"kind": "reply", "target": …, "situation": "who talks to whom and where, in ${E}, at most 12 words", "lines": [["who speaks, in ${L}", "what they say"]], "right": "the good reply", "wrong": [["another reply", "why it does not work, in ${E}, at most 12 words"], ["…", "…"]], "why": …}
@@ -32,11 +32,11 @@ The instruction leaves no doubt about what changes: name the new subject or time
 		case 'say':
 			return `"say": something to say in ${L}.
 {"kind": "say", "target": …, "situation": "who they say it to and why, in ${E}, at most 10 words", "meaning": "the words themselves, as they would say them in ${N}", "use": "", "right": ["the most natural way", ${typed ? '"two to five other ways that people really say it"' : '"every other natural order of the same words"'}], "why": …}
-One sentence of 3 to 9 words, with something in it that cannot be translated word for word. "meaning" is what they say ("I'm already full"), never a description of it ("Say that…"). A sentence that can be put in twenty ways is no good: leave out what could stand anywhere, such as a loose "yesterday". ${typed ? '"use" is a word the answer has to have, as it is in every one of "right", if the target would otherwise be easy to avoid.' : `"use" stays empty.${asTiles}`}`;
+One sentence of 3 to 7 words, with something in it that cannot be translated word for word. "meaning" is what they say ("I'm already full"), never a description of it ("Say that…"). A sentence that can be put in twenty ways is no good: leave out what could stand anywhere, such as a loose "yesterday". ${typed ? '"use" is a word the answer has to have, as it is in every one of "right", if the target would otherwise be easy to avoid.' : `"use" stays empty.${asTiles}`}`;
 		case 'guess':
 			return `"guess": a word to find from clues.
 {"kind": "guess", "target": …, "clues": ["hard", "easier", "easy"], "right": ["the word, with its article if the language has them", "synonyms that fit every clue"], ${typed ? '' : '"wrong": ["three", "other", "words"], '}"why": "the word in ${N}, and what helps to remember it"}
-Each clue is one short ${L} sentence about a thing, an action or a quality, and none has the word or one from its family. The first could be a few words, all three together only one.${typed ? '' : ' The wrong ones are words of the same kind and area, which the first clue fits but the others do not.'}`;
+Each clue is one short ${L} sentence about a thing, an action or a quality, and none has the word or one from its family. A synonym that does not fit into every clue is not right. The first could be a few words, all three together only one.${typed ? '' : ' The wrong ones are words of the same kind and area, which the first clue fits but the others do not.'}`;
 		case 'pair':
 			return `"pair": two words that are easy to mix up, and a sentence for each.
 {"kind": "pair", "target": …, "words": ["one", "other"], "sentences": [["a sentence with ___ for the first word", 0], ["a sentence with ___ for the second", 1]], "why": "what the difference is"}
@@ -168,7 +168,7 @@ export function verdictPrompt(learner: Learner) {
 	const E = explainedIn(learner).name;
 	return `A ${learning.name} learner at level ${level} (CEFR), whose language is ${native.name}, has done an exercise. The app did not know their answer and called it wrong. They think that it is right too, and you decide.
 
-It is right if a careful native speaker would accept it as correct and natural in exactly this place, and it does what the exercise asks: it has the same meaning, follows the instruction and uses the cue or the word that is given. It does not have to be the best answer, or in the same words. It is wrong if there is a mistake in a form, a word or the order, if it says something else, or if only another sentence would make it right. A regional form that is standard somewhere is right. Do not be lenient to be nice, and do not defend the answer key: it may well have missed something.
+It is right if a careful native speaker would accept it as correct and natural in exactly this place, and it does what the exercise asks: it has the same meaning, follows the instruction and uses the cue or the word that is given. It does not have to be the best answer, or in the same words. It is wrong if there is a mistake in a form, a word or the order, if it says something else, or if only another sentence would make it right. A regional form that is standard somewhere is right. Capitals and punctuation do not count, and never mention them; nor does a small word more that people put into such a sentence, such as "well" or "please". Do not be lenient to be nice, and do not defend the answer key: it may well have missed something.
 
 "why": first, in ${E}, at most 25 words, simple enough for ${level}, said to the learner. If it is wrong, what exactly is wrong in their answer. If it is right, when people say it or how it differs from the other. ${learning.name} words in **bold**. No praise and no apology.
 

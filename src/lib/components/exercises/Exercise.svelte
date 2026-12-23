@@ -91,8 +91,11 @@
 		if (!form) return;
 		const data = [...new FormData(form)];
 		const parts = data.filter(([name, value]) => name.startsWith('answer') && value);
-		if (parts.length) return;
+		if (parts.length >= (asked.kind === 'fix' || asked.kind === 'pair' ? 2 : 1)) return;
 		event.preventDefault();
+		const lists = [...form.querySelectorAll('fieldset')];
+		const open = lists.find((list) => !list.querySelector(':checked'));
+		if (parts.length && open) return open.querySelector<HTMLElement>('[data-key]')?.focus();
 		form.querySelector<HTMLElement>('input:not([type="hidden"]), [data-key]')?.focus();
 	}
 </script>
@@ -130,7 +133,9 @@
 	<div class="outcome" role="status" bind:this={outcome}>
 		{#if done}
 			{const { checked, exercise: content, result } = $derived(done)}
-			<p class={['verdict', result]}>{result === 'wrong' ? 'Not quite' : 'Right'}</p>
+			{#if done.answer.trim()}
+				<p class={['verdict', result]}>{result === 'wrong' ? 'Not quite' : 'Right'}</p>
+			{/if}
 			{#each [checked.reason, content.verdict ?? content.why].filter(Boolean) as reason, index (index)}
 				<div lang={languages.explained} dir="auto">
 					<Markdown text={reason} boldLang={languages.learning} />

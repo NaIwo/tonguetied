@@ -46,10 +46,10 @@ async function write(asked: Partial<Parameters<typeof newRound>[1]> = {}) {
 }
 
 describe('which kinds a round has', () => {
-	const plan = {
+	const plan: Parameters<typeof planKinds>[0] = {
 		...{ level: 'B1', mode: 'type', kind: null, unwanted: [] },
 		...{ length: 8, onlyMistakes: false }
-	} as const;
+	};
 
 	it('mixes a few kinds, or has the one that was asked for', () => {
 		const kinds = planKinds(plan);
