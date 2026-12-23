@@ -236,7 +236,7 @@ function writeExercises() {
 		},
 		fix: { sentence: 'Ana son mi hermana.', wrong: 'son', right: ['es'], others: ['está', 'soy'], meaning: 'Ana is my sister.' },
 		change: { source: 'Hablo con Ana.', instruction: 'Yesterday, he', right: ['Habló con Ana.'] },
-		say: { situation: 'In a bar', meaning: 'I want a coffee.', use: '', right: ['Quiero un café.'] },
+		say: { situation: 'In a bar', meaning: 'I want a tea.', use: '', right: ['Quiero un té.'] },
 		guess: { clues: ['Es de papel.', 'La trae el camarero.', 'Dice cuánto hay que pagar.'], right: ['la cuenta'], wrong: ['la carta', 'el menú'] },
 		pair: { words: ['ser', 'estar'], sentences: [['Quiero ___ médico.', 0], ['Quiero ___ en casa.', 1]] }
 	};
