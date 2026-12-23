@@ -83,7 +83,7 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 	if (!page) {
 		const canRetry = Boolean(text.request);
 		const failure = lastFailure(textJob(text.id));
-		return { ...about, writing, failure, canRetry, canBeEasier: false, isFinished: false, next: null, more: null, page: null };
+		return { ...about, writing, failure, canRetry, canBeEasier: false, isFinished: false, next: null, more: null, speakers: [], page: null };
 	}
 	// The address has to say which page it is, for going back and for another tab. After a form
 	// without JavaScript it does not, and must stay as it is.
