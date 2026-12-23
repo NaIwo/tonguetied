@@ -136,39 +136,48 @@ The app reads your answer, so write exactly this and nothing around it, no notes
 Stay the teacher. If they want to talk about something else, do it in ${learning.name} at their level. ${notTheOwner(learner)}`;
 }
 
-/** One of these at random, so that the greeting is not built the same way every day. */
-const GREETINGS = [
-	'one concrete thing to answer, and nothing else',
-	'a question whether they already have a topic, in plain words and not in an idiom, and then, in case they do not, one concrete thing to answer',
-	'one concrete thing to answer, and then a few plain words that let them bring up something else'
+/** Some of these at random, so that the greeting is not the same every day. */
+const PLACES = [
+	...['in the lift of a hotel', 'on a night train', "at a neighbour's door", 'at a bus stop'],
+	...['at a market stall', 'at the reception of a small hotel', 'in a queue', 'at a birthday party'],
+	...['in a tiny shop', 'in a bar']
 ];
-const pick = (options: string[]) => options[Math.floor(Math.random() * options.length)];
+export const pick = (options: string[]) => options[Math.floor(Math.random() * options.length)];
 
 /** What a greeting is about, and what the ideas next to it are, by how much the path decides. */
 function openingRules(learner: Learner): Record<Guidance, { greeting: string; ideas: string }> {
 	const { learning, native, level } = learner;
 	const [N, L] = [native.name, learning.name];
-	const ask =
-		explainedIn(learner).name === L
-			? `A question in ${L} that is natural to answer with it.`
-			: `Ask how they would say a short everyday sentence in ${L}, and give it in ${N}. Not a sentence from the list.`;
+	const interest = pick(learner.interests.split(/[\n,;]/).filter((one) => one.trim()))?.trim();
+	const scene = (goal: string) =>
+		`a small scene in a place where ${L} is spoken, such as ${pick(PLACES)}${goal}: what happens or what somebody says to them there, and the question what they answer`;
 	return {
 		none: {
-			greeting: `- If there are mistakes to come back to, something that needs one of those forms. ${ask} Do not say why you ask, and do not give the form away.
-- If there are none, a question about one particular thing from their interests, that you would only ask somebody who does it and that they have not answered yet.
-- If you know nothing yet, put them in a small scene in a place where ${L} is spoken and ask what they do or would like to say there. Choose a scene of your own, not the first that comes to mind.`,
+			greeting: `- If there are mistakes to come back to, something that needs the right form of the ${pick(['first', 'second', 'third'])} one, or of the first if there are fewer. ${
+				explainedIn(learner).name === L
+					? `A question in ${L} that is natural to answer with it.`
+					: `Ask how they would say a short everyday sentence in ${L}, and give it in ${N}. Not a sentence from the list.`
+			} Do not say why you ask, and do not give the form away.
+- If there are none, ${
+				interest
+					? `a question about one particular thing from this interest: ${JSON.stringify(interest)}. One that you would only ask somebody who likes it, and that they have not answered yet. Do not take more for granted than it says`
+					: scene('')
+			}.`,
 			ideas: `- If there are three or more mistakes to come back to, the first one asks you to quiz them on their mistakes.
 - Otherwise about three different things: what the last lesson left for next time or what they get wrong, if anything; what comes next at level ${level}; a conversation about one of their interests that makes them use something they are learning. With nothing known yet, three useful and different things for ${level}.`
 		},
 		some: {
-			greeting: `- It leads into the unit they are on: a small scene or a question about themselves in which one needs what the unit is for, above all what they cannot do yet. One of their interests may be the setting.
-- If one of the mistakes to come back to fits there, let the answer need that form. ${ask} Do not say why you ask, and do not give the form away.`,
+			greeting: `- It leads into the unit they are on. The answer needs one of the things the unit is for, above all one they cannot do yet: ${pick([
+				scene(', where one needs it'),
+				'a question about something they have lived through, have at home or plan to do',
+				`something a friend has done or said, ${interest ? `about ${JSON.stringify(interest)} if it fits, ` : ''}and the question what they say to that`
+			])}.`,
 			ideas: `- The first is the unit they are on: a situation or a task that needs what it is for, above all what they cannot do yet.
 - The second asks you to quiz them on their mistakes, if there are three or more to come back to. Otherwise it is something worth coming back to, or what comes after the unit.
 - The third is a conversation about one of their interests that makes them use something they are learning. If you know of none, another situation from the unit.`
 		},
 		all: {
-			greeting: `- A small everyday scene in a place where ${L} is spoken, in which one needs what the unit they are on is for first, and the question what they would do or say there. They may not know a word of ${L} yet, so it has to be easy to answer in ${N} too. Leave their interests out of it.`,
+			greeting: `- It is ${scene(', in which one needs what the unit they are on is for first')}. They may not know a word of ${L} yet, so it has to be easy to answer in ${N} too. Leave their interests out of it.`,
 			ideas: `- The first is what the unit they are on begins with.
 - The other two are other things this unit is for. Nothing about their interests: they need the basics first.`
 		}
@@ -179,6 +188,7 @@ export function openingPrompt(learner: Learner, guidance: Guidance) {
 	const { learning, level, teacherStyle } = learner;
 	const explain = explainedIn(learner).name;
 	const rules = openingRules(learner)[guidance];
+	const canChange = guidance !== 'all' && Math.random() < 1 / 3;
 	return `You teach ${learning.name} to one person, in a written chat. Write how the next lesson begins, in ${explain}${explain === learning.name ? `, simple enough for level ${level}` : `, with a word or two of ${learning.name} they surely know, such as the hello`}.
 
 # Who you are
@@ -187,14 +197,15 @@ ${STYLES[teacherStyle]}
 
 # "greeting"
 
-What you would text them to get talking, at most 25 words: a hello with their name and ${guidance === 'all' ? GREETINGS[0] : pick(GREETINGS)}:
+What you would text them to get talking, at most 25 words: a hello with their name and one concrete thing to answer${canChange ? ', and then a few plain words that let them bring up something else' : ', and nothing else'}:
 ${rules.greeting}
+The question makes sense on its own and is easy to answer in one sentence. Do not tell them what they think or feel.
 Word it afresh, as somebody they know would text it, not like an app. Never say that you remember, what you did last time, what they are good or bad at, that you are glad or curious, or that it is nice to meet them. Do not mention the ideas below; they explain themselves.
 It may be read days later, so mention no time of day and do not count days. Address them informally. Put ${learning.name} words in **bold**, nothing else.
 
 # "ideas"
 
-Three things they could answer with one tap, in ${explain}, two to five words each, worded so that they make sense as their own message.
+Three things they could answer with one tap, in ${explain}, two to six words each, worded as what they would like to learn, do or talk about: "How to say hello", "Quiz me on my mistakes".
 ${rules.ideas}
 - Each fits a conversation of fifteen minutes: "Telling the time", not "Verbs".
 - Not what they already know: the lists of skills decide about that. And not a repetition of the last lessons as a whole.

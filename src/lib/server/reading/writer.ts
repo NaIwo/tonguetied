@@ -262,6 +262,8 @@ export async function ensureIdeas(learner: Learner) {
 			const { unit, guidance, text: path } = await pathFor(learner);
 			const { data } = await askClaude({
 				...helper(learner),
+				// They are few and short, and the better model has far better ones.
+				model: learner.teacherModel,
 				task: 'text-ideas',
 				system: ideasPrompt(learner, guidance),
 				prompt: [await describeLearner(learner), path].filter(Boolean).join('\n\n'),
