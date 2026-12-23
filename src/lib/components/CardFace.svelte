@@ -11,6 +11,7 @@
 	import '#lib/cards/tongue.css';
 	import type { CardDesign } from '#lib/card-designs.ts';
 	import { highlight, sizeOf, type CardText } from '#lib/cards/face.ts';
+	import SayIt from './SayIt.svelte';
 	import Speak from './Speak.svelte';
 	import type { Direction } from '#lib/words.ts';
 
@@ -33,7 +34,11 @@
 	const answer = $derived(direction === 'recognise' ? meaning : term);
 </script>
 
-{#snippet listen(text: string)}{#if speak}{' '}<Speak {text} language={lang} />{/if}{/snippet}
+{#snippet listen(text: string, meaning = '')}{#if speak}{' '}<Speak {text} language={lang} />{#if side === 'back'}<SayIt
+				{text}
+				language={lang}
+				meaning={{ text: meaning, language: native }}
+			/>{/if}{/if}{/snippet}
 
 <div class="tt tt-{design}">
 	{#if side === 'front'}
@@ -48,14 +53,14 @@
 				{asked.text}{#if asked === term}{@render listen(word.term)}{/if}
 			</div>
 			<div class="tt-big" lang={answer.lang} dir="auto">
-				{answer.text}{#if answer === term}{@render listen(word.term)}{/if}
+				{answer.text}{#if answer === term}{@render listen(word.term, word.meaning)}{/if}
 			</div>
 			{#if word.example}
 				<div class="tt-example" dir="auto">
 					<div {lang}>
 						{#each highlight(word.example, word.term) as { text, isWord }, index (index)}{#if isWord}<b
 									>{text}</b
-								>{:else}{text}{/if}{/each}{@render listen(word.example)}
+								>{:else}{text}{/if}{/each}{@render listen(word.example, word.exampleMeaning)}
 					</div>
 					{#if word.exampleMeaning}<span lang={native} dir="auto">{word.exampleMeaning}</span>{/if}
 				</div>

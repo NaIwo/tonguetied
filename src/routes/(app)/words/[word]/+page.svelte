@@ -7,6 +7,7 @@
 	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Save from '#lib/components/Save.svelte';
+	import SayIt from '#lib/components/SayIt.svelte';
 	import Speak from '#lib/components/Speak.svelte';
 	import {
 		formatInterval,
@@ -58,7 +59,14 @@
 	back={{ href: '/words', name: 'Words' }}
 >
 	{#snippet actions()}
-		{#if !hasCard}<Speak text={word.term} language={data.learning.code} />{/if}
+		{#if !hasCard}
+			<Speak text={word.term} language={data.learning.code} />
+			<SayIt
+				text={word.term}
+				language={data.learning.code}
+				meaning={{ text: word.meaning, language: data.native }}
+			/>
+		{/if}
 		<Menu label="This word">
 			{#if word.known}
 				<Form action="?/unknown">

@@ -96,6 +96,10 @@ export class Tape {
 		this.#single = [line];
 		player.play(this.#single);
 	}
+	/** One line, for whoever wants to say it, too. */
+	lineAt(index: number) {
+		return this.#lines[index];
+	}
 	/** Whether this line is being heard on its own. */
 	isHearing(index: number) {
 		return this.isOn && !this.#isWhole && this.at === index;

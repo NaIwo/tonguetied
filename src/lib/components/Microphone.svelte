@@ -31,6 +31,10 @@
 		busy?: boolean;
 		/** When it is what the page is for. */
 		large?: boolean;
+		/** Something else is what to press now. */
+		quiet?: boolean;
+		/** Whether Enter presses it, see Exercise.svelte. */
+		main?: boolean;
 		/** Shows why there is no recording, and '' once there is, where there is no room for it here. */
 		onproblem?: (problem: string) => void;
 		/** While it listens, so that everything else can make room. */
@@ -41,6 +45,8 @@
 		label = 'Speak',
 		busy = false,
 		large = false,
+		quiet = false,
+		main = false,
 		onproblem,
 		onrecording
 	}: Props = $props();
@@ -127,18 +133,20 @@
 </script>
 
 {#if isAlive}
-	<div class={['microphone', { large }]}>
+	<div class={['microphone', { large, quiet }]}>
 		<button
 			type="button"
 			class={['round', phase]}
 			aria-label={phase === 'recording' ? 'Done' : phase === 'asking' ? 'Cancel' : label}
 			aria-busy={busy || phase === 'ending'}
 			aria-disabled={busy || phase === 'ending'}
+			data-main={main || undefined}
 			style:--level={level.toFixed(2)}
 			onclick={press}
 			onkeydown={(event) => {
 				if (event.key !== 'Escape' || phase === 'idle') return;
 				event.stopPropagation();
+				event.preventDefault();
 				cancel();
 			}}
 		>
@@ -176,6 +184,11 @@
 		background: var(--accent);
 		color: var(--on-accent);
 		font-size: 1.9rem;
+	}
+
+	.quiet .round {
+		background: var(--raised);
+		color: var(--text);
 	}
 
 	.round.recording {

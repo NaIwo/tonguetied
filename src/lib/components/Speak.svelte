@@ -9,13 +9,17 @@
 		language: string;
 		/** A voice of ElevenLabs to try out. */
 		as?: { id: string; name: string };
+		/** Its sound, if it is somewhere already. */
+		model?: Spoken | undefined;
 	};
-	let { text, language, as }: Props = $props();
+	let { text, language, as, model }: Props = $props();
 
 	const lines = $derived(
-		linesOf(text, language).map((text): Spoken => ({
-			...{ text, language, ...(as && { as: as.id }) }
-		}))
+		model
+			? [model]
+			: linesOf(text, language).map((text): Spoken => ({
+					...{ text, language, ...(as && { as: as.id }) }
+				}))
 	);
 	const state = $derived(player.lines === lines ? player.state : 'idle');
 	const isOn = $derived(state === 'waiting' || state === 'playing');
