@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Something to read while Claude writes, see server/meanwhile.ts. It stands above what is to come,
-	// and goes when that is there. Whoever has had no time to read it keeps it until they go on.
+	// and goes when that is there. Whoever has had no time to read it keeps it until they go on. One is
+	// enough for a page, and there is nothing to load for it.
 	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
 	import Speak from './Speak.svelte';
@@ -101,7 +102,7 @@
 	.text {
 		flex: 1;
 		min-width: 0;
-		padding: clamp(1.1rem, 4vw, 1.5rem);
+		padding: clamp(1.1rem, 4vw, 1.75rem);
 		padding-inline-end: 0;
 		font-size: 1.15rem;
 		text-wrap: pretty;

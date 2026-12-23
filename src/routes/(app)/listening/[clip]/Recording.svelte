@@ -382,7 +382,7 @@
 	}
 
 	/* The end of a page without exercises. */
-	.clip :global(main > :nth-last-child(2):not(.exercise)) {
+	.clip :global(main > :nth-last-child(2):not(.exercise, aside)) {
 		margin-bottom: 1.5rem;
 	}
 

@@ -1,7 +1,7 @@
 // What people read while they wait for Claude: something true about just their two languages, and about
-// what people do where the one they learn is spoken. Claude
-// writes a few at a time in the background, for each course by itself, and then has to throw out what
-// is not certain, as a wrong one is worse than none. Nobody ever waits for them.
+// what people do where the one they learn is spoken. Claude writes a few at a time in the background, for
+// each course by itself, and then has to throw out what is not certain, as a wrong one is worse than
+// none. Nobody ever waits for them. `Meanwhile.svelte` shows them.
 import { inTurn, recall, remember, type Question } from './answers.ts';
 import { askClaude, ClaudeError, explainFailure } from './claude.ts';
 import { currentJob, hasJustFailed, startJob } from './jobs.ts';
@@ -36,7 +36,7 @@ Write ${AT_ONCE} of them, each on a line of its own and nothing else. In ${E}, o
 
 # What they are about
 
-- Six about what people do: how they greet and address each other, order, eat, pay, shop, visit, phone, wish something, refuse, or talk with their hands, where somebody from a place where one speaks ${N} would do something else or be surprised.
+- Six about what people do: how they greet and address each other, order, eat, pay, shop, visit, phone, wish something, refuse, or talk with their hands, where somebody from a place where one speaks ${N} would do something else or be surprised. At most two of them are about food and drink.
 - Four about words: one that has nearly the same letters or sounds as one in ${N} and means something else, with both words and what ${L} says for the other one; one that both languages have from the same place, where that is a surprise; one in which one still sees what it is made of.
 - Four about sayings and phrases one hears every day: what it says word for word, and what it means.
 - Two about grammar that is useful at level ${learner.level}: one small thing each, that somebody who speaks ${N} would not expect, shown in a phrase and not as a rule.
