@@ -19,6 +19,8 @@ export type Evidence = {
 	how: keyof typeof STRENGTH;
 	right: boolean;
 	helped?: boolean;
+	/** It was called wrong at first, which is taken back. */
+	wasWrong?: boolean;
 };
 
 const ENOUGH = 2;
@@ -95,7 +97,7 @@ const change = (courseId: string, work: (tx: Transaction) => Promise<unknown>) =
  */
 export async function recordEvidence(courseId: string, evidence: Evidence[], now = Date.now()) {
 	await change(courseId, async (tx) => {
-		for (const { unit: id, can, how: did, right, helped } of evidence) {
+		for (const { unit: id, can, how: did, right, helped, wasWrong } of evidence) {
 			const unit = findUnit(id);
 			if (!unit?.can[can]) continue;
 			// Where understanding is the point, there is nothing more to it.
@@ -106,7 +108,10 @@ export async function recordEvidence(courseId: string, evidence: Evidence[], now
 				.where(and(eq(canDos.courseId, courseId), eq(canDos.unit, id)));
 			const before = rows.find((row) => row.can === can);
 			const strength = STRENGTH[how] * (helped ? 0.5 : 1);
-			const score = Math.max(0, (before?.score ?? 0) + (right ? strength : -strength / 2));
+			const had = before?.score ?? 0;
+			// With nothing left, nobody knows how much there was to lose.
+			const lost = wasWrong && had ? strength / 2 : 0;
+			const score = Math.max(0, had + (right ? strength + lost : -strength / 2));
 			const countedAt = before?.occasions ? before.countedAt.getTime() : null;
 			const counts = right && (countedAt === null || Math.abs(now - countedAt) > APART);
 			const after = {

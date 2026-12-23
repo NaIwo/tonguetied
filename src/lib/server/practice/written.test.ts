@@ -49,6 +49,8 @@ describe('gap', () => {
 		['nothing that is right', { right: [] }],
 		['nothing that is wrong', { wrong: ['soy'] }],
 		['the answer as a cue', { cue: 'soy' }],
+		['the answer in the cue', { cue: 'ser: soy, es' }],
+		['no words', { right: ['?'] }],
 		['no reason', { why: '' }],
 		['text that is not text', { right: [{}] }]
 	])('leaves it out: %s', (_, wrong) => {
@@ -67,6 +69,22 @@ it('builds sentences from their own words only', () => {
 		const { tiles } = only(read({ ...build, right: ['a b c'], extra: ['d'] }), 'build');
 		expect(tiles.slice(0, 3)).not.toEqual(['a', 'b', 'c']);
 	}
+});
+
+it('has no tile without a word, and cuts no number', () => {
+	const build = { kind: 'build', meaning: 'x', extra: ['–', '…'] };
+	const { accepted } = only(read({ ...build, right: ['El café – sale a las 8:30, ¿no?'] }), 'build');
+	expect(accepted).toEqual(['El café sale a las 8:30 no']);
+	const french = only(read({ ...build, right: ["L'eau « est » bonne."] }, 'choose', 'fr'), 'build');
+	expect(french.tiles.toSorted()).toEqual(["L'eau", 'bonne', 'est']);
+});
+
+it('has no two replies that are the same', () => {
+	const reply = { kind: 'reply', situation: 'In a bar', lines: [['Ana', '¿Qué tal?']], right: 'Bien.' };
+	const wrong = [['Mal', 'no'], ['¡Mal!', 'no'], ['Son las tres.', 'no']];
+	expect(only(read({ ...reply, wrong }), 'reply').options).toHaveLength(3);
+	expect(read({ ...reply, wrong: wrong.slice(0, 2) })).toBeNull();
+	expect(read({ ...reply, right: '...', wrong })).toBeNull();
 });
 
 it('needs a reason for every reply that is wrong', () => {

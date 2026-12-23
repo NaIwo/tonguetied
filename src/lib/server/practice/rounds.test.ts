@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Checked } from '../../exercises/check.ts';
 import type { Exercise } from '../../exercises/types.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import { currentLearner, listOpenMistakes, type Learner } from '../learner.ts';
@@ -13,6 +14,7 @@ import {
 	findRound,
 	finishRound,
 	giveHint,
+	hasExercise,
 	readRound,
 	recentExercises,
 	repeatRound,
@@ -76,6 +78,29 @@ describe('a round', () => {
 		expect((await readRound(round))[1]).toMatchObject({ helped: true, hint: 's…' });
 	});
 
+	it('keeps what was wrong as it was seen then', async () => {
+		const round = await newRound([gap('soy')]);
+		const checked = await answerExercise(round, 1, 'es');
+		expect((await readRound(round))[0]).toMatchObject({ checked });
+		const kept = { result: 'wrong' as const, reason: '', parts: [] };
+		await db.update(exercises).set({ checked: kept }).where(eq(exercises.roundId, round.id));
+		expect((await readRound(round))[0]).toMatchObject({ checked: kept });
+		// From before it was kept.
+		await db.update(exercises).set({ checked: null }).where(eq(exercises.roundId, round.id));
+		expect((await readRound(round))[0]).toMatchObject({ checked });
+	});
+
+	it('does not mind numbers that nobody can have', async () => {
+		const round = await newRound([gap('soy')]);
+		for (const number of [1.5, NaN, -3, 0, 99_999, Infinity]) {
+			expect(await hasExercise(round, number)).toBe(false);
+			expect(await answerExercise(round, number, 'soy')).toBeNull();
+			expect(await findDisputed(round, number)).toBeNull();
+			await giveHint(round, number);
+		}
+		expect(await hasExercise(round, 1)).toBe(true);
+	});
+
 	it('takes one answer to each, and is over with the last one', async () => {
 		const round = await newRound([gap('soy'), gap('soy')]);
 		const both = await Promise.all([1, 1].map((number) => answerExercise(round, number, 'soy')));
@@ -131,7 +156,20 @@ describe('a round', () => {
 		await answerExercise(again!, 1, 'es');
 		// It comes back there as well.
 		expect(await results(again!)).toEqual(['wrong', null]);
+		expect((await readRound(again!)).map(({ isAgain }) => isAgain)).toEqual([false, true]);
 		expect(await recentExercises(sam.courseId, 10)).toHaveLength(3);
+	});
+
+	it('is not made again and again', async () => {
+		const round = await newRound([gap('soy', { can: 0 })]);
+		await answerExercise(round, 1, 'es');
+		const [first, second] = [await repeatRound(round), await repeatRound(round)];
+		expect(second).toBe(first);
+		const again = (await findRound(sam.courseId, first ?? ''))!;
+		await answerExercise(again, 1, 'soy');
+		// They have seen the answer a moment ago.
+		expect(await progress()).toMatchObject([{ score: 0.5, produced: false }]);
+		expect(await repeatRound(round)).not.toBe(first);
 	});
 
 	it('is named after what it is about', () => {
@@ -161,6 +199,13 @@ describe('what it says about the learner', () => {
 		expect(picked).toMatchObject({ produced: false });
 		expect(picked?.score).toBeCloseTo(0.4);
 		expect(withHelp).toMatchObject({ score: 0.5, produced: false });
+	});
+
+	it('counts today even after something wrong', async () => {
+		const round = await newRound([gap('soy', { can: 0 }), gap('soy', { can: 0 })]);
+		await answerExercise(round, 1, 'es');
+		await answerExercise(round, 2, 'soy');
+		expect(await progress()).toMatchObject([{ occasions: 1, produced: true }]);
 	});
 
 	it('knows which unit it is from', async () => {
@@ -218,6 +263,37 @@ describe('an answer that may be right after all', () => {
 		expect((await progress())[0]).toMatchObject({ produced: true, score: 1 });
 		expect(await isFinished(round)).toBe(true);
 		expect(await findDisputed(round, 1)).toBeNull();
+	});
+
+	it('costs nothing to have been right', async () => {
+		const its = { can: 0 };
+		await answerExercise(await newRound([gap('soy', its)]), 1, 'soy');
+		const round = await newRound([gap('soy', its)]);
+		await answerExercise(round, 1, 'vengo');
+		expect(await progress()).toMatchObject([{ score: 0.5 }]);
+		await settleDispute(round, 1, { isRight: true, why: '' });
+		expect(await progress()).toMatchObject([{ score: 2 }]);
+	});
+
+	it('can be about what was heard', async () => {
+		const about = { target: { name: '' }, why: '' };
+		const fields = [
+			{ label: 'Time', accepted: ['8:30'], line: 0 },
+			{ label: 'Place', accepted: ['la plaza'], line: 1 }
+		];
+		const words = ['Quedamos', 'a', 'las', 'ocho.'];
+		const round = await newRound([
+			{ kind: 'details', ...about, fields },
+			{ kind: 'missing', ...about, line: 0, words, gaps: [0, 3], options: [] }
+		]);
+		await answerExercise(round, 1, '8:30\nel parque');
+		await answerExercise(round, 2, 'Nos vemos\nocho');
+		for (const number of [1, 2]) {
+			expect((await readRound(round))[number - 1]).toMatchObject({ canDispute: true });
+			await settleDispute(round, number, { isRight: true, why: 'Yes.' });
+			const { result, checked } = (await readRound(round))[number - 1] as { result: string; checked: Checked };
+			expect([result, ...checked.parts.map((part) => part.result)]).toEqual(['right', 'right', 'right']);
+		}
 	});
 
 	it('stays wrong otherwise, and is not asked about again', async () => {

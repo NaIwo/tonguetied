@@ -8,10 +8,12 @@ import {
 	answerExercise,
 	findRound,
 	giveHint,
+	hasExercise,
 	readRound,
 	repeatRound,
 	roundJob,
-	titleOf
+	titleOf,
+	type Round
 } from '#lib/server/practice/rounds.ts';
 import { beginRound, judgeAnswer, startRound } from '#lib/server/practice/writer.ts';
 import { answerOf } from '#lib/server/practice/written.ts';
@@ -31,7 +33,12 @@ async function requireRound(locals: App.Locals, id: string) {
 	return { learner, round };
 }
 
-const numberIn = (data: FormData) => Number(field(data, 'number')) || 0;
+async function numberIn(data: FormData, round: Round) {
+	const number = Number(field(data, 'number'));
+	if (!Number.isInteger(number)) error(400, 'Bad Request');
+	if (!(await hasExercise(round, number))) error(404, 'Not Found');
+	return number;
+}
 const WORDS_OFFERED = 6;
 
 export const load: PageServerLoad = async ({ locals, params }) => {
@@ -68,7 +75,7 @@ export const actions: Actions = {
 	answer: async ({ request, locals, params }) => {
 		const { round } = await requireRound(locals, params.round);
 		const data = await readForm(request);
-		const answered = numberIn(data);
+		const answered = await numberIn(data, round);
 		const answer = field(data, 'skip') ? '' : readAnswer(data);
 		if (!field(data, 'skip') && !answer.trim())
 			return fail(400, { answered, error: 'There is no answer yet.' });
@@ -78,13 +85,13 @@ export const actions: Actions = {
 
 	hint: async ({ request, locals, params }) => {
 		const { round } = await requireRound(locals, params.round);
-		await giveHint(round, numberIn(await readForm(request)));
+		await giveHint(round, await numberIn(await readForm(request), round));
 	},
 
 	/** "Mine is right too." */
 	dispute: async ({ request, locals, params }) => {
 		const { learner, round } = await requireRound(locals, params.round);
-		const answered = numberIn(await readForm(request));
+		const answered = await numberIn(await readForm(request), round);
 		if (!claudeLimit.hit(learner.userId))
 			return fail(429, { answered, error: TOO_MANY_REQUESTS });
 		try {

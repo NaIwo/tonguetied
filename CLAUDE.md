@@ -67,7 +67,9 @@ when it starts.
   Change `MODEL` in `server/voice/voice.ts` with anything that changes how lines sound.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
 - `src/lib/exercises/` says what an exercise is and whether an answer is right (`check.ts`, `compare.ts`),
-  without Claude and the same in the browser and on the server. `practice/` has rounds of them:
+  without Claude and the same in the browser and on the server. `spelling.ts` and `numbers.ts` know what
+  says the same in every language; a right answer called wrong is worse than the other way round, so
+  where nobody can tell it is `close`. `checked` keeps what came of an answer. `practice/` has rounds of them:
   `rounds.ts` is the only way to the tables, `writer.ts` has Claude write them, `written.ts` drops what
   does not add up, and `own.ts` makes the first few from words and mistakes, so that nobody has to
   wait. `components/exercises/` shows one exercise, whatever its kind and wherever it is.
