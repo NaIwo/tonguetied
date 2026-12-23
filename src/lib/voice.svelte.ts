@@ -135,7 +135,8 @@ class Player {
 		this.#isStandIn = false;
 		const people = new Set(this.lines.map(({ voice }) => voice ?? 'woman')).size;
 		// Another voice says nothing about the one they want to try out.
-		const hasStandIn = people === 1 && !line.as && this.#own.includes(line.language);
+		const canStandIn = people === 1 && !line.as && line.text !== '';
+		const hasStandIn = canStandIn && this.#own.includes(line.language);
 		// What the server knew when the page was loaded may be old.
 		const isWorthIt = !hasStandIn || (this.#isUp && Date.now() > this.#restUntil);
 		if (!SPOKEN_LANGUAGES.includes(line.language) || !isWorthIt)

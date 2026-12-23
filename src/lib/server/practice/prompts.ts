@@ -35,11 +35,11 @@ The instruction leaves no doubt about what changes: name the new subject or time
 One sentence of 3 to 7 words, with something in it that cannot be translated word for word. "meaning" is what they say ("I'm already full"), never a description of it ("Say that…"). A sentence that can be put in twenty ways is no good: leave out what could stand anywhere, such as a loose "yesterday". ${typed ? '"use" is a word the answer has to have, as it is in every one of "right", if the target would otherwise be easy to avoid.' : `"use" stays empty.${asTiles}`}`;
 		case 'guess':
 			return `"guess": a word to find from clues.
-{"kind": "guess", "target": …, "clues": ["hard", "easier", "easy"], "right": ["the word, with its article if the language has them", "synonyms that fit every clue"], ${typed ? '' : '"wrong": ["three", "other", "words"], '}"why": "the word in ${N}, and what helps to remember it"}
+{"kind": "guess", "target": …, "clues": ["hard", "easier", "easy"], "right": ["the word, with its article if the language has them", "synonyms that fit every clue"], ${typed ? '' : '"wrong": ["three", "other", "words"], '}"why": "what the word means, and what helps to remember it, in ${E}"}
 Each clue is one short ${L} sentence about a thing, an action or a quality, and none has the word or one from its family. A synonym that does not fit into every clue is not right. The first could be a few words, all three together only one.${typed ? '' : ' The wrong ones are words of the same kind and area, which the first clue fits but the others do not.'}`;
 		case 'pair':
 			return `"pair": two words that are easy to mix up, and a sentence for each.
-{"kind": "pair", "target": …, "words": ["one", "other"], "sentences": [["a sentence with ___ for the first word", 0], ["a sentence with ___ for the second", 1]], "why": "what the difference is"}
+{"kind": "pair", "target": …, "words": ["one", "other"], "sentences": [["a sentence with ___ for the first word", 0], ["a sentence with ___ for the second", 1]], "why": "what the difference is, in ${E}"}
 Both words as they stand in the sentences, in the same form. Each sentence makes the other word impossible, not just unusual: put it in and check.`;
 	}
 }
@@ -156,6 +156,16 @@ export function describeExercise(exercise: Exercise): string {
 					`Put one word into each gap: ${exercise.words.join(' / ')}`,
 					...exercise.sentences.map(({ text, word }) => `- ${text} (${exercise.words[word]})`)
 				];
+			case 'missing': {
+				const { words, gaps, also } = exercise;
+				const right = gaps.map((gap, index) => `- ${[words[gap], ...(also?.[index] ?? [])].join(' | ')}`);
+				const line = words.map((word, index) => (gaps.includes(index) ? '___' : word)).join(' ');
+				return [`Fill in what you hear, one line for each gap: ${line}`, ...right];
+			}
+			case 'details': {
+				const fields = exercise.fields.map(({ label, accepted }) => `- ${label}: ${accepted.join(' | ')}`);
+				return ['Note down what you hear, one line for each of these:', ...fields];
+			}
 			default:
 				return ['Write down what you hear.'];
 		}

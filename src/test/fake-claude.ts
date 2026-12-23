@@ -198,7 +198,8 @@ function writeClip() {
 			can: 1
 		}
 	};
-	const asked = (prompt.split('[Exercises]\n')[1] ?? '').split('\n')[0] ?? '';
+	const wanted = (prompt.split('[Exercises]\n')[1] ?? '').split('\n')[0] ?? '';
+	const asked = options.model === 'no-exercises' ? '' : wanted;
 	const parts = [
 		`${JSON.stringify({
 			plot: 'x',

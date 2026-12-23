@@ -18,6 +18,7 @@ import {
 	uuid
 } from 'drizzle-orm/pg-core';
 import { CARD_DESIGNS } from '../card-designs.ts';
+import type { Checked } from '../exercises/check.ts';
 import { ANSWER_MODES, RESULTS, type Exercise, type ExerciseKind } from '../exercises/types.ts';
 import { CLIP_FORMS, type Line } from '../listening.ts';
 import { LEVELS } from '../levels.ts';
@@ -414,6 +415,8 @@ export const exercises = pgTable(
 		content: jsonb().$type<Exercise>().notNull(),
 		answer: text(),
 		result: result(),
+		/** What differed, as it was seen then. Without it for answers from before it was kept. */
+		checked: jsonb().$type<Checked>(),
 		/** Whether they had a hint, which says less about what they can do. */
 		helped: boolean().notNull().default(false),
 		answeredAt: timestamp({ withTimezone: true })

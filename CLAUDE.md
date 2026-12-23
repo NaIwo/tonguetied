@@ -70,14 +70,17 @@ when it starts.
   never goes to the browser, into an address or a log, and one that cannot be read counts as not there.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
 - `src/lib/exercises/` says what an exercise is and whether an answer is right (`check.ts`, `compare.ts`),
-  without Claude and the same in the browser and on the server. `practice/` has rounds of them:
+  without Claude and the same in the browser and on the server. `spelling.ts` and `numbers.ts` know what
+  says the same in every language; a right answer called wrong is worse than the other way round, so
+  where nobody can tell it is `close`. `checked` keeps what came of an answer. `practice/` has rounds of them:
   `rounds.ts` is the only way to the tables, `writer.ts` has Claude write them, `written.ts` drops what
   does not add up, and `own.ts` makes the first few from words and mistakes, so that nobody has to
   wait. `components/exercises/` shows one exercise, whatever its kind and wherever it is.
 - `listening/` has recordings with exercises, played while the rest is still being written. `plan.ts` says
   how long and how many, `script.ts` reads the answer, drops what does not hold together and makes up for
   missing exercises from the script. Keep what is asked for before the first line simple: Claude would
-  think for a minute first.
+  think for a minute first. What is said goes to the browser only once it may be read; until then lines are
+  heard by number.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`

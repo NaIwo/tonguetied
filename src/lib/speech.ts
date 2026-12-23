@@ -9,6 +9,8 @@ export type Spoken = {
 	language: string;
 	/** A woman if left out. */
 	voice?: Voice;
+	/** Where its sound is, if it is not to be known what it says. The text is empty then. */
+	address?: string;
 	/** A voice of ElevenLabs to try out, instead of the one that was chosen. */
 	as?: string;
 	/** For those who pay for it. Just to read, if left out. */
@@ -42,8 +44,10 @@ export function speakable(text: string) {
 }
 
 /** Where the sound of a line is. With other voices, which have another tag, it is somewhere else. */
-export function addressOf({ text, language, voice = 'woman', as, purpose }: Spoken, tag = '') {
-	const query = { text, ...(as && { as }), ...(purpose && { for: purpose }), ...(tag && { v: tag }) };
+export function addressOf(line: Spoken, tag = '') {
+	const { text, language, voice = 'woman', as, address } = line;
+	if (address) return address;
+	const query = { text, ...(as && { as }), ...(tag && { v: tag }) };
 	return `/voice/${language}/${voice}?${new URLSearchParams(query)}`;
 }
 

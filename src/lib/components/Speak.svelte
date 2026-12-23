@@ -14,7 +14,7 @@
 
 	const lines = $derived(
 		linesOf(text, language).map((text): Spoken => ({
-			...{ text, language, ...(as && { as: as.id, purpose: 'trial' }) }
+			...{ text, language, ...(as && { as: as.id }) }
 		}))
 	);
 	const state = $derived(player.lines === lines ? player.state : 'idle');

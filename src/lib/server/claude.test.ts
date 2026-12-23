@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { askClaude, type ClaudeRequest } from './claude.ts';
 
 const ask = (request: Partial<ClaudeRequest> = {}) =>
@@ -47,6 +47,7 @@ it('keeps tools, the project and secrets out of reach', async () => {
 	expect(args[args.indexOf('--tools') + 1]).toBe('');
 	expect(env).toContain('CLAUDE_CODE_DISABLE_ATTACHMENTS');
 	expect(env.filter((name: string) => /^PG|ORIGIN|PASSWORD|SECRET/.test(name))).toEqual([]);
+	vi.unstubAllEnvs();
 	expect(cwd).toMatch(/tonguetied-claude$/);
 });
 

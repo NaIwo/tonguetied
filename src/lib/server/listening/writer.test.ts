@@ -7,7 +7,7 @@ import { answerExercise, readRound } from '../practice/rounds.ts';
 import { users } from '../schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from '../users.ts';
 import { deleteClip, findClip, listClips, openTranscript, roundOf, sameTopic } from './store.ts';
-import { askForClip, clipJob, spokenOf, startClip } from './writer.ts';
+import { askForClip, clipJob, spokenOf, startClip, unseen } from './writer.ts';
 
 let sam: Learner;
 const ANYTHING = { about: '', form: null, unit: null, kind: null };
@@ -33,7 +33,9 @@ beforeEach(async () => {
 	if (!learner) throw new Error('settings are not filled in');
 	sam = learner;
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
 afterAll(closeDb);
 
 describe('a recording', () => {
@@ -65,6 +67,20 @@ describe('a recording', () => {
 		expect(exercises.map((one) => (one.result ? '' : one.asked.kind))).toEqual([
 			...['question', 'dictation', 'dictation', 'dictation']
 		]);
+	});
+
+	it('is over at once when there is nothing to ask about it', async () => {
+		await db.update(users).set({ helperModel: 'no-exercises' });
+		const { round, exercises } = await newClip({ kind: 'question' });
+		expect(exercises).toEqual([]);
+		expect(round?.finishedAt).toBeInstanceOf(Date);
+	});
+
+	it('is not told to the browser unless it has to read it', () => {
+		const line = { speaker: 'Ana', voice: 'woman', text: 'A las 9.', spoken: '', meaning: 'x' } as const;
+		expect(unseen([line], 'es', false)).toEqual([{ ...line, text: '', spoken: 'A las 9.', meaning: '' }]);
+		expect(unseen([line], 'es', true)).toEqual([{ ...line, text: '', spoken: '', meaning: '' }]);
+		expect(unseen([line], 'pl', true)[0]?.spoken).toBe('A las 9.');
 	});
 
 	it('can be tried again when nothing came of it', async () => {

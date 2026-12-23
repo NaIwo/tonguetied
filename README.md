@@ -27,7 +27,7 @@ leaves them out, and browsers read aloud if they can. The voices are
 [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), under the
 [OpenRAIL-M licence](voice/LICENSE-MODEL), which has rules for their use. If others use your server, they have to be bound by these rules as well.
 
-With a key for [ElevenLabs](https://elevenlabs.io), entered under _Settings → Listening_, people get more
+With a key for [ElevenLabs](https://elevenlabs.io), entered under _Settings → Voice_, people get more
 natural voices. Everybody uses and pays for their own. Keys are encrypted in the database; what reads them is
 in the volume `secret`, or `TONGUETIED_SECRET` in `.env`. Without it they have to be entered again.
 

@@ -100,7 +100,7 @@
 			<div>
 				<p>
 					{PROBLEMS[problem]} This computer reads for now.
-					<a href="/settings/listening">Voices</a>
+					<a href="/settings/listening">Change</a>
 				</p>
 				<form method="POST" action="/settings/listening?/told" {@attach fromAction(close)}>
 					<button class="round" aria-label="Close"><Icon name="close" /></button>

@@ -183,8 +183,8 @@ it('asks for the voices it was told about', () => {
 	expect(parameter('v')).toBeNull();
 	player.setUp({ speed: 100, isUp: true, tag: 'abc' });
 	const heard = vi.spyOn(player, 'onheard');
-	player.play([{ ...es('uno'), as: 'Lucia', purpose: 'trial' }]);
-	expect(['v', 'as', 'for'].map(parameter)).toEqual(['abc', 'Lucia', 'trial']);
+	player.play([{ ...es('uno'), as: 'Lucia' }]);
+	expect(['v', 'as'].map(parameter)).toEqual(['abc', 'Lucia']);
 	expect(heard).not.toHaveBeenCalled();
 	FakeAudio.last.begin();
 	expect(heard).toHaveBeenCalledOnce();

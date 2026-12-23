@@ -53,7 +53,7 @@
 </script>
 
 <svelte:head>
-	<title>Listening – Tonguetied</title>
+	<title>Voice – Tonguetied</title>
 </svelte:head>
 
 {#snippet keyForm(label: string)}
@@ -80,7 +80,7 @@
 	</p>
 {/snippet}
 
-<Page title="Listening" back={{ href: '/settings', name: 'Settings' }} narrow>
+<Page title="Voice" back={{ href: '/settings', name: 'Settings' }} narrow>
 	<section class="panel" aria-label="Voices">
 		<Form action="?/save">
 			{#snippet children(pending)}
