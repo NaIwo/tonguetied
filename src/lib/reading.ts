@@ -255,3 +255,14 @@ export class Glossary {
 		);
 	}
 }
+
+/** The link that somebody has pasted, also without what it begins with. Null if it is something else. */
+export function linkIn(pasted: string) {
+	const text = pasted.trim();
+	const link = /^https?:\/\/\S+$/i.test(text)
+		? text
+		: /^(?:[\p{L}\d-]+\.)+\p{L}{2,}(?:[/?#]\S*)?$/u.test(text)
+			? `https://${text}`
+			: null;
+	return link === null ? null : URL.parse(link);
+}

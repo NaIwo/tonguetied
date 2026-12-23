@@ -6,6 +6,7 @@
 	import Page from '#lib/components/Page.svelte';
 	import Save from '#lib/components/Save.svelte';
 	import { shrinkPhoto } from '#lib/photos.ts';
+	import { linkIn } from '#lib/reading.ts';
 	import type { PageProps } from './$types';
 
 	let { form }: PageProps = $props();
@@ -29,37 +30,52 @@
 	});
 	/** For files that were chosen before this script had loaded. */
 	const sendEarly = (input: HTMLInputElement) => untrack(() => void send(input));
+	/** The button says what will happen. */
+	let isLink = $state(false);
+	$effect(() => void (isLink = linkIn(form?.pasted ?? '') !== null));
+	const siteOf = (address: string) => new URL(address).hostname.replace(/^www\./, '');
 </script>
 
 <svelte:head>
-	<title>Your own text – Tonguetied</title>
+	<title>Bring your own text – Tonguetied</title>
 </svelte:head>
 
-<Page title="Your own text" back={{ href: '/reading', name: 'Reading' }} narrow>
-	<section class="panel" aria-label="A link or a text">
+<Page title="Bring your own text" back={{ href: '/reading', name: 'Reading' }} narrow>
+	<section
+		class="panel"
+		aria-label="A text or a link"
+		oninput={({ target }) => (isLink = target instanceof HTMLTextAreaElement && linkIn(target.value) !== null)}
+	>
 		<Form files>
 			{#snippet children(pending)}
-				<Field
-					name="link"
-					label="Link to an article"
-					inputmode="url"
-					autocapitalize="off"
-					autocomplete="off"
-					spellcheck="false"
-					placeholder="https://"
-					required={false}
-					value={form?.given}
-					error={form?.given && form.importError}
-				/>
-				<Field name="text" label="Or paste the text" rows={6} value={form?.pasted} />
-				{#if form?.importError && !form.given && !form.areFiles}
-					<p class="error" role="alert">{form.importError}</p>
+				{#if form?.from}
+					<div role="alert">
+						<p class="error">{form.importError}</p>
+						<p>
+							Open <a href={form.from} target="_blank" rel="noopener noreferrer" data-next>{siteOf(form.from)}</a>, copy
+							the text and paste it here.
+						</p>
+					</div>
+					<input type="hidden" name="from" value={form.from} />
 				{/if}
-				<Save label="Open" busy="Opening…" {pending} />
+				<Field
+					name="text"
+					label={form?.from ? 'The text' : 'Paste a text or a link'}
+					rows={8}
+					value={form?.pasted}
+					error={form && !form.areFiles && !form.from ? form.importError : undefined}
+				/>
+				{#key form?.from}
+					<Save
+						label={isLink ? 'Fetch the text' : 'Open it'}
+						busy={isLink ? 'Fetching…' : 'Opening…'}
+						{pending}
+					/>
+				{/key}
 			{/snippet}
 		</Form>
 	</section>
-	<section class="panel" aria-label="Files">
+	<section class="panel" aria-label="A file">
 		<Form files>
 			{#snippet children(pending)}
 				<FilePicker
@@ -72,11 +88,11 @@
 					bind:input={chosen}
 					early={sendEarly}
 				>
-					A PDF, photos or a text file
+					{pending || preparing ? 'Opening…' : 'A PDF, photos or a text file'}
 				</FilePicker>
-				<p class="muted" role="status">{pending || preparing ? 'Opening…' : ''}</p>
+				<span class="visually-hidden" role="status">{pending || preparing ? 'Opening…' : ''}</span>
 				{#if form?.areFiles}<p class="error" id="file-error" role="alert">{form.importError}</p>{/if}
-				<noscript><button class="button">Open</button></noscript>
+				<noscript><button class="button">Open it</button></noscript>
 			{/snippet}
 		</Form>
 	</section>

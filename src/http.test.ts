@@ -644,21 +644,20 @@ it('imports texts', async () => {
 	const { html } = await browser.get(opened.location ?? '');
 	expect(html).toContain('Una carta');
 	expect(html).not.toContain('<script>alert');
-	// A link is one in either field, and nothing in the network of the server is ever asked.
+	// Nothing in the network of the server is ever asked.
 	let isAsked = false;
 	const inside = createServer(() => (isAsked = true)).listen(0, '127.0.0.1');
 	await once(inside, 'listening');
 	const { port } = inside.address() as AddressInfo;
 	for (const link of [`http://127.0.0.1:${port}/`, `http://localhost:${port}/`, 'http://127.0.0.1/', 'http://[::1]/'])
-		for (const field of ['link', 'text']) {
-			const refused = await browser.post('/reading/own', { [field]: link });
-			expect([refused.status, refused.html]).toEqual([400, expect.stringContaining('It has to be a page on the web')]);
-		}
+		expect(await browser.post('/reading/own', { text: link })).toMatchObject({
+			status: 400,
+			html: expect.stringContaining('This link does not lead to a page on the web')
+		});
 	expect(isAsked).toBe(false);
 	inside.close();
-	expect((await browser.post('/reading/own', { link: 'ciao' })).html).toContain('This is not a link.');
 	// The text of a page that could not be opened, copied by hand.
-	const copy = await browser.post('/reading/own', { link: 'https://www.example.com/gato', text: 'El gato\n\nDuerme.' });
+	const copy = await browser.post('/reading/own', { from: 'https://www.example.com/gato', text: 'El gato\n\nDuerme.' });
 	const { html: byHand } = await browser.get(copy.location ?? '');
 	expect(byHand).toContain('href="https://www.example.com/gato"');
 	expect(byHand).toContain('Make it easier');

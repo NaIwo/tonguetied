@@ -17,7 +17,7 @@ import { startCopying, textJob } from './writer.ts';
 const PHOTO_MAX = 5 * 1024 * 1024;
 const PDF_MAX = 20 * 1024 * 1024;
 
-export type Imported = { id: string } | { problem: string };
+export type Imported = { id: string } | { problem: string; isByHand?: boolean };
 
 const startsWith = (data: Uint8Array, text: string, at = 0) =>
 	Buffer.from(data.subarray(at, at + text.length)).toString('latin1') === text;
@@ -122,25 +122,14 @@ export async function importFiles(
 	return copy(photos);
 }
 
-/** The link that somebody has pasted, also without what it begins with. Null if it is something else. */
-export function linkIn(pasted: string) {
-	const text = pasted.trim();
-	const link = /^https?:\/\/\S+$/i.test(text)
-		? text
-		: /^(?:[\p{L}\d-]+\.)+\p{L}{2,}(?:[/?#]\S*)?$/u.test(text)
-			? `https://${text}`
-			: null;
-	return link === null ? null : URL.parse(link);
-}
-
-const PASTE = 'Copy its text there and paste it below.';
-const UNREAD: Record<LinkFailure, string> = {
-	address: 'This link cannot be opened. It has to be a page on the web that is open to everybody.',
-	refused: `This page does not let the app in. ${PASTE}`,
-	missing: 'There is no page at this link.',
-	unreachable: 'This page does not answer. Try again later.',
-	type: 'There is nothing to read at this link.',
-	size: `This page is too big. ${PASTE}`
+/** `isByHand` says that somebody can open the page themselves, and copy its text. */
+const UNREAD: Record<LinkFailure, { problem: string; isByHand?: boolean }> = {
+	address: { problem: 'This link does not lead to a page on the web that is open to everybody.' },
+	refused: { problem: 'This page would not open for me.', isByHand: true },
+	missing: { problem: 'There is no page at this link.' },
+	unreachable: { problem: 'This page does not answer. Try again later.' },
+	type: { problem: 'There is nothing to read at this link.' },
+	size: { problem: 'This page is too big for me.', isByHand: true }
 };
 /** Shorter than that it is a menu or a note about cookies. */
 const ARTICLE_MIN = 200;
@@ -167,14 +156,14 @@ export async function importLink(
 			const article = await readPageApart(data, charset);
 			if (article?.isVideo) return { problem: 'This is a video, with nothing to read.' };
 			const length = article?.text.length ?? 0;
-			if (article?.isPaid && length < TEASER_MAX) return { problem: `Only the beginning of this article is free. ${PASTE}` };
-			if (!article || length < ARTICLE_MIN) return { problem: `No article was found on this page. ${PASTE}` };
+			if (article?.isPaid && length < TEASER_MAX) return { problem: 'Only the beginning of this article is free.', isByHand: true };
+			if (!article || length < ARTICLE_MIN) return { problem: 'I found no article on this page.', isByHand: true };
 			return importBody(learner, article.text, { name: article.title, isTitle: true });
 		})();
 		if ('id' in imported) await setSources(imported.id, [url.href]);
 		return imported;
 	} catch (error) {
-		if (error instanceof LinkError) return { problem: UNREAD[error.failure] };
+		if (error instanceof LinkError) return UNREAD[error.failure];
 		throw error;
 	} finally {
 		release();

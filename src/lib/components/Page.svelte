@@ -33,7 +33,7 @@
 	);
 </script>
 
-<main class={{ narrow, centered, filled, small }}>
+<main class={{ narrow, centered, filled, small, untitled }}>
 	<div class="top">
 		{#if way}
 			<a class="round" href={way.href} aria-label={way.name}><Icon name="back" /></a>
@@ -74,6 +74,10 @@
 		gap: 0.25rem 0.75rem;
 		min-height: 4.25rem;
 		padding-block: 0.6rem;
+	}
+
+	.untitled .top {
+		margin-bottom: -0.75rem;
 	}
 
 	/* The arrow hangs into the margin, so that titles start where the text does. */

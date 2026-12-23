@@ -18,10 +18,10 @@ import {
 	setModels,
 	setNativeLanguage
 } from '../users.ts';
-import { Glossary, paragraphsOf, type Gloss } from '../../reading.ts';
+import { Glossary, linkIn, paragraphsOf, type Gloss } from '../../reading.ts';
 import { saveKey } from '../voice/natural.ts';
 import { addWords, levelsOf } from '../words/store.ts';
-import { importBody, importFiles, importLink, linkIn } from './import.ts';
+import { importBody, importFiles, importLink } from './import.ts';
 import { findOnPage } from './known.ts';
 import {
 	addNote,
@@ -326,11 +326,11 @@ describe('a link', () => {
 		const paid = '<script type="application/ld+json">{"isAccessibleForFree":false}</script>';
 		const video = '<meta property="og:type" content="video.other">';
 		for (const [page, problem] of [
-			['<div id="root"></div>', 'No article was found'],
+			['<div id="root"></div>', 'found no article'],
 			[ARTICLE + paid, 'Only the beginning'],
 			[ARTICLE + video, 'a video']
 		] as const)
-			expect(await open(page)).toEqual({ problem: expect.stringContaining(problem) });
+			expect(await open(page)).toMatchObject({ problem: expect.stringContaining(problem) });
 		expect(await open('x', 'video/mp4')).toEqual({ problem: expect.stringContaining('nothing to read') });
 		// Without being trusted, it is somewhere in the network of the server.
 		expect(await importLink(sam, link, () => true)).toEqual({ problem: expect.stringContaining('open to everybody') });
