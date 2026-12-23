@@ -3,7 +3,7 @@ import { ABOUT_MAX, LISTENING_KINDS } from '#lib/exercises/types.ts';
 import { LEVELS } from '#lib/levels.ts';
 import { CLIP_FORMS, type ClipKind } from '#lib/listening.ts';
 import { findUnit } from '#lib/path.ts';
-import { currentJob } from '#lib/server/jobs.ts';
+import { currentJob, onlyOnce } from '#lib/server/jobs.ts';
 import type { Learner } from '#lib/server/learner.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
 import { listClips } from '#lib/server/listening/store.ts';
@@ -48,7 +48,10 @@ export const actions: Actions = {
 		if (!claudeLimit.hit(learner.userId))
 			return fail(429, { ...given, error: TOO_MANY_REQUESTS });
 		const unit = about ? null : await unitFor(learner, field(data, 'unit'));
-		const id = await askForClip(learner, { about, form, kind, unit: unit?.id ?? null });
+		const wish = { about, form, kind, unit: unit?.id ?? null };
+		const id = await onlyOnce(`clip ${learner.courseId} ${JSON.stringify(wish)}`, () =>
+			askForClip(learner, wish)
+		);
 		redirect(303, `/listening/${id}`);
 	}
 };

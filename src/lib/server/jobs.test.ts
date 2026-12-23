@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { currentJob, followJob, jobFinished, lastFailure, startJob } from './jobs.ts';
+import { currentJob, followJob, jobFinished, lastFailure, onlyOnce, startJob } from './jobs.ts';
 
 const explain = (error: unknown) => (error as Error).message;
 const events = async (response: Response) =>
@@ -54,4 +54,15 @@ it('survives a reader who leaves', async () => {
 	gate.resolve();
 	await jobFinished('left');
 	expect(lastFailure('left')).toBeNull();
+});
+
+it('makes one thing of two clicks, unless the first one failed', async () => {
+	let made = 0;
+	const make = async () => ++made;
+	expect(await Promise.all([onlyOnce('click', make), onlyOnce('click', make)])).toEqual([1, 1]);
+	expect(await onlyOnce('click', make)).toBe(1);
+	expect(await onlyOnce('other', make)).toBe(2);
+	const fail = () => Promise.reject(new Error('no'));
+	await expect(onlyOnce('fails', fail)).rejects.toThrow('no');
+	expect(await onlyOnce('fails', make)).toBe(3);
 });

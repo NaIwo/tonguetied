@@ -99,6 +99,15 @@ export function looksLike(one: WordKey, other: WordKey) {
 	return isOneEditApart(a, b);
 }
 
+/** Whether the words may come from one root, going by how they begin: "comer" and "comida". */
+export function beginsLike(one: WordKey, other: WordKey) {
+	const [a, b] = [[...plain(one.key)], [...plain(other.key)]];
+	const length = Math.min(a.length, b.length);
+	let same = 0;
+	while (same < length && a[same] === b[same]) same++;
+	return same >= 3 && same / length >= 0.6;
+}
+
 function isOneEditApart(a: string, b: string) {
 	if (Math.abs(a.length - b.length) > 1) return false;
 	let start = 0;

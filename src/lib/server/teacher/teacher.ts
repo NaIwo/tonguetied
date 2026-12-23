@@ -2,9 +2,10 @@
 // Everything here runs as a job; pages show its progress and read the result from the database.
 import { isDeepStrictEqual } from 'node:util';
 import { askClaude, ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
-import { currentJob, hasJustFailed, jobFinished, lastFailure, startJob } from '../jobs.ts';
+import { currentJob, hasJustFailed, jobFinished, lastFailure, onlyOnce, startJob } from '../jobs.ts';
 import {
 	describeLearner,
+	describeRecords,
 	learnerOfCourse,
 	listOpenMistakes,
 	markFixed,
@@ -38,6 +39,8 @@ import { parseReply, type Reply } from './reply.ts';
 import { saidThemselves } from './shown.ts';
 
 const ABANDONED_AFTER = 30 * 60_000;
+/** How many messages from before the last review are read again, to understand the new ones. */
+const CONTEXT = 20;
 
 export const lessonJob = (lessonId: string) => `lesson:${lessonId}`;
 export const openingJob = (courseId: string) => `opening:${courseId}`;
@@ -67,6 +70,14 @@ export async function sendMessage(lessonId: string, text: string) {
 	if (started) await saved.promise;
 	return started;
 }
+
+/** Starts a lesson with a message. */
+export const startLesson = (courseId: string, text: string) =>
+	onlyOnce(`lesson ${courseId} ${text}`, async () => {
+		const { id } = await createLesson(courseId);
+		await sendMessage(id, text);
+		return id;
+	});
 
 /** Lessons to go on with, the latest first, and not those that are being reviewed or soon will be. */
 export async function listOpenLessons(courseId: string) {
@@ -175,6 +186,7 @@ const REVIEW_WITH_UNIT_SCHEMA = object({
 });
 const OPENING_SCHEMA = object({ greeting: text, ideas: listOf(text) });
 
+/** Does nothing when there is nothing new in the lesson. */
 async function review(lessonId: string) {
 	const lesson = await getLesson(lessonId);
 	const conversation = await listMessages(lessonId);
@@ -184,9 +196,11 @@ async function review(lessonId: string) {
 	// What was reviewed before must not count twice: old mistakes would undo later progress.
 	const { reviewedUpTo } = lesson;
 	const start = conversation.findIndex(({ id }) => !reviewedUpTo || id > reviewedUpTo);
-	const parts = [
-		start && `[Reviewed earlier, only for context]\n\n${transcript(conversation.slice(0, start))}`,
-		`[The lesson]\n\n${transcript(conversation.slice(start))}`
+	const news = transcript(conversation.slice(start));
+	const earlier = [
+		'[Reviewed earlier, only for context]',
+		lesson.summary,
+		transcript(conversation.slice(Math.max(0, start - CONTEXT), start))
 	];
 
 	const learner = await learnerOfCourse(lesson.courseId);
@@ -200,9 +214,10 @@ async function review(lessonId: string) {
 		effort: 'low',
 		system: reviewPrompt(learner, Boolean(unit)),
 		prompt: [
-			`[Records so far]\n\n${await describeLearner(learner, openMistakes)}`,
+			`[Records so far]\n\n${await describeRecords(learner, openMistakes, news)}`,
 			unit && `[Can-dos]\n${listCanDos(unit)}`,
-			...parts
+			...(start ? earlier : []),
+			`[The lesson]\n\n${news}`
 		]
 			.filter(Boolean)
 			.join('\n\n'),
@@ -239,7 +254,7 @@ async function review(lessonId: string) {
 			})),
 			(await lastAnswerAt(lessonId))?.getTime()
 		);
-	await saveReview(lessonId, {
+	await saveReview(lesson, {
 		summary: result.summary.slice(0, 1000),
 		next: result.next.slice(0, 300),
 		reviewedUpTo: last.id
@@ -263,14 +278,14 @@ async function prepareOpening(courseId: string) {
 		await saveOpening(courseId, data as Opening);
 }
 
-/** Reviews a lesson and, with what it showed, prepares the next one. */
+/** Reviews a lesson and, if it showed anything, prepares the next one. */
 export const startReview = (lessonId: string, courseId: string) =>
 	startJob(
 		lessonJob(lessonId),
 		'review',
 		async () => {
 			await review(lessonId);
-			startOpening(courseId);
+			if (!(await getOpening(courseId))) startOpening(courseId);
 		},
 		explainFailure
 	);
@@ -281,7 +296,10 @@ async function lessonsToReview(courseId: string) {
 	return abandoned.filter((id) => !lastFailure(lessonJob(id)));
 }
 
-/** Prepares the next lesson, first reviewing lessons that were left without finishing. */
+/**
+ * Prepares the next lesson, first reviewing lessons that were left without finishing. What is ready
+ * is kept unless one of them showed something new.
+ */
 export const startOpening = (courseId: string) =>
 	startJob(
 		openingJob(courseId),
@@ -293,15 +311,19 @@ export const startOpening = (courseId: string) =>
 				startJob(lessonJob(id), 'review', () => review(id), explainFailure);
 				await jobFinished(lessonJob(id));
 			}
-			await prepareOpening(courseId);
+			if (!(await getOpening(courseId))) await prepareOpening(courseId);
 		},
 		explainFailure
 	);
 
-/** Called when the learner comes to talk: prepares an opening if there is a reason to. */
+/**
+ * Called when the learner comes to talk: prepares an opening if there is a reason to. Not while they
+ * are in a lesson, as its review would make another one necessary.
+ */
 export async function ensureOpening({ courseId, userId }: Learner) {
 	const key = openingJob(courseId);
 	if (currentJob(key) || hasJustFailed(key)) return;
+	if ((await listOpenLessons(courseId)).some(({ isAnswered }) => isAnswered)) return;
 	const upToDate = (await getOpening(courseId)) && !(await lessonsToReview(courseId)).length;
 	if (!upToDate && claudeLimit.hit(userId)) startOpening(courseId);
 }

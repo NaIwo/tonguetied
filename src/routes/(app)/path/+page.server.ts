@@ -2,10 +2,9 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { isLevel, nextLevel } from '#lib/levels.ts';
 import { findUnit, toLearner, unitsOf, type Unit } from '#lib/path.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
-import { forgetIdeas, type Learner } from '#lib/server/learner.ts';
+import { changeSettings, type Learner } from '#lib/server/learner.ts';
 import { chooseUnit, getPath, setFollowPath, setUnitState } from '#lib/server/path.ts';
 import { readForm } from '#lib/server/request.ts';
-import { forgetInstructions } from '#lib/server/teacher/lessons.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { setLevel } from '#lib/server/users.ts';
 import { nextIn } from '#lib/server/ways.ts';
@@ -69,11 +68,8 @@ export const actions: Actions = {
 		const { userId, learning, level } = learner;
 		const target = field(await readForm(request), 'level');
 		const next = nextLevel(level);
-		if (next && next === target && !(await getPath(learner)).unit) {
-			await setLevel(userId, learning.code, next);
-			await forgetInstructions(userId);
-			await forgetIdeas(userId);
-		}
+		if (next && next === target && !(await getPath(learner)).unit)
+			await changeSettings(userId, () => setLevel(userId, learning.code, next));
 		redirect(303, '/today');
 	}
 };

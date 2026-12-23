@@ -20,6 +20,7 @@
 				rtl
 			}))
 	);
+	const learning = $derived(data.languages.find(({ code }) => code === settings.learningLanguage));
 	const levels = LEVELS.map((level) => ({ value: level, title: level, note: LEVEL_NAMES[level] }));
 	const chosen = $derived(
 		{
@@ -55,4 +56,13 @@
 			{/snippet}
 		</Form>
 	{/key}
+	{#if choice === 'language' && data.hasCourse && learning}
+		<a class="button quiet" href="/settings/language/delete">Delete {learning.name}</a>
+	{/if}
 </Page>
+
+<style>
+	.button {
+		justify-self: start;
+	}
+</style>

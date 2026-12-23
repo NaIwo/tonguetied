@@ -321,6 +321,29 @@ test('words and questions in a lesson', async ({ page }) => {
 	await expectComfortable(page);
 });
 
+test('deleting a lesson, a language and the account', async ({ page }) => {
+	await setUp(page);
+	await page.getByRole('textbox', { name: 'Your message' }).fill('Hola');
+	await page.getByRole('button', { name: 'Send' }).tap();
+	await expect(page.getByText('there', { exact: false }).first()).toBeVisible();
+	await page.getByLabel('This lesson').tap();
+	await page.getByText('Delete', { exact: true }).tap();
+	await expect(page.getByRole('button', { name: 'Delete for good' })).toBeInViewport({ ratio: 1 });
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Delete for good' }).tap();
+	await expect(page.getByText('No lessons yet')).toBeVisible();
+
+	await page.goto('/settings/language');
+	await page.getByRole('link', { name: 'Delete Spanish' }).tap();
+	await expect(page.getByRole('heading', { name: 'Delete Spanish' })).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Delete for good' }).tap();
+	await expect(page.getByRole('heading', { name: 'I am learning' })).toBeVisible();
+
+	await page.goto('/settings/account');
+	await expectComfortable(page);
+});
+
 test('reading a text', async ({ page }) => {
 	await setUp(page);
 	await page.getByRole('link', { name: 'Reading' }).tap();

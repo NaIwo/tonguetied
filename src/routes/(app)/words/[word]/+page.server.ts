@@ -15,6 +15,7 @@ import {
 	setKnown,
 	setSuspended
 } from '#lib/server/words/store.ts';
+import { ensureCompletion } from '#lib/server/words/writer.ts';
 import { field, textError } from '#lib/validation.ts';
 import {
 	DIRECTIONS,
@@ -31,6 +32,7 @@ export const load: PageServerLoad = async ({ locals, params, cookies }) => {
 	const found = await findWord(learner.courseId, params.word);
 	if (!found) error(404);
 	const { word, cards, history, links } = found;
+	if (word.draft) await ensureCompletion(learner);
 	const clock = clockFor(cookies);
 	const { cardDesign } = await getLimits(learner.userId);
 	return {
