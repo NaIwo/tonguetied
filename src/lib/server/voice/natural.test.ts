@@ -6,6 +6,7 @@ import { startFakeVoice } from '../../../test/fake-voice.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import type { AccountVoice } from '../elevenlabs.ts';
 import { apiKeys, naturalVoices, purchases, sounds, users } from '../schema.ts';
+import { seal } from '../secrets.ts';
 import { castFor, narratorOf } from './cast.ts';
 import { costOf, giveBack, reserve, spentThisMonth } from './costs.ts';
 import {
@@ -350,6 +351,39 @@ describe('the limit', () => {
 		expect(costOf({ model: 'scribe_v3', seconds: 3600 })).toBe(200_000);
 		expect(costOf({ model: 'gone', characters: 10 })).toBe(800);
 		expect(await reserve(await somebody(), tenth)).toBe(false);
+	});
+});
+
+describe('a cast from before the app knew whose language is whose', () => {
+	const strip = async (userId: string) => {
+		const casts = { es: { woman: { id: 'Adam0000000000', name: 'Adam' }, man: { id: 'Pablo0000000000', name: 'Pablo' } } };
+		await db.update(naturalVoices).set({ casts }).where(eq(naturalVoices.userId, userId));
+	};
+
+	it('has the right one read words from the first page on, and is asked about once', async () => {
+		const ola = await somebody(GOOD_KEY);
+		await strip(ola);
+		expect(await getVoice(ola, 'es')).toMatchObject({ narrator: 'man' });
+		expect((await getNatural(ola))?.casts.es).toMatchObject({ woman: { language: 'en' }, man: { language: 'es' } });
+		natural.asked.length = 0;
+		expect(await getVoice(ola, 'es')).toMatchObject({ narrator: 'man' });
+		expect(natural.asked).toEqual([]);
+	});
+
+	it('does not keep a page waiting when nobody answers', async () => {
+		// Kept without having been looked at, so that nothing is remembered about the account.
+		const ola = await somebody();
+		const sealed = seal(GOOD_KEY, { userId: ola, purpose: 'elevenlabs' });
+		await db.insert(apiKeys).values({ userId: ola, provider: 'elevenlabs', sealed, createdAt: new Date() });
+		await db.insert(naturalVoices).values({ userId: ola, quality: 'best' });
+		await strip(ola);
+		let answer = () => {};
+		natural.until = new Promise<void>((resolve) => (answer = resolve));
+		expect(await getVoice(ola, 'es')).toMatchObject({ narrator: 'woman' });
+		// What comes too late for this page is there for the next one.
+		answer();
+		await vi.waitFor(async () => expect((await getNatural(ola))?.casts.es?.man?.language).toBe('es'));
+		expect(await getVoice(ola, 'es')).toMatchObject({ narrator: 'man' });
 	});
 });
 

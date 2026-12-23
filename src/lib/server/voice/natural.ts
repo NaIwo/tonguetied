@@ -1,6 +1,7 @@
 // The voices of ElevenLabs, for people with a key of their own, who alone pay for them. Whatever goes
 // wrong here, this computer reads instead, see voice.ts.
 import { createHash } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Cast, Problem, Purpose, Quality } from '../../natural.ts';
 import type { Spoken } from '../../speech.ts';
@@ -205,23 +206,33 @@ async function findCast(userId: string, natural: Natural, language: string) {
 	return cast;
 }
 
-/** Casts from before the app knew whose language is whose. Nobody waits for it. */
-export function learnLanguages(userId: string, natural: Natural, language: string) {
+/** How long a page waits for that, once. Until it is known, words may be read with an accent. */
+const PAGE_WAITS = 2 * SECOND;
+
+/** The cast, also when it is from before the app knew whose language is whose. */
+export async function learnLanguages(userId: string, natural: Natural, language: string): Promise<Cast> {
 	const cast = natural.casts[language] ?? {};
-	if (Object.values(cast).every((one) => one.language !== undefined) || resting.get(userId)) return;
-	void getAccount(userId, natural)
+	if (Object.values(cast).every((one) => one.language !== undefined) || resting.get(userId)) return cast;
+	const learnt = getAccount(userId, natural)
 		.then(async (account) => {
-			if (!account) return;
-			const known = Object.entries(cast).map(([role, one]) => {
-				const found = account.voices.find(({ id }) => id === one.id);
-				return [role, { ...one, language: found?.language.split('-')[0] ?? '' }];
-			});
+			if (!account) return cast;
+			const known: Cast = Object.fromEntries(
+				Object.entries(cast).map(([role, one]) => {
+					const found = account.voices.find(({ id }) => id === one.id);
+					return [role, { ...one, language: found?.language.split('-')[0] ?? '' }];
+				})
+			);
 			await db
 				.update(naturalVoices)
-				.set({ casts: withCast(language, Object.fromEntries(known)) })
+				.set({ casts: withCast(language, known) })
 				.where(eq(naturalVoices.userId, userId));
+			return known;
 		})
-		.catch(log);
+		.catch((error) => {
+			log(error);
+			return cast;
+		});
+	return Promise.race([learnt, wait(PAGE_WAITS, cast, { ref: false })]);
 }
 
 export type Offer = {

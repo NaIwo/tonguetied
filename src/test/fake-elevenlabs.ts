@@ -45,7 +45,7 @@ export async function startFakeElevenLabs(port = 0) {
 		heard: [] as Record<string, string>[],
 		/** What is understood of every recording. */
 		transcript: 'Yo sabo',
-		/** Nothing is read aloud or written down before this is over. */
+		/** Nothing is read aloud, written down or told about voices before this is over. */
 		until: Promise.resolve() as Promise<unknown>,
 		most: 0,
 		url: '',
@@ -70,6 +70,7 @@ export async function startFakeElevenLabs(port = 0) {
 		if (!key.startsWith('sk_test_') || trouble?.[0] === 'unknown') return refuse([401, 'invalid_api_key']);
 
 		if (pathname === '/v2/voices') {
+			await fake.until;
 			if (key.includes('no_voices')) return refuse([401, 'missing_permissions']);
 			return [200, { voices: key.includes('empty') ? [] : fake.voices, has_more: false }];
 		}

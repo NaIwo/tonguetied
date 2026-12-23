@@ -98,13 +98,12 @@ export async function prepareSounds(userId: string, lines: Spoken[]) {
 export async function getVoice(userId: string, language = '') {
 	const natural = await getNatural(userId);
 	const isNatural = Boolean(natural && modelOf(natural));
-	const cast = natural?.casts[language];
-	if (natural && isNatural && cast) learnLanguages(userId, natural, language);
+	const cast = natural && isNatural && natural.casts[language] && (await learnLanguages(userId, natural, language));
 	const isUp = isLocalUp();
 	return {
 		isUp: isUp || isNatural,
 		isNatural,
-		narrator: isNatural && cast ? narratorOf(cast, language) : ('woman' as const),
+		narrator: cast ? narratorOf(cast, language) : ('woman' as const),
 		/** Whether lessons can be spoken. If not, pages do not mention it. */
 		canTalk: canHear(natural),
 		tag: natural && isNatural ? tagOf(natural, userId) : TAG,
