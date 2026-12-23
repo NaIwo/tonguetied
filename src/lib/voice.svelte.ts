@@ -105,7 +105,8 @@ class Player {
 			addEventListener(type, touch, { passive: true, capture: true, signal: stop.signal });
 		return () => stop.abort();
 	}
-	get #isLeftAlone() {
+	/** So long that nobody may be there any more. */
+	get isLeftAlone() {
 		return this.#isPaid && Date.now() - this.#touchedAt > ALONE;
 	}
 
@@ -218,7 +219,7 @@ class Player {
 		const audio = (this.#audio ??= new Audio());
 		// Whoever stops early has not paid for a line that they never hear.
 		const prepare = () => {
-			if (this.state !== 'playing' || this.#isLeftAlone) return;
+			if (this.state !== 'playing' || this.isLeftAlone) return;
 			const left = ((audio.duration - audio.currentTime) * 1000) / audio.playbackRate;
 			if (turn === this.#turn && !(this.#isPaid && left > AHEAD)) this.#prepare(index + 1);
 		};
@@ -272,7 +273,7 @@ class Player {
 	#goOn(turn: number) {
 		if (turn !== this.#turn) return;
 		if (this.index + 1 >= this.lines.length) return this.#end();
-		if (this.#isLeftAlone) {
+		if (this.isLeftAlone) {
 			this.state = 'paused';
 			return;
 		}

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { RATE, writeWav } from '../src/lib/wav.ts';
 
 /** What makes a page awkward on a phone, whatever is on it. */
 async function expectComfortable(page: Page) {
@@ -1425,6 +1426,27 @@ test('exercises to say aloud', async ({ page }) => {
 	await expectComfortable(page);
 });
 
+test('a sound goes on when the page gets its data again', async ({ page }) => {
+	await setUpToSpeak(page);
+	await page.goto('/settings/listening');
+	await page.getByLabel('Key', { exact: true }).first().fill('sk_test_0123456789abcdef');
+	await page.getByRole('button', { name: 'Connect' }).first().tap();
+	await expect(page.getByText('Connected', { exact: true }).first()).toBeVisible();
+	const long = Buffer.from(writeWav(new Float32Array(5 * RATE).map((_, at) => Math.sin(at / 6) / 4)));
+	await page.route('**/voice/es/**', (route) => route.fulfill({ body: long, contentType: 'audio/wav' }));
+	await page.goto('/practice');
+	await page.locator('button[value=aloud]').tap();
+	await expect(page.getByText(/^1 of/)).toBeVisible();
+	// As it does with voices of ElevenLabs, soon after one has begun.
+	const news = page.waitForResponse(/__data\.json/);
+	await page.getByRole('button', { name: /^Listen/ }).first().tap();
+	const stop = page.getByRole('button', { name: 'Stop', exact: true });
+	await expect(stop).toBeVisible();
+	await news;
+	await page.waitForTimeout(500);
+	await expect(stop).toBeVisible();
+});
+
 test('a round of exercises', async ({ page }) => {
 	// Every answer is looked at for a moment.
 	test.slow();
@@ -1824,6 +1846,17 @@ test('talking', async ({ page }) => {
 	await page.evaluate(() => localStorage.setItem('hushed', 'yes'));
 	expect((await said).status()).toBe(200);
 	await expect(done).toBeHidden();
+	await expect(page.getByText('Sending…')).toBeHidden();
+	// And again, as often as they like.
+	await expect(done).toBeVisible();
+	// It needs a moment to know how quiet the room is.
+	await expect(page.getByText(/^0:0[1-9]$/)).toBeVisible();
+	await page.evaluate(() => localStorage.removeItem('hushed'));
+	await expect(page.getByText(/^0:0[3-9]$/)).toBeVisible();
+	const next = page.waitForResponse('**/say');
+	await page.evaluate(() => localStorage.setItem('hushed', 'yes'));
+	expect((await next).status()).toBe(200);
+	await expect(done).toBeHidden();
 	await expect(done).toBeVisible();
 	// Nobody says anything.
 	await expect(mic).toBeVisible({ timeout: 25_000 });
@@ -1831,7 +1864,7 @@ test('talking', async ({ page }) => {
 
 	// The end has what went wrong, and leads on to another talk.
 	await page.getByRole('button', { name: 'Write', exact: true }).tap();
-	await expect(teacher).toHaveCount(4);
+	await expect(teacher).toHaveCount(5);
 	await expect(field).toBeVisible();
 	await page.getByRole('button', { name: 'Finish' }).tap();
 	await expect(page.getByRole('heading', { name: 'To remember' })).toBeVisible();

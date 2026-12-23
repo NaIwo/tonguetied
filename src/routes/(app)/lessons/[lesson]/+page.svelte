@@ -53,8 +53,8 @@
 
 	const lang = $derived(data.learning.code);
 	/** The answer to something they have just said, until the page knows of it, too. */
-	let begun = $state.raw<PageProps['data']['job']>(null);
-	const job = $derived(data.job ?? begun);
+	let begun = $state.raw<{ job: PageProps['data']['job']; after: string | undefined } | null>(null);
+	const job = $derived(data.job ?? begun?.job ?? null);
 	const replying = $derived(job?.kind === 'reply');
 
 	/** The latest message gets its corrections while the reply is still being written. */
@@ -72,6 +72,10 @@
 	});
 
 	const last = $derived(data.messages.findLast(({ author }) => author === 'teacher'));
+	// Not before the page has the answer, or it would go back to the one before and read this one again.
+	$effect(() => {
+		if (begun && (data.job || data.failure || data.waitsForReply || last?.id !== begun.after)) begun = null;
+	});
 	/** What the teacher says now. Nothing while they have to wait for it. */
 	const written = $derived(
 		replying ? (live?.text ?? '') : data.messages.at(-1)?.author === 'teacher' ? (last?.text ?? '') : ''
@@ -85,6 +89,7 @@
 	/** Same page for the next lesson. */
 	const lesson = $derived(data.lessonId);
 	const unsent = $derived(talk.unsentIn(lesson));
+	const isUnanswered = $derived(!job && Boolean(data.failure || data.waitsForReply));
 
 	/** What the teacher says, as it is read out to those who talk. */
 	let answer = $state.raw<Tape | null>(null);
@@ -155,9 +160,8 @@
 		if (!('job' in outcome)) return outcome.isFinal ? outcome.problem : '';
 		if (one.lesson !== data.lessonId) return '';
 		// The answer is followed at once, without waiting for the rest of the page.
-		begun = outcome.job;
+		begun = { job: outcome.job, after: last?.id };
 		await invalidateAll();
-		begun = null;
 		return '';
 	}
 
@@ -245,11 +249,11 @@
 
 {#snippet failure()}
 	{#if isTalking && form?.error}<p class="error" role="alert">{form.error}</p>{/if}
-	{#if !job && (data.failure || data.waitsForReply)}
+	{#if isUnanswered}
 		<Failure reason={data.failure ?? 'The teacher has not answered yet.'}>
 			{#if data.waitsForReply}
 				<Form action="?/retry{isTalking ? '&aloud' : ''}">
-					{#snippet children()}<button class={['button', { quiet: isTalking }]}>Try again</button>{/snippet}
+					{#snippet children()}<button class="button">Try again</button>{/snippet}
 				</Form>
 			{/if}
 		</Failure>
@@ -263,6 +267,7 @@
 {#snippet controls()}
 	<TalkDock
 		bind:this={dock}
+		quiet={isUnanswered && data.waitsForReply}
 		{lesson}
 		{answer}
 		usual={data.voice.speed}

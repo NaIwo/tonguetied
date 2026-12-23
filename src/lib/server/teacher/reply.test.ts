@@ -29,6 +29,7 @@ it('shows an answer without the tag once it is finished', () => {
 	expect(parseReply('<title>A</title>\nHola').text).toBe('');
 	expect(parseReply('<title>A</title>\nHola', true)).toMatchObject({ title: 'A', text: 'Hola' });
 	expect(parseReply('Hola', true).text).toBe('Hola');
+	expect(parseReply('Hola\n<title>A</title>\n<mistakes>[]</mistakes>', true)).toMatchObject({ title: 'A', text: 'Hola' });
 });
 
 it('knows how it begins, and never shows that', () => {

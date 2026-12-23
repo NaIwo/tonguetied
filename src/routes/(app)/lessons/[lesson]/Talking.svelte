@@ -46,7 +46,8 @@
 			<Bubble author="teacher" typing />
 		{/if}
 	</div>
-	<div class="said">{@render said()}</div>
+	<!-- What the teacher says is heard. What was wrong is only written here. -->
+	<div class="said" aria-live="polite">{@render said()}</div>
 </div>
 
 <style>
@@ -79,6 +80,17 @@
 		font: 500 clamp(1.5rem, 6.6vw, 2.1rem) / 1.28 var(--display);
 		letter-spacing: -0.012em;
 		text-wrap: pretty;
+	}
+
+	/* There what was wrong has to be seen, too. */
+	@media (max-height: 40rem) and (max-width: 40rem) {
+		.talking {
+			gap: 1.1rem;
+		}
+
+		.text :global(.markdown > p) {
+			font-size: 1.2rem;
+		}
 	}
 
 	.text :global(.markdown > p strong) {
