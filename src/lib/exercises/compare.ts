@@ -304,7 +304,8 @@ export function compare(given: string, accepted: string[], rules: Rules, asked: 
 	const isClose =
 		path.every(({ fit }) => fit !== 'wrong') &&
 		typos <= Math.max(1, Math.floor(path.length * SLIPS_PER_WORD));
-	if (!isClose && isFarOff(path)) return wrong;
+	const isNothingRight = path.every(({ fit }) => fit === 'wrong');
+	if (!isClose && (isNothingRight || isFarOff(path))) return wrong;
 	return {
 		result: isClose ? 'close' : 'wrong',
 		yours: segmentsOf(nearest.yours, nearest.right, path),

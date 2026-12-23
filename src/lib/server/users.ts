@@ -81,6 +81,28 @@ export type WordSettings = Pick<
 export const setWordSettings = (id: string, settings: WordSettings) =>
 	db.update(users).set(settings).where(eq(users.id, id));
 
+export type PracticeSettings = Pick<
+	typeof users.$inferSelect,
+	'answerMode' | 'strictAccents' | 'roundLength' | 'unwantedKinds'
+>;
+
+export async function getPracticeSettings(id: string): Promise<PracticeSettings> {
+	const [settings] = await db
+		.select({
+			answerMode: users.answerMode,
+			strictAccents: users.strictAccents,
+			roundLength: users.roundLength,
+			unwantedKinds: users.unwantedKinds
+		})
+		.from(users)
+		.where(eq(users.id, id));
+	if (!settings) throw new Error('This user does not exist');
+	return settings;
+}
+
+export const setPracticeSettings = (id: string, settings: Partial<PracticeSettings>) =>
+	db.update(users).set(settings).where(eq(users.id, id));
+
 export const setCardDesign = (id: string, cardDesign: CardDesign) =>
 	db.update(users).set({ cardDesign }).where(eq(users.id, id));
 

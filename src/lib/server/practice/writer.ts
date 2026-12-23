@@ -1,0 +1,248 @@
+// Has Claude write rounds of exercises for one learner, and judge an answer that is in doubt. A round
+// is one question to Claude. Its exercises are saved one by one, so that the first can be done while
+// the rest is still being written.
+import { isSame } from '../../exercises/compare.ts';
+import {
+	PRACTICE_KINDS,
+	type AnswerMode,
+	type Exercise,
+	type ExerciseKind
+} from '../../exercises/types.ts';
+import { isTyped } from '../../exercises/check.ts';
+import { shuffled } from '../../exercises/ask.ts';
+import { LEVELS, type Level } from '../../levels.ts';
+import { findUnit } from '../../path.ts';
+import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
+import { startJob } from '../jobs.ts';
+import { learnerOfCourse, listOpenMistakes, listSkills, type Learner } from '../learner.ts';
+import { describeUnit, getPath } from '../path.ts';
+import { getPracticeSettings } from '../users.ts';
+import { wordsInProgress } from '../words/reviews.ts';
+import {
+	describeExercise,
+	roundPrompt,
+	roundRequest,
+	verdictPrompt,
+	type PracticeKind,
+	type RoundRequest
+} from './prompts.ts';
+import {
+	addExercises,
+	createRound,
+	findDisputed,
+	finishRound,
+	recentExercises,
+	roundJob,
+	settleDispute,
+	YOUR_MISTAKES,
+	type Round
+} from './rounds.ts';
+import { answerOf, readExercise, readObjects, type Numbers } from './written.ts';
+
+/** What the job tells the page: how many exercises there are to do, and how many there will be. */
+export type RoundSoFar = { written: number; of: number };
+
+const KINDS_AT_ONCE = 4;
+/** What can be about a mistake somebody has made. */
+const FOR_MISTAKES = new Set<PracticeKind>(['gap', 'build', 'fix', 'change', 'say']);
+
+/** The kinds that make sense at this level. */
+export const kindsFor = (level: Level, unwanted: readonly ExerciseKind[] = []) =>
+	PRACTICE_KINDS.filter(
+		({ kind, from }) => LEVELS.indexOf(from) <= LEVELS.indexOf(level) && !unwanted.includes(kind)
+	);
+
+type Plan = {
+	level: Level;
+	mode: AnswerMode;
+	kind: ExerciseKind | null;
+	unwanted: readonly ExerciseKind[];
+	length: number;
+	onlyMistakes: boolean;
+};
+
+/**
+ * Which kinds a round has, and in which order: a few different ones in turns, and in every turn those
+ * first in which there is less to do.
+ */
+export function planKinds({ level, mode, kind, unwanted, length, onlyMistakes }: Plan): PracticeKind[] {
+	const all = kindsFor(level, unwanted).map(({ kind }) => kind);
+	const fitting = onlyMistakes ? all.filter((one) => FOR_MISTAKES.has(one)) : all;
+	const open: PracticeKind[] = fitting.length ? fitting : ['gap'];
+	const only = PRACTICE_KINDS.find((one) => one.kind === kind)?.kind;
+	if (only) return Array<PracticeKind>(length).fill(only);
+
+	const chosen: PracticeKind[] = open.includes('gap') ? ['gap'] : [];
+	const add = (kinds: PracticeKind[], count: number) =>
+		chosen.push(
+			...shuffled(kinds.filter((one) => open.includes(one) && !chosen.includes(one))).slice(0, count)
+		);
+	// To pick from tiles is the same thing, whatever sentence it is about.
+	if (mode === 'type') add(open.filter((one) => isTyped({ kind: one }, mode)), 2);
+	else add(['build', 'change', 'say'], 1);
+	const others: PracticeKind[] = ['build', 'reply', 'fix', 'guess', 'pair'];
+	add(mode === 'type' ? others : others.slice(1), KINDS_AT_ONCE - chosen.length);
+	if (!chosen.length) chosen.push(...open);
+
+	const ORDER: PracticeKind[] = ['reply', 'pair', 'gap', 'guess', 'fix', 'build', 'change', 'say'];
+	const turn = ORDER.filter((one) => chosen.includes(one));
+	return Array.from({ length }, (_, index) => turn[index % turn.length] ?? 'gap');
+}
+
+const WORDS_GIVEN = 12;
+const MISTAKES_GIVEN = 2;
+const INTERESTS_GIVEN = 3;
+const HAD_GIVEN = 10;
+const WEAK_GIVEN = 5;
+const LINE_MAX = 80;
+
+/** Collects what this round needs to know about the learner, and no more. */
+async function prepare(learner: Learner, round: Round) {
+	const { courseId, level, learning, userId } = learner;
+	const settings = await getPracticeSettings(userId);
+	const onlyMistakes = round.about === YOUR_MISTAKES;
+	const unit = findUnit(round.unit);
+	const kinds = planKinds({
+		level,
+		mode: round.mode,
+		kind: round.kind,
+		unwanted: settings.unwantedKinds,
+		length: settings.roundLength,
+		onlyMistakes
+	});
+	const [path, mistakes, words, skills, had] = await Promise.all([
+		unit && getPath(learner),
+		listOpenMistakes(courseId),
+		wordsInProgress(courseId, WORDS_GIVEN),
+		unit || round.about ? [] : listSkills(courseId),
+		recentExercises(courseId, HAD_GIVEN)
+	]);
+	// The latest ones would always be the same. All of them get their turn.
+	const chosen = shuffled(mistakes).slice(0, onlyMistakes ? kinds.length : MISTAKES_GIVEN);
+	const due = path?.due;
+	const cans: Numbers['cans'] = unit ? unit.can.map((_, can) => ({ can })) : [];
+	if (due) cans.push({ can: due.can, unit: due.unit.id });
+	const earlier = due && `${cans.length}. ${due.unit.can[due.can]} (from before; one exercise)`;
+	const request: RoundRequest = {
+		kinds,
+		unit: unit
+			? [describeUnit(unit, learning.code, path?.progress.get(unit.id)), earlier].filter(Boolean).join('\n')
+			: undefined,
+		about: onlyMistakes ? undefined : round.about,
+		mistakes: round.about && !onlyMistakes ? [] : chosen,
+		onlyMistakes,
+		weak: skills
+			.filter(({ mastery }) => mastery === 'weak')
+			.slice(0, WEAK_GIVEN)
+			.map(({ name, note }) => `${name}: ${note}`.slice(0, 2 * LINE_MAX)),
+		words: words.map(({ term }) => term),
+		interests: shuffled(learner.interests.split('\n').filter((line) => line.trim()))
+			.slice(0, INTERESTS_GIVEN)
+			.map((line) => line.slice(0, LINE_MAX)),
+		had: had.map(answerOf).filter(Boolean)
+	};
+	const numbers: Numbers = { cans, mistakes: request.mistakes.length ? chosen.map(({ ids }) => ids) : [] };
+	return { request, numbers };
+}
+
+/** Writes the exercises of a round. The question to Claude has been counted by the caller. */
+export const startRound = (round: Round) =>
+	startJob<RoundSoFar>(
+		roundJob(round.id),
+		'round',
+		async (report) => {
+			const learner = await learnerOfCourse(round.courseId);
+			const { request, numbers } = await prepare(learner, round);
+			const { kinds } = request;
+			report({ written: 0, of: kinds.length });
+
+			const good: Exercise[] = [];
+			let read = 0;
+			let dropped = 0;
+			let saved = Promise.resolve();
+			const take = (written: string) => {
+				const objects = readObjects(written);
+				for (const object of objects.slice(read)) {
+					const exercise = readExercise(object, round.mode, learner.learning.code, numbers);
+					const isNew =
+						exercise &&
+						kinds.includes(exercise.kind as PracticeKind) &&
+						!good.some((one) => isSame(answerOf(one), answerOf(exercise), learner.learning.code));
+					if (!isNew || good.length >= kinds.length) {
+						dropped++;
+						continue;
+					}
+					good.push(exercise);
+					const count = good.length;
+					saved = saved
+						.then(() => addExercises(round.id, [exercise]))
+						.then(() => report({ written: count, of: kinds.length }));
+					// It is waited for below. Until then nobody would handle it.
+					saved.catch(() => {});
+				}
+				read = objects.length;
+			};
+			try {
+				const { text } = await askClaude({
+					user: learner.userId,
+					task: 'practice',
+					model: learner.helperModel,
+					effort: 'low',
+					once: true,
+					system: roundPrompt(learner, kinds, round.mode),
+					prompt: roundRequest(request),
+					onText: take
+				});
+				take(text);
+				await saved;
+				if (!good.length) throw new ClaudeError('failed', `No exercises in: ${text.slice(0, 200)}`);
+			} finally {
+				if (dropped) console.warn(`Practice: ${dropped} of ${read} exercises could not be used`);
+				await saved;
+				if (good.length) await finishRound(round.id);
+			}
+		},
+		explainFailure
+	);
+
+/** Starts a round and has it written. */
+export async function newRound(
+	learner: Learner,
+	{ about, kind, mode }: { about: string; kind: ExerciseKind | null; mode: AnswerMode }
+) {
+	const { courseId, followPath } = learner;
+	// What they ask for themselves says nothing about the unit they are on.
+	const path = followPath && !about ? await getPath(learner) : null;
+	const round = { about, kind, mode, unit: path?.unit?.id ?? null };
+	return createRound(courseId, round);
+}
+
+const VERDICT_SCHEMA = {
+	type: 'object',
+	properties: { why: { type: 'string' }, isRight: { type: 'boolean' } },
+	required: ['why', 'isRight'],
+	additionalProperties: false
+};
+const WHY_MAX = 300;
+
+/** Looks again at an answer that was wrong. Returns null if there is nothing to look at. */
+export async function judgeAnswer(learner: Learner, round: Round, number: number) {
+	const disputed = await findDisputed(round, number);
+	if (!disputed) return null;
+	const { exercise, answer } = disputed;
+	const { data } = await askClaude({
+		user: learner.userId,
+		task: 'verdict',
+		model: learner.helperModel,
+		effort: 'low',
+		system: verdictPrompt(learner),
+		prompt: `[The exercise]\n${describeExercise(exercise)}\n\n[The learner's answer]\n${
+			exercise.kind === 'fix' ? answer.split('\n')[1] : answer
+		}`,
+		schema: VERDICT_SCHEMA
+	});
+	const { why, isRight } = data as { why: string; isRight: boolean };
+	const verdict = { isRight, why: why.trim().slice(0, WHY_MAX).toWellFormed() };
+	await settleDispute(round, number, verdict);
+	return verdict;
+}

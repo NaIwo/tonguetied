@@ -7,6 +7,7 @@
 	import { PRACTICE_KINDS, type AnswerMode, type ExerciseKind } from '#lib/exercises/types.ts';
 	import type { Shown } from '#lib/server/practice/rounds.ts';
 	import Form from '../Form.svelte';
+	import Markdown from '../Markdown.svelte';
 	import Build from './Build.svelte';
 	import Change from './Change.svelte';
 	import Fix from './Fix.svelte';
@@ -21,7 +22,7 @@
 		exercise: Shown;
 		mode: AnswerMode;
 		languages: Languages;
-		/** Why the answer was not taken. */
+		/** Why it was not taken, or why nobody could look at it again. */
 		error?: string;
 		/** Where it goes on. */
 		next: { href: string; name: string; onclick?: (event: MouseEvent) => void };
@@ -50,6 +51,12 @@
 	const isWriting = (target: EventTarget | null) =>
 		target instanceof HTMLInputElement && target.type === 'text';
 
+	let outcome = $state<HTMLElement>();
+	/** On a small screen what came of it may be below the button. */
+	$effect(() => {
+		if (done?.checked) outcome?.scrollIntoView({ block: 'nearest' });
+	});
+
 	/** The numbers pick, Enter does what the button at the bottom does. */
 	function onkeydown(event: KeyboardEvent) {
 		const { key, target } = event;
@@ -57,7 +64,9 @@
 		if (key === 'Enter') {
 			// Enter also confirms a word in Japanese and similar keyboards.
 			if (event.isComposing || event.keyCode === 229) return;
-			if (target instanceof Element && target.closest('a, button, summary, textarea')) return;
+			// Not on what somebody has gone to with the keyboard, to press it.
+			const own = target instanceof Element && target.closest('a, button, summary, textarea');
+			if (own && own.matches(':focus-visible')) return;
 			event.preventDefault();
 			box?.querySelector<HTMLElement>('[data-main]')?.click();
 		} else if (/^[1-9]$/.test(key) && !isWriting(target) && !done) {
@@ -67,7 +76,7 @@
 			const option = list?.querySelectorAll<HTMLElement>('[data-key]')[Number(key) - 1];
 			if (!option) return;
 			event.preventDefault();
-			option.focus({ preventScroll: true });
+			if (option instanceof HTMLInputElement) option.focus({ preventScroll: true });
 			option.click();
 		}
 	}
@@ -114,14 +123,16 @@
 		</Form>
 	{/key}
 
-	<div class="outcome" role="status">
+	<div class="outcome" role="status" bind:this={outcome}>
 		{#if done}
 			{const { checked, exercise: content, result } = $derived(done)}
 			<p class={['verdict', result]}>{result === 'wrong' ? 'Not quite' : 'Right'}</p>
-			{#if checked.reason}
-				<p lang={languages.explained} dir="auto">{checked.reason}</p>
-			{/if}
-			<p lang={languages.explained} dir="auto">{content.verdict ?? content.why}</p>
+			{#each [checked.reason, content.verdict ?? content.why].filter(Boolean) as reason, index (index)}
+				<div lang={languages.explained} dir="auto">
+					<Markdown text={reason} boldLang={languages.learning} />
+				</div>
+			{/each}
+			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		{/if}
 	</div>
 	{#if done}
@@ -144,8 +155,7 @@
 	.exercise {
 		display: flex;
 		flex-direction: column;
-		gap: 1rem;
-		min-height: calc(100svh - 11rem - var(--tabs));
+		min-height: calc(100svh - 8.75rem - var(--tabs));
 	}
 
 	.exercise > :global(form:first-of-type) {
@@ -158,6 +168,7 @@
 	}
 
 	h2 {
+		margin-bottom: 1rem;
 		color: var(--muted);
 		font: 600 1rem / 1.4 var(--body);
 		letter-spacing: 0;
@@ -185,8 +196,10 @@
 	}
 
 	.outcome:not(:empty) {
+		scroll-margin-bottom: 8rem;
 		display: grid;
 		gap: 0.35rem;
+		margin-block: 1.25rem 1rem;
 		padding-top: 1rem;
 		border-top: 1px solid var(--separator);
 		overflow-wrap: anywhere;
@@ -222,6 +235,12 @@
 
 	.link {
 		color: var(--muted);
+	}
+
+	@media (min-width: 64rem) {
+		.exercise {
+			min-height: calc(100svh - 10rem);
+		}
 	}
 
 	.link:hover {

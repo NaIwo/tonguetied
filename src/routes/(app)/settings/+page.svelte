@@ -3,6 +3,7 @@
 	import { CHOICE_NAMES } from '#lib/choices.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import { MODE_NAMES } from '#lib/exercises/types.ts';
 	import { LEVEL_NAMES } from '#lib/levels.ts';
 	import { TEACHER_STYLE_NAMES } from '#lib/teacher-styles.ts';
 	import type { PageProps } from './$types';
@@ -19,6 +20,7 @@
 		],
 		[
 			['teacher', 'Teacher', TEACHER_STYLE_NAMES[settings.teacherStyle].title],
+			['practice', 'Practice', MODE_NAMES.find(([mode]) => mode === data.answerMode)?.[1]],
 			['words', 'Flashcards', CARD_DESIGN_NAMES[data.design]],
 			['claude', 'Claude', data.isConnected ? 'Connected' : 'Not connected']
 		],
