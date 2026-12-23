@@ -1,11 +1,11 @@
 // The teacher: opens lessons, replies in them and reviews them afterwards.
 // Everything here runs as a job; pages show its progress and read the result from the database.
-import { isDeepStrictEqual } from 'node:util';
 import { askClaude, ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
 import { currentJob, hasJustFailed, jobFinished, lastFailure, onlyOnce, startJob } from '../jobs.ts';
 import {
 	describeLearner,
 	describeRecords,
+	isCurrent,
 	learnerOfCourse,
 	listOpenMistakes,
 	markFixed,
@@ -66,10 +66,6 @@ const transcript = (conversation: Message[]) =>
 			return `${author === 'teacher' ? 'Teacher' : 'Learner'}: ${text}${noted.join('')}`;
 		})
 		.join('\n\n');
-
-/** False when the settings have changed while Claude was writing with the old ones. */
-const isCurrent = async (learner: Learner) =>
-	isDeepStrictEqual(await learnerOfCourse(learner.courseId), learner);
 
 /** Something they have said, and what else is to be done with it while the teacher answers. */
 export type Said = { takeId: string; alongside?: (messageId: string) => Promise<void> };

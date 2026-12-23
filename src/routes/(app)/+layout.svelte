@@ -33,6 +33,7 @@
 
 	$effect(() => player.setUp(data.voice));
 	$effect(() => player.watchBrowser());
+	$effect(() => player.watchHands());
 	const isNatural = $derived(data.voice.isNatural);
 	// Whether the built-in voice had to read instead shows only afterwards. Everything that is saved
 	// meanwhile brings `data.voice` again, which must not put this off for good.

@@ -17,7 +17,7 @@ import {
 	type Placed
 } from '../dictionary.ts';
 import { currentJob, hasJustFailed, startJob } from '../jobs.ts';
-import { describeLearner, learnerOfCourse, type Learner } from '../learner.ts';
+import { describeLearner, isCurrent, learnerOfCourse, type Learner } from '../learner.ts';
 import { claudeLimit } from '../limits.ts';
 import { describeUnit } from '../path.ts';
 import { courses, notes } from '../schema.ts';
@@ -370,7 +370,8 @@ export async function ensureIdeas(learner: Learner) {
 				.filter((idea) => idea && idea.length <= IDEA_MAX);
 			// As a failure, or the open page would ask again at once, over and over.
 			if (!ideas.length) throw new ClaudeError('failed', 'There were no ideas');
-			await setIdeas(courseId, [...new Set(ideas)].slice(0, IDEAS));
+			// If not, the next visit asks again.
+			if (await isCurrent(learner)) await setIdeas(courseId, [...new Set(ideas)].slice(0, IDEAS));
 		},
 		explainFailure
 	);

@@ -216,6 +216,11 @@
 		gap: clamp(0.25rem, 2.5vw, 1.25rem);
 	}
 
+	/* What the page has there is never cut, even if the middle is not quite in the middle then. */
+	.shared .controls {
+		grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
+	}
+
 	.transport {
 		display: flex;
 		align-items: center;

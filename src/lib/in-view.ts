@@ -24,14 +24,18 @@ export const scrollGently = (top: number) => {
 	scrollBy({ top, behavior: isCalm ? 'auto' : 'smooth' });
 };
 
-/**
- * Scrolls when these parts of a line are not to be seen, above what lies at the bottom of the page.
- * `isWanted` is for what they have asked for just now.
- */
-export function bringIntoView(parts: Element[], isWanted = false) {
+type How = {
+	/** They have asked for it just now, so it does not matter if they have scrolled. */
+	isWanted?: boolean;
+	/** What lies at the bottom of the page and covers the rest. */
+	above?: string;
+};
+
+/** Scrolls when these parts of a line are not to be seen. */
+export function bringIntoView(parts: Element[], { isWanted = false, above = '.dock' }: How = {}) {
 	const [first, last] = [parts[0], parts.at(-1)];
 	if (!first?.checkVisibility() || !last || (!isWanted && performance.now() - scrolledAt < LEFT_ALONE)) return;
-	const bottom = document.querySelector('.dock')?.getBoundingClientRect().top ?? innerHeight;
+	const bottom = document.querySelector(above)?.getBoundingClientRect().top ?? innerHeight;
 	const [{ top }, end] = [first.getBoundingClientRect(), last.getBoundingClientRect().bottom];
 	if (top < 8 || end > bottom - 8) scrollGently(top - bottom * PLACE);
 }

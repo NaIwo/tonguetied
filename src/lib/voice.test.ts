@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Spoken } from './speech.ts';
 import { Tape } from './tape.svelte.ts';
 import { player } from './voice.svelte.ts';
@@ -368,4 +368,81 @@ it('has not come to the end when something else is heard', () => {
 	player.stop();
 	tape.follow();
 	expect(tape.onend).not.toHaveBeenCalled();
+});
+
+describe('voices that cost something', () => {
+	const lines = [es('uno'), es('dos'), es('tres'), es('cuatro')];
+	const setUpPaid = () => {
+		vi.advanceTimersByTime(60_001);
+		player.setUp({ speed: 100, isUp: true, isNatural: true });
+		const tape = new Tape();
+		tape.change(lines);
+		return tape;
+	};
+
+	it('do not read what somebody only taps past', () => {
+		const tape = setUpPaid();
+		tape.toggle();
+		expect(asked()).toBe('uno');
+		FakeAudio.last.begin();
+		tape.forward();
+		vi.advanceTimersByTime(100);
+		tape.forward();
+		vi.advanceTimersByTime(100);
+		tape.forward();
+		expect(tape).toMatchObject({ at: 3, state: 'waiting' });
+		expect(FakeAudio.last.paused).toBe(true);
+		expect(asked()).toBe('uno');
+		tape.back();
+		vi.advanceTimersByTime(250);
+		expect(asked()).toBe('tres');
+		expect(fetched).toEqual([]);
+	});
+
+	it('go on where somebody has gone, even if they paused at once', () => {
+		const tape = setUpPaid();
+		tape.toggle();
+		FakeAudio.last.begin();
+		tape.forward();
+		tape.pause();
+		vi.advanceTimersByTime(1000);
+		expect(asked()).toBe('uno');
+		tape.toggle();
+		expect(asked()).toBe('dos');
+	});
+
+	it('stop after a sentence when nobody has been there for long, and go on when they are back', () => {
+		const tape = setUpPaid();
+		tape.toggle();
+		FakeAudio.last.begin();
+		vi.advanceTimersByTime(31 * 60_000);
+		FakeAudio.last.ontimeupdate?.();
+		FakeAudio.last.duration = 1;
+		FakeAudio.last.ontimeupdate?.();
+		expect(fetched).toEqual([]);
+		FakeAudio.last.end();
+		vi.advanceTimersByTime(1000);
+		expect(tape.state).toBe('paused');
+		expect(asked()).toBe('uno');
+		tape.toggle();
+		expect(asked()).toBe('dos');
+		FakeAudio.last.begin();
+		FakeAudio.last.end();
+		vi.advanceTimersByTime(1000);
+		expect(asked()).toBe('tres');
+	});
+});
+
+it('goes on by itself as long as it costs nothing, and does not wait for a second tap', () => {
+	vi.advanceTimersByTime(60_001);
+	setUp();
+	const tape = new Tape();
+	tape.change([es('uno'), es('dos'), es('tres')]);
+	tape.forward();
+	expect(asked()).toBe('dos');
+	FakeAudio.last.begin();
+	vi.advanceTimersByTime(31 * 60_000);
+	FakeAudio.last.end();
+	vi.advanceTimersByTime(1000);
+	expect(asked()).toBe('tres');
 });

@@ -755,10 +755,11 @@ it('has a lesson in which one talks', async () => {
 	const browser = await setUp();
 	const quiet = new Blob([recordingOf(1, 0)]);
 	const recording = new Blob([recordingOf(30)]);
-	const say = async (take: string, lesson = '', { wav = recording, cookie = browser.cookie, origin = ORIGIN } = {}) => {
+	const say = async (take: string, lesson = '', { wav = recording, cookie = browser.cookie, origin = ORIGIN, begins = false } = {}) => {
 		const body = new FormData();
 		body.set('take', take);
 		body.set('lesson', lesson);
+		if (begins) body.set('begins', 'on');
 		body.set('recording', wav, 'take.wav');
 		const response = await fetch(`${ORIGIN}/say`, { method: 'POST', body, headers: { origin, cookie } });
 		return { status: response.status, ...(await response.json().catch(() => ({}))) };
@@ -829,6 +830,12 @@ it('has a lesson in which one talks', async () => {
 	await browser.post(`${path}?/delete`, {});
 	listening.resolve();
 	expect(await first).toEqual({ status: 404, problem: 'This lesson is gone.', isFinal: true });
+	// On Today it begins a new one, and is not paid for again.
+	natural.until = Promise.resolve();
+	const anew = await say(take(3), lesson, { begins: true });
+	expect(anew).toMatchObject({ status: 200, lesson: expect.not.stringMatching(lesson) });
+	expect(natural.heard).toHaveLength(1);
+	expect((await browser.get(`/lessons/${anew.lesson}`)).html).toMatch(/son.*la una/s);
 
 	// And so does the account.
 	const again = Promise.withResolvers<void>();

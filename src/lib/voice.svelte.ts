@@ -12,6 +12,10 @@ const BREATH = 350;
 const PAUSE = 60;
 /** How long before the end of a line the next one is bought. */
 const AHEAD = 3000;
+/** Whoever taps their way through the lines does not want to hear, or pay for, those in between. */
+const SKIP = 250;
+/** What is paid for does not go on for ever, once nobody has touched anything for so long. */
+const ALONE = 30 * 60_000;
 /** How long the voices of the app are left alone after they have not answered. */
 const REST = 60_000;
 
@@ -51,6 +55,9 @@ class Player {
 	#restUntil = 0;
 	/** Whether the browser is reading the line itself. */
 	#isStandIn = false;
+	/** Whether the line has not begun yet, as another tap may follow. */
+	#isSkipping = false;
+	#touchedAt = Date.now();
 
 	/** In percent. Also changes what is playing now. */
 	get speed() {
@@ -84,6 +91,18 @@ class Player {
 		return () => speechSynthesis.removeEventListener?.('voiceschanged', read);
 	}
 
+	/** Notices that somebody is there. */
+	watchHands() {
+		const stop = new AbortController();
+		const touch = () => (this.#touchedAt = Date.now());
+		for (const type of ['pointerdown', 'keydown', 'wheel'])
+			addEventListener(type, touch, { passive: true, capture: true, signal: stop.signal });
+		return () => stop.abort();
+	}
+	get #isLeftAlone() {
+		return this.#isPaid && Date.now() - this.#touchedAt > ALONE;
+	}
+
 	/**
 	 * Whether there is a voice for a language. False until the page has come alive. A browser reads
 	 * everything with the same voice, which is no use when several people talk.
@@ -113,6 +132,22 @@ class Player {
 		this.#start(from);
 	}
 
+	/** The same for somebody who goes from line to line. */
+	skip(lines: readonly Spoken[], to: number) {
+		// Headphones have buttons for this, too.
+		this.#touchedAt = Date.now();
+		if (!this.#isPaid) return this.play(lines, to);
+		this.stop();
+		if (!lines[to]) return;
+		// Afterwards it is no longer the tap that begins it.
+		this.unlock();
+		this.lines = lines;
+		this.index = to;
+		this.state = 'waiting';
+		this.#isSkipping = true;
+		this.#timer = setTimeout(() => this.#start(to), SKIP);
+	}
+
 	pause() {
 		if (this.state !== 'playing' && this.state !== 'waiting') return;
 		if (this.#isStandIn) this.#halt();
@@ -124,9 +159,10 @@ class Player {
 	/** Goes on after a pause. */
 	resume() {
 		if (this.state !== 'paused') return;
+		this.#touchedAt = Date.now();
 		const audio = this.#audio;
 		// The browser's own voices cannot go on in the middle everywhere.
-		if (this.#isStandIn || !audio?.currentTime) this.#start(this.index);
+		if (this.#isStandIn || this.#isSkipping || !audio?.currentTime) this.#start(this.index);
 		else if (audio.ended) this.#start(this.index + 1);
 		else {
 			this.state = 'waiting';
@@ -163,7 +199,7 @@ class Player {
 		const turn = ++this.#turn;
 		this.index = index;
 		this.state = 'waiting';
-		this.#isStandIn = false;
+		this.#isStandIn = this.#isSkipping = false;
 		const people = new Set(this.lines.map(({ voice }) => voice ?? 'woman')).size;
 		// Another voice says nothing about the one they want to try out.
 		const canStandIn = people === 1 && !line.as && !line.take && line.text !== '';
@@ -176,7 +212,7 @@ class Player {
 		const audio = (this.#audio ??= new Audio());
 		// Whoever stops early has not paid for a line that they never hear.
 		const prepare = () => {
-			if (this.state !== 'playing') return;
+			if (this.state !== 'playing' || this.#isLeftAlone) return;
 			const left = ((audio.duration - audio.currentTime) * 1000) / audio.playbackRate;
 			if (turn === this.#turn && !(this.#isPaid && left > AHEAD)) this.#prepare(index + 1);
 		};
@@ -218,6 +254,10 @@ class Player {
 	#goOn(turn: number) {
 		if (turn !== this.#turn) return;
 		if (this.index + 1 >= this.lines.length) return this.#end();
+		if (this.#isLeftAlone) {
+			this.state = 'paused';
+			return;
+		}
 		const pause = this.lines[this.index + 1]?.isJoined ? PAUSE : BREATH;
 		this.#timer = setTimeout(() => this.#start(this.index + 1), (pause * 100) / this.#speed);
 	}

@@ -13,12 +13,15 @@ export class Unsent {
 	readonly take: Take;
 	/** Null for a new one. */
 	readonly lesson: string | null;
+	/** Whether a new lesson will do if that one is gone. */
+	readonly canBegin: boolean;
 	isSending = $state(false);
 	/** Why it has not arrived. */
 	problem = $state('');
-	constructor(take: Take, lesson: string | null) {
+	constructor(take: Take, lesson: string | null, canBegin: boolean) {
 		this.take = take;
 		this.lesson = lesson;
+		this.canBegin = canBegin;
 	}
 }
 
@@ -36,8 +39,8 @@ class Talk {
 	}
 
 	/** Keeps something without sending it, and says why. */
-	keep(take: Take, lesson: string | null, problem = '') {
-		const one = new Unsent(take, lesson);
+	keep(take: Take, lesson: string | null, problem = '', canBegin = false) {
+		const one = new Unsent(take, lesson, canBegin);
 		one.problem = problem;
 		this.#unsent = [...this.#unsent, one];
 		return one;
@@ -58,10 +61,11 @@ class Talk {
 	}
 }
 
-async function post({ id, take, lesson }: Unsent): Promise<Answer> {
+async function post({ id, take, lesson, canBegin }: Unsent): Promise<Answer> {
 	const body = new FormData();
 	body.set('take', id);
 	body.set('lesson', lesson ?? '');
+	if (canBegin) body.set('begins', 'on');
 	body.set('recording', take.wav, 'take.wav');
 	let response: Response;
 	try {
