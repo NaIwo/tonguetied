@@ -176,8 +176,13 @@ function howLongAgo(date: Date) {
 }
 
 const PLANS = 3;
+/** What to work on, latest first. Every one of them is read, and paid for, in every lesson. */
+const SKILLS_TO_WORK_ON = 12;
 
-/** Everything Claude should know about the learner, as plain text for a prompt. */
+/**
+ * What Claude should know about the learner, as plain text for a prompt. A review passes the mistakes
+ * it is about, and gets more of the skills, as it has to use the names they have.
+ */
 export async function describeLearner(learner: Learner, openMistakes?: OpenMistake[]) {
 	const { courseId, name, level, learning, native, interests } = learner;
 	const [known, recentLessons, toFix, words, read] = await Promise.all([
@@ -198,7 +203,9 @@ export async function describeLearner(learner: Learner, openMistakes?: OpenMista
 			.limit(10)
 	]);
 	const skillsThatAre = (mastery: Skill['mastery']) =>
-		known.filter((skill) => skill.mastery === mastery).slice(0, 40);
+		known
+			.filter((skill) => skill.mastery === mastery)
+			.slice(0, openMistakes || mastery === 'known' ? 40 : SKILLS_TO_WORK_ON);
 	const list = (title: string, items: string[]) =>
 		`${title}:\n${items.map((item) => `- ${item}`).join('\n') || '- nothing yet'}`;
 
