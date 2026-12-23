@@ -139,13 +139,10 @@ export const startCopying = (id: string, courseId: string, files: ClaudeFile[], 
 const helper = ({ userId, helperModel }: Learner) =>
 	({ user: userId, model: helperModel, effort: 'low', once: true }) as const;
 
-/** Explains the words of a page, so that they are there when somebody taps them. */
-export function ensureGlosses(learner: Learner, title: string, page: TextPage) {
-	const key = glossJob(page.id);
-	if (page.isExplained || currentJob(key) || hasJustFailed(key)) return;
-	if (!claudeLimit.hit(learner.userId)) return;
+/** Explains the words of a page. */
+export const startGlosses = (learner: Learner, title: string, page: TextPage) =>
 	startJob<Gloss[]>(
-		key,
+		glossJob(page.id),
 		'gloss',
 		async (report) => {
 			const { text } = await askClaude({
@@ -162,12 +159,32 @@ export function ensureGlosses(learner: Learner, title: string, page: TextPage) {
 		},
 		explainFailure
 	);
+
+/**
+ * Called when somebody taps a word: they will tap others, and then these are there already. Not
+ * before, as it costs as much as six single words or more.
+ */
+export function ensureGlosses(learner: Learner, title: string, page: TextPage) {
+	const key = glossJob(page.id);
+	if (page.isExplained || currentJob(key) || hasJustFailed(key)) return;
+	if (claudeLimit.hit(learner.userId)) startGlosses(learner, title, page);
 }
 
 const AROUND = 300;
+type Found = { start: number; text: string };
+const lookingUp = new Map<string, Promise<Gloss | null>>();
 
-/** Explains one word. Null if Claude could make nothing of it. */
-export async function lookUp(learner: Learner, page: TextPage, word: { start: number; text: string }) {
+/** Explains one word, once for whoever taps it twice. Null if Claude could make nothing of it. */
+export function lookUp(learner: Learner, page: TextPage, word: Found) {
+	const key = `${page.id} ${word.start} ${word.text}`;
+	const already = lookingUp.get(key);
+	if (already) return already;
+	const started = askAbout(learner, page, word).finally(() => lookingUp.delete(key));
+	lookingUp.set(key, started);
+	return started;
+}
+
+async function askAbout(learner: Learner, page: TextPage, word: Found) {
 	const end = word.start + word.text.length;
 	const before = page.body.slice(Math.max(0, word.start - AROUND), word.start).toWellFormed();
 	const after = page.body.slice(end, end + AROUND).toWellFormed();

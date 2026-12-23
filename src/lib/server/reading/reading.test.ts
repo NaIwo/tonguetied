@@ -35,6 +35,7 @@ import {
 	ideasJob,
 	lookUp,
 	noteJob,
+	startGlosses,
 	startNote,
 	startWriting,
 	textJob
@@ -51,8 +52,8 @@ async function newLearner(username: string): Promise<Learner> {
 	return (await currentLearner(user.id))!;
 }
 
-const useHelper = async (model: string) => {
-	await setModels(sam.userId, 'opus', model);
+const useHelper = async (model: string, teacher = 'opus') => {
+	await setModels(sam.userId, teacher, model);
 	sam = (await currentLearner(sam.userId))!;
 };
 
@@ -157,6 +158,18 @@ it('looks up a word while the others are being explained', async () => {
 	expect(gloss).toMatchObject({ start: 0, text: 'El', base: 'base El', meaning: 'meaning of El' });
 	expect((await getPage(page.textId, 1))?.glosses).toHaveLength(4);
 	expect(await lookUp(sam, page, { start: 14, text: 'Ana' })).toBeNull();
+});
+
+it('explains nothing twice when two ask at once', async () => {
+	const { page } = await open('El gato mira. Ana se dio cuenta.');
+	const word = { start: 0, text: 'El' };
+	await Promise.all([lookUp(sam, page, word), lookUp(sam, page, word)]);
+	expect((await getPage(page.textId, 1))?.glosses).toHaveLength(1);
+	for (let device = 0; device < 2; device++) {
+		startGlosses(sam, 'Un texto', page);
+		await jobFinished(glossJob(page.id));
+	}
+	expect((await getPage(page.textId, 1))?.glosses).toHaveLength(4);
 });
 
 it('tries again later to explain a page that failed', async () => {
@@ -297,7 +310,7 @@ it('has ideas ready until they are used up', async () => {
 });
 
 it('does not ask again at once when there are no ideas in the answer', async () => {
-	await useHelper('no-ideas');
+	await useHelper('sonnet', 'no-ideas');
 	await ensureIdeas(sam);
 	await jobFinished(ideasJob(sam.courseId));
 	expect(await getIdeas(sam.courseId)).toBeNull();

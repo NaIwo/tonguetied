@@ -476,6 +476,11 @@ it('reads a text without JavaScript', async () => {
 	const text = written.location ?? '';
 	await settles(browser, text, 'Words on this page');
 	expect((await browser.get('/reading')).html).toContain('El gato');
+	// Nothing is explained before somebody asks for it.
+	expect((await browser.get(text)).html).not.toContain('darse cuenta');
+	expect((await browser.post(`${text}?/words`, { page: '1' })).status).toBe(200);
+	await settles(browser, text, 'darse cuenta');
+	expect((await browser.get(text)).html).not.toContain('?/words');
 	const save = { page: '1', start: '3', term: 'el gato', meaning: 'cat' };
 	expect((await browser.post(`${text}?/save`, save)).status).toBe(200);
 	expect((await browser.get(text)).html).toContain('>Saved<');
@@ -505,7 +510,7 @@ it('reads a text without JavaScript', async () => {
 	const stranger = await setUp();
 	expect((await stranger.get(text)).status).toBe(404);
 	expect((await stranger.get(`${text}/events?of=1`)).status).toBe(404);
-	for (const action of ['save', 'note', 'look', 'easier', 'again', 'removeNote', 'noteAgain'])
+	for (const action of ['save', 'note', 'look', 'words', 'easier', 'again', 'removeNote', 'noteAgain'])
 		expect((await stranger.post(`${text}?/${action}`, save)).status).toBe(404);
 	await stranger.post(`${text}?/delete`, {});
 	expect((await browser.get(text)).status).toBe(200);

@@ -163,20 +163,26 @@ function writeWords() {
 			.map((term) => word(term))
 	]);
 }
-/** Explains the words it knows, in an order that is a little wrong, and one that is not there. */
+/** What it knows, in an order that is a little wrong. */
+const GLOSSES: Record<string, string> = {
+	'se dio cuenta': 'darse cuenta | noticed',
+	gato: 'el gato | cat',
+	mira: 'mirar | to look | he looks',
+	casas: 'la casa | house | plural'
+};
+/** Explains the words it knows, and one that is not there. */
 function writeGlosses() {
-	const known: Record<string, string> = {
-		cuenta: 'darse cuenta | noticed',
-		gato: 'el gato | cat',
-		mira: 'mirar | to look | he looks',
-		casas: 'la casa | house | plural'
-	};
 	const body = prompt.split('[The text]\n')[1] ?? '';
-	const lines = Object.entries(known).flatMap(([word, rest]) => {
-		const whole = word === 'cuenta' ? 'se dio cuenta' : word;
-		return body.includes(whole) ? [`${whole} | ${rest}\n`] : [];
-	});
+	const lines = Object.entries(GLOSSES).flatMap(([text, rest]) =>
+		body.includes(text) ? [`${text} | ${rest}\n`] : []
+	);
 	write([...lines, 'unicornio | el unicornio | unicorn\n', 'half a li']);
+}
+function lookUp() {
+	const word = prompt.split('[The word]\n')[1]?.split('\n')[0] ?? '';
+	const text = Object.keys(GLOSSES).find((one) => one.split(' ').includes(word));
+	if (text) write([`${text} | ${GLOSSES[text]}`]);
+	else write([word === 'Ana' ? 'It is a name.' : `${word} | base ${word} | meaning of ${word} | `]);
 }
 /** A short script, and one exercise of every kind that is asked for. */
 function writeClip() {
@@ -318,8 +324,7 @@ if (schema.includes('"greeting"')) {
 } else if (system.includes('taps words they do not know')) {
 	writeGlosses();
 } else if (system.includes('has tapped a word')) {
-	const word = prompt.split('[The word]\n')[1]?.split('\n')[0] ?? '';
-	write([word === 'Ana' ? 'It is a name.' : `${word} | base ${word} | meaning of ${word} | `]);
+	lookUp();
 } else if (system.includes('read a text in')) {
 	const kind = /They want ([a-z ]+)|They ask/.exec(system)?.[1] ?? 'question';
 	write([`**${kind}** `, prompt.includes('[debug]') ? prompt : '> **mira bien** look well']);

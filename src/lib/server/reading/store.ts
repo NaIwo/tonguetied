@@ -96,7 +96,10 @@ export const addGlosses = (pageId: string, glosses: Gloss[], isExplained = false
 			glosses: sql`${textPages.glosses} || ${JSON.stringify(glosses)}::jsonb`,
 			...(isExplained && { isExplained })
 		})
-		.where(eq(textPages.id, pageId));
+		// The whole page only once, also when two devices ask for it.
+		.where(
+			and(eq(textPages.id, pageId), isExplained ? eq(textPages.isExplained, false) : undefined)
+		);
 
 export const listNotes = (pageId: string): Promise<Note[]> =>
 	db.select().from(notes).where(eq(notes.pageId, pageId)).orderBy(asc(notes.id));
