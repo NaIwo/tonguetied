@@ -22,7 +22,7 @@ const TALKS: { persona: string; greeting: string; said: string[] }[] = [
 	{
 		persona: 'first-words',
 		greeting: 'Cześć Robin! Wchodzisz rano do małej piekarni w Sewilli i sprzedawczyni mówi: **¡Buenos días!** Co jej odpowiesz?',
-		said: ['Buenos días.', 'Ola, uno café por favor.', 'Nie wiem, jak to powiedzieć.']
+		said: ['Buenos días.', 'Ola, uno café por favor.', 'Nie wiem, jak to powiedzieć.', 'Jak powiedzieć sok pomarańczowy?']
 	},
 	{
 		persona: 'on-the-path',
