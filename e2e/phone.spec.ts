@@ -425,7 +425,8 @@ test('choices next to each other stay on one line', async ({ page }) => {
 	await setUp(page);
 	for (const path of ['/settings/practice', '/settings/words', '/settings/listening', '/reading', '/words/new', '/practice']) {
 		await page.goto(path);
-		const lines = await page.locator('fieldset').evaluateAll((all) =>
+		// Chips are there for more than one line has room for.
+		const lines = await page.locator('fieldset:not(:has(.chips))').evaluateAll((all) =>
 			all
 				.map((one) => [...one.querySelectorAll('label:has([type=radio])')].map((label) => label.getBoundingClientRect()))
 				.filter((places) => places.length)
