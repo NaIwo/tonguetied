@@ -1,5 +1,5 @@
 // The ways into a unit of the path: what somebody has done in it, and what to do next.
-import { and, eq, exists, isNotNull, isNull, max } from 'drizzle-orm';
+import { and, eq, exists, inArray, isNotNull, isNull, max } from 'drizzle-orm';
 import { findUnit } from '../path.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
@@ -11,6 +11,7 @@ import { listOpenLessons } from './teacher/teacher.ts';
 const WAYS = ['lesson', 'practice', 'listening', 'reading'] as const;
 export type Way = (typeof WAYS)[number];
 export type Done = Record<Way, Date | null>;
+const NOTHING: Done = { lesson: null, practice: null, listening: null, reading: null };
 
 /** What to do next: first what is new, then talking and practising in turns. */
 export function mainWay(done: Done, listens: boolean): Way {
@@ -20,52 +21,84 @@ export function mainWay(done: Done, listens: boolean): Way {
 	return WAYS.find(isNew) ?? (age('lesson') <= age('practice') ? 'lesson' : 'practice');
 }
 
-/** When each way was last taken in a unit. */
-export async function getDone(courseId: string, unit: string): Promise<Done> {
+/** When each way was last taken in each of these units. */
+async function listDone(courseId: string, units: string[]): Promise<Map<string, Done>> {
 	const answers = db
 		.select({ id: messages.id })
 		.from(messages)
 		.where(and(eq(messages.lessonId, lessons.id), eq(messages.author, 'learner')));
-	const [[lesson], [practice], [listening], [reading]] = await Promise.all([
+	const [lesson, practice, listening, reading] = await Promise.all([
 		db
-			.select({ at: max(lessons.createdAt) })
+			.select({ unit: lessons.unit, at: max(lessons.createdAt) })
 			.from(lessons)
-			.where(and(eq(lessons.courseId, courseId), eq(lessons.unit, unit), exists(answers))),
+			.where(and(eq(lessons.courseId, courseId), inArray(lessons.unit, units), exists(answers)))
+			.groupBy(lessons.unit),
 		db
-			.select({ at: max(rounds.finishedAt) })
+			.select({ unit: rounds.unit, at: max(rounds.finishedAt) })
 			.from(rounds)
-			.where(and(eq(rounds.courseId, courseId), eq(rounds.unit, unit), isNull(rounds.clipId))),
+			.where(and(eq(rounds.courseId, courseId), inArray(rounds.unit, units), isNull(rounds.clipId)))
+			.groupBy(rounds.unit),
 		db
-			.select({ at: max(rounds.finishedAt) })
+			.select({ unit: clips.unit, at: max(rounds.finishedAt) })
 			.from(rounds)
 			.innerJoin(clips, eq(clips.id, rounds.clipId))
-			.where(and(eq(clips.courseId, courseId), eq(clips.unit, unit))),
+			.where(and(eq(clips.courseId, courseId), inArray(clips.unit, units)))
+			.groupBy(clips.unit),
 		db
-			.select({ at: max(texts.finishedAt) })
+			.select({ unit: texts.unit, at: max(texts.finishedAt) })
 			.from(texts)
-			.where(and(eq(texts.courseId, courseId), eq(texts.unit, unit)))
+			.where(and(eq(texts.courseId, courseId), inArray(texts.unit, units)))
+			.groupBy(texts.unit)
 	]);
-	return {
-		lesson: lesson?.at ?? null,
-		practice: practice?.at ?? null,
-		listening: listening?.at ?? null,
-		reading: reading?.at ?? null
-	};
+	const done = new Map(units.map((unit): [string, Done] => [unit, { ...NOTHING }]));
+	for (const [way, taken] of Object.entries({ lesson, practice, listening, reading }) as [Way, typeof lesson][])
+		for (const { unit, at } of taken) done.get(unit ?? '')![way] = at;
+	return done;
 }
 
-/** Whether they have ever listened to anything. Not everybody can or wants to. */
-async function hasListened(courseId: string) {
-	const heard = await db
-		.select({ id: rounds.id })
-		.from(rounds)
-		.where(
+export const getDone = async (courseId: string, unit: string): Promise<Done> =>
+	(await listDone(courseId, [unit])).get(unit)!;
+
+/** The steps of a topic, in their order. A lesson they are in the middle of is not behind them. */
+const stepsOf = (done: Done, isInLesson: boolean) =>
+	WAYS.map((way) => ({ way, isDone: done[way] !== null && !(way === 'lesson' && isInLesson) }));
+export type Steps = ReturnType<typeof stepsOf>;
+
+/** The steps of each of these units, and the lesson they are in the middle of there. */
+export async function listSteps(courseId: string, units: string[]) {
+	const [open, done] = await Promise.all([listOpenLessons(courseId), listDone(courseId, units)]);
+	return new Map(
+		units.map((unit) => {
+			const openLesson = open.find((lesson) => lesson.unit === unit)?.id ?? null;
+			return [unit, { openLesson, steps: stepsOf(done.get(unit)!, openLesson !== null) }];
+		})
+	);
+}
+
+/** Whether to offer listening. Not everybody can or wants to: some have read on without it, and never listened. */
+async function listensTo(courseId: string) {
+	const [heard, readOn] = await Promise.all([
+		db.$count(
+			rounds,
 			and(eq(rounds.courseId, courseId), isNotNull(rounds.clipId), isNotNull(rounds.finishedAt))
+		),
+		db.$count(
+			texts,
+			and(eq(texts.courseId, courseId), isNotNull(texts.unit), isNotNull(texts.finishedAt))
 		)
-		.limit(1);
-	return heard.length > 0;
+	]);
+	return heard > 0 || readOn === 0;
 }
 
-export type Next = { main: Way; openLesson: string | null };
+export type Next = {
+	main: Way;
+	openLesson: string | null;
+	/**
+	 * Of the topic, in their order. Once all are behind them and something is still open, they go on
+	 * talking and practising until it is shown.
+	 */
+	steps: Steps;
+};
 
 /**
  * What to press first in a unit. A lesson they are in the middle of goes before anything new. The
@@ -75,19 +108,21 @@ export async function nextIn(courseId: string, unit: string, last: Way[] = []): 
 	const [open, done, listens] = await Promise.all([
 		listOpenLessons(courseId),
 		getDone(courseId, unit),
-		hasListened(courseId)
+		listensTo(courseId)
 	]);
 	const openLesson = open.find((lesson) => lesson.unit === unit)?.id ?? null;
-	if (openLesson && !last.includes('lesson')) return { main: 'lesson', openLesson };
+	const steps = stepsOf(done, openLesson !== null);
+	if (openLesson && !last.includes('lesson')) return { main: 'lesson', openLesson, steps };
 	const now = new Date();
 	for (const way of last) done[way] = now;
-	return { main: mainWay(done, listens), openLesson };
+	return { main: mainWay(done, listens), openLesson, steps };
 }
 
 export type Step = {
 	unit: string;
 	way: Way;
 	openLesson: string | null;
+	steps: Steps;
 	/** Only when it belongs to another unit than what is over: that one, if it is done, and this one. */
 	turn: { done: string | null; next: string } | null;
 };
@@ -106,6 +141,7 @@ export async function nextStep(
 	if (!unit) return null;
 	const before = of === unit.id ? null : findUnit(of);
 	const done = before && states.get(before.id) === 'done' ? before.title : null;
-	const { main, openLesson } = await nextIn(learner.courseId, unit.id, just && [just]);
-	return { unit: unit.id, way: main, openLesson, turn: before && { done, next: unit.title } };
+	const { main, openLesson, steps } = await nextIn(learner.courseId, unit.id, just && [just]);
+	const turn = before && { done, next: unit.title };
+	return { unit: unit.id, way: main, openLesson, steps, turn };
 }

@@ -15,13 +15,13 @@
 		<li>
 			{#if data.isAtStart}
 				<div class="off">
-					<span>Start the path again <small>You are at its first stop already.</small></span>
+					<span>Start the path again <small>You are at its first topic already.</small></span>
 				</div>
 			{:else}
 				<a href="/settings/start-over/path">
 					<span>
 						Start the path again
-						<small>Back to the first stop. Your words, lessons and texts stay.</small>
+						<small>Back to the first topic. Your words, lessons and texts stay.</small>
 					</span>
 					<Icon name="next" />
 				</a>

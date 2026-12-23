@@ -165,9 +165,11 @@
 		aria-label={unit ? undefined : 'Something new'}
 	>
 		{#if unit}
-			<div class="road">
-				<RoadPiece stops={data.stops} href="/path#now">{@render face()}</RoadPiece>
-			</div>
+			{#if data.chapter}
+				<div class="road">
+					<RoadPiece {...data.chapter} href="/path#now">{@render face()}</RoadPiece>
+				</div>
+			{/if}
 			<div class="where">
 				<h2 id="unit-title">{unit.title}</h2>
 				{#if unit.level}<small>{unit.level}</small>{/if}

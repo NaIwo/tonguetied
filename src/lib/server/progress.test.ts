@@ -1,6 +1,7 @@
 import { eq, isNotNull } from 'drizzle-orm';
 import { beforeAll, beforeEach, expect, it } from 'vitest';
 import type { Exercise } from '../exercises/types.ts';
+import { chaptersOf, findUnit, type Chapter } from '../path.ts';
 import { countLevels } from '../words.ts';
 import { clockIn, type Clock } from './day.ts';
 import { db, migrate } from './db.ts';
@@ -8,7 +9,7 @@ import { currentLearner, listOpenMistakes, type Learner } from './learner.ts';
 import { getPath, recordEvidence, setUnitState } from './path.ts';
 import { addExercises, answerExercise, createRound, findRound } from './practice/rounds.ts';
 import { barsFor, countCanDos, countGained, countWords, daysToShow, listDays, listKnown } from './progress.ts';
-import { levelsOf, listTraces, stopsOf } from './road.ts';
+import { contentOf, levelsOf, listTraces, stopsOf } from './road.ts';
 import { cards, clips, exercises, lessons, messages, mistakes, reviews, texts, users, words } from './schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
 import { addWords, listWords, setKnown } from './words/store.ts';
@@ -163,15 +164,30 @@ it('tells what was shown from what they say they know', async () => {
 	await setUnitState(courseId, 'about-me', 'claimed');
 	await setUnitState(courseId, 'numbers', 'skipped');
 	const path = await getPath(sam);
-	expect(countCanDos(path, 'A1')).toEqual([{ level: 'A1', of: 48, shown: 2, begun: 1, claimed: 3 }]);
+	expect(countCanDos(path, 'A1')).toEqual([{ level: 'A1', of: 91, shown: 2, begun: 1, claimed: 3 }]);
 	expect(countCanDos(path, 'B1').map(({ level, shown }) => [level, shown])).toEqual([['A1', 2], ['B1', 0]]);
 
-	const stops = stopsOf(path, sam, 'A1');
-	expect(stops.slice(0, 4).map(({ state }) => state)).toEqual(['now', 'claimed', 'skipped', null]);
+	const [{ units }] = chaptersOf('A1') as [Chapter];
+	const stops = stopsOf(path, sam, units);
+	expect(stops.map(({ state }) => state)).toEqual(['now', 'claimed', null, 'skipped', null, null]);
+	expect(stops.map(({ isReview }) => isReview)).toEqual([false, false, false, false, false, true]);
 	expect(stops[0]!.can.map(({ state }) => state)).toEqual(['shown', 'shown', 'open']);
 	// Without the path nobody is anywhere, but what they have done stays.
-	expect(stopsOf(path, { followPath: false }, 'A1').slice(0, 2).map(({ state }) => state)).toEqual([null, 'claimed']);
-	expect(levelsOf(path)[0]).toEqual({ level: 'A1', of: 16, over: 1, skipped: 1 });
+	expect(stopsOf(path, { followPath: false }, units).slice(0, 2).map(({ state }) => state)).toEqual([null, 'claimed']);
+	expect(levelsOf(path)[0]).toEqual({ level: 'A1', of: 30, over: 1, skipped: 1 });
+});
+
+it('says what a stop holds, in the language they learn', () => {
+	const numbers = contentOf(findUnit('numbers')!, 'pl');
+	expect(numbers.words.length).toBeGreaterThan(1);
+	expect(numbers.grammar.join(' ')).toContain('dwa lata');
+	expect(numbers.reviews).toEqual([]);
+	expect(contentOf(findUnit('a-first-conversation')!, 'pl')).toEqual({
+		reviews: ['First words', 'About me', 'How it sounds', 'Numbers and details', 'At the café'],
+		words: [],
+		grammar: [],
+		sounds: []
+	});
 });
 
 it('lists what somebody did in a unit, the latest first', async () => {

@@ -1,13 +1,14 @@
 <script lang="ts">
-	// The road through a level: a ribbon that winds down the page, light as far as they have come. A stop
-	// is a link that opens it below its row, and there the road runs on beside what is open.
+	// The road through a chapter: a ribbon that winds down the page, light as far as they have come, up to
+	// the review at its end. A stop is a link that opens it below its row, and there the road runs on
+	// beside what is open.
 	import type { Snippet } from 'svelte';
-	import { restOf, STATE_NAMES, placeOf, walked, type StopState } from '#lib/road.ts';
+	import { STATE_NAMES, placeOf, walked, type StopState } from '#lib/road.ts';
 	import type { TeacherStyle } from '#lib/teacher-styles.ts';
 	import Face from './Face.svelte';
 	import Icon from './Icon.svelte';
 
-	type Stop = { id: string; title: string; state: StopState };
+	type Stop = { id: string; title: string; state: StopState; isReview: boolean };
 	type Props = {
 		stops: Stop[];
 		/** The one that is open. */
@@ -29,7 +30,7 @@
 	 * Where it is in each of the layouts; the style sheet picks one. Next to a turn, its half of the road
 	 * ends where that begins, and what is open leaves room for the road on that side only.
 	 */
-	const styleOf = (index: number) =>
+	const styleOf = (index: number, isLast: boolean) =>
 		LAYOUTS.map((columns) => {
 			const { row, column, isBack, turns } = placeOf(index, columns);
 			const [cut, none] = ['var(--cut)', '0%'];
@@ -37,11 +38,14 @@
 			const [left, right] = ['calc(50% - var(--back))', 'calc(50% + var(--back))'];
 			const begins = index > 0 && index % columns === 0 ? cut : none;
 			const ends = turns ? cut : none;
+			// Behind the last one, which it goes round.
+			const end = 'calc(50% - 0.75 * var(--thick))';
 			const places = {
 				row: 2 * row + 1,
 				column: column + 1,
-				in: isBack ? `0 ${begins} auto ${left}` : `0 ${right} auto ${begins}`,
+				in: isBack ? `0 ${begins} auto ${isLast ? end : left}` : `0 ${isLast ? end : right} auto ${begins}`,
 				out: isBack ? `0 ${right} auto ${ends}` : `0 ${ends} auto ${left}`,
+				round: isBack ? '1.1rem 0 0 0.3rem' : '0 1.1rem 0.3rem 0',
 				open: isBack ? 'var(--beside) var(--wide)' : 'var(--wide) var(--beside)',
 				tail: `calc((100% - var(--thick) + var(--beside)) * ${(column + 0.5) / columns} ${isBack ? '- var(--beside)' : '+ var(--thick)'})`
 			};
@@ -49,20 +53,15 @@
 				.map(([name, value]) => `--${name}-${columns}:${value}`)
 				.join(';');
 		}).join(';');
-	const rests = $derived(
-		LAYOUTS.flatMap((columns) => {
-			const rest = restOf(stops.length, columns);
-			return rest ? [{ columns, ...rest }] : [];
-		})
-	);
 </script>
 
 <ol class="road" role="list">
-	{#each stops as { id, title, state }, index (id)}
+	{#each stops as { id, title, state, isReview }, index (id)}
 		{const isOpen = $derived(id === open)}
-		<li role="listitem" style={styleOf(index)}>
+		{const isLast = $derived(index === stops.length - 1)}
+		<li role="listitem" style={styleOf(index, isLast)}>
 			<a
-				class={['stop', state, { open: isOpen, first: !index }]}
+				class={['stop', state, { open: isOpen, first: !index, last: isLast }]}
 				href={hrefTo(isOpen ? null : id)}
 				id={state === 'now' ? 'now' : undefined}
 				aria-expanded={isOpen}
@@ -72,7 +71,7 @@
 				onclick={({ currentTarget }) => onopen?.(currentTarget)}
 			>
 				<i class={['in', { walked: isWalked[index] }]}></i>
-				<i class={['out', { walked: isWalked[index + 1] }]}></i>
+				{#if !isLast}<i class={['out', { walked: isWalked[index + 1] }]}></i>{/if}
 				<span class="mark">
 					{#if state === 'now'}
 						<Face {character} />
@@ -80,6 +79,8 @@
 						<Icon name="check" />
 					{:else if state === 'skipped'}
 						<Icon name="skip" />
+					{:else if isReview}
+						<Icon name="flag" />
 					{:else}
 						{index + 1}
 					{/if}
@@ -88,10 +89,9 @@
 			</a>
 			{#each LAYOUTS as columns (columns)}
 				{const place = $derived(placeOf(index, columns))}
-				{const isLast = $derived(index === stops.length - 1)}
-				{#if place.turns || isLast}
+				{#if place.turns && !isLast}
 					<i
-						class={['turn', `for-${columns}`, { back: place.isBack, last: isLast, walked: isWalked[index + 1] }]}
+						class={['turn', `for-${columns}`, { back: place.isBack, walked: isWalked[index + 1] }]}
 						style:grid-row="{2 * place.row + 1} / span 2"
 					></i>
 				{/if}
@@ -100,13 +100,6 @@
 				<section class="panel" {id} aria-label={title}>{@render children(id)}</section>
 			{/if}
 		</li>
-	{/each}
-	{#each rests as { columns, row, from, to } (columns)}
-		<li
-			class={['rest', `for-${columns}`, { back: !from, walked: isWalked.at(-1) }]}
-			style:grid-area="{2 * row + 1} / {from + 1} / auto / {to + 1}"
-			aria-hidden="true"
-		></li>
 	{/each}
 </ol>
 
@@ -157,7 +150,8 @@
 		text-align: center;
 		text-decoration: none;
 		overflow-wrap: anywhere;
-		scroll-margin-top: 25svh;
+		/* With what the chapter is about above it. */
+		scroll-margin-top: min(25svh, 10.5rem);
 	}
 
 	.stop:focus-visible {
@@ -183,6 +177,15 @@
 	.first .in {
 		inset: 0 50% auto calc(50% - 1.25 * var(--thick));
 		border-radius: 1.1rem 0 0 0.3rem;
+	}
+
+	/* And ends here. */
+	.last .in {
+		border-radius: var(--round-2);
+	}
+
+	.last:not(.open, .now, .done, .claimed, .skipped) {
+		color: var(--text);
 	}
 
 	.walked {
@@ -278,28 +281,6 @@
 		border-color: var(--text);
 	}
 
-	.rest {
-		height: var(--thick);
-		margin: var(--above) var(--cut) 0 0;
-		background: var(--ahead);
-	}
-
-	.rest.back {
-		margin-inline: var(--cut) 0;
-	}
-
-	.rest.walked {
-		background: var(--text);
-	}
-
-	/* Down to what is below the road, and under it. */
-	.turn.last {
-		margin-bottom: -2.5rem;
-		border-bottom-width: 0;
-		border-end-end-radius: 0;
-		border-end-start-radius: 0;
-	}
-
 	.for-4 {
 		display: none;
 	}
@@ -362,6 +343,10 @@
 
 		.out {
 			inset: var(--out-4);
+		}
+
+		.last .in {
+			border-radius: var(--round-4);
 		}
 
 		.now .mark {

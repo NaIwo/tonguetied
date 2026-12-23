@@ -1,28 +1,22 @@
 import { expect, it } from 'vitest';
-import { LEVELS } from './levels.ts';
-import { CHECKPOINTS, unitsOf } from './path.ts';
-import { around, placeOf, restOf, swing, walked } from './road.ts';
+import { CHECKPOINTS, LEVELS } from './levels.ts';
+import { CHAPTERS } from './path.ts';
+import { around, placeOf, swing, walked } from './road.ts';
 
 it('comes back below after each row', () => {
 	const columns = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((index) => placeOf(index, 4).column);
 	expect(columns).toEqual([0, 1, 2, 3, 3, 2, 1, 0, 0]);
 	expect(placeOf(3, 4)).toEqual({ row: 0, column: 3, isBack: false, turns: true });
 	expect(placeOf(4, 4)).toEqual({ row: 1, column: 3, isBack: true, turns: false });
-	// Whatever level it is, every stop has a place of its own.
-	for (const level of LEVELS)
+	// Whatever chapter it is, every stop has a place of its own.
+	for (const { units } of CHAPTERS)
 		for (const columns of [2, 4]) {
-			const places = unitsOf(level).map((_, index) => {
+			const places = units.map((_, index) => {
 				const { row, column } = placeOf(index, columns);
 				return `${row} ${column}`;
 			});
 			expect(new Set(places).size).toBe(places.length);
 		}
-});
-
-it('goes on to the end of the last row', () => {
-	expect(restOf(16, 4)).toBeNull();
-	expect(restOf(14, 4)).toEqual({ row: 3, from: 0, to: 2 });
-	expect(restOf(10, 4)).toEqual({ row: 2, from: 2, to: 4 });
 });
 
 it('is light only as far as nothing was left out', () => {

@@ -40,11 +40,11 @@ export async function listBelongings(learner: Pick<Learner, 'courseId' | 'level'
 			...some(theirClips, 'recording'),
 			...some(theirRounds, 'round of exercises', 'rounds of exercises')
 		],
-		/** Empty when they are at the first stop of their level and have not shown anything yet. */
+		/** Empty when they are at the first topic of their level and have not shown anything yet. */
 		path: [
 			...(path.unit && path.unit !== unitsOf(level)[0] ? [`Your place: ${path.unit.title}`] : []),
-			...some(states.filter((state) => state !== 'skipped').length, 'finished stop'),
-			...some(states.filter((state) => state === 'skipped').length, 'skipped stop'),
+			...some(states.filter((state) => state !== 'skipped').length, 'finished topic'),
+			...some(states.filter((state) => state === 'skipped').length, 'topic left out', 'topics left out'),
 			...some(countIn(path.progress), 'thing you have shown you can do', 'things you have shown you can do'),
 			...some(countIn(path.begunIn), 'thing you have shown once', 'things you have shown once')
 		]
