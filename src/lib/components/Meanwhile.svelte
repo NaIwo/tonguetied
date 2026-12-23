@@ -30,7 +30,7 @@
 	async function show() {
 		try {
 			const response = await fetch('/meanwhile', { method: 'POST' });
-			const next: Note | null = await response.json();
+			const next: Note | null = response.ok ? await response.json() : null;
 			if (!next || !(waiting || note)) return;
 			note = next;
 			shownAt = Date.now();
@@ -53,7 +53,7 @@
 {#if note}
 	<aside aria-label="Meanwhile" bind:this={box}>
 		<div class="note">
-			<div class="text" lang={note.lang} aria-live={hasAsked ? 'polite' : 'off'}>
+			<div class="what" lang={note.lang} aria-live={hasAsked ? 'polite' : 'off'}>
 				<Markdown text={note.text} boldLang={note.learning} />
 			</div>
 			<div class="buttons">
@@ -100,7 +100,7 @@
 		overflow: hidden;
 	}
 
-	.text {
+	.what {
 		flex: 1;
 		min-width: 0;
 		padding: clamp(1.1rem, 4vw, 1.75rem);
