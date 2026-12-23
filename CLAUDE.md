@@ -56,8 +56,9 @@ when it starts.
   the cards people have.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
-- `evals/` tries out the prompts: simulated learners take lessons and another Claude judges them.
-  Run it after changing a prompt.
+- `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
+  them, in `short.ts` it compares versions of the prompts for greetings, ideas, words and texts. Run it
+  after changing a prompt.
 - Tests use `src/test/fake-claude.ts` in place of Claude Code.
 
 ## How we work
