@@ -14,10 +14,12 @@ import {
 	type Clip
 } from '#lib/server/listening/store.ts';
 import { askForClip, clipJob, startClip, unseen } from '#lib/server/listening/writer.ts';
-import { answerExercise, exercisesOf, readRound, type Round, type Shown } from '#lib/server/practice/rounds.ts';
+import { wordsToSave } from '#lib/server/listening/words.ts';
+import { answerExercise, exercisesOf, finishRound, readRound, type Round, type Shown } from '#lib/server/practice/rounds.ts';
 import { judgeAnswer } from '#lib/server/practice/writer.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
+import { getVoice } from '#lib/server/voice/voice.ts';
 import { findSaved } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
 import { field, textError } from '#lib/validation.ts';
@@ -54,13 +56,7 @@ async function seenIn(round: Round, shown: Shown[]) {
 
 /** The words of every line that can be saved, each once. */
 async function wordsIn(learner: Learner, { lines }: Clip) {
-	const segmenter = new Intl.Segmenter(learner.learning.code, { granularity: 'word' });
-	const words = lines.map(({ text }) => {
-		const found = [...segmenter.segment(text)].flatMap(({ segment, isWordLike }) =>
-			isWordLike && /\p{L}/u.test(segment) ? [segment] : []
-		);
-		return [...new Map(found.map((word) => [word.toLowerCase(), word])).values()];
-	});
+	const words = wordsToSave(lines, learner.learning.code);
 	const saved = await findSaved(learner, words.flat());
 	return words.map((line) => line.map((term) => ({ term, isSaved: saved.has(term) })));
 }
@@ -71,19 +67,21 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const writing = currentJob(clipJob(clip.id));
 	const round = await roundOf(clip.id);
 	const exercises = round && clip.lines.length ? await readRound(round) : [];
+	// Earlier, one without exercises was never over.
+	if (round && !round.finishedAt && clip.lines.length && !exercises.length) await finishRound(round.id);
 	const open = exercises.filter(({ result }) => !result);
 	/** Whether what is said can be read: when nothing has to be answered by ear any more. */
 	const isOpen = open.every(({ helped }) => helped);
 	const seen = round && !isOpen ? await seenIn(round, exercises) : null;
-	const hidden = seen && unseen(clip.lines, learner.learning.code);
+	const hidden = seen && unseen(clip.lines, learner.learning.code, (await getVoice(learner.userId)).isUp);
 	const lines = hidden
 		? clip.lines.map((line, index) => (seen.has(index) ? line : hidden[index]!))
 		: clip.lines;
-	const { id, title, situation, about } = clip;
+	const { id, title, situation, about, sources } = clip;
 	const wanted = Number(url.searchParams.get('n'));
 	const isThere = exercises.some(({ number }) => number === wanted);
 	return {
-		...{ id, title, situation, about, lines, exercises },
+		...{ id, title, situation, about, sources, lines, exercises },
 		mode: round?.mode ?? 'choose',
 		wantsExercises: Boolean(round),
 		/** The one that was asked for, or the first one that is left. */

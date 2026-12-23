@@ -35,7 +35,7 @@ import {
 	type Message
 } from './lessons.ts';
 import { openingPrompt, reviewPrompt, teacherPrompt } from './prompts.ts';
-import { parseReply, type Reply } from './reply.ts';
+import { parseReply, type ReplySoFar } from './reply.ts';
 import { saidThemselves } from './shown.ts';
 
 const ABANDONED_AFTER = 30 * 60_000;
@@ -110,7 +110,7 @@ const BEGIN = `[They have just come in and have not written anything. You have n
 
 /** Answers whatever the learner has written since the teacher's last message, or begins. */
 export const startReply = (lessonId: string, before?: () => Promise<void>) =>
-	startJob<Reply>(
+	startJob<ReplySoFar>(
 		lessonJob(lessonId),
 		'reply',
 		async (report) => {
@@ -131,6 +131,8 @@ export const startReply = (lessonId: string, before?: () => Promise<void>) =>
 				system: teacherPrompt(learner, await describeLearner(learner), await describeGoal(learner, lesson)),
 				prompt: news,
 				session: lesson.claudeSession,
+				web: learner.searchesWeb,
+				onSearch: () => report({ ...parseReply(''), isSearching: true }),
 				onText: (text) => report(parseReply(text))
 			};
 			// Used when there is no session to resume: in the first reply, or when it is gone.
@@ -151,7 +153,7 @@ export const startReply = (lessonId: string, before?: () => Promise<void>) =>
 			if (!reply.text) throw new ClaudeError('failed', 'The teacher wrote an empty reply');
 			// A session keeps its instructions, so one with outdated settings is not resumed.
 			const session = (await isCurrent(learner)) ? answer.session : null;
-			await addTeacherMessage(lesson, { ...reply, session }, unanswered);
+			await addTeacherMessage(lesson, { ...reply, session, sources: answer.sources }, unanswered);
 		},
 		explainFailure
 	);

@@ -22,7 +22,7 @@
 			['teacher', 'Teacher', TEACHER_STYLE_NAMES[settings.teacherStyle].title],
 			['practice', 'Practice', ''],
 			['words', 'Flashcards', ''],
-			['listening', 'Listening', speedName(data.voice.speed)],
+			['listening', 'Voice', speedName(data.voice.speed)],
 			['claude', 'Claude', data.isConnected ? 'Connected' : 'Not connected']
 		],
 		[

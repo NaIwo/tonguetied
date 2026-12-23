@@ -11,6 +11,7 @@
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import Sources from '#lib/components/Sources.svelte';
 	import { Glossary, NOTE_NAMES, sentenceAt, withoutMarks, type Gloss, type Passage } from '#lib/reading.ts';
 	import type { NoteSoFar, TextSoFar } from '#lib/server/reading/writer.ts';
 	import type { PageProps } from './$types';
@@ -171,7 +172,7 @@
 	/** For those who do not see the text appear. */
 	let status = $state('');
 	$effect(() => {
-		if (data.writing) status = 'Writing…';
+		if (data.writing) status = liveText?.isSearching ? 'Looking it up…' : 'Writing…';
 		else untrack(() => (status = status && page ? 'The text is ready' : ''));
 	});
 
@@ -287,9 +288,9 @@
 				{/each}
 				<Bubble author="teacher" typing />
 			</div>
+			{#if liveText?.isSearching}<p class="muted">Looking it up…</p>{/if}
 		{:else}
-			<Failure reason={form?.textError ?? data.failure ?? 'It was interrupted.'} />
-			<div class="buttons">
+			<Failure reason={form?.textError ?? data.failure ?? 'It was interrupted.'}>
 				{#if data.canRetry}
 					<Form action={to('again')}>
 						{#snippet children()}<button class="button">Try again</button>{/snippet}
@@ -300,7 +301,7 @@
 				<Form action={to('delete')}>
 					{#snippet children()}<button class="button quiet">Delete</button>{/snippet}
 				</Form>
-			</div>
+			</Failure>
 		{/if}
 	{:else}
 		{#if isNew}<p class="muted">Tap a word or mark a phrase.</p>{/if}
@@ -313,6 +314,8 @@
 			marked={passage}
 			onmark={mark}
 		/>
+
+		{#if page.number === page.pages}<Sources sources={data.sources} />{/if}
 
 		{#if page.pages > 1}
 			<!-- The page that was loaded last is the one to go on with, so none is loaded ahead. -->

@@ -12,12 +12,16 @@
 		narrow?: boolean;
 		/** Narrow and in the middle, for one thing at a time. */
 		centered?: boolean;
+		/** As high as the screen, for something that stays at the bottom of it. */
+		filled?: boolean;
+		/** What is below the title needs the room more. */
+		small?: boolean;
 		children: Snippet;
 	};
-	let { title, titleLang, back, actions, narrow, centered, children }: Props = $props();
+	let { title, titleLang, back, actions, narrow, centered, filled, small, children }: Props = $props();
 </script>
 
-<main class={{ narrow, centered }}>
+<main class={{ narrow, centered, filled, small }}>
 	<div class="top">
 		{#if back}
 			<a class="round" href={back.href} aria-label={back.name}><Icon name="back" /></a>
@@ -67,6 +71,34 @@
 		flex: 1 1 5rem;
 		font-size: clamp(1.6rem, 6vw, 2.25rem);
 		line-height: 1.15;
+	}
+
+	.filled {
+		display: flex;
+		flex-direction: column;
+		min-height: 100dvh;
+		padding-bottom: 0;
+	}
+
+	.small h1 {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	@media (max-width: 63.99rem), (max-height: 42rem) {
+		.small {
+			gap: 0.75rem;
+		}
+
+		.small .top {
+			min-height: 3.5rem;
+			padding-block: 0.25rem;
+		}
+
+		.small h1 {
+			font-size: 1.3rem;
+		}
 	}
 
 	.actions {

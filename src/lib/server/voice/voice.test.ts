@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startFakeVoice } from '../../../test/fake-voice.ts';
@@ -5,7 +6,9 @@ import { closeDb, db, migrate } from '../db.ts';
 import { sounds } from '../schema.ts';
 import { SoundCache } from './cache.ts';
 import { partOf } from './range.ts';
-import { isVoiceUp, prepareSounds, soundOf } from './voice.ts';
+import { isLocalUp } from './local.ts';
+import { asSound } from './sound.ts';
+import { prepareSounds, soundOf } from './voice.ts';
 
 let voice: Awaited<ReturnType<typeof startFakeVoice>>;
 
@@ -22,17 +25,17 @@ afterAll(async () => {
 beforeEach(() => {
 	voice.heard.length = 0;
 	voice.status = 200;
+	voice.instead = null;
 	voice.until = Promise.resolve();
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
-let people = 0;
-const somebody = () => `person ${++people}`;
+const somebody = () => randomUUID();
 const line = (text: string) => ({ text, language: 'es' });
 const texts = () => voice.heard.map(({ text }) => text);
 /** What the fake voice has written into a sound. */
-const titleOf = (sound: Buffer | string) =>
-	typeof sound === 'string' ? sound : String(sound.subarray(10, 10 + (sound[9] ?? 0)));
+const titleOf = (heard: Awaited<ReturnType<typeof soundOf>>) =>
+	typeof heard === 'string' ? heard : String(heard.sound.subarray(10, 10 + (heard.sound[9] ?? 0)));
 /** Keeps the voice busy until it is told to go on. */
 function hold() {
 	let go = () => {};
@@ -83,19 +86,73 @@ describe('soundOf', () => {
 		const go = hold();
 		const sounds = [soundOf(person, line('t0'))];
 		await starts('t0');
-		for (const text of ['t1', 't2', 't3', 't4']) {
-			sounds.push(soundOf(person, line(text)));
-			await new Promise((resolve) => setTimeout(resolve, 20));
-		}
+		for (const text of ['t1', 't2', 't3', 't4']) sounds.push(soundOf(person, line(text)));
+		expect(await sounds[1]).toBe('silent');
 		go();
 		const heard = await Promise.all(sounds);
 		expect(texts()).toEqual(['t0', 't4', 't3', 't2']);
 		expect(heard[1]).toBe('silent');
 	});
 
+	it('keeps a line that somebody else still waits for', async () => {
+		const [ola, jan] = [somebody(), somebody()];
+		const go = hold();
+		const first = soundOf(ola, line('w0'));
+		await starts('w0');
+		const [olas, jans] = [ola, jan].map((person) => soundOf(person, line('both')));
+		const others = ['w1', 'w2', 'w3', 'w4'].map((text) => soundOf(ola, line(text)));
+		expect(await others[0]).toBe('silent');
+		go();
+		expect(titleOf((await jans)!)).toBe('woman: both');
+		expect(titleOf((await olas)!)).toBe('woman: both');
+		await Promise.all([first, ...others]);
+	});
+
+	it('lets people take turns', async () => {
+		const [ola, jan, ewa] = [somebody(), somebody(), somebody()];
+		const go = hold();
+		const all = [soundOf(ola, line('x0'))];
+		await starts('x0');
+		for (const text of ['o1', 'o2', 'o3']) all.push(soundOf(ola, line(text)));
+		all.push(soundOf(jan, line('j1')), soundOf(ewa, line('e1')), soundOf(ewa, line('e2')));
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		go();
+		await Promise.all(all);
+		const order = texts().slice(1).map((text) => text[0]).join('');
+		expect([...order.slice(0, 3)].toSorted()).toEqual(['e', 'j', 'o']);
+		expect(order.slice(3)).toMatch(/^(eoo|oeo)$/);
+		expect(texts().indexOf('e2')).toBeLessThan(texts().indexOf('e1'));
+	});
+
+	it('takes nothing for a sound that is none', async () => {
+		for (const wrong of ['', '<html>'.repeat(300), 'ID3']) {
+			voice.instead = Buffer.from(wrong);
+			expect(await soundOf(somebody(), line('mal'))).toBe('silent');
+		}
+		voice.instead = null;
+		expect(titleOf(await soundOf(somebody(), line('mal')))).toBe('woman: mal');
+		expect(() => asSound(Buffer.concat([Buffer.from([0xff, 0xfb]), Buffer.alloc(2000)]))).not.toThrow();
+	});
+
+	it('does not wait for a service that hangs until it is well again', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		voice.status = 504;
+		expect(await soundOf(somebody(), line('colgado'))).toBe('silent');
+		expect(isLocalUp()).toBe(false);
+		voice.status = 200;
+		voice.heard.length = 0;
+		expect(await soundOf(somebody(), line('colgado'))).toBe('silent');
+		expect(voice.heard).toEqual([]);
+		vi.setSystemTime(Date.now() + 60_000);
+		await vi.waitFor(async () => expect(titleOf(await soundOf(somebody(), line('colgado')))).toBe('woman: colgado'));
+		vi.useRealTimers();
+	});
+
 	it('lets nobody have too much read, except what is there already', async () => {
 		const person = somebody();
-		for (let index = 0; index < 600; index++) await soundOf(person, line(`número ${index}`));
+		await soundOf(person, line('número 7'));
+		// Most of them are given up for later ones, and count all the same.
+		await Promise.all(Array.from({ length: 599 }, (_, index) => soundOf(person, line(`otro ${index}`))));
 		expect(await soundOf(person, line('una más'))).toBe('busy');
 		expect(titleOf(await soundOf(person, line('número 7')))).toBe('woman: número 7');
 		expect(titleOf(await soundOf(somebody(), line('una más')))).toBe('woman: una más');
@@ -105,7 +162,7 @@ describe('soundOf', () => {
 describe('prepareSounds', () => {
 	it('waits for its turn', async () => {
 		const go = hold();
-		await prepareSounds([line('uno'), line('dos'), line('tres'), line('…')]);
+		await prepareSounds(somebody(), [line('uno'), line('dos'), line('tres'), line('…')]);
 		await starts('uno');
 		const tapped = soundOf(somebody(), line('ahora'));
 		const next = soundOf(somebody(), line('tres'));
@@ -120,12 +177,14 @@ describe('prepareSounds', () => {
 
 it('knows whether the voice answers', async () => {
 	vi.useFakeTimers({ toFake: ['Date'] });
-	isVoiceUp();
-	await vi.waitFor(() => expect(isVoiceUp()).toBe(true));
+	isLocalUp();
+	await vi.waitFor(() => expect(isLocalUp()).toBe(true));
 	voice.status = 503;
-	vi.setSystemTime(Date.now() + 60_000);
-	isVoiceUp();
-	await vi.waitFor(() => expect(isVoiceUp()).toBe(false));
+	await vi.waitFor(() => {
+		// Again and again, as somebody may have asked just before.
+		vi.setSystemTime(Date.now() + 60_000);
+		expect(isLocalUp()).toBe(false);
+	});
 	vi.useRealTimers();
 });
 
@@ -157,6 +216,16 @@ describe('SoundCache', () => {
 		await cache.write('d', Buffer.alloc(30));
 		expect(await names()).toEqual(['a', 'c', 'd']);
 		expect(await cache.read('b')).toBeNull();
+	});
+
+	it('keeps what was paid for longer than what was not', async () => {
+		const cache = new SoundCache(100);
+		await cache.write('paid', Buffer.alloc(40), true);
+		await lastUsed('paid', 1);
+		await cache.write('free', Buffer.alloc(40));
+		await lastUsed('free', 2);
+		await cache.write('new', Buffer.alloc(40), true);
+		expect(await names()).toEqual(['new', 'paid']);
 	});
 
 	it('counts what is there from before, and the same sound once', async () => {

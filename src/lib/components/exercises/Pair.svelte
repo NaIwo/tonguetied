@@ -17,7 +17,7 @@
 		</legend>
 		{#if !done}
 			<div class="words">
-				{#each asked.words as word (word)}
+				{#each asked.words as word, place (place)}
 					<label><input type="radio" name="answer{index}" value={word} data-key />{word}</label>
 				{/each}
 			</div>

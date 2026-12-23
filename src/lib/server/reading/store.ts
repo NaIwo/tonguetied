@@ -83,11 +83,15 @@ export async function addText(
 }
 
 /** Gives a text its words. Does nothing if it has some, or was deleted in the meantime. */
-export const fillText = (id: string, { learning }: Course, { title, body }: { title: string; body: string }) =>
+export const fillText = (
+	id: string,
+	{ learning }: Course,
+	{ title, body, sources }: { title: string; body: string; sources?: string[] }
+) =>
 	db.transaction(async (tx) => {
 		const [text] = await tx.select({ id: texts.id }).from(texts).where(eq(texts.id, id)).for('update');
 		if (!text || (await tx.$count(textPages, eq(textPages.textId, id)))) return;
-		await tx.update(texts).set({ title: title || 'Text' }).where(eq(texts.id, id));
+		await tx.update(texts).set({ title: title || 'Text', sources }).where(eq(texts.id, id));
 		const pages = pagesOf(body, learning.code).map((body, index) => ({
 			...{ textId: id, number: index + 1, body }
 		}));

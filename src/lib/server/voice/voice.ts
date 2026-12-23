@@ -1,124 +1,75 @@
-// Has lines read aloud by the service in `voice/`. It does one at a time, so the order is decided
-// here. The app works without it: then a browser reads, or nobody.
+// Has lines read aloud: by the voices of ElevenLabs for people who have entered a key, otherwise by
+// the ones on this computer. The app works without either: then a browser reads, or nobody.
 import { createHash } from 'node:crypto';
 import { speakable, type Spoken } from '../../speech.ts';
 import { voiceLimit } from '../limits.ts';
 import { describeError } from '../log.ts';
 import { SoundCache } from './cache.ts';
+import { hasLocalVoice, isInTheMaking, isLocalUp, isWorthAsking, readLater, readNow } from './local.ts';
+import { buy, getNatural, modelOf, offerFor, tagOf } from './natural.ts';
 
 /** Change it with anything in `voice/` that changes how a line sounds. */
 const MODEL = 'supertonic-3-int8/2';
-/** One line takes a few seconds, on a slow computer maybe a minute. */
-const TIMEOUT = 120_000;
 /** Nobody waits longer for a tap to be answered. The sound is still finished and kept. */
 const PATIENCE = 20_000;
-/** More of one person's taps are not waited for: only the latest ones still matter to them. */
-const WAITING_MAX = 3;
-const PREPARED_MAX = 500;
 
-type Task = {
-	key: string;
-	line: Spoken;
-	/** Null for what is made ahead of time. */
-	userId: string | null;
-	sound: Promise<Buffer>;
-	start: () => void;
-	drop: (reason: Error) => void;
-};
+/** Part of the address, so that no browser goes on playing what it kept of other voices. */
+const TAG = createHash('sha256').update(MODEL).digest('hex').slice(0, 8);
 
-const service = () => process.env.VOICE_URL ?? '';
 const sounds = new SoundCache();
 
-export const keyOf = ({ text, language, voice = 'woman' }: Spoken) =>
+const keyOf = ({ text, language, voice = 'woman' }: Spoken) =>
 	createHash('sha256').update(JSON.stringify([MODEL, language, voice, text])).digest('hex');
 
-async function synthesise({ text, language, voice = 'woman' }: Spoken) {
-	const response = await fetch(`${service()}/speak`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ text, language, voice }),
-		signal: AbortSignal.timeout(TIMEOUT)
-	});
-	if (!response.ok) {
-		await response.body?.cancel();
-		throw new Error(`The voice service answered ${response.status}`);
-	}
-	return Buffer.from(await response.arrayBuffer());
-}
-
-const tasks = new Map<string, Task>();
-/** What people wait for, latest last, and what is made ahead of time, first come first served. */
-const waiting: Task[] = [];
-const prepared: Task[] = [];
-let isBusy = false;
-
-/** What was asked for last comes first: whoever taps on does not wait for the line before any more. */
-async function work() {
-	if (isBusy) return;
-	isBusy = true;
-	for (let task; (task = waiting.pop() ?? prepared.shift()); ) {
-		task.start();
-		await task.sound.catch(() => {});
-		tasks.delete(task.key);
-	}
-	isBusy = false;
-}
-
-function addTask(key: string, line: Spoken, userId: string | null) {
-	let start = () => {};
-	let drop: Task['drop'] = () => {};
-	const sound = new Promise<void>((resolve, reject) => {
-		start = resolve;
-		drop = reject;
-	}).then(async () => {
-		const sound = await synthesise(line);
-		await sounds
-			.write(key, sound)
-			.catch((error) => console.error(`Sounds cannot be kept: ${describeError(error)}`));
-		return sound;
-	});
-	const task = { key, line, userId, sound, start, drop };
-	tasks.set(key, task);
-	return task;
-}
-
-function giveUp(task: Task) {
-	tasks.delete(task.key);
-	task.drop(new Error('Something else was asked for since'));
-}
+const keeper = (key: string, isPaid: boolean) => (sound: Buffer) =>
+	sounds
+		.write(key, sound, isPaid)
+		.catch((error) => console.error(`Sounds cannot be kept: ${describeError(error)}`));
 
 /** `busy` when this person has asked for too much, `silent` when nobody can read it now. */
 export type Unheard = 'busy' | 'silent';
+export type Sound = {
+	/** The same key is always the same sound. */
+	key: string;
+	sound: Buffer;
+	/** This computer reads for ElevenLabs. The next time it may be different. */
+	isStandIn: boolean;
+};
 
-/** The sound of a line somebody waits for, as an MP3. The text has to be `speakable`. */
-export async function soundOf(userId: string, line: Spoken): Promise<Buffer | Unheard> {
-	const key = keyOf(line);
-	const kept = await sounds.read(key);
-	if (kept) return kept;
-	if (!service()) return 'silent';
-
-	let task = tasks.get(key);
-	if (!task) {
-		if (!voiceLimit.hit(userId)) return 'busy';
-		task = addTask(key, line, userId);
-		waiting.push(task);
-		const own = waiting.filter((one) => one.userId === userId);
-		if (own.length > WAITING_MAX && own[0]) {
-			waiting.splice(waiting.indexOf(own[0]), 1);
-			giveUp(own[0]);
+/**
+ * The sound of a line somebody waits for, as an MP3. The text has to be `speakable`. Nothing new is
+ * paid for unless `mayBuy`.
+ */
+export async function soundOf(userId: string, line: Spoken, mayBuy = true): Promise<Sound | Unheard> {
+	// Before anything else, as this is the order they have tapped in.
+	const tappedAt = performance.now();
+	const offer = await offerFor(userId, line);
+	let isCounted = false;
+	if (offer && offer !== 'unknown') {
+		const kept = await sounds.read(offer.key);
+		if (kept) return { key: offer.key, sound: kept, isStandIn: false };
+		if (mayBuy) {
+			if (!voiceLimit.hit(userId)) return 'busy';
+			isCounted = true;
+			const sound = await buy(offer, keeper(offer.key, true));
+			if (sound) return { key: offer.key, sound, isStandIn: false };
 		}
-	} else if (prepared.includes(task)) {
-		prepared.splice(prepared.indexOf(task), 1);
-		task.userId = userId;
-		waiting.push(task);
 	}
-	void work();
+	// They want to know how one voice sounds, and not another one.
+	if (line.as) return 'silent';
+
+	const key = keyOf(line);
+	const heard = (sound: Buffer): Sound => ({ key, sound, isStandIn: offer !== null });
+	const kept = await sounds.read(key);
+	if (kept) return heard(kept);
+	if (!isWorthAsking()) return 'silent';
+	if (!isCounted && !isInTheMaking(key) && !voiceLimit.hit(userId)) return 'busy';
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<Unheard>((resolve) => {
 		timer = setTimeout(resolve, PATIENCE, 'silent');
 	});
-	return Promise.race([task.sound, late])
+	return Promise.race([readNow(userId, { key, line, tappedAt }, keeper(key, false)).then(heard), late])
 		.catch((error): Unheard => {
 			console.error(`Nothing to hear: ${describeError(error)}`);
 			return 'silent';
@@ -126,39 +77,28 @@ export async function soundOf(userId: string, line: Spoken): Promise<Buffer | Un
 		.finally(() => clearTimeout(timer));
 }
 
-/** Has lines made before anybody asks for them, whenever there is nothing else to do. */
-export async function prepareSounds(lines: Spoken[]) {
-	if (!service()) return;
-	for (const { text, ...line } of lines) {
-		const spoken = { ...line, text: speakable(text) };
-		const key = keyOf(spoken);
-		if (!spoken.text || tasks.has(key) || prepared.length >= PREPARED_MAX) continue;
-		if (await sounds.has(key)) continue;
-		if (tasks.has(key)) continue;
-		const task = addTask(key, spoken, null);
-		task.sound.catch((error) => console.error(`Not prepared: ${describeError(error)}`));
-		prepared.push(task);
-	}
-	void work();
-}
-
-let isUp = false;
-let checkedAt = 0;
-const CHECK_AGAIN = 10_000;
-
-async function check() {
-	checkedAt = Date.now();
-	try {
-		const response = await fetch(`${service()}/health`, { signal: AbortSignal.timeout(5000) });
-		await response.body?.cancel();
-		isUp = response.ok;
-	} catch {
-		isUp = false;
+/** Has lines made before somebody asks for them, unless that would cost them something. */
+export async function prepareSounds(userId: string, lines: Spoken[]) {
+	if (!hasLocalVoice()) return;
+	const natural = await getNatural(userId);
+	if (natural && modelOf(natural)) return;
+	for (const { text, ...rest } of lines) {
+		const line = { ...rest, text: speakable(text) };
+		const key = keyOf(line);
+		if (line.text && !(await sounds.has(key))) readLater({ key, line }, keeper(key, false));
 	}
 }
 
-/** Whether the voices answered a moment ago. No page waits for them, so this may be a bit old. */
-export function isVoiceUp() {
-	if (service() && Date.now() - checkedAt > CHECK_AGAIN) void check();
-	return isUp;
+/** What a page has to know about the voices of somebody. */
+export async function getVoice(userId: string) {
+	const natural = await getNatural(userId);
+	const isNatural = Boolean(natural && modelOf(natural));
+	const isUp = isLocalUp();
+	return {
+		isUp: isUp || isNatural,
+		isNatural,
+		tag: natural && isNatural ? tagOf(natural) : TAG,
+		/** What they have not been told yet. */
+		problem: natural && natural.quality !== 'off' && !natural.isTold ? natural.problem : null
+	};
 }

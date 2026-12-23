@@ -22,6 +22,8 @@ import type { Checked } from '../exercises/check.ts';
 import { ANSWER_MODES, RESULTS, type Exercise, type ExerciseKind } from '../exercises/types.ts';
 import { CLIP_FORMS, type Line } from '../listening.ts';
 import { LEVELS } from '../levels.ts';
+import { PURPOSES, QUALITIES, type Cast, type Problem } from '../natural.ts';
+import { JUDGES, PRONUNCIATION_LIMIT, type AzureRegion, type PronunciationProblem } from '../pronunciation.ts';
 import { NOTE_KINDS, type Gloss, type Length } from '../reading.ts';
 import { TEACHER_STYLES } from '../teacher-styles.ts';
 import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
@@ -35,6 +37,8 @@ const id = () =>
 	uuid()
 		.primaryKey()
 		.default(sql`uuidv7()`);
+/** Addresses of what Claude has looked up for it. */
+const sources = () => text().array().notNull().default([]);
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
 export const level = pgEnum('level', LEVELS);
@@ -57,6 +61,9 @@ export const result = pgEnum('result', RESULTS);
 export const clipForm = pgEnum('clip_form', CLIP_FORMS);
 /** done: shown by what they did. claimed: they say so. skipped: they do not want it. */
 export const unitState = pgEnum('unit_state', ['done', 'claimed', 'skipped']);
+export const quality = pgEnum('quality', QUALITIES);
+export const purpose = pgEnum('purpose', PURPOSES);
+export const judge = pgEnum('judge', JUDGES);
 
 export const languages = pgTable('languages', {
 	/** BCP 47 tag, also used as the HTML `lang` of words in this language. */
@@ -90,6 +97,8 @@ export const users = pgTable('users', {
 	/** Claude Code model names: one talks in lessons, the other greets and reviews. */
 	teacherModel: text().notNull().default(DEFAULT_TEACHER_MODEL),
 	helperModel: text().notNull().default(DEFAULT_HELPER_MODEL),
+	/** Whether Claude may look things up. */
+	searchesWeb: boolean().notNull().default(true),
 	cardDesign: cardDesign().notNull().default('tongue'),
 	/** Which way round new flashcards ask. Null for both. */
 	cardDirection: direction(),
@@ -267,6 +276,7 @@ export const messages = pgTable(
 			.references(() => lessons.id, { onDelete: 'cascade' }),
 		author: author().notNull(),
 		text: text().notNull(),
+		sources: sources(),
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.lessonId)]
@@ -309,6 +319,7 @@ export const texts = pgTable(
 		request: jsonb().$type<TextRequest>(),
 		/** The unit of the path it is for, if it is for one. */
 		unit: text(),
+		sources: sources(),
 		/** The page that was open last. */
 		position: integer().notNull().default(1),
 		createdAt: createdAt()
@@ -350,6 +361,7 @@ export const notes = pgTable(
 		/** In their own words. Empty for the other kinds. */
 		question: text().notNull().default(''),
 		answer: text(),
+		sources: sources(),
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.pageId)]
@@ -373,6 +385,7 @@ export const clips = pgTable(
 		about: text().notNull().default(''),
 		unit: text(),
 		lines: jsonb().$type<Line[]>().notNull().default([]),
+		sources: sources(),
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.courseId)]
@@ -570,6 +583,7 @@ export const asides = pgTable(
 		quote: text().notNull().default(''),
 		question: text().notNull(),
 		answer: text(),
+		sources: sources(),
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.lessonId), index().on(table.messageId)]
@@ -604,8 +618,72 @@ export const sounds = pgTable(
 		key: text().primaryKey(),
 		sound: bytes().notNull(),
 		size: integer().notNull(),
+		/** Somebody has paid for it, so it goes last. */
+		isPaid: boolean().notNull().default(false),
 		/** Right to about a day. */
 		usedAt: timestamp({ withTimezone: true }).notNull().defaultNow()
 	},
 	(table) => [index().on(table.usedAt)]
+);
+
+/** Keys of people for services they pay for. Encrypted, see secrets.ts. */
+export const apiKeys = pgTable(
+	'api_keys',
+	{
+		userId: uuid()
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		/** "elevenlabs" or "azure". */
+		provider: text().notNull(),
+		sealed: bytes().notNull(),
+		createdAt: createdAt()
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.provider] })]
+);
+
+/** How somebody wants to use the voices of ElevenLabs. Stays when the key goes. */
+export const naturalVoices = pgTable('natural_voices', {
+	userId: uuid()
+		.primaryKey()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	quality: quality().notNull().default('best'),
+	/** By language, as chosen by them or by the app. */
+	casts: jsonb().$type<Record<string, Cast>>().notNull().default({}),
+	/** In dollars a month, at list prices. */
+	monthLimit: integer().notNull().default(2),
+	/** Why it did not work the last time. */
+	problem: text().$type<Problem>(),
+	/** Whether they know about the problem. */
+	isTold: boolean().notNull().default(true)
+});
+
+/** Who listens to how somebody says something. Stays when the key goes. */
+export const pronunciation = pgTable('pronunciation', {
+	userId: uuid()
+		.primaryKey()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	judge: judge().notNull().default('off'),
+	/** Where the key for Azure belongs. */
+	region: text().$type<AzureRegion>(),
+	/** For Azure, in minutes a month. */
+	monthLimit: integer().notNull().default(PRONUNCIATION_LIMIT),
+	/** Why it did not work the last time. */
+	problem: text().$type<PronunciationProblem>()
+});
+
+/** What somebody has bought with their key, by day. */
+export const purchases = pgTable(
+	'purchases',
+	{
+		userId: uuid()
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		day: date({ mode: 'string' }).notNull(),
+		purpose: purpose().notNull(),
+		model: text().notNull(),
+		calls: integer().notNull().default(0),
+		characters: integer().notNull().default(0),
+		seconds: doublePrecision().notNull().default(0)
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.day, table.purpose, table.model] })]
 );

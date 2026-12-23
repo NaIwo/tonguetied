@@ -35,17 +35,15 @@
 	$effect(() => {
 		if (current) on = { round: data.id, number: current.number };
 	});
-	const place = $derived(current ? data.exercises.indexOf(current) + 1 : 0);
-	const wrong = $derived(
-		data.exercises.flatMap((one) =>
-			one.result === 'wrong' && !one.exercise.again ? [one] : []
-		)
+	const wrong = $derived(data.exercises.filter((one) => one.result === 'wrong' && !one.isAgain));
+	/** What went wrong comes back at the end and does not count. */
+	const own = $derived(data.exercises.filter(({ isAgain }) => !isAgain));
+	const total = $derived(Math.max(own.length, coming?.of ?? 0));
+	const place = $derived(
+		!current ? '' : current.isAgain ? 'Again' : `${own.indexOf(current) + 1} of ${total}`
 	);
-	// What went wrong comes back at the end.
-	const total = $derived(Math.max(data.exercises.length, (coming?.of ?? 0) + wrong.length));
 	const isLast = $derived(!open && !data.job);
 
-	let main = $state<HTMLElement>();
 	/** The next one is here already, so there is nothing to load. */
 	async function goOn(event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -53,8 +51,7 @@
 		on = { round: data.id, number: open?.number ?? 0 };
 		await tick();
 		scrollTo(0, 0);
-		if (!main?.contains(document.activeElement))
-			main?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+		if (!open) document.querySelector<HTMLElement>('main h2')?.focus({ preventScroll: true });
 	}
 </script>
 
@@ -64,71 +61,77 @@
 
 <JobWatcher job={data.job} url="/practice/{data.id}/events" refresh={!current} {onprogress} />
 
-<Page title={data.title} back={{ href: '/practice', name: 'Practice' }} centered>
-	{#snippet actions()}
-		{#if current}
-			<p class="muted" aria-label="{place} of {total}">{place} / {total}</p>
-		{/if}
-	{/snippet}
+<Page
+	title={data.title}
+	back={{ href: '/practice', name: 'Practice' }}
+	centered
+	filled={Boolean(current)}
+	small={Boolean(current)}
+>
+	{#snippet actions()}<p class="muted">{place}</p>{/snippet}
 
-	<div class="body" bind:this={main}>
-		{#if current}
-			<Exercise
-				exercise={current}
-				mode={data.mode}
-				languages={data.languages}
-				error={form?.answered === current.number ? form.error : undefined}
-				next={{ href: '?', name: isLast ? 'Finish' : 'Next', onclick: goOn }}
-			/>
-		{:else if data.job}
-			<div class="panel">
-				<Bubble author="teacher" typing />
-				<p role="status">Writing exercises…</p>
-				{#if coming}
-					<ul class="coming" aria-label="Coming up">
-						{#each PRACTICE_KINDS.filter(({ kind }) => coming?.kinds.includes(kind)) as { kind, name } (kind)}
-							<li>{name}</li>
+	{#if current}
+		<Exercise
+			exercise={current}
+			mode={data.mode}
+			languages={data.languages}
+			error={form?.answered === current.number ? form.error : undefined}
+			next={{ href: '?', name: isLast ? 'Done' : 'Next', onclick: goOn }}
+		/>
+	{:else}
+		<div class="body">
+			{#if data.job}
+				<div class="panel">
+					<Bubble author="teacher" typing />
+					<p role="status">
+						Writing exercises… {#if coming}{coming.written} of {coming.of}{/if}
+					</p>
+					{#if coming}
+						<ul class="coming" aria-label="Coming up">
+							{#each PRACTICE_KINDS.filter(({ kind }) => coming?.kinds.includes(kind)) as { kind, name } (kind)}
+								<li>{name}</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			{:else if data.failure || !data.exercises.length}
+				<Failure reason={form?.roundError ?? data.failure ?? 'The exercises were not finished.'}>
+					<Form action="?/again">
+						{#snippet children()}<button class="button">Try again</button>{/snippet}
+					</Form>
+				</Failure>
+			{:else}
+				<h2 tabindex="-1">{wrong.length ? 'Went wrong' : 'All correct'}</h2>
+				{#if wrong.length}
+					<ul class="wrong">
+						{#each wrong as exercise (exercise.number)}
+							<li><Outcome {exercise} languages={data.languages} /></li>
 						{/each}
 					</ul>
 				{/if}
-			</div>
-		{:else if data.failure || !data.exercises.length}
-			<Failure reason={form?.roundError ?? data.failure ?? 'The exercises were not finished.'}>
-				<Form action="?/again">
-					{#snippet children()}<button class="button">Try again</button>{/snippet}
-				</Form>
-			</Failure>
-		{:else}
-			<h2 tabindex="-1">{wrong.length ? 'To look at again' : 'All right'}</h2>
-			{#if wrong.length}
-				<ul class="wrong">
-					{#each wrong as exercise (exercise.number)}
-						<li><Outcome {exercise} languages={data.languages} /></li>
-					{/each}
-				</ul>
-			{/if}
-			{#if data.words.length}
-				<section aria-labelledby="words-title">
-					<h2 id="words-title">Words to save</h2>
-					<Phrases phrases={data.words} lang={data.languages.learning} from={{}} />
-					{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
-				</section>
-			{/if}
-			{#if form?.roundError}<p class="error" role="alert">{form.roundError}</p>{/if}
-			<div class="buttons">
-				<Form action="?/more">
-					{#snippet children(pending)}
-						<button class="button">{pending ? 'Starting…' : 'More'}</button>
-					{/snippet}
-				</Form>
-				{#if wrong.length}
-					<Form action="?/repeat">
-						{#snippet children()}<button class="button quiet">These again</button>{/snippet}
-					</Form>
+				{#if data.words.length}
+					<section aria-labelledby="words-title">
+						<h2 id="words-title">Words to save</h2>
+						<Phrases phrases={data.words} lang={data.languages.learning} from={{}} />
+						{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
+					</section>
 				{/if}
-			</div>
-		{/if}
-	</div>
+				{#if form?.roundError}<p class="error" role="alert">{form.roundError}</p>{/if}
+				<div class="buttons">
+					<Form action="?/more">
+						{#snippet children(pending)}
+							<button class="button">{pending ? 'Starting…' : 'One more'}</button>
+						{/snippet}
+					</Form>
+					{#if wrong.length}
+						<Form action="?/repeat">
+							{#snippet children()}<button class="button quiet">These again</button>{/snippet}
+						</Form>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	{/if}
 </Page>
 
 <style>

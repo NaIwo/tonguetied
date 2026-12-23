@@ -1,5 +1,6 @@
 <script lang="ts">
 	// A field to write the answer in, without the help of the phone, which would write it for them.
+	import { focusOnComputer } from './fields.ts';
 	import Letters from './Letters.svelte';
 
 	type Props = {
@@ -9,11 +10,6 @@
 		value?: string;
 	};
 	let { label, lang, name = 'answer', value = $bindable('') }: Props = $props();
-
-	function setUp(field: HTMLInputElement) {
-		// On a phone this would open the keyboard over the question.
-		if (matchMedia('(pointer: fine)').matches) field.focus({ preventScroll: true });
-	}
 </script>
 
 <div>
@@ -30,7 +26,7 @@
 		autocorrect="off"
 		spellcheck="false"
 		enterkeyhint="go"
-		{@attach setUp}
+		{@attach focusOnComputer}
 	/>
 	<Letters {lang} />
 </div>

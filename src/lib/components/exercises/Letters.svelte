@@ -1,13 +1,11 @@
 <script lang="ts">
 	// The letters a keyboard may not have. They go into the field of the form that was used last.
 	import { LETTERS } from '#lib/exercises/letters.ts';
+	import { isWritten } from './fields.ts';
 
 	let { lang }: { lang: string } = $props();
 
 	type Field = HTMLInputElement | HTMLTextAreaElement;
-	const isField = (target: unknown): target is Field =>
-		target instanceof HTMLTextAreaElement ||
-		(target instanceof HTMLInputElement && target.type === 'text');
 
 	let row = $state<HTMLElement>();
 	let field: Field | null = null;
@@ -16,7 +14,7 @@
 	$effect(() => {
 		const form = row?.closest('form');
 		const remember = ({ target }: Event) => {
-			if (isField(target)) field = target;
+			if (isWritten(target)) field = target;
 		};
 		form?.addEventListener('focusin', remember);
 		return () => form?.removeEventListener('focusin', remember);
@@ -38,7 +36,7 @@
 {#if letters.length}
 	<div class="letters" role="group" aria-label="Letters" bind:this={row} {lang}>
 		{#each letters as letter (letter)}
-			<button type="button" onpointerdown={stay} onmousedown={stay} onclick={() => write(letter)}>
+			<button type="button" onmousedown={stay} onclick={() => write(letter)}>
 				{letter}
 			</button>
 		{/each}

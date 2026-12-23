@@ -11,7 +11,7 @@ import { asidePrompt } from './prompts.ts';
 
 export type Aside = typeof asides.$inferSelect;
 /** What the page is told while the answer is being written. */
-export type AsideSoFar = { id: string; text: string };
+export type AsideSoFar = { id: string; text: string; isSearching?: boolean };
 
 export const asideJob = (lessonId: string) => `aside:${lessonId}`;
 
@@ -60,7 +60,7 @@ export const startAside = (lessonId: string, id: string) =>
 			const earlier = all.filter(
 				(one) => one.messageId === aside.messageId && one.id < id && one.answer
 			);
-			const { text } = await askClaude({
+			const { text, sources } = await askClaude({
 				user: learner.userId,
 				task: 'aside',
 				model: learner.teacherModel,
@@ -80,10 +80,12 @@ export const startAside = (lessonId: string, id: string) =>
 				]
 					.filter(Boolean)
 					.join('\n\n'),
+				web: learner.searchesWeb,
+				onSearch: () => report({ id, text: '', isSearching: true }),
 				onText: (text) => report({ id, text })
 			});
 			if (!text.trim()) throw new ClaudeError('failed', 'The answer was empty');
-			await db.update(asides).set({ answer: text.trim() }).where(eq(asides.id, id));
+			await db.update(asides).set({ answer: text.trim(), sources }).where(eq(asides.id, id));
 		},
 		explainFailure
 	);

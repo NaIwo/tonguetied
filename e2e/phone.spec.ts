@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /** What makes a page awkward on a phone, whatever is on it. */
 async function expectComfortable(page: Page) {
@@ -130,8 +130,18 @@ test('a page that stays where it is while the teacher is writing', async ({ page
 	expect((await cards.boundingBox())?.y).toBe(before?.y);
 });
 
+/** So that there is time to see it, or to break it off. */
+async function writeSlowly(page: Page) {
+	await page.goto('/settings/claude');
+	await page.getByLabel('Lessons').fill('half-a-second');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved')).toBeVisible();
+	await page.goto('/today');
+}
+
 test('a connection that breaks while the teacher is writing', async ({ page }) => {
 	await setUp(page);
+	await writeSlowly(page);
 	let broken = 0;
 	await page.route(/\/lessons\/[^/]+\/events$/, (route) =>
 		broken++ ? route.continue() : route.abort()
@@ -167,11 +177,7 @@ test('a long message, sent from the keyboard', async ({ page }) => {
 
 test('reading while the teacher writes', async ({ page }) => {
 	await setUp(page);
-	await page.goto('/settings/claude');
-	await page.getByLabel('Lessons').fill('half-a-second');
-	await page.getByRole('button', { name: 'Save' }).tap();
-	await expect(page.getByText('Saved')).toBeVisible();
-	await page.goto('/today');
+	await writeSlowly(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
 	const teacher = page.getByText('Hola <b>there</b>');
 	const send = async (text: string) => {
@@ -412,13 +418,18 @@ test('reading a text', async ({ page }) => {
 	await expect(pages.getByText('2 of')).toBeVisible();
 
 	// Without a connection the text and the panel stay.
+	// The page may load its data again at any time, as the other words are being explained.
+	const data = /__data\.json/;
+	await page.route(data, (route) => route.abort());
 	await word('mucho').tap();
 	await expect(sheet.getByText('meaning of mucho')).toBeVisible();
-	await page.route('**/reading/**', (route) => route.abort());
+	await page.context().setOffline(true);
 	await sheet.getByRole('button', { name: 'Explain' }).tap();
 	await expect(sheet.getByText('There is no connection.')).toBeVisible();
 	await expect(word('mucho')).toBeVisible();
-	await page.unroute('**/reading/**');
+	await page.unroute(data);
+	await page.context().setOffline(false);
+	await expect(word('mucho')).toBeVisible();
 	await sheet.getByRole('button', { name: 'Close' }).tap();
 	await page.getByRole('main').getByRole('link', { name: 'Reading' }).tap();
 	await expect(page.getByRole('link', { name: 'New text' })).toBeVisible();
@@ -460,12 +471,41 @@ test('reading with the keyboard', async ({ page }) => {
 	await expect(reachable).toBeFocused();
 });
 
-test('listening to something and answering', async ({ page }) => {
-	await setUp(page);
+async function typeAnswers(page: Page) {
+	await page.goto('/settings/practice');
+	await page.getByRole('radio', { name: 'Type' }).check();
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+}
+
+async function startListening(page: Page) {
 	await page.goto('/listening');
 	await expectComfortable(page);
-	await page.getByRole('button', { name: 'Listen', exact: true }).tap();
+	await page.getByRole('button', { name: 'Start', exact: true }).tap();
 	await expect(page.getByRole('heading', { name: 'Una mesa' })).toBeVisible();
+	await expect(page.getByText('What does Ana want?')).toBeVisible();
+}
+
+/** A tap that comes too soon after the answer still means the button that was there. */
+async function goOn(page: Page) {
+	await expect(page.locator('[data-next]')).toBeVisible();
+	await page.waitForTimeout(500);
+	await page.locator('[data-next]').tap();
+}
+
+/** Whether something can be seen and tapped in the middle, and nothing lies over it. */
+const isInReach = (locator: Locator) =>
+	locator.evaluate((element) => {
+		const { x, y, width, height } = element.getBoundingClientRect();
+		const [middle, center] = [x + width / 2, y + height / 2];
+		const top = document.elementFromPoint(middle, center);
+		return center > 0 && center < innerHeight && (element.contains(top) || top?.contains(element));
+	});
+
+test('listening to something and answering', async ({ page }) => {
+	await setUp(page);
+	await typeAnswers(page);
+	await startListening(page);
 	const go = (name: string) => page.getByRole('button', { name, exact: true }).tap();
 	const next = page.locator('[data-next]');
 	/** What came of it is in sight, and so is the way on. */
@@ -485,48 +525,125 @@ test('listening to something and answering', async ({ page }) => {
 	await page.getByRole('radio', { name: 'A table' }).tap();
 	await go('Check');
 	await isAnswered('Right');
-	await next.tap();
+	await goOn(page);
+	// The key at the end of the keyboard goes to the next field, and only then sends the answer.
 	await page.getByLabel('Time').fill('9');
+	await page.getByLabel('Time').press('Enter');
+	await expect(page.getByLabel('People')).toBeFocused();
+	await expect(next).toHaveCount(0);
 	await page.getByLabel('People').fill('4');
 	await expectComfortable(page);
 	await go('Check');
 	await isAnswered('Right');
-	await next.tap();
+	await goOn(page);
+	await page.getByLabel('Word 1').fill('mesa');
+	// An answer with a gap left goes to the gap.
+	await go('Check');
+	await expect(page.getByLabel('Word 2')).toBeFocused();
+	await page.getByLabel('Word 2').fill('ventana');
+	await expectComfortable(page);
+	await go('Check');
+	await isAnswered('Right');
+	await goOn(page);
+	await page.getByLabel('What you hear').fill('claro no hay problema');
+	await go('Check');
+	await isAnswered('Not quite');
+	await goOn(page);
+	// One that the app has made itself from another line.
+	await page.getByLabel('What you hear').fill('perfecto y mi hermano viene más tarde');
+	await go('Check');
+	await isAnswered('Right');
+	await goOn(page);
+	await go('I don’t know');
+	await expect(next).toHaveText('Done');
+	await goOn(page);
+	await expect(page.getByRole('heading', { name: 'Went wrong' })).toBeVisible();
+	await expect(page.getByText('Restaurante Sol, buenas tardes.')).toBeVisible();
+	await page.getByLabel('Meaning and words').first().tap();
+	await expect(page.getByText('meaning of line 1')).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'One more' }).tap();
+	await expect(page.getByRole('heading', { name: 'Otra mesa' })).toBeVisible();
+});
+
+test('listening and tapping the answers', async ({ page }) => {
+	await setUp(page);
+	await startListening(page);
+	await page.getByRole('radio', { name: 'A table' }).tap();
+	await page.getByRole('button', { name: 'Check' }).tap();
+	await goOn(page);
 	const bank = page.getByRole('group', { name: 'Words' });
 	await bank.getByRole('button', { name: 'mesas' }).tap();
 	await page.getByRole('button', { name: 'Word 1: mesas' }).tap();
 	await bank.getByRole('button', { name: 'mesa', exact: true }).tap();
 	await bank.getByRole('button', { name: 'ventana' }).tap();
 	await expectComfortable(page);
-	await go('Check');
-	await isAnswered('Right');
-	await next.tap();
-	await page.getByLabel('What you hear').fill('claro no hay problema');
-	await go('Check');
-	await isAnswered('Not quite');
-	await next.tap();
-	// One that the app has made itself from another line.
-	await page.getByLabel('What you hear').fill('perfecto y mi hermano viene más tarde');
-	await go('Check');
-	await isAnswered('Right');
-	await next.tap();
-	await go('I don’t know');
-	await expect(next).toHaveText('Done');
-	await next.tap();
-	await expect(page.getByRole('heading', { name: 'Went wrong' })).toBeVisible();
-	await expect(page.getByText('Restaurante Sol, buenas tardes.')).toBeVisible();
-	await page.getByLabel('Meaning and words').first().tap();
-	await expect(page.getByText('meaning of line 1')).toBeVisible();
+	await page.getByRole('button', { name: 'Check' }).tap();
+	await goOn(page);
+	await expect(page.getByRole('heading', { name: 'Dictation' })).toBeVisible();
+	for (const word of ['claro', 'no', 'hay', 'problema'])
+		await bank.getByRole('button', { name: word, exact: true }).tap();
 	await expectComfortable(page);
-	await page.getByRole('button', { name: 'Another one about this' }).tap();
-	await expect(page.getByRole('heading', { name: 'Otra mesa' })).toBeVisible();
+	await page.getByRole('button', { name: 'Check' }).tap();
+	await expect(page.getByRole('status').getByText(/^(Right|Not quite)(, but.*)?$/)).toBeVisible();
+});
+
+test('answering with the keyboard open, and with little room', async ({ page }) => {
+	await setUp(page);
+	await typeAnswers(page);
+	const { width = 0, height = 0 } = page.viewportSize() ?? {};
+	/** The keyboard takes the lower half, and the browser scrolls to the field. */
+	const isWritable = async (field: Locator) => {
+		await field.tap();
+		await page.setViewportSize({ width, height: Math.min(440, height - 200) });
+		await field.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
+		await expect.poll(() => isInReach(field)).toBe(true);
+		await page.setViewportSize({ width, height });
+	};
+	await page.goto('/practice');
+	await page.getByRole('button', { name: 'Fill the gap' }).tap();
+	await isWritable(page.getByRole('textbox').first());
+
+	await startListening(page);
+	for (const size of [{ width: 320, height: 568 }, { width: 844, height: 390 }]) {
+		await page.setViewportSize(size);
+		await expect.poll(() => isInReach(page.getByText('What does Ana want?'))).toBe(true);
+		await expect.poll(() => isInReach(page.locator('fieldset label').first())).toBe(true);
+	}
+	await page.setViewportSize({ width, height });
+	await page.getByRole('button', { name: 'I don’t know' }).tap();
+	await goOn(page);
+	await isWritable(page.getByLabel('Time'));
+	await isWritable(page.getByLabel('People'));
+});
+
+test('two quick taps on the button', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/practice');
+	await page.getByRole('button', { name: 'Fill the gap' }).tap();
+	await page.locator('[data-key]').first().tap();
+	const verdict = page.getByRole('status').getByText(/^(Right|Not quite)(, but.*)?$/);
+	await page.locator('[data-main]').evaluate((button: HTMLElement) => {
+		new MutationObserver((_, observer) => {
+			const next = document.querySelector<HTMLElement>('[data-next]');
+			if (!next) return;
+			observer.disconnect();
+			next.click();
+		}).observe(document.body, { childList: true, subtree: true });
+		button.click();
+	});
+	await expect(verdict).toBeVisible();
+	await page.waitForTimeout(500);
+	await expect(verdict).toBeVisible();
+	await page.locator('[data-next]').tap();
+	await expect(verdict).toHaveCount(0);
 });
 
 test('listening while the rest is written', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/listening');
 	await page.getByLabel('What about?').fill('slowly');
-	await page.getByRole('button', { name: 'Make it' }).tap();
+	await page.getByRole('button', { name: 'Listen to it' }).tap();
 	const player = page.getByRole('region', { name: 'Player' });
 	await expect(player.getByText('1 / 3…')).toBeVisible();
 	// The address of a line does not tell what it says.
@@ -558,7 +675,81 @@ test('listening', async ({ page }) => {
 	await expect(page.getByRole('radio', { name: '0.8×' })).toBeChecked();
 });
 
+test('voices of ElevenLabs', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/listening');
+	const connect = async (key: string, button: string) => {
+		await page.getByLabel('Key', { exact: true }).fill(key);
+		await page.getByRole('button', { name: button }).tap();
+	};
+	await connect('sk_test_unknown_key', 'Connect');
+	await expect(page.getByText('ElevenLabs does not know this key.')).toBeVisible();
+	await connect('sk_test_0123456789abcdef', 'Connect');
+	await page.getByLabel('Woman', { exact: true }).selectOption('Marta');
+	await expectComfortable(page);
+	const sound = page.waitForRequest(/\/voice\/es\/woman\?.*as=Marta/);
+	await page.getByRole('button', { name: 'Listen: Woman, Marta' }).tap();
+	await sound;
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await expect(page.getByLabel('Woman', { exact: true })).toHaveValue('Marta0000000000');
+
+	await page.getByText('Use another key').tap();
+	await expectComfortable(page);
+	await connect('sk_test_no_credits_', 'Replace');
+	await expect(page.getByLabel('Key', { exact: true })).toHaveValue('');
+	// Until then the page is about the old key.
+	await expect(page.getByRole('button', { name: 'Replace' })).toBeVisible();
+	// Why it cannot be heard is said at once, and what was picked stays.
+	await page.getByLabel('Woman', { exact: true }).selectOption('Lucía');
+	await page.getByRole('button', { name: 'Listen: Man, Pablo' }).tap();
+	await expect(page.getByText(/credits for your key are used up/)).toBeVisible();
+	await expect(page.getByLabel('Woman', { exact: true })).toHaveValue('Lucia0000000000');
+	await page.goto('/words');
+	const notice = page.getByRole('status').filter({ hasText: 'used up' });
+	await expect(notice).toBeVisible();
+	await expectComfortable(page);
+	await notice.getByRole('button', { name: 'Close' }).tap();
+	await expect(page.getByText(/used up/)).toHaveCount(0);
+	await expect(page).toHaveURL(/\/words$/);
+
+	await page.goto('/settings/listening');
+	await page.getByText('Remove the key').tap();
+	await page.getByRole('button', { name: 'Remove for good' }).tap();
+	await expect(page.getByRole('button', { name: 'Connect' })).toBeVisible();
+});
+
+test('who listens to pronunciation', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/listening');
+	const section = page.getByRole('region', { name: 'Pronunciation' });
+	const connect = async (key: string) => {
+		await page.getByLabel('Region').selectOption('North Europe');
+		await page.getByLabel('Azure key', { exact: true }).fill(key.padEnd(32, '0'));
+		await section.getByRole('button', { name: 'Connect' }).tap();
+	};
+	await page.getByText('Have Azure listen').tap();
+	await expectComfortable(page);
+	await connect('testunknown');
+	await expect(page.getByText('Azure does not know this key in this region.')).toBeVisible();
+	await expect(page.getByLabel('Region')).toHaveValue('northeurope');
+	await connect('testgood');
+	await expect(page.getByRole('radio', { name: 'Azure' })).toBeChecked();
+	await page.getByLabel('Limit in minutes a month').fill('90');
+	await page.getByText('Use another key').tap();
+	await expectComfortable(page);
+	await section.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await page.getByRole('radio', { name: 'Off' }).tap();
+	await expect(page.getByLabel('Limit in minutes a month')).toHaveCount(0);
+	await page.getByText('Remove the key').tap();
+	await page.getByRole('button', { name: 'Remove for good' }).tap();
+	await expect(page.getByText('Have Azure listen')).toBeVisible();
+});
+
 test('a round of exercises', async ({ page }) => {
+	// Every answer is looked at for a moment.
+	test.slow();
 	await setUp(page);
 	await page.goto('/practice');
 	await expectComfortable(page);
@@ -566,11 +757,12 @@ test('a round of exercises', async ({ page }) => {
 	await page.getByRole('button', { name: 'Start' }).tap();
 	const main = page.locator('[data-main]');
 	const field = page.getByRole('textbox').first();
-	const isOver = page.getByRole('heading', { name: 'To look at again' });
+	const isOver = page.getByRole('heading', { name: 'Went wrong' });
 	for (let answers = 0; answers < 20; answers++) {
 		await expect(main.or(isOver).first()).toBeVisible();
 		if (await isOver.isVisible()) break;
-		await expect(main).toBeInViewport({ ratio: 1 });
+		// On a low screen it comes after the exercise.
+		await main.scrollIntoViewIfNeeded();
 		await expectComfortable(page);
 		if (await field.isVisible()) {
 			await field.fill('mal');
@@ -579,13 +771,14 @@ test('a round of exercises', async ({ page }) => {
 		} else await page.locator('[data-key]').first().tap();
 		const { y = 0 } = (await main.boundingBox()) ?? {};
 		await main.tap();
-		const next = page.getByRole('link', { name: /Next|Finish/ });
+		const next = page.getByRole('link', { name: /Next|Done/ });
 		await expect(next).toBeInViewport({ ratio: 1 });
 		// The thumb stays where it is.
-		expect(Math.abs(((await next.boundingBox())?.y ?? 0) - y)).toBeLessThan(4);
+		const moved = Math.abs(((await next.boundingBox())?.y ?? 0) - y);
+		if ((page.viewportSize()?.height ?? 0) > 700) expect(moved).toBeLessThan(4);
 		await expect(page.getByText(/^(Not quite|Right)$/).last()).toBeInViewport();
 		await expectComfortable(page);
-		await next.tap();
+		await goOn(page);
 	}
 	await expect(isOver).toBeVisible();
 	await expectComfortable(page);
@@ -603,10 +796,11 @@ test('exercises with the keyboard', async ({ page }) => {
 	await page.getByRole('button', { name: 'Fill the gap' }).press('Enter');
 	const verdict = page.getByText(/^(Not quite|Right)$/).last();
 	for (const place of [1, 2]) {
-		await expect(page.getByLabel(`${place} of`)).toBeVisible();
+		await expect(page.getByText(new RegExp(`^${place} of`))).toBeVisible();
 		await page.keyboard.press('2');
 		await page.keyboard.press('Enter');
 		await expect(verdict).toBeVisible();
+		await page.waitForTimeout(500);
 		await page.keyboard.press('Enter');
 		await expect(verdict).toHaveCount(0);
 		await expect(page.getByRole('heading', { name: 'Fill the gap' })).toBeFocused();

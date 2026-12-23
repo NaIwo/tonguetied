@@ -1,15 +1,25 @@
 <script lang="ts">
 	// Reads a text aloud. Not there without JavaScript, or when nobody can read the language.
-	import { linesOf, speakable } from '#lib/speech.ts';
+	import { linesOf, speakable, type Spoken } from '#lib/speech.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import Icon from './Icon.svelte';
 
-	let { text, language }: { text: string; language: string } = $props();
+	type Props = {
+		text: string;
+		language: string;
+		/** A voice of ElevenLabs to try out. */
+		as?: { id: string; name: string };
+	};
+	let { text, language, as }: Props = $props();
 
-	const lines = $derived(linesOf(text, language).map((text) => ({ text, language })));
+	const lines = $derived(
+		linesOf(text, language).map((text): Spoken => ({
+			...{ text, language, ...(as && { as: as.id }) }
+		}))
+	);
 	const state = $derived(player.lines === lines ? player.state : 'idle');
 	const isOn = $derived(state === 'waiting' || state === 'playing');
-	const said = $derived(speakable(text));
+	const said = $derived(as?.name ?? speakable(text));
 
 	$effect(() => {
 		const own = lines;

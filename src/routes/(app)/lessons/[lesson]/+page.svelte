@@ -9,8 +9,9 @@
 	import LearnerMessage from '#lib/components/LearnerMessage.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Menu from '#lib/components/Menu.svelte';
+	import Sources from '#lib/components/Sources.svelte';
 	import type { AsideSoFar } from '#lib/server/teacher/asides.ts';
-	import type { Reply } from '#lib/server/teacher/reply.ts';
+	import type { ReplySoFar } from '#lib/server/teacher/reply.ts';
 	import type { PageProps } from './$types';
 	import Extras from './Extras.svelte';
 	import Selection from './Selection.svelte';
@@ -18,7 +19,7 @@
 	let { data, form }: PageProps = $props();
 
 	/** The reply as it is being written. */
-	let live = $state<Reply | null>(null);
+	let live = $state<ReplySoFar | null>(null);
 
 	/** The answer to a question on the side, as it is being written. */
 	let liveAside = $state<AsideSoFar | null>(null);
@@ -96,7 +97,7 @@
 <JobWatcher
 	job={data.job}
 	url="/lessons/{data.lessonId}/events"
-	onprogress={(progress: Reply | null) => (live = progress)}
+	onprogress={(progress: ReplySoFar | null) => (live = progress)}
 />
 
 <JobWatcher
@@ -142,10 +143,11 @@
 		{/snippet}
 
 		<ol role="log" aria-label="Lesson" bind:this={list}>
-			{#each data.messages as { id, author, text }, index (id)}
+			{#each data.messages as { id, author, text, sources }, index (id)}
 				<li class={author} data-message={id}>
 					{#if author === 'teacher'}
 						<Bubble {author} lang={data.lessonLanguage}><Markdown {text} boldLang={lang} /></Bubble>
+						<Sources {sources} />
 					{:else}
 						<LearnerMessage
 							{text}
@@ -199,7 +201,9 @@
 		{/if}
 
 		<p class="status" role="status">
-			{#if replying}
+			{#if live?.isSearching}
+				Looking it up…
+			{:else if replying}
 				<span class="visually-hidden">The teacher is writing</span>
 			{:else if data.job}
 				Going over the lesson…

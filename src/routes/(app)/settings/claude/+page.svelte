@@ -93,6 +93,10 @@
 					autocapitalize="none"
 					spellcheck="false"
 				/>
+				<label class="check">
+					<input type="checkbox" name="web" checked={form?.web ?? settings.searchesWeb} />
+					Search the web
+				</label>
 				<Save label="Save" {pending} saved={form?.saved} />
 			{/snippet}
 		</Form>

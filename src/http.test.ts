@@ -2,18 +2,26 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { azureKey, startFakeAzure } from './test/fake-azure.ts';
+import { GOOD_KEY, startFakeElevenLabs } from './test/fake-elevenlabs.ts';
 import { startFakeVoice } from './test/fake-voice.ts';
 
 const ORIGIN = 'http://localhost:3999';
 const PASSWORD = 'good-password';
 let server: ChildProcess;
 let voice: Awaited<ReturnType<typeof startFakeVoice>>;
+let natural: Awaited<ReturnType<typeof startFakeElevenLabs>>;
+let azure: Awaited<ReturnType<typeof startFakeAzure>>;
 let counter = 0;
 let addresses = 0;
 
 beforeAll(async () => {
-	voice = await startFakeVoice();
-	const more = { PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M', VOICE_URL: voice.url, ADDRESS_HEADER: 'x-address' };
+	[voice, natural, azure] = await Promise.all([startFakeVoice(), startFakeElevenLabs(), startFakeAzure()]);
+	const more = {
+		...{ PORT: '3999', ORIGIN, BODY_SIZE_LIMIT: '100M', ADDRESS_HEADER: 'x-address' },
+		...{ VOICE_URL: voice.url, ELEVENLABS_URL: natural.url, AZURE_SPEECH_URL: azure.url },
+		TONGUETIED_SECRET: 'only for tests'
+	};
 	server = spawn('node', ['build'], {
 		env: { ...process.env, ...more },
 		stdio: ['ignore', 'ignore', 'inherit']
@@ -26,7 +34,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	server.kill('SIGKILL');
-	await voice.close();
+	await Promise.all([voice.close(), natural.close(), azure.close()]);
 });
 
 class Browser {
@@ -116,7 +124,7 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/settings/path', '/settings/account', '/settings/language/delete'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design', '/listening', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, '/settings/practice', '/settings/path', '/path?/start', '/path?/next'])
+	for (const action of ['/settings/level', '/settings/you', '/settings/password', '/settings/teacher', '/settings/claude?/connect', '/settings/claude?/code', '/today?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/propose', '/words/anki/export', '/settings/words?/design', '/listening', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, '/settings/practice', '/settings/listening?/connect', '/settings/listening?/save', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -331,6 +339,23 @@ it('sends security headers', async () => {
 	expect(headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
 	expect(headers.get('x-content-type-options')).toBe('nosniff');
 	expect(headers.get('cache-control')).toBe('no-store');
+});
+
+it('links to what was looked up, until that is switched off', async () => {
+	const browser = await setUp();
+	const lesson = await startLesson(browser, 'Who won? [search]');
+	await settles(browser, lesson, 'es.example.org</a>');
+	const { html } = await browser.get(lesson);
+	expect(html).toContain('href="https://www.example.com/won?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"');
+	expect(html).not.toMatch(/javascript:|plain\.example|Who won<\/b>/);
+
+	const box = /<input[^>]*name="web"[^>]*>/;
+	const isOn = async () => /checked/.test(box.exec((await browser.get('/settings/claude')).html)?.[0] ?? '');
+	expect(await isOn()).toBe(true);
+	await browser.post('/settings/claude?/models', { teacher: 'opus', helper: 'opus' });
+	expect(await isOn()).toBe(false);
+	await browser.post('/settings/claude?/models', { teacher: 'opus', helper: 'opus', web: 'on' });
+	expect(await isOn()).toBe(true);
 });
 
 it('takes one message at a time, and only so many in an hour', async () => {
@@ -596,10 +621,134 @@ it('reads aloud, for those who are signed in', async () => {
 	expect((await browser.get('/settings')).headers.get('content-security-policy')).toContain("media-src 'self'");
 });
 
+it('reads with a key of somebody’s own, which nobody ever sees again', async () => {
+	const [ola, jan] = [await setUp(), await setUp()];
+	const settings = '/settings/listening';
+	const seen: string[] = [];
+	/** Everything that comes back, with its headers. */
+	const keep = <Answer extends { html: string; headers: Headers }>(answer: Answer) => {
+		seen.push(answer.html, JSON.stringify([...answer.headers]));
+		return answer;
+	};
+	const connect = async (key: string) => keep(await ola.post(`${settings}?/connect`, { key }));
+
+	expect((await connect('')).html).toContain('Paste a key.');
+	for (const [key, message] of [
+		['no key', 'does not know this key'],
+		['sk_test_unknown_key', 'does not know this key'],
+		['sk_test_no_voices__', 'lacks the permission “Voices”']
+	] as const) {
+		const { status, html } = await connect(key);
+		expect(status).toBe(400);
+		expect(html).toContain(message);
+		expect(html).not.toContain(key);
+	}
+	expect((await connect(` ${GOOD_KEY} `)).status).toBe(200);
+	const { html } = keep(await ola.get(settings));
+	for (const text of ['Lucía', 'Pablo', '8,200 of 10,000 credits left', 'value="2"', '$0.00']) expect(html).toContain(text);
+	for (const page of [`${settings}/__data.json`, '/settings', '/today/__data.json']) keep(await ola.get(page));
+
+	const hello = '/voice/es/woman?text=Una+voz+natural';
+	expect((await ola.get(hello, { 'sec-fetch-site': 'cross-site' })).html).toContain('woman: Una voz');
+	const spoken = keep(await ola.get(hello, { 'sec-fetch-site': 'same-origin' }));
+	expect(spoken.html).toContain('Lucia: Una voz natural');
+	expect(spoken.headers.get('cache-control')).toContain('immutable');
+	expect((await ola.get(hello, { range: 'bytes=0-1' })).status).toBe(206);
+	expect(natural.said).toHaveLength(1);
+	expect((await jan.get(hello)).html).toContain('woman: Una voz');
+	expect((await jan.get(settings)).html).not.toContain('Lucía');
+	expect((await ola.get(`${hello}&as=..%2Fx`)).status).toBe(400);
+
+	const good = { speed: '100', quality: 'cheap', limit: '5', woman: 'Marta0000000000', man: '', 'other-woman': '', 'other-man': '' };
+	const save = (more = {}) => ola.post(`${settings}?/save`, { ...good, ...more });
+	expect((await save()).status).toBe(200);
+	for (const wrong of [{ quality: 'x' }, { limit: '0' }, { limit: '' }, { limit: '1.5' }, { limit: '1e9' }, { woman: 'Nobody00000000' }])
+		expect((await save(wrong)).status).toBe(400);
+	expect((await ola.get(hello)).html).toContain('Marta: Una voz');
+	expect((await ola.get('/voice/es/man?text=Una+voz+natural')).html).toContain('man: Una voz');
+
+	expect((await jan.post(`${settings}?/remove`, {})).status).toBe(200);
+	expect((await ola.get(settings)).html).toContain('Marta');
+	expect((await ola.post(`${settings}?/remove`, {})).status).toBe(200);
+	expect((await ola.get(settings)).html).toContain('>Connect<');
+	expect((await ola.get(hello)).html).toContain('woman: Una voz');
+	expect(seen.join('\n')).not.toContain(GOOD_KEY);
+
+	// A recording is bought line by line, and only by a page of ours.
+	await connect(GOOD_KEY);
+	natural.said.length = 0;
+	const clip = (await ola.post('/listening', { about: 'a table', kind: 'none' })).location ?? '';
+	expect(clip).toMatch(/^\/listening\/.+/);
+	await expect.poll(async () => (await ola.get(`${clip}/sound/1`, { 'sec-fetch-site': 'cross-site' })).status, { timeout: 10_000 }).toBe(200);
+	expect(natural.said).toEqual([]);
+	const bought = await ola.get(`${clip}/sound/1`);
+	expect(bought.html).toMatch(/Marta|Pablo|Lucia|Adam/);
+	expect(bought.headers.get('cache-control')).toBe('private, no-cache');
+	expect(natural.said).toHaveLength(1);
+});
+
+it('says once that this computer reads instead', async () => {
+	const browser = await setUp();
+	await browser.post('/settings/listening?/connect', { key: 'sk_test_no_credits_' });
+	expect((await browser.get('/today')).html).not.toContain('credits');
+	const heard = await browser.get('/voice/es/woman?text=Sin+dinero');
+	expect(heard.html).toContain('woman: Sin dinero');
+	expect(heard.headers.get('cache-control')).toBe('no-store');
+	expect((await browser.get('/today')).html).toContain('credits for your key are used up');
+	expect((await browser.post('/settings/listening?/told', {})).status).toBe(200);
+	expect((await browser.get('/today')).html).not.toContain('used up');
+	expect((await browser.get('/settings/listening')).html).toContain('credits for your key are used up');
+});
+
+it('has Azure listen with a key of somebody’s own, which nobody ever sees again', async () => {
+	const [ola, jan] = [await setUp(), await setUp()];
+	const settings = '/settings/listening';
+	const seen: string[] = [];
+	const keep = <Answer extends { html: string; headers: Headers }>(answer: Answer) => {
+		seen.push(answer.html, JSON.stringify([...answer.headers]));
+		return answer;
+	};
+	const connect = async (azureKey: string, region = 'westeurope') =>
+		keep(await ola.post(`${settings}?/connectAzure`, { azureKey, region }));
+	const judge = (fields: Record<string, string>) => ola.post(`${settings}?/judge`, fields);
+
+	const { headers } = keep(await ola.get(settings));
+	expect(headers.get('permissions-policy')).toContain('microphone=(self)');
+	// Nobody can turn on what is not there.
+	for (const judged of ['azure', 'local', 'constructor', '']) expect((await judge({ judge: judged })).status).toBe(400);
+	for (const [key, region, message] of [
+		['', 'westeurope', 'Paste a key.'],
+		['not a key', 'westeurope', 'does not know this key'],
+		[azureKey('unknown'), 'westeurope', 'does not know this key'],
+		[azureKey(), 'evil.example/', 'Pick a region.']
+	] as const) {
+		const { status, html } = await connect(key, region);
+		expect([status, html.includes(message)]).toEqual([400, true]);
+		if (key) expect(html).not.toContain(key);
+	}
+	const key = azureKey('mine');
+	expect((await connect(` ${key} `, 'northeurope')).status).toBe(200);
+	expect(keep(await ola.get(settings)).html).toMatch(/value="azure" checked/);
+	for (const page of [`${settings}/__data.json`, '/settings', '/today/__data.json']) keep(await ola.get(page));
+	expect((await jan.get(settings)).html).not.toContain('value="azure"');
+
+	expect((await judge({ judge: 'azure', minutes: '90' })).status).toBe(200);
+	expect((await ola.get(settings)).html).toContain('value="90"');
+	for (const minutes of ['', '0', '1.5', '1e9']) expect((await judge({ judge: 'azure', minutes })).status).toBe(400);
+	expect((await judge({ judge: 'off' })).status).toBe(200);
+	expect((await jan.post(`${settings}?/removeAzure`, {})).status).toBe(200);
+	expect((await ola.get(settings)).html).toContain('value="azure"');
+	expect((await ola.post(`${settings}?/removeAzure`, {})).status).toBe(200);
+	expect((await ola.get(settings)).html).not.toContain('value="azure"');
+	expect(seen.join('\n')).not.toContain(key);
+	// Trying a key out is free.
+	expect(azure.asked).toEqual([]);
+});
+
 it('saves how fast to read aloud', async () => {
 	const browser = await setUp();
-	expect((await browser.post('/settings/listening', { speed: '80' })).status).toBe(200);
-	expect((await browser.post('/settings/listening', { speed: '79' })).status).toBe(400);
+	expect((await browser.post('/settings/listening?/save', { speed: '80' })).status).toBe(200);
+	expect((await browser.post('/settings/listening?/save', { speed: '79' })).status).toBe(400);
 	expect((await browser.get('/settings')).html).toContain('0.8×');
 });
 
@@ -616,7 +765,7 @@ it('practises', async () => {
 	expect((await browser.post('/practice?/start', { about: 'x'.repeat(300) })).status).toBe(400);
 	const round = (await browser.post('/practice?/start', { mode: 'type' })).location ?? '';
 	expect(round).toMatch(/^\/practice\//);
-	await settles(browser, round, '1 / 5');
+	await settles(browser, round, '1 of 5');
 	const number = /name="number" value="(\d+)"/.exec((await browser.get(round)).html)?.[1] ?? '';
 	const answer = (fields: Record<string, string>) => browser.post(`${round}?/answer`, { number, ...fields });
 	// The answer is not on the page before it is given.
@@ -636,7 +785,9 @@ it('practises', async () => {
 	for (const action of ['answer', 'hint', 'dispute', 'again', 'more', 'repeat', 'save'])
 		expect((await stranger.post(`${round}?/${action}`, { number, answer: 'soy' })).status).toBe(404);
 
+	// What comes back does not make the round longer.
 	const { html } = await answer({ answer: 'vale' });
+	expect(html).toContain('1 of 5');
 	expect(html).toContain('Not quite');
 	expect(html).toContain('soy');
 	expect((await browser.post(`${round}?/dispute`, { number })).html).toContain('People say both.');
@@ -648,7 +799,7 @@ it('practises', async () => {
 		if (!number) break;
 		await browser.post(`${round}?/answer`, { number, skip: '1' });
 	}
-	expect((await browser.get(round)).html).toContain('To look at again');
+	expect((await browser.get(round)).html).toContain('Went wrong');
 	expect((await browser.post(`${round}?/save`, { term: 'la palabra' })).status).toBe(200);
 	await settles(browser, round, 'saved');
 	expect((await browser.post(`${round}?/repeat`, {})).location).toMatch(/^\/practice\//);
@@ -657,6 +808,7 @@ it('practises', async () => {
 
 it('has something to listen to, with exercises', async () => {
 	const browser = await setUp();
+	await browser.post('/settings/practice', { mode: 'type', length: '12', kind: 'reply' });
 	expect((await browser.get('/listening')).html).toContain('First words');
 	const tooLong = await browser.post('/listening', { about: 'x'.repeat(201), form: 'story' });
 	expect(tooLong.status).toBe(400);
@@ -699,7 +851,9 @@ it('has something to listen to, with exercises', async () => {
 	expect((await browser.get(clip)).html).toContain('Dictation');
 	expect((await answer({ number: '4', answer: 'vale vale' })).html).toContain('Mine is right too');
 	expect((await browser.post(`${clip}?/dispute`, { number: '4' })).html).toContain('People say both.');
-	expect((await browser.get('/listening')).html).toContain('4 of 6');
+	const home = (await browser.get('/listening')).html;
+	expect(home).toContain('4 of 6');
+	expect(home).toContain('Go on');
 
 	const read = await browser.post(`${clip}?/transcript`, {});
 	expect(read).toMatchObject({ status: 303, location: `${clip}?transcript` });

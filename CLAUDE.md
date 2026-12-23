@@ -7,8 +7,9 @@ has to be enough. Everything is in English: interface, addresses, code, comments
 
 SvelteKit 3 (Svelte 5 runes, adapter-node), TypeScript, Postgres 18, Drizzle ORM, Docker Compose.
 Nothing has to be installed on the host except Docker. Lessons come from Claude Code in the app
-container, run as `claude -p`. The one other provider is ElevenLabs, for natural voices and for talking: it
-is optional, everybody uses their own key, and the app has to be whole without it.
+container, run as `claude -p`. The only other providers are ElevenLabs, for
+natural voices and for talking, and Azure, for judging pronunciation: both are optional, everybody uses
+their own key, and the app has to be whole without them.
 
 | Task                  | Command                                                                     |
 | --------------------- | --------------------------------------------------------------------------- |
@@ -65,6 +66,17 @@ when it starts.
   broken. `/voice/[language]/[voice]?text=` has the sound of a line. `voice.svelte.ts` is the one player
   of the app, `Speak.svelte` the button for a text. Speed is a matter of playing, never of a second sound.
   Change `MODEL` in `server/voice/voice.ts` with anything that changes how lines sound.
+- `server/voice/voice.ts` decides who reads: ElevenLabs for people with a key (`natural.ts`), the service
+  (`local.ts`) for everybody else and whenever that fails. `elevenlabs.ts` is the only file that talks to
+  ElevenLabs. Whatever costs something goes through `reserve` in `costs.ts` first, is only bought when
+  somebody asks for it, never twice and never again by itself. `cast.ts` picks voices from the account;
+  never write down ids of voices or models elsewhere. The settings are `/settings/listening`.
+- `server/secrets.ts` encrypts what people entrust to us; the key for it is not in the database. A secret
+  never goes to the browser, into an address or a log, and one that cannot be read counts as not there.
+- `server/ear/judge.ts` decides who listens to how somebody says something, and is the only way in: nobody
+  by default, then pronunciation shows up nowhere (`canJudge`). `azure.ts` is the only file that talks to
+  Azure. Scores never leave it, only `fine`, `unsure` and `off`, as an invented mistake is worse than one
+  that is missed. A recording comes from `recorder.ts` as a WAV, is judged and forgotten, never kept.
 - The looks of the cards are in `src/lib/cards/`, one stylesheet each, used by the app and by Anki alike.
 - `src/lib/exercises/` says what an exercise is and whether an answer is right (`check.ts`, `compare.ts`),
   without Claude and the same in the browser and on the server. `spelling.ts` and `numbers.ts` know what
@@ -78,12 +90,15 @@ when it starts.
   missing exercises from the script. Keep what is asked for before the first line simple: Claude would
   think for a minute first. What is said goes to the browser only once it may be read; until then lines are
   heard by number.
+- `web: true` in a request to `claude.ts` lets Claude search the web and nothing else, never open pages, as that
+  would reach the owner's network. `WEB_RULES` says when; `sources.ts` picks the links from what was found.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges
   them, `short.ts` compares versions of the prompts for greetings, ideas, words and texts, `practice.ts`
-  and `listening.ts` judge exercises. Run the one that fits after changing a prompt.
-- Tests use `src/test/fake-claude.ts` in place of Claude Code and `src/test/fake-voice.ts` in place of the
-  voices.
+  and `listening.ts` judge exercises. `ear.ts` has the judges of pronunciation hear the same recordings. Run the one that fits after changing a prompt.
+- Tests use `src/test/fake-claude.ts` in place of Claude Code and `src/test/fake-voice.ts` and
+  `fake-elevenlabs.ts` in place of the voices. `fake-azure.ts` listens in place of Azure. Never call the
+  real ones in a test.
 
 ## How we work
 
