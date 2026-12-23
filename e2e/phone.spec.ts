@@ -249,7 +249,7 @@ test('words and questions in a lesson', async ({ page }) => {
 	const bar = page.getByRole('toolbar');
 	await expect(bar).toBeInViewport({ ratio: 0.9 });
 	await expectComfortable(page);
-	await bar.getByRole('button', { name: 'Hola' }).tap();
+	await bar.getByRole('button', { name: 'Hola', exact: true }).tap();
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	await expect(bar).toHaveCount(0);
 
@@ -375,4 +375,24 @@ test('reading with the keyboard', async ({ page }) => {
 	await page.keyboard.press('Escape');
 	await expect(sheet).toHaveCount(0);
 	await expect(reachable).toBeFocused();
+});
+
+test('listening', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/settings/listening');
+	await expectComfortable(page);
+	const sounds: string[] = [];
+	page.on('request', (request) => {
+		if (request.url().includes('/voice/')) sounds.push(request.url());
+	});
+	const listen = page.getByRole('button', { name: /^Listen: Toma/ });
+	await listen.tap();
+	await expect.poll(() => sounds.length).toBeGreaterThan(0);
+	expect(sounds[0]).toMatch(/\/voice\/es\/woman\?text=Toma/);
+	// The sound is short, and then it can be heard again.
+	await expect(listen).toBeVisible();
+	await page.getByRole('radio', { name: '0.8×' }).tap();
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await expect(page.getByRole('radio', { name: '0.8×' })).toBeChecked();
 });

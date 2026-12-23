@@ -6,6 +6,7 @@ const PHONES = {
 	'iphone-se': { ...devices['iPhone SE'], viewport: { width: 320, height: 568 } },
 	android: devices['Pixel 7']
 };
+const VOICE_PORT = 3100;
 /** Each phone has a server of its own, as one address can only sign up so many times. */
 const phones = Object.entries(PHONES).map(([name, device], index) => ({
 	name,
@@ -26,14 +27,23 @@ export default defineConfig({
 		name,
 		use: { ...device, baseURL: `http://localhost:${port}` }
 	})),
-	webServer: phones.map(({ port }) => ({
-		command: 'node build',
-		cwd: '..',
-		url: `http://localhost:${port}/health`,
-		env: {
-			PORT: String(port),
-			ORIGIN: `http://localhost:${port}`,
-			CLAUDE_BIN: '/app/src/test/fake-claude.ts'
-		}
-	}))
+	webServer: [
+		{
+			command: `node src/test/fake-voice.ts ${VOICE_PORT}`,
+			cwd: '..',
+			url: `http://localhost:${VOICE_PORT}/health`
+		},
+		...phones.map(({ name, port }) => ({
+			command: 'node build',
+			cwd: '..',
+			url: `http://localhost:${port}/health`,
+			env: {
+				PORT: String(port),
+				ORIGIN: `http://localhost:${port}`,
+				CLAUDE_BIN: '/app/src/test/fake-claude.ts',
+				VOICE_URL: `http://localhost:${VOICE_PORT}`,
+				VOICE_CACHE: `/tmp/sounds-${name}`
+			}
+		}))
+	]
 });

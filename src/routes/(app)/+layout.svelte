@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { beforeNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
@@ -21,6 +21,10 @@
 	$effect(() => player.watchBrowser());
 	beforeNavigate(({ from, to }) => {
 		if (from?.url.pathname !== to?.url.pathname) player.stop();
+	});
+	// The voices take longer to start than the app.
+	afterNavigate(({ type }) => {
+		if (type !== 'enter' && !data.voice.isUp) void invalidate('app:voice');
 	});
 </script>
 
