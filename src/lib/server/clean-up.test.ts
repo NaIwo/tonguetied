@@ -8,9 +8,11 @@ import { askClaude } from './claude.ts';
 import { cleanUp } from './clean-up.ts';
 import { closeDb, db, migrate } from './db.ts';
 import { canDeleteAccount, deleteAccount, deleteLanguage, deleteLesson, startFromZero } from './delete.ts';
-import { currentJob } from './jobs.ts';
+import { currentJob, jobFinished } from './jobs.ts';
 import { currentLearner } from './learner.ts';
-import { cards, courses, imports, lessons, messages, mistakes, reviews, users, words } from './schema.ts';
+import { addText } from './reading/store.ts';
+import { startWriting, textJob } from './reading/writer.ts';
+import { cards, courses, imports, lessons, messages, mistakes, reviews, texts, users, words } from './schema.ts';
 import { lessonJob, sendMessage } from './teacher/teacher.ts';
 import { createUser, getSettings, setLearningLanguage, setLevel, setModels, setNativeLanguage } from './users.ts';
 import { addWords, findWord } from './words/store.ts';
@@ -226,6 +228,21 @@ it('ends what the teacher is writing when the lesson is deleted, and nothing els
 	await expect(askClaude({ ...request, belongsTo: [lesson] })).rejects.toThrow('deleted');
 	expect((await askClaude({ ...request, once: true })).text).toBeTruthy();
 	await deleteLesson(other);
+	said.mockRestore();
+});
+
+it('ends whatever is being written for a language that starts from zero', async () => {
+	const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const { userId, courseId } = await newLearner('Sam');
+	await setModels(userId, 'slow', 'sonnet');
+	const request = { about: 'cats', length: 'short' } as const;
+	const id = await addText(courseId, request);
+	startWriting({ id, courseId, request, unit: null });
+	await startFromZero(userId, 'es');
+	// By itself it would go on for a minute.
+	await jobFinished(textJob(id));
+	expect(currentJob(textJob(id))).toBeNull();
+	expect(await db.$count(texts)).toBe(0);
 	said.mockRestore();
 });
 
