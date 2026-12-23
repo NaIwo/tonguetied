@@ -78,6 +78,7 @@ export const startReply = (lessonId: string, before?: () => Promise<void>) =>
 			const news = unanswered.map(({ text }) => text).join('\n\n');
 			const request: ClaudeRequest = {
 				user: learner.userId,
+				task: 'lesson',
 				model: learner.teacherModel,
 				effort: 'low',
 				system: teacherPrompt(learner, await describeLearner(learner)),
@@ -152,6 +153,7 @@ async function review(lessonId: string) {
 	const openMistakes = await listOpenMistakes(learner.courseId, conversation[start]?.id);
 	const { data } = await askClaude({
 		user: learner.userId,
+		task: 'review',
 		model: learner.helperModel,
 		effort: 'medium',
 		system: reviewPrompt(learner),
@@ -186,6 +188,7 @@ async function prepareOpening(courseId: string) {
 	const learner = await learnerOfCourse(courseId);
 	const { data } = await askClaude({
 		user: learner.userId,
+		task: 'opening',
 		model: learner.helperModel,
 		effort: 'medium',
 		system: openingPrompt(learner),

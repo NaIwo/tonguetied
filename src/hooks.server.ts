@@ -10,9 +10,11 @@ import {
 	validateSession
 } from '#lib/server/session.ts';
 import { uploadMax } from '#lib/server/uploads.ts';
+import { keepUsage } from '#lib/server/usage.ts';
 
 export const init: ServerInit = async () => {
 	await migrate();
+	keepUsage();
 	// Open database connections would otherwise keep the process alive until it is killed.
 	process.on('sveltekit:shutdown', closeDb);
 	// Replies in progress keep pages connected, and the server waits for those before it stops.

@@ -15,6 +15,8 @@ export type ClaudeFile = { type: string; data: Uint8Array };
 export type ClaudeRequest = {
 	/** Whom it is for, so that one person cannot keep everybody else waiting. */
 	user: string;
+	/** What it is for, such as "lesson", to see what costs how much. */
+	task: string;
 	model: string;
 	effort: 'low' | 'medium' | 'high';
 	/** Instructions. A resumed session keeps the ones it started with. */
@@ -33,6 +35,13 @@ export type ClaudeRequest = {
 	/** Called with all the text written so far. */
 	onText?: (text: string) => void;
 };
+/** In tokens. */
+export type ClaudeUsage = { input: number; cacheWrites: number; cacheReads: number; output: number };
+type Tracker = (request: ClaudeRequest, usage: ClaudeUsage) => void;
+let track: Tracker = () => {};
+/** Has every answer reported, also of those that failed in the end. */
+export const trackUsage = (tracker: Tracker) => void (track = tracker);
+
 export type ClaudeAnswer = { text: string; data: unknown; session: string };
 
 export type ClaudeFailure =
@@ -218,6 +227,14 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 			} else if (event?.type === 'assistant' && event.error) {
 				failure = FAILURES[event.error] ?? 'failed';
 			} else if (event?.type === 'result') {
+				const { usage } = event;
+				if (usage)
+					track(request, {
+						input: usage.input_tokens ?? 0,
+						cacheWrites: usage.cache_creation_input_tokens ?? 0,
+						cacheReads: usage.cache_read_input_tokens ?? 0,
+						output: usage.output_tokens ?? 0
+					});
 				if (event.is_error) errors = event.errors?.join(' ') || event.result || errors;
 				else
 					answer = {

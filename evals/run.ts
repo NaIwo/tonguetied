@@ -102,6 +102,7 @@ async function takeLesson(persona: Persona) {
 	for (let turn = 1; turn <= persona.turns; turn++) {
 		const { text } = await askClaude({
 			user: persona.name,
+			task: 'eval',
 			model: 'sonnet',
 			effort: 'low',
 			system: `You play a language learner in a written lesson, to test the teacher. Native language: ${learner.native.name}. Learning: ${learner.learning.name}, level ${learner.level}. ${persona.acts}\n\nWrite only your next message, as this person would type it: short, no notes, no quotes, no labels. Never point out your own mistakes.`,
@@ -131,6 +132,7 @@ async function judge(persona: Persona, record: string) {
 	const criteria = [...CRITERIA, ...persona.expect];
 	const { data } = await askClaude({
 		user: persona.name,
+		task: 'eval',
 		model: 'opus',
 		effort: 'medium',
 		system: `You are an experienced language teacher reviewing a lesson that another teacher gave in a chat. The learner was simulated; judge only the teacher and the records. Judge every criterion separately and strictly, but fail one only for something that would matter to a real learner, and quote it. Keep each evidence under 50 words.\n\n${criteria.map((text, index) => `${index + 1}. ${text}`).join('\n')}`,

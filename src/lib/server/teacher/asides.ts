@@ -62,6 +62,7 @@ export const startAside = (lessonId: string, id: string) =>
 			);
 			const { text } = await askClaude({
 				user: learner.userId,
+				task: 'aside',
 				model: learner.teacherModel,
 				effort: 'low',
 				once: true,

@@ -12,7 +12,7 @@ import {
 } from './claude-login.ts';
 
 const ask = (model = 'opus') =>
-	askClaude({ user: 'sam', model, effort: 'low', system: 'Teach.', prompt: 'Hola' });
+	askClaude({ user: 'sam', task: 'test', model, effort: 'low', system: 'Teach.', prompt: 'Hola' });
 
 beforeEach(async () => {
 	process.env.CLAUDE_CONFIG_DIR = await mkdtemp(join(tmpdir(), 'sign-in-test-'));

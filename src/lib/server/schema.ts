@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
 	boolean,
+	date,
 	doublePrecision,
 	index,
 	integer,
@@ -8,6 +9,7 @@ import {
 	pgEnum,
 	pgTable,
 	primaryKey,
+	real,
 	smallint,
 	text,
 	timestamp,
@@ -15,6 +17,8 @@ import {
 	uuid
 } from 'drizzle-orm/pg-core';
 import { CARD_DESIGNS } from '../card-designs.ts';
+import { ANSWER_MODES, RESULTS, type Exercise, type ExerciseKind } from '../exercises/types.ts';
+import { CLIP_FORMS, type Line } from '../listening.ts';
 import { LEVELS } from '../levels.ts';
 import { NOTE_KINDS, type Gloss, type Length } from '../reading.ts';
 import { TEACHER_STYLES } from '../teacher-styles.ts';
@@ -44,6 +48,11 @@ export const cardState = pgEnum('card_state', CARD_STATES);
 export const wordKind = pgEnum('word_kind', WORD_KINDS);
 export const wordLink = pgEnum('word_link', LINKS);
 export const noteKind = pgEnum('note_kind', NOTE_KINDS);
+export const answerMode = pgEnum('answer_mode', ANSWER_MODES);
+export const result = pgEnum('result', RESULTS);
+export const clipForm = pgEnum('clip_form', CLIP_FORMS);
+/** done: shown by what they did. claimed: they say so. skipped: they do not want it. */
+export const unitState = pgEnum('unit_state', ['done', 'claimed', 'skipped']);
 
 export const languages = pgTable('languages', {
 	/** BCP 47 tag, also used as the HTML `lang` of words in this language. */
@@ -85,6 +94,18 @@ export const users = pgTable('users', {
 	reviewsPerDay: integer().notNull().default(200),
 	/** The share of answers to get right; a higher one means shorter intervals. In percent. */
 	retention: smallint().notNull().default(90),
+	/** Whether the path in path.ts decides what comes next. */
+	followPath: boolean().notNull().default(true),
+	/** How exercises are answered, unless they say otherwise. */
+	answerMode: answerMode().notNull().default('choose'),
+	/** Whether a missing accent is a mistake. */
+	strictAccents: boolean().notNull().default(false),
+	/** How many exercises make a round. */
+	roundLength: smallint().notNull().default(8),
+	/** Kinds of exercises they do not want. */
+	unwantedKinds: text().array().$type<ExerciseKind[]>().notNull().default([]),
+	/** How fast recordings are played, in percent. */
+	listeningSpeed: smallint().notNull().default(100),
 	createdAt: createdAt()
 });
 
@@ -132,6 +153,8 @@ export const courses = pgTable(
 			.notNull()
 			.references(() => languages.code),
 		level: level().notNull(),
+		/** The unit they have picked to go on with. Null for the first open one. */
+		unit: text(),
 		/** Prepared ahead, so that nobody waits for it. Null once used or out of date. */
 		opening: jsonb().$type<Opening>(),
 		proposal: jsonb().$type<Proposal>(),
@@ -162,6 +185,47 @@ export const skills = pgTable(
 	(table) => [unique().on(table.courseId, table.name)]
 );
 
+/**
+ * How far a learner has got with what a unit is for. One row for each, updated in place, and only
+ * when there is anything to say.
+ */
+export const canDos = pgTable(
+	'can_dos',
+	{
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		/** See path.ts. */
+		unit: text().notNull(),
+		/** The place in `can` of the unit. */
+		can: smallint().notNull(),
+		/** Adds up what they have done; 1 is something they wrote right on their own. */
+		score: real().notNull().default(0),
+		/** How often, apart from each other. */
+		occasions: smallint().notNull().default(0),
+		/** Whether they have ever said or written it themselves, and not only picked it. */
+		produced: boolean().notNull().default(false),
+		/** When it is worth coming back to. Null until it is shown. */
+		due: timestamp({ withTimezone: true }),
+		updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow()
+	},
+	(table) => [primaryKey({ columns: [table.courseId, table.unit, table.can] })]
+);
+
+/** Units that are over, one way or another. The others are open. */
+export const unitStates = pgTable(
+	'unit_states',
+	{
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		unit: text().notNull(),
+		state: unitState().notNull(),
+		at: timestamp({ withTimezone: true }).notNull().defaultNow()
+	},
+	(table) => [primaryKey({ columns: [table.courseId, table.unit] })]
+);
+
 /** A conversation with the teacher. It can be continued at any time. */
 export const lessons = pgTable(
 	'lessons',
@@ -172,6 +236,8 @@ export const lessons = pgTable(
 			.references(() => courses.id, { onDelete: 'cascade' }),
 		/** Given by the teacher once it is clear what the lesson is about. */
 		title: text(),
+		/** The unit of the path it is for, if it is for one. */
+		unit: text(),
 		/** Session to resume in Claude Code. If it is gone, `messages` are enough to go on. */
 		claudeSession: uuid(),
 		/** What is worth remembering from it. Written by the last review, for the learner. */
@@ -234,6 +300,8 @@ export const texts = pgTable(
 		title: text().notNull().default(''),
 		/** Null for a text the learner has brought. */
 		request: jsonb().$type<TextRequest>(),
+		/** The unit of the path it is for, if it is for one. */
+		unit: text(),
 		/** The page that was open last. */
 		position: integer().notNull().default(1),
 		createdAt: createdAt()
@@ -278,6 +346,67 @@ export const notes = pgTable(
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.pageId)]
+);
+
+/** Something to listen to. The sound is made from its lines when it is needed, see voice/. */
+export const clips = pgTable(
+	'clips',
+	{
+		id: id(),
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		/** Empty while it is being written. It has no lines then either. */
+		title: text().notNull().default(''),
+		form: clipForm().notNull(),
+		/** What the learner asked for. Empty when they left it open. */
+		about: text().notNull().default(''),
+		unit: text(),
+		lines: jsonb().$type<Line[]>().notNull().default([]),
+		createdAt: createdAt()
+	},
+	(table) => [index().on(table.courseId)]
+);
+
+/** A few exercises in a row: on their own, or about something to listen to. */
+export const rounds = pgTable(
+	'rounds',
+	{
+		id: id(),
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		clipId: uuid().references(() => clips.id, { onDelete: 'cascade' }),
+		unit: text(),
+		/** What the learner asked for. Empty when they left it open. */
+		about: text().notNull().default(''),
+		/** Null for a mix. */
+		kind: text().$type<ExerciseKind>(),
+		mode: answerMode().notNull(),
+		createdAt: createdAt(),
+		finishedAt: timestamp({ withTimezone: true })
+	},
+	(table) => [index().on(table.courseId), index().on(table.clipId)]
+);
+
+export const exercises = pgTable(
+	'exercises',
+	{
+		id: id(),
+		roundId: uuid()
+			.notNull()
+			.references(() => rounds.id, { onDelete: 'cascade' }),
+		/** Counted from 1. */
+		number: smallint().notNull(),
+		/** With the right answers, so it never goes to the browser as it is before it is answered. */
+		content: jsonb().$type<Exercise>().notNull(),
+		answer: text(),
+		result: result(),
+		/** Whether they had a hint, which says less about what they can do. */
+		helped: boolean().notNull().default(false),
+		answeredAt: timestamp({ withTimezone: true })
+	},
+	(table) => [unique().on(table.roundId, table.number)]
 );
 
 /** The vocabulary of a course: everything the learner has saved, is learning or knows. */
@@ -432,4 +561,25 @@ export const asides = pgTable(
 		createdAt: createdAt()
 	},
 	(table) => [index().on(table.lessonId), index().on(table.messageId)]
+);
+
+/** What Claude has been used for, added up by day, to see what costs how much. */
+export const usage = pgTable(
+	'usage',
+	{
+		userId: uuid()
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		day: date({ mode: 'string' }).notNull().defaultNow(),
+		/** Such as "lesson" or "practice". */
+		task: text().notNull(),
+		model: text().notNull(),
+		calls: integer().notNull().default(0),
+		/** Tokens: read anew, written to the cache, read from it, and answered. */
+		input: integer().notNull().default(0),
+		cacheWrites: integer().notNull().default(0),
+		cacheReads: integer().notNull().default(0),
+		output: integer().notNull().default(0)
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.day, table.task, table.model] })]
 );

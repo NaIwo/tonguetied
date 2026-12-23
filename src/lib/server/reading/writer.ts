@@ -64,7 +64,7 @@ export const startWriting = ({ id, courseId, request }: Pick<Text, 'id' | 'cours
 			const learner = await learnerOfCourse(courseId);
 			if (!request) return;
 			const { userId, teacherModel: model } = learner;
-			const ask = { user: userId, model, effort: 'low', once: true } as const;
+			const ask = { user: userId, task: 'text', model, effort: 'low', once: true } as const;
 			const onText = reportTo(report);
 			if ('easier' in request) {
 				const original = await findText(courseId, request.easier);
@@ -102,6 +102,7 @@ export const startCopying = (id: string, courseId: string, files: ClaudeFile[], 
 			try {
 				const { text } = await askClaude({
 					user: learner.userId,
+					task: 'copy',
 					model: learner.helperModel,
 					effort: 'low',
 					once: true,
@@ -135,6 +136,7 @@ export function ensureGlosses(learner: Learner, title: string, page: TextPage) {
 		async (report) => {
 			const { text } = await askClaude({
 				...helper(learner),
+				task: 'gloss',
 				system: glossPrompt(learner),
 				prompt: `[Title]\n${title}\n\n[The text]\n${page.body}`,
 				onText: (written) => {
@@ -157,6 +159,7 @@ export async function lookUp(learner: Learner, page: TextPage, word: { start: nu
 	const after = page.body.slice(end, end + AROUND).toWellFormed();
 	const { text } = await askClaude({
 		...helper(learner),
+		task: 'look-up',
 		system: lookUpPrompt(learner),
 		prompt: `[The text around it, with the word between >> and <<]\n${before}>>${word.text}<<${after}\n\n[The word]\n${word.text}`
 	});
@@ -184,6 +187,7 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 			);
 			const { text } = await askClaude({
 				user: learner.userId,
+				task: 'note',
 				model: learner.teacherModel,
 				effort: 'low',
 				once: true,
@@ -243,6 +247,7 @@ export async function ensureIdeas(learner: Learner) {
 		async () => {
 			const { data } = await askClaude({
 				...helper(learner),
+				task: 'text-ideas',
 				system: ideasPrompt(learner),
 				prompt: await describeLearner(learner),
 				schema: IDEAS_SCHEMA

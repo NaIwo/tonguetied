@@ -75,7 +75,11 @@ const LAYOUT = `Look:
 - one
 - two`;
 
-const print = (event: object) => console.log(JSON.stringify({ ...event, session_id: session }));
+const USAGE = { input_tokens: 3, cache_creation_input_tokens: 5, cache_read_input_tokens: 7, output_tokens: 11 };
+const print = (event: { type: string; [key: string]: unknown }) =>
+	console.log(
+		JSON.stringify({ ...event, ...(event.type === 'result' && { usage: USAGE }), session_id: session })
+	);
 const say = (part: string) =>
 	print({
 		type: 'stream_event',

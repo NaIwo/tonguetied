@@ -1,0 +1,188 @@
+// What an exercise is made of. Claude writes them, check.ts says whether an answer is right.
+export const ANSWER_MODES = ['choose', 'type'] as const;
+export type AnswerMode = (typeof ANSWER_MODES)[number];
+
+/** close: right but for a typo or an accent, which counts as right and is shown. */
+export const RESULTS = ['right', 'close', 'wrong'] as const;
+export type Result = (typeof RESULTS)[number];
+
+/** What an exercise trains, so that the answer can say something about the learner. */
+export type Target = {
+	/** The word or the rule, such as "por / para". */
+	name: string;
+	/** The place of a can-do in the unit of the round. */
+	can?: number;
+	/** Mistakes of the learner that it comes back to. */
+	mistakes?: string[];
+};
+
+type Base = {
+	target: Target;
+	/** One line in the language of explanations: why the answer is what it is. */
+	why: string;
+};
+
+/** An option to pick, and why it is wrong. Empty for the right one. */
+export type Option = { text: string; wrong: string };
+
+/** A sentence with a gap, filled in by picking or by typing. */
+export type Gap = Base & {
+	kind: 'gap';
+	/** Around the gap. */
+	before: string;
+	after: string;
+	/** What it says, in the native language. */
+	meaning: string;
+	/** The base form in brackets or another hint that makes only one answer right. Or empty. */
+	cue: string;
+	/** Shown when it is picked; the first of `accepted` is among them. */
+	options: string[];
+	accepted: string[];
+};
+
+/** Words to put in order. */
+export type Build = Base & {
+	kind: 'build';
+	meaning: string;
+	/** With those that are not needed. No capital letter or full stop gives the order away. */
+	tiles: string[];
+	/** Every right order, the most natural one first, as tiles joined with a space. */
+	accepted: string[];
+};
+
+/** What to say next in a conversation. */
+export type Reply = Base & {
+	kind: 'reply';
+	/** Who talks to whom and where, in the language of explanations. */
+	situation: string;
+	lines: { speaker: string; text: string }[];
+	options: Option[];
+};
+
+/** A sentence with one wrong word: tap it, then put it right. */
+export type Fix = Base & {
+	kind: 'fix';
+	/** The words of the sentence; one of them is wrong. */
+	words: string[];
+	wrong: number;
+	meaning: string;
+	/** What the word should be. */
+	accepted: string[];
+};
+
+/** A sentence to say in another way: another person, another time, another tone. */
+export type Change = Base & {
+	kind: 'change';
+	source: string;
+	/** In the language of explanations. */
+	instruction: string;
+	accepted: string[];
+};
+
+/** Something to say in the language they learn. */
+export type Say = Base & {
+	kind: 'say';
+	/** In the native language. */
+	meaning: string;
+	situation: string;
+	/** A word the answer has to have. Or empty. */
+	use: string;
+	accepted: string[];
+};
+
+/** Clues that open one by one until the word is found. */
+export type Guess = Base & {
+	kind: 'guess';
+	/** From the hardest to the easiest, in the language they learn. */
+	clues: string[];
+	accepted: string[];
+};
+
+/** Two words that are easy to mix up, and a sentence for each. */
+export type Pair = Base & {
+	kind: 'pair';
+	words: [string, string];
+	/** `___` stands for the gap; `word` is the place of the word in `words`. */
+	sentences: { text: string; word: 0 | 1 }[];
+};
+
+/** A question about what was said, or read. */
+export type Question = Base & {
+	kind: 'question';
+	question: string;
+	options: Option[];
+	/** The place of the line that has the answer. */
+	line: number;
+};
+
+/** A line to write down as it is heard. */
+export type Dictation = Base & {
+	kind: 'dictation';
+	line: number;
+	/** The line and other ways to write the same sounds. */
+	accepted: string[];
+};
+
+/** A line with words missing, to be filled in by ear. */
+export type Missing = Base & {
+	kind: 'missing';
+	line: number;
+	/** The words of the line, and the places of those that are missing. */
+	words: string[];
+	gaps: number[];
+	/** Shown when they are picked. */
+	options: string[];
+};
+
+/** A line written down with other words than were said: tap them. */
+export type Spot = Base & {
+	kind: 'spot';
+	line: number;
+	words: string[];
+	changed: number[];
+	/** What was said instead, in the same order. */
+	said: string[];
+};
+
+/** Times, prices, places and names to note down. */
+export type Details = Base & {
+	kind: 'details';
+	fields: { label: string; accepted: string[]; line: number }[];
+};
+
+export type Exercise =
+	| Gap
+	| Build
+	| Reply
+	| Fix
+	| Change
+	| Say
+	| Guess
+	| Pair
+	| Question
+	| Dictation
+	| Missing
+	| Spot
+	| Details;
+export type ExerciseKind = Exercise['kind'];
+
+/** The kinds for practice, in the order they are shown, with the level they start at. */
+export const PRACTICE_KINDS = [
+	{ kind: 'gap', name: 'Fill the gap', from: 'A1' },
+	{ kind: 'build', name: 'Build a sentence', from: 'A1' },
+	{ kind: 'reply', name: 'What to say', from: 'A1' },
+	{ kind: 'fix', name: 'Find the mistake', from: 'A2' },
+	{ kind: 'change', name: 'Change it', from: 'A2' },
+	{ kind: 'say', name: 'Say it', from: 'A2' },
+	{ kind: 'guess', name: 'Guess the word', from: 'A2' },
+	{ kind: 'pair', name: 'Which word', from: 'B1' }
+] as const;
+
+/** The kinds that go with something to listen to. `reply` works there too. */
+export const LISTENING_KINDS = [
+	{ kind: 'question', name: 'Questions', from: 'A1' },
+	{ kind: 'missing', name: 'Missing words', from: 'A1' },
+	{ kind: 'dictation', name: 'Dictation', from: 'A1' },
+	{ kind: 'details', name: 'Note it down', from: 'A1' },
+	{ kind: 'spot', name: 'Spot the difference', from: 'A2' }
+] as const;

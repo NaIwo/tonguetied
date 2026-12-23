@@ -22,6 +22,7 @@ export type Learner = {
 	teacherStyle: TeacherStyle;
 	teacherModel: string;
 	helperModel: string;
+	followPath: boolean;
 };
 
 /**
@@ -46,7 +47,8 @@ const learners = () =>
 			gender: users.gender,
 			teacherStyle: users.teacherStyle,
 			teacherModel: users.teacherModel,
-			helperModel: users.helperModel
+			helperModel: users.helperModel,
+			followPath: users.followPath
 		})
 		.from(courses)
 		.innerJoin(users, eq(users.id, courses.userId))

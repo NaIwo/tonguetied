@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { askClaude, type ClaudeRequest } from './claude.ts';
 
 const ask = (request: Partial<ClaudeRequest> = {}) =>
-	askClaude({ user: 'sam', model: 'opus', effort: 'low', system: 'Teach.', prompt: 'Hola', ...request });
+	askClaude({ user: 'sam', task: 'test', model: 'opus', effort: 'low', system: 'Teach.', prompt: 'Hola', ...request });
 
 it('returns the text, showing it while it is being written', async () => {
 	const seen: string[] = [];
