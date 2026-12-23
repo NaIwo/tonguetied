@@ -90,6 +90,12 @@
 		};
 	}
 
+	/** The rest of the address stays, or SvelteKit would take the answer for a new page and scroll up. */
+	const to = (action: string) => {
+		const n = page.url.searchParams.get('n');
+		return n ? `?n=${n}&/${action}` : `?/${action}`;
+	};
+
 	/** For those who do not see it appear. */
 	const status = $derived(data.writing ? (lines.length ? 'You can listen already' : 'Writing…') : '');
 </script>
@@ -185,7 +191,7 @@
 				error={form?.answerError}
 				{next}
 				{hear}
-				to={(action) => `?n=${exercise.number}&/${action}`}
+				{to}
 			/>
 		{:else}
 			{#if clip.situation || data.about}
