@@ -212,7 +212,7 @@
 						<span>{data.numbers.words} {data.numbers.words === 1 ? 'word' : 'words'} known</span>
 					{/if}
 					{#if data.numbers.can?.shown}
-						<span>{data.numbers.can.shown} of {data.numbers.can.of} skills in {data.level}</span>
+						<span>{data.numbers.can.shown} of {data.numbers.can.of} skills</span>
 					{/if}
 				</small>
 				<span class="arrow"><Icon name="next" /></span>
@@ -273,9 +273,16 @@
 		font-size: 1.6rem;
 	}
 
+	/* The name stays in one piece next to them. */
+	.what:has(+ .numbers) {
+		min-width: min(5.2rem, 30vw);
+	}
+
 	.numbers {
 		display: grid;
-		justify-items: end;
+		grid-template-columns: minmax(0, 1fr);
+		margin-inline: -0.5rem;
+		text-align: end;
 		line-height: 1.35;
 	}
 

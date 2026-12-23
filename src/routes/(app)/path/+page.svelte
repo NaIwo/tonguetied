@@ -185,9 +185,10 @@
 	.level > header,
 	.stop header {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 1rem;
+		gap: 0 1rem;
 	}
 
 	.level > header {
@@ -247,17 +248,19 @@
 	}
 
 	.checkpoint strong {
-		font: 800 clamp(3.2rem, 15vw, 5rem) / 0.9 var(--display);
+		font: 800 min(16vw, 5rem) / 0.9 var(--display);
 		letter-spacing: -0.05em;
 	}
 
 	.checkpoint p {
+		overflow-wrap: anywhere;
 		line-height: 1.45;
 		text-wrap: pretty;
 	}
 
 	.checkpoint div {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		justify-items: start;
 		gap: 0.9rem;
 	}
@@ -276,13 +279,14 @@
 	.levels a {
 		position: relative;
 		display: grid;
-		grid-template-columns: 4.4rem minmax(0, 1fr) auto;
+		grid-template-columns: min(4.4rem, 25vw) minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 1rem;
 		padding-block: 0.7rem;
 		font-weight: 600;
 		line-height: 1.35;
 		text-decoration: none;
+		overflow-wrap: anywhere;
 	}
 
 	.levels strong {

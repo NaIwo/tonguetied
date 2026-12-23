@@ -32,14 +32,16 @@
 	const styleOf = (index: number) =>
 		LAYOUTS.map((columns) => {
 			const { row, column, isBack, turns } = placeOf(index, columns);
-			const [cut, none, half] = ['var(--cut)', '0%', '50%'];
+			const [cut, none] = ['var(--cut)', '0%'];
+			// Where the one half meets the other, from the left and from the right.
+			const [left, right] = ['calc(50% - var(--back))', 'calc(50% + var(--back))'];
 			const begins = index > 0 && index % columns === 0 ? cut : none;
 			const ends = turns ? cut : none;
 			const places = {
 				row: 2 * row + 1,
 				column: column + 1,
-				in: isBack ? `0 ${begins} auto ${half}` : `0 ${half} auto ${begins}`,
-				out: isBack ? `0 ${half} auto ${ends}` : `0 ${ends} auto ${half}`,
+				in: isBack ? `0 ${begins} auto ${left}` : `0 ${right} auto ${begins}`,
+				out: isBack ? `0 ${right} auto ${ends}` : `0 ${ends} auto ${left}`,
 				open: isBack ? 'var(--beside) var(--wide)' : 'var(--wide) var(--beside)',
 				tail: `calc((100% - var(--thick) + var(--beside)) * ${(column + 0.5) / columns} ${isBack ? '- var(--beside)' : '+ var(--thick)'})`
 			};
@@ -110,14 +112,16 @@
 
 <style>
 	.road {
-		/* How thick it is, how far it is below the top of its row, and how wide it turns. */
-		--thick: 2.25rem;
+		/* How thick it is, how far it is below the top of its row, and how wide it turns. Very large text
+		   must not leave too little room for the names. */
+		--thick: min(2.25rem, 11.5vw);
 		--above: 1.1rem;
-		--turn: 3.6rem;
+		--turn: min(3.6rem, 18.4vw);
 		--cut: calc(var(--turn) - var(--thick));
 		/* Around what is open: beside the road, and where there is none. */
 		--beside: 0rem;
 		--wide: calc(-1 * var(--thick));
+		--back: 0rem;
 
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -127,6 +131,11 @@
 	/* The stop, the road and what is open are each on their own in the grid. */
 	li:has(> .stop) {
 		display: contents;
+	}
+
+	/* The light ends behind the teacher, where the tail of the bubble is. */
+	li:has(> .now) {
+		--back: min(1.45rem, 7.4vw);
 	}
 
 	i {
@@ -144,7 +153,7 @@
 		min-height: 6.6rem;
 		padding: var(--above) 0.35rem 0.9rem;
 		color: var(--muted);
-		font: 600 0.975rem / 1.25 var(--body);
+		font: 600 min(0.975rem, 6.5vw) / 1.25 var(--body);
 		text-align: center;
 		text-decoration: none;
 		overflow-wrap: anywhere;
@@ -187,7 +196,7 @@
 		width: var(--thick);
 		height: var(--thick);
 		border-radius: 50%;
-		font: 700 1.05rem / 1 var(--display);
+		font: 700 min(1.05rem, 6.5vw) / 1 var(--display);
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -210,7 +219,7 @@
 	}
 
 	.now .mark {
-		width: 3.5rem;
+		width: min(3.5rem, 18vw);
 		height: auto;
 		margin-block: -0.75rem -0.55rem;
 		border-radius: 0;

@@ -26,7 +26,7 @@
 	/** From one edge to the other, unless it begins here. */
 	const lines = $derived.by(() => {
 		const [first, last] = [points[0]!, points.at(-1)!];
-		const before = from ? [{ x: first.x - 100 / shown.length, y: last.y }] : [{ x: first.x - 6, y: first.y }];
+		const before = from ? [{ x: first.x - 100 / shown.length, y: first.y === 66 ? 38 : 66 }] : [{ x: first.x - 6, y: first.y }];
 		const all = [...before, ...points, { x: last.x + 100 / shown.length, y: last.y === 66 ? 38 : 66 }];
 		return swing(all);
 	});
@@ -37,7 +37,7 @@
 		<!-- In one piece, as there would be seams. -->
 		<path d="{lines[0]?.from}{lines.map(({ to }) => to).join('')}" />
 		{#each lines as line, index (index)}
-			{#if isWalked[from + index]}<path class="walked" d="{line.from}{line.to}" />{/if}
+			{#if isWalked[from + index]}<path class={['walked', { last: from + index === at }]} d="{line.from}{line.to}" />{/if}
 		{/each}
 	</svg>
 	{#each shown as { id, state }, index (id)}
@@ -80,6 +80,11 @@
 
 	.walked {
 		stroke: var(--text);
+	}
+
+	/* Its end looks out from behind the teacher. */
+	.last {
+		stroke-linecap: round;
 	}
 
 	.mark {
