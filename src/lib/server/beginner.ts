@@ -179,3 +179,11 @@ export function newIn(
 	const isHad = (word: string) => had.has(word) || (!isExact && [...had].some((one) => isAlike(one, word)));
 	return [...new Set(found.flatMap(({ word }) => (names.has(word) || SOUND.test(word) || isHad(word) ? [] : [word])))];
 }
+
+/** Where each of them stands in the text for the first time. */
+export function placesOfNew(text: string, known: Known, language: string) {
+	const words = new Set(newIn(text, known, language));
+	return [...text.matchAll(/[\p{L}\p{M}]+/gu)].flatMap(({ 0: word, index }) =>
+		words.delete(plain(word)) ? [{ start: index, text: word }] : []
+	);
+}

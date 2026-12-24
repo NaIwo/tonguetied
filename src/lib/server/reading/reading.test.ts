@@ -607,13 +607,12 @@ it('knows the words of a page in every form that is explained, and how well', as
 	expect(await levelsOf([])).toEqual(new Map());
 });
 
-it('says what is new to a beginner, once it is explained', () => {
+it('says what is new to a beginner', () => {
 	const phrases = [{ text: 'Buongiorno.' }, { text: 'Bene, grazie.' }];
 	const known = describeKnown([], findUnit('first-words')!, 'it', [{ unit: 'first-words', phrases }]);
 	const gloss = (text: string, meaning: string) => ({ start: 0, text, base: text.toLowerCase(), meaning, note: '' });
 	const page = { body: 'Ada: Buongiorno, Marco!\n\nMarco: Prego! Bene?', glosses: [gloss('Buongiorno', 'dzień dobry'), gloss('Prego', 'proszę')] };
-	expect(newOn(page, known, 'it')).toEqual([{ text: 'Prego', means: 'proszę' }]);
-	expect(newOn({ ...page, glosses: [] }, known, 'it')).toEqual([]);
+	expect(newOn(page, known, 'it')).toEqual([{ start: page.body.indexOf('Prego'), text: 'Prego' }]);
 	expect(newOn(page, { ...known, isNew: false }, 'it')).toEqual([]);
 	expect(newOn(page, null, 'it')).toEqual([]);
 });

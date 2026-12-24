@@ -110,7 +110,7 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 		more: wish && { fields: fieldsOf(wish, text.unit), isStory: wish.kind === 'story' },
 		/** Everybody who speaks, so that they sound the same on every page. In a book only on this one. */
 		speakers: speakersIn(pages > 1 && pages <= EASIER_MAX ? await getBody(text.id) : page.body),
-		/** What a beginner has never been shown, and what it means here. */
+		/** What a beginner has never been shown. What it means here comes with the other explanations. */
 		newHere: text.request ? newOn(page, await knownSoFar(learner, findUnit(text.unit)), learner.learning.code) : [],
 		page: { ...(await describePage(learner, page)), pages }
 	};

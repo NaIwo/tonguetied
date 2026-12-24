@@ -1,15 +1,28 @@
 <script lang="ts">
 	// What somebody who has only just begun has never been shown, with what it means, before they need it.
-	type Props = { items: { text: string; means: string }[]; learning: string; native: string };
-	let { items, learning, native }: Props = $props();
+	type Props = {
+		items: { text: string; means: string }[];
+		/** What has no meaning yet is about to get one. */
+		isComing?: boolean;
+		learning: string;
+		native: string;
+	};
+	let { items, isComing = false, learning, native }: Props = $props();
+	const shown = $derived(items.filter(({ means }) => means || isComing));
+	/** What is below must not move, as somebody may be reading it. */
+	let height = $state(0);
+	let room = $state(0);
+	$effect(() => {
+		if (height > room) room = height;
+	});
 </script>
 
-{#if items.length}
-	<dl aria-label="New here">
-		{#each items as { text, means }, index (index)}
+{#if shown.length || room}
+	<dl aria-label="New here" bind:clientHeight={height} style:min-height="{room}px">
+		{#each shown as { text, means }, index (index)}
 			<div>
 				<dt lang={learning} dir="auto">{text}</dt>
-				<dd lang={native} dir="auto">{means}</dd>
+				<dd lang={native} dir="auto">{means || '…'}</dd>
 			</div>
 		{/each}
 	</dl>
@@ -18,6 +31,7 @@
 <style>
 	dl {
 		display: grid;
+		align-content: start;
 		gap: 0.35rem;
 		margin: 0;
 		font-size: 1rem;

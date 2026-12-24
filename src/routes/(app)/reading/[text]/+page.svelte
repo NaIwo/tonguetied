@@ -64,6 +64,14 @@
 
 	/** Words that were asked for one by one, until the page is loaded again. */
 	let lookedUp = $state<Gloss[]>([]);
+	/** What is new to a beginner on this page. A phrase of several new words is there once. */
+	const newHere = $derived.by(() => {
+		const all = data.newHere.map(({ start, text }) => {
+			const gloss = glossary.find(start, text);
+			return gloss ? { text: gloss.text, means: gloss.meaning } : { text, means: '' };
+		});
+		return all.filter(({ text }, index) => all.findIndex((one) => one.text === text) === index);
+	});
 	const glossary = $derived(
 		new Glossary([...(page?.glosses ?? []), ...(liveGlosses ?? []), ...lookedUp])
 	);
@@ -498,7 +506,7 @@
 				{/if}
 			</div>
 		{/if}
-		<NewHere items={data.newHere} learning={lang} native={data.native} />
+		{#key page.number}<NewHere items={newHere} isComing={Boolean(glossing)} learning={lang} native={data.native} />{/key}
 		<Passages
 			body={page.body}
 			paragraphs={page.paragraphs}
