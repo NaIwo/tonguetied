@@ -208,14 +208,16 @@ it('knows what has been done in a unit', async () => {
 	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'learn', after: ['lesson', 'practice'] });
 	expect(await lessonIn()).toBeNull();
 
-	// Begun by the teacher and not answered: there to go on with, but nothing they have done.
+	// Begun by the teacher and not answered: there to go on with, but nothing they have done, and they
+	// still do not know what to answer.
 	const [lesson] = await db.insert(lessons).values({ courseId, unit }).returning();
 	expect(await getDone(courseId, unit)).toEqual(nothing);
-	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'lesson', after: ['practice', 'listening'] });
+	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'learn', after: ['lesson', 'practice'] });
 	expect(await lessonIn()).toBe(`/lessons/${lesson!.id}`);
 
 	const at = new Date('2026-01-02');
 	const [message] = await say(lesson!.id);
+	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'lesson', after: ['practice', 'listening'] });
 	const [clip] = await db.insert(clips).values({ courseId, unit, form: 'message' }).returning();
 	await db.insert(rounds).values({ courseId, clipId: clip!.id, mode: 'type', finishedAt: at });
 	const [text] = await db.insert(texts).values({ courseId, unit, title: 'El gato' }).returning();

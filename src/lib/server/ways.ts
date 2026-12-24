@@ -158,8 +158,8 @@ export type Next = {
 /** As many as Today has room for. */
 const AHEAD = 3;
 /**
- * What to press first in a unit. A lesson they are in the middle of goes before anything new. The
- * ways in `last`, which they come from or are offered already, go after all the others.
+ * What to press first in a unit. A lesson they are in the middle of goes before anything new, but one
+ * they only looked into does not go before the phrases for it. The ways in `last`, which they come from or are offered already, go after all the others.
  */
 export async function nextIn(
 	courseId: string,
@@ -171,10 +171,11 @@ export async function nextIn(
 		getDone(courseId, unit),
 		listensTo(courseId)
 	]);
-	const openLesson = open.find((lesson) => lesson.unit === unit)?.id ?? null;
-	const steps = stepsOf(unit, done, openLesson, begun);
+	const lesson = open.find((lesson) => lesson.unit === unit);
+	const steps = stepsOf(unit, done, lesson?.id ?? null, begun);
 	const now = Date.now();
-	const first: Way[] = openLesson && !last.includes('lesson') ? ['lesson'] : [];
+	const isWithin = lesson && (lesson.isAnswered || done.learn || hasGoneOn(done));
+	const first: Way[] = isWithin && !last.includes('lesson') ? ['lesson'] : [];
 	for (const way of [...last, ...first]) done[way] = new Date(now);
 	const [main = 'lesson', ...after] = [...first, ...nextWays(done, listens, AHEAD, now + 1)];
 	return { main, after: after.slice(0, AHEAD - 1), steps };

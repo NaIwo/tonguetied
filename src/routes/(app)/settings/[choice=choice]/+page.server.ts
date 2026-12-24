@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { isLevel } from '#lib/levels.ts';
 import { changeSettings, currentLearner } from '#lib/server/learner.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
+import { askForGuide } from '#lib/server/learn/writer.ts';
 import { unitFor } from '#lib/server/path.ts';
 import { readForm } from '#lib/server/request.ts';
 import { beginLesson } from '#lib/server/teacher/teacher.ts';
@@ -54,6 +55,10 @@ export const actions: Actions = {
 		// Nothing is left to ask, so the first lesson begins, if there is a teacher.
 		const learner = await currentLearner(id);
 		if (!learner || (await getConnection()).state !== 'connected') redirect(303, '/today');
-		redirect(303, `/lessons/${await beginLesson(learner, await unitFor(learner))}`);
+		const unit = await unitFor(learner);
+		if (!unit) redirect(303, `/lessons/${await beginLesson(learner, null)}`);
+		// They know nothing yet, so they are shown something before anybody talks with them.
+		await askForGuide(learner, unit);
+		redirect(303, `/learn/${unit.id}`);
 	}
 };

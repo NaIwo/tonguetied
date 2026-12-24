@@ -117,8 +117,8 @@ async function setUp() {
 	const choose = (what: string, choice: string) => browser.post(`/settings/${what}`, { choice });
 	expect((await choose('native', 'pl')).location).toBe('/settings/language');
 	expect((await choose('language', 'es')).location).toBe('/settings/level');
-	// Nothing is left to ask, so the first lesson begins.
-	expect((await choose('level', 'A1')).location).toMatch(/^\/lessons\//);
+	// Nothing is left to ask, so they are shown their first phrases.
+	expect((await choose('level', 'A1')).location).toBe('/learn/first-words');
 	return browser;
 }
 
@@ -142,7 +142,7 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/lessons/speak', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/new', '/settings/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', '/listening/new?form=story', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/progress', '/settings/path', '/settings/account', '/settings/language/delete', '/settings/start-over', '/settings/start-over/path', '/settings/start-over/zero'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/say', `${lesson}?/putRight`, '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', '/lessons?/how', '/lessons?/quiet', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/rename`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/settings/start-over/path', '/settings/start-over/zero', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/other', '/reading?/marks', '/reading/new?/start', '/settings/reading', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', '/listening/new?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/meanwhile', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/undo', '/path?/knowAll', '/path?/undoAll', '/path?/next'])
+	for (const action of ['/say', `${lesson}?/putRight`, '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/learn?/start', '/learn/first-words?/write', '/learn/first-words?/pass', '/learn/first-words?/answer', '/learn/first-words?/save', '/learn/first-words?/again', '/lessons?/start', '/lessons?/how', '/lessons?/quiet', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/rename`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/settings/start-over/path', '/settings/start-over/zero', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/other', '/reading?/marks', '/reading/new?/start', '/settings/reading', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', '/listening/new?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/meanwhile', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/undo', '/path?/knowAll', '/path?/undoAll', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -212,7 +212,7 @@ it('teaches Polish to those who do not speak it', async () => {
 	expect(html).toContain('name="choice" value="pl"');
 	expect(html).not.toContain('value="de"');
 	expect((await browser.post('/settings/language', { choice: 'pl' })).location).toBe('/settings/level');
-	expect((await browser.post('/settings/level', { choice: 'A1' })).location).toMatch(/^\/lessons\/./);
+	expect((await browser.post('/settings/level', { choice: 'A1' })).location).toBe('/learn/first-words');
 	expect((await browser.get('/today')).html).toContain('Say hello and goodbye');
 });
 
@@ -269,7 +269,67 @@ it('plays scenes and chats, in writing for those without a voice', async () => {
 	await settles(browser, chat ?? '', 'there&lt;');
 	expect((await browser.get('/lessons?scenes')).html).toContain('value="scene:restaurant"');
 	expect(await talk()).not.toContain('value="scene:restaurant"');
-	expect((await browser.post('/lessons?/start', { about: ' ' })).html).toContain('Write a few words first.');
+	// Whoever just wants to talk need not say what about.
+	const { location: free = '' } = await browser.post('/lessons?/start', { about: ' ' });
+	expect(free).toMatch(/^\/lessons\/[\w-]+$/);
+	expect(free).not.toBe(chat);
+	expect((await browser.post('/lessons?/start', { topic: 'chat:any' })).location).toBe(free);
+});
+
+it('shows what to say before it asks for it, without JavaScript', async () => {
+	const browser = await setUp();
+	const at = '/learn/first-words';
+	const page = async () => (await browser.get(at)).html;
+	const other = await setUp();
+	await settles(browser, at, 'New phrases');
+	const first = await page();
+	expect(first).toMatch(/¡Hola![^]*Hello![^]*To anybody, at any time\.[^]*Got it/);
+	expect(first).not.toContain('What does it mean?');
+	expect((await browser.get('/today')).html).toMatch(/Your first lesson[^]*learning/);
+	// What comes later is not there yet, and a question never brings its answer along.
+	for (const later of ['Me llamo', 'The rule', 'accepted']) expect(await page()).not.toContain(later);
+	expect((await browser.post(`${at}?/pass`, { part: 'x' })).status).toBe(400);
+	await browser.post(`${at}?/pass`, { part: '0' });
+	await settles(browser, at, 'What does it mean?');
+	const asked = await page();
+	expect(asked).toMatch(/What does it mean\?[^]*¡Adiós!/);
+	expect(asked).not.toContain('When you leave for longer.');
+	expect((await browser.get(`${at}?look`)).html).toMatch(/When you leave for longer\.[^]*Back to the question/);
+	expect((await browser.post(`${at}?/answer`, { number: '99', answer: 'x' })).status).toBe(404);
+
+	const wrong = (await browser.post(`${at}?/answer`, { number: '1', answer: 'Hello!' })).html;
+	expect(wrong).toMatch(/Not quite[^]*When you leave for longer\.[^]*Next/);
+	const right = (await browser.post(`${at}?/answer`, { number: '2', answer: '¡Hola!' })).html;
+	expect(right).toMatch(/>Right</);
+	// The wrong one is back, before anything new.
+	expect(await page()).toMatch(/What does it mean\?[^]*¡Adiós!/);
+	const back = /name="number" value="(\d+)"/.exec(await page())![1]!;
+	await browser.post(`${at}?/answer`, { number: back, answer: 'Goodbye!' });
+	expect(await page()).toMatch(/New phrases[^]*Me llamo Ana\./);
+
+	// To the end, without knowing anything.
+	for (let turn = 0; turn < 40 && !(await page()).includes('You can say this now'); turn++) {
+		const html = await page();
+		const part = /name="part" value="(\d+)"/.exec(html)?.[1];
+		const number = /name="number" value="(\d+)"/.exec(html)?.[1];
+		if (part) await browser.post(`${at}?/pass`, { part });
+		else await browser.post(`${at}?/answer`, { number: number!, skip: '1' });
+	}
+	expect(await page()).toMatch(/You can say this now[^]*Save as words[^]*Talk about it/);
+	expect((await browser.post(`${at}?/save`, {})).html).toContain('In your words');
+	expect((await browser.get('/words')).html).toContain('¿Cómo te llamas?');
+	expect((await browser.get('/today')).html).toContain('step 2 of 5');
+	expect((await browser.get('/lessons')).html).toMatch(/Guided[^]*¡Hola! · ¡Adiós![^]*Just talk/);
+	const { location: talk = '' } = await browser.post('/lessons?/start', { unit: 'first-words' });
+	await settles(browser, talk ?? '', 'You meet a friend.');
+
+	expect((await browser.post(`${at}?/again`, {})).location).toBe(at);
+	expect(await page()).toContain('New phrases');
+	expect((await browser.get('/learn')).location).toBe(at);
+	expect((await browser.get('/learn/no-such-unit')).status).toBe(404);
+	// Any other topic can be learned too, and nobody sees what somebody else does.
+	expect((await browser.get('/learn/numbers')).html).toMatch(/What you can do then[^]*Start learning/);
+	expect((await other.get(at)).html).not.toContain('You can say this now');
 });
 
 it('goes along the path, and only as far as somebody wants', async () => {
@@ -277,19 +337,21 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	const today = async () => (await browser.get('/today')).html;
 	const act = (action: string, unit: string) => browser.post(`/path?/${action}`, { unit });
 	const begin = () => browser.post('/lessons?/start', { unit: 'first-words' });
-	// It has begun with their last answer, and there is one lesson of a unit at a time.
+	// Its phrases are written since their last answer. Whoever talks right away is asked for nothing else.
+	expect(await today()).toMatch(/Your first lesson[^]*Say hello and goodbye[^]*(Start|Go on) learning/);
+	// There is one lesson of a unit at a time.
 	const lesson = (await begin()).location ?? '';
 	await settles(browser, lesson, 'there&lt;');
 	expect((await browser.get(lesson)).html).not.toContain('You:');
-	expect(await today()).toMatch(new RegExp(`Your first lesson[^]*Say hello and goodbye[^]*href="${lesson}"[^>]*>Go on talking`));
-	expect(await today()).toMatch(/Talk[^]*Practise[^]*Listen[^]*Read/);
+	expect((await browser.get('/lessons')).html).toMatch(/Learn the first phrases[^]*Talk right away/);
+	expect(await today()).toMatch(/Learn[^]*Talk[^]*Practise[^]*Listen[^]*Read/);
 	for (const place of ['practice', 'listening', 'reading'])
 		expect((await browser.get(`/${place}`)).html).toMatch(/name="unit" value="first-words"/);
 	expect((await browser.get('/words')).html).toMatch(/action="\/words\/new\?\/start"[^]*value="first-words"/);
 
 	// What they do in a unit decides what is next. A lesson about something else does not count.
 	await settles(browser, await startLesson(browser, 'Food'), 'there&lt;');
-	expect(await today()).toContain('step 1 of 4');
+	expect(await today()).toContain('step 1 of 5');
 	expect((await begin()).location).toBe(lesson);
 	await browser.post(`${lesson}?/send`, { text: 'Hola' });
 	expect(await today()).toContain('You are in the middle of this');
@@ -298,7 +360,7 @@ it('goes along the path, and only as far as somebody wants', async () => {
 		await browser.post(`${lesson}?/finish`, {});
 		const { html } = await browser.get(lesson);
 		// It leads on to the next way of the unit.
-		expect(html).toMatch(/action="\/practice\?\/start"[^]*value="first-words"[^]*Step 2: Practise<\/button>/);
+		expect(html).toMatch(/action="\/practice\?\/start"[^]*value="first-words"[^]*Step 3: Practise<\/button>/);
 		expect(html).toContain('Back to Talk');
 	}, 20_000);
 	const text = (await browser.post('/reading?/start', { unit: 'first-words' })).location ?? '';
@@ -329,7 +391,7 @@ it('goes along the path, and only as far as somebody wants', async () => {
 	// Any topic opens by its address, with what they did there and all that can be begun.
 	const { html: stop } = await browser.get('/path?level=A1&stop=first-words');
 	for (const place of [text, lesson]) expect(stop.split(`href="${place}"`), place).toHaveLength(2);
-	for (const way of ['lessons', 'practice', 'listening', 'reading'])
+	for (const way of ['learn', 'lessons', 'practice', 'listening', 'reading'])
 		expect(stop).toContain(`action="/${way}?/start"`);
 	expect(stop).toContain('Go on from here');
 	expect((await browser.get('/path?level=x')).html).toContain('A first conversation');
@@ -1318,7 +1380,7 @@ it('practises', async () => {
 	// It went wrong a second time, too.
 	expect(end).toMatch(/action="\/lessons\?\/start"[^]*name="about" value="[^"]+"[^]*Talk about this with your teacher/);
 	expect(end).toContain('5 new ones');
-	expect(end).toContain('Go on talking');
+	expect(end).toContain('Step 2: Talk');
 	expect((await browser.post(`${round}?/save`, { term: 'la palabra' })).status).toBe(200);
 	await settles(browser, round, 'saved');
 	expect((await browser.post(`${round}?/repeat`, {})).location).toMatch(/^\/practice\//);
@@ -1499,7 +1561,7 @@ it('starts the path again, or the whole language from zero', async () => {
 	const file = await browser.download('/words/anki/export', { which: 'whole', progress: 'on' });
 	expect((await browser.post('/settings/start-over/zero', { language: 'es' })).location).toBe('/settings/level');
 	expect((await browser.get('/today')).location).toBe('/settings/level');
-	expect((await browser.post('/settings/level', { choice: 'A1' })).location).toMatch(/^\/lessons\/./);
+	expect((await browser.post('/settings/level', { choice: 'A1' })).location).toBe('/learn/first-words');
 	expect((await browser.get('/today')).html).toContain('Say hello and goodbye');
 	expect((await browser.get(lesson)).status).toBe(404);
 	expect((await browser.get('/words')).html).toContain('No words yet');
