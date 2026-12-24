@@ -15,7 +15,7 @@ A web app that runs on your own computer or server.
 [![MIT licence](https://img.shields.io/badge/Licence-MIT-f4634e?style=flat-square&labelColor=171515)](LICENSE)
 [![Anki](https://img.shields.io/badge/Anki_import_and_export-171515?style=flat-square&logo=anki&logoColor=f4634e)](#anki)
 
-<img src="docs/learn.png" width="860" alt="Three phones: a lesson in which a mistake is put right inside the sentence, a text with the word “enfrente” tapped and explained, and a flashcard.">
+<img src="docs/learn.png" width="860" alt="Three phones: a lesson in which a mistake is put right inside the sentence, the place where talks begin, and a story on paper.">
 
 </div>
 
@@ -36,7 +36,7 @@ A web app that runs on your own computer or server.
 - **Keep words.** Flashcards with the same scheduling as Anki, and a way there and back.
 
 <div align="center">
-<img src="docs/read.png" width="860" alt="A text on a computer, read aloud: the sentence being read is lit up, and the words of the page with their meanings are beside it.">
+<img src="docs/read.png" width="860" alt="A story on a computer, with the words of the page and their meanings beside it.">
 </div>
 
 A path of small topics from A1 to C2 says what could come next. You can leave it at any time, and
