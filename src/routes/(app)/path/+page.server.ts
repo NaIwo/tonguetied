@@ -2,12 +2,12 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { isLevel, nextLevel } from '#lib/levels.ts';
 import { chapterOf, chaptersOf, findUnit, type Unit } from '#lib/path.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
+import { listBegun } from '#lib/server/begun.ts';
 import { clockFor } from '#lib/server/day.ts';
 import { changeSettings, type Learner } from '#lib/server/learner.ts';
 import { chooseUnit, getPath, reopenUnits, setFollowPath, setUnitState } from '#lib/server/path.ts';
 import { readForm } from '#lib/server/request.ts';
 import { contentOf, levelsOf, listTraces, stopsOf } from '#lib/server/road.ts';
-import { listUnfinished } from '#lib/server/today.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getOwner, setLevel } from '#lib/server/users.ts';
 import { listSteps, nextIn } from '#lib/server/ways.ts';
@@ -24,18 +24,18 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const chapters = chaptersOf(level);
 	const isHere = current?.level === level;
 	const ids = chapters.flatMap(({ units }) => units.map(({ id }) => id));
-	const [traces, steps, unfinished, { state }] = await Promise.all([
+	const clock = clockFor(cookies);
+	const begun = await listBegun(learner, clock);
+	const [traces, steps, next, { state }] = await Promise.all([
 		listTraces(courseId, ids),
-		listSteps(courseId, ids),
-		isHere ? listUnfinished(learner) : [],
+		listSteps(courseId, ids, begun),
+		isHere ? nextIn(courseId, current.id, { begun }) : null,
 		getConnection()
 	]);
 	// As on Today: what they are in the middle of goes before anything new.
-	const begun = unfinished.filter(({ unit }) => unit === current?.id);
-	const next = isHere ? await nextIn(courseId, current.id, begun.map(({ way }) => way)) : null;
+	const open = begun.find(({ unit, state }) => unit === current?.id && state.is === 'begun');
 	const isConnected = state !== 'signed-out';
 	const owner = isConnected ? null : await getOwner();
-	const { dateOf } = clockFor(cookies);
 	return {
 		isFollowed: followPath,
 		isConnected,
@@ -51,8 +51,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		nextLevel: path.unit || level !== learner.level ? null : nextLevel(learner.level),
 		current: isHere ? current.id : null,
 		/** What to press first in the current unit. */
-		next,
-		begun: begun[0] ? { href: begun[0].href, way: begun[0].way } : null,
+		now: open?.way ?? next?.main ?? null,
 		chapters: chapters.map(({ title, goal, units }) => ({
 			title,
 			goal,
@@ -60,7 +59,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 				...stop,
 				...contentOf(units[index]!, learning.code),
 				...steps.get(stop.id)!,
-				traces: (traces.get(stop.id) ?? []).map((trace) => ({ ...trace, day: dateOf(trace.at) }))
+				traces: (traces.get(stop.id) ?? []).map((trace) => ({ ...trace, day: clock.dateOf(trace.at) }))
 			}))
 		}))
 	};

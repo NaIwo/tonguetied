@@ -6,7 +6,6 @@
 	import Face from '#lib/components/Face.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Road from '#lib/components/Road.svelte';
 	import Traces from '#lib/components/Traces.svelte';
@@ -77,7 +76,7 @@
 {/snippet}
 
 {#snippet stop(id: string)}
-	{const { title, goal, state, can, steps, openLesson, traces, isReview, reviews, words, grammar, sounds } = $derived(
+	{const { title, goal, state, can, steps, traces, isReview, reviews, words, grammar, sounds } = $derived(
 		data.chapters.flatMap(({ stops }) => stops).find((one) => one.id === id)!
 	)}
 	<div class="stop">
@@ -88,13 +87,7 @@
 		</header>
 		<div class="todo">
 			{#if data.isConnected}
-				<Steps
-					unit={id}
-					{steps}
-					{openLesson}
-					next={state === 'now' ? data.next : null}
-					begun={state === 'now' ? data.begun : null}
-				/>
+				<Steps unit={id} {steps} now={state === 'now' ? data.now : null} />
 			{:else}
 				<p class="muted">
 					Claude is not connected.
@@ -140,19 +133,6 @@
 {/snippet}
 
 <Page title="Path">
-	{#snippet actions()}
-		{#if data.isFollowed}
-			<Menu>
-				<Form action="?level={data.level}&/follow">
-					{#snippet children()}
-						<button class="item" name="follow" value="off">Turn the path off</button>
-					{/snippet}
-				</Form>
-				<a class="item" href="/settings/start-over">Start over</a>
-			</Menu>
-		{/if}
-	{/snippet}
-
 	{#if !data.isFollowed}
 		<section class="panel off">
 			<p>The path is off.</p>
@@ -245,9 +225,21 @@
 			</a>
 		{/if}
 	</section>
+
+	<p class="more">
+		<a class="link" href="/progress">Progress</a>
+		{#if data.isFollowed}<a class="link" href="/settings/path">Turn the path off</a>{/if}
+		<a class="link" href="/settings/start-over">Start over</a>
+	</p>
 </Page>
 
 <style>
+	.more {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.5rem;
+	}
+
 	.off {
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;

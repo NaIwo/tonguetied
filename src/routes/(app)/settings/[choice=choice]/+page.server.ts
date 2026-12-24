@@ -1,7 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { isLevel } from '#lib/levels.ts';
 import { changeSettings, currentLearner } from '#lib/server/learner.ts';
+import { getConnection } from '#lib/server/claude-login.ts';
+import { unitFor } from '#lib/server/path.ts';
 import { readForm } from '#lib/server/request.ts';
+import { beginLesson } from '#lib/server/teacher/teacher.ts';
 import { missingChoice, requireUser } from '#lib/server/user.ts';
 import {
 	getSettings,
@@ -46,6 +49,11 @@ export const actions: Actions = {
 		const problem = await changeSettings(id, () => save(id, params.choice, choice));
 		if (problem) return fail(400, { problem });
 		const missing = await missingChoice(id);
-		redirect(303, missing ? `/settings/${missing}` : before ? '/settings' : '/today');
+		if (missing) redirect(303, `/settings/${missing}`);
+		if (before) redirect(303, '/settings');
+		// Nothing is left to ask, so the first lesson begins, if there is a teacher.
+		const learner = await currentLearner(id);
+		if (!learner || (await getConnection()).state !== 'connected') redirect(303, '/today');
+		redirect(303, `/lessons/${await beginLesson(learner, await unitFor(learner))}`);
 	}
 };

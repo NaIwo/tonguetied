@@ -1,350 +1,192 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import Bubble from '#lib/components/Bubble.svelte';
-	import CanDos from '#lib/components/CanDos.svelte';
-	import Composer from '#lib/components/Composer.svelte';
-	import Due from '#lib/components/Due.svelte';
+	import { page } from '$app/state';
 	import Face from '#lib/components/Face.svelte';
-	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import Ideas from '#lib/components/Ideas.svelte';
-	import JobWatcher from '#lib/components/JobWatcher.svelte';
-	import Markdown from '#lib/components/Markdown.svelte';
 	import News from '#lib/components/News.svelte';
+	import Next from '#lib/components/Next.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import RoadPiece from '#lib/components/RoadPiece.svelte';
-	import UnitWay from '#lib/components/UnitWay.svelte';
-	import { news } from '#lib/news.svelte.ts';
-	import { firstOf } from '#lib/today.ts';
+	import Steps from '#lib/components/Steps.svelte';
+	import type { Offer } from '#lib/server/today.ts';
+	import { talk } from '#lib/talk.svelte.ts';
 	import type { PageProps } from './$types';
 
-	let { data, form }: PageProps = $props();
+	let { data }: PageProps = $props();
 
-	/**
-	 * Always in this order, so that a thumb finds them. Answering the teacher is a lesson, so for those
-	 * who can talk the first one is that.
-	 */
-	const WAYS = ['lesson', 'practice', 'listening', 'reading'] as const;
-
-	const { unit, toReview, open } = $derived(data);
-	/** What is new is above, and says how it stands. */
-	const unfinished = $derived(
-		data.unfinished.filter((one) => !news.of().some(({ href }) => href === one.href))
-	);
-	const first = $derived(firstOf({ ...data, unfinished }));
-	/** What comes next in the unit. Answering the teacher is the lesson. */
-	const next = $derived(unit?.main ?? 'lesson');
-	const isWayFirst = $derived(first === 'unit' && next !== 'lesson');
-	const isWriting = $derived(Boolean(data.job) && !data.greeting && !open);
-	/** Then the room for it stays, or all below it would jump. */
-	let hasWaited = $state(Boolean(untrack(() => isWriting)));
+	const { topic, missing } = $derived(data);
+	const first = $derived(data.offers[0]);
+	const rest = $derived(data.offers.slice(1));
+	/** Only a script can listen. */
+	let isAlive = $state(false);
 	$effect(() => {
-		if (isWriting) hasWaited = true;
+		isAlive = true;
 	});
+	const canTalk = $derived(isAlive && Boolean(page.data.voice?.canTalk));
+
+	const at = $derived(topic ? topic.stops.findIndex(({ id }) => id === topic.id) + 1 : 0);
+	const describe = ({ detail, minutes }: Offer) =>
+		[detail, minutes && `about ${minutes} min`].filter(Boolean).join(' · ');
 </script>
 
-{#snippet ways()}
-	<ul class="ways">
-		{#each WAYS as way (way)}
-			<li>
-				<UnitWay
-					{way}
-					unit={unit?.id ?? null}
-					openLesson={unit?.openLesson}
-					quiet={!isWayFirst || next !== way}
-					aloud={way === 'lesson' && data.voice.canTalk}
-				/>
-			</li>
-		{/each}
-	</ul>
-{/snippet}
-
-{#snippet face()}<Face character={data.character} talking={isWriting} />{/snippet}
-
-{#snippet teacher()}
-	<div class={{ teacher: !unit }}>
-		<!-- With a unit, the teacher stands there on the road. -->
-		{#if !unit}{@render face()}{/if}
-		<div class={['greeting', { waiting: hasWaited }]}>
-			{#if open}
-				<small lang={data.explainedIn}>{open.title}</small>
-				{#if open.question}{@render said(open.question)}{/if}
-			{:else if isWriting}
-				<Bubble author="teacher" typing />
-			{:else if data.greeting}
-				{@render said(data.greeting)}
-			{:else}
-				<strong lang={data.learning.code}>{data.learning.greeting}</strong>
-			{/if}
-		</div>
-	</div>
-	<p class="visually-hidden" role="status">{isWriting ? 'The teacher is writing' : ''}</p>
-	{#if !open && !data.greeting && data.failure && !data.job}
-		<Failure reason={data.failure}>
-			<Form action="?/retry">
-				{#snippet children()}<button class="chip">Try again</button>{/snippet}
-			</Form>
-		</Failure>
+{#snippet go(offer: Offer, looks: string, inside: (pending: boolean) => ReturnType<typeof words>)}
+	{const { form, isTalk } = $derived(offer)}
+	{const isAloud = $derived(Boolean(isTalk && canTalk))}
+	{const onclick = () => isAloud && talk.begin()}
+	{#if offer.href}
+		<!-- Opened by the mouse passing over it, it would no longer be new. -->
+		<a class={looks} href={offer.href} {onclick} data-sveltekit-preload-data="tap">{@render inside(false)}</a>
+	{:else if form}
+		<Form action="{form.action}{isAloud ? '&aloud' : ''}">
+			{#snippet children(pending)}
+				{#each Object.entries(form.fields) as [name, value] (name)}
+					<input type="hidden" {name} {value} />
+				{/each}
+				<button class={looks} {onclick}>{@render inside(pending)}</button>
+			{/snippet}
+		</Form>
 	{/if}
-	<Composer
-		action={open ? `?lesson=${open.id}&/start` : '?/start'}
-		busy={false}
-		language={data.learning}
-		failed={form}
-		quiet={first !== 'unit' || isWayFirst}
-		focused={!unit && first === 'unit'}
-	/>
 {/snippet}
 
-{#snippet said(text: string)}
-	<div lang={data.explainedIn}>
-		<Markdown {text} boldLang={data.learning.code} />
-	</div>
+{#snippet words(pending: boolean)}{pending ? 'Starting…' : first?.button}{/snippet}
+
+{#snippet signIn()}
+	{#if missing?.owner}
+		Only {missing.owner} can sign in to Claude.
+	{:else}
+		Without Claude nothing new can be written.
+	{/if}
 {/snippet}
 
 <svelte:head>
 	<title>Today – Tonguetied</title>
 </svelte:head>
 
-<JobWatcher job={data.job} url="/today/events" />
-
-<Page title="{data.learning.name} {data.level}" narrow>
+<Page title="Today">
 	{#snippet actions()}
+		<a class="course" href="/settings#learn">
+			<span class="visually-hidden">Change:</span> {data.learning.name} {data.level}
+		</a>
 		<a class="round settings" href="/settings" aria-label="Settings"><Icon name="settings" /></a>
 	{/snippet}
 
 	<News />
 
-	{#if toReview}
-		<Due count={toReview} quiet={first !== 'review'} />
-	{/if}
+	<div class={['parts', { alone: !topic }]}>
+		<div class="now">
+			{#if first}
+				{const { kicker, title, lang, text, textLang, minutes, note, isQuiet } = $derived(first)}
+				<Next {kicker} {title} {lang} {text} {textLang} {minutes} hasFace>
+					{#snippet note()}{first.note}{/snippet}
+					{@render go(first, isQuiet ? 'button quiet wide' : 'button wide', words)}
+				</Next>
+			{:else if missing}
+				<Next title="Your teacher cannot write now." note={signIn} hasFace>
+					{#if !missing.owner}<a class="button wide" href="/settings/claude">Sign in to Claude</a>{/if}
+				</Next>
+			{/if}
 
-	{#if data.aloud}
-		{const { words, ...form } = $derived(data.aloud)}
-		<Due count={words} what="to say again" name="Say it" {form} quiet={first !== 'aloud'} />
-	{/if}
+			{#if rest.length}
+				<section class="section" aria-labelledby="then">
+					<h2 id="then">{data.isNew ? 'After that' : 'Then'}</h2>
+					<ul class="rows">
+						{#each rest as offer (offer.title + offer.href)}
+							{#snippet inside()}
+								<span class="pic"><Icon name={offer.icon} /></span>
+								<span class="named">
+									<b lang={offer.lang} dir="auto">{offer.title}</b>
+									<small>{describe(offer)}</small>
+								</span>
+								<span class="go"><Icon name="next" /></span>
+							{/snippet}
+							<li>{@render go(offer, '', inside)}</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 
-	{#if unfinished.length}
-		<section aria-labelledby="open-title">
-			<h2 id="open-title">Go on</h2>
-			<ul class="rows">
-				{#each unfinished as { href, icon, title, lang, detail }, index (href)}
-					<li>
-						<a {href}>
-							<Icon name={icon} />
-							<span class="what">
-								<span {lang} dir="auto">{title}</span>
-								{#if detail}<small>{detail}</small>{/if}
-							</span>
-							{#if first === 'unfinished' && !index}
-								<span class="button">Go on</span>
-							{:else}
-								<span class="arrow"><Icon name="next" /></span>
-							{/if}
-						</a>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
+			{#if first && missing}
+				<section class="panel" aria-label="Claude">
+					<p><b>Your teacher cannot write now.</b> {@render signIn()}</p>
+					{#if !missing.owner}<a class="button quiet" href="/settings/claude">Sign in to Claude</a>{/if}
+				</section>
+			{/if}
+		</div>
 
-	{#if data.nextLevel}
-		<section class="panel" aria-labelledby="level-title">
-			<h2 id="level-title">Nothing is left in {data.level}</h2>
-			<div class="buttons">
-				<Form action="/path?/next">
-					{#snippet children()}
-						<button
-							class={['button', { quiet: first !== 'level' }]}
-							name="level"
-							value={data.nextLevel}>Go on to {data.nextLevel}</button
-						>
-					{/snippet}
-				</Form>
-				<a class="button quiet" href="/path">Path</a>
-			</div>
-		</section>
-	{/if}
-
-	<section
-		class="panel"
-		aria-labelledby={unit ? 'unit-title' : undefined}
-		aria-label={unit ? undefined : 'Something new'}
-	>
-		{#if unit}
-			{#if data.chapter}
+		{#if topic}
+			<section class="panel topic" aria-labelledby="topic">
 				<div class="road">
-					<RoadPiece {...data.chapter} href="/path#now">{@render face()}</RoadPiece>
+					<RoadPiece stops={topic.stops}><Face character={page.data.character} /></RoadPiece>
 				</div>
-			{/if}
-			<div class="where">
-				<h2 id="unit-title">{unit.title}</h2>
-				{#if unit.level}<small>{unit.level}</small>{/if}
-			</div>
-			<!-- Only when this is what to do now. They are on the road too. -->
-			{#if first === 'unit'}<CanDos can={unit.can} />{/if}
-		{/if}
-
-		{#if !data.isConnected}
-			<div class={{ teacher: !unit }}>
-				{#if !unit}{@render face()}{/if}
-				<p class="greeting">
-					Claude is not connected.
-					{#if data.owner}Only {data.owner} can connect it.{/if}
-				</p>
-			</div>
-			{#if !data.owner}
-				<a class={['button', 'wide', { quiet: first !== 'unit' }]} href="/settings/claude">
-					Connect Claude
-				</a>
-			{/if}
+				<div class="about">
+					<p class="muted">Topic {at} of {topic.stops.length} · {topic.chapter}</p>
+					<h2 id="topic">{topic.title}</h2>
+					<p class="muted">{topic.goal}</p>
+				</div>
+				<Steps unit={topic.id} steps={topic.steps} now={topic.now} toPlaces />
+				<a class="link" href="/path#now">See the whole path</a>
+			</section>
 		{:else}
-			<!-- What to press is in sight on the smallest phone. -->
-			{#if isWayFirst}{@render ways()}{/if}
-			{@render teacher()}
-			{#if !isWayFirst}{@render ways()}{/if}
-			{#if data.ideas.length}
-				<Form action="/lessons?/start">
-					{#snippet children()}<Ideas ideas={data.ideas} name="idea" lang={data.explainedIn} />{/snippet}
-				</Form>
-			{/if}
+			<a class="link path" href="/path">See the path</a>
 		{/if}
-	</section>
-
-	<ul class="rows">
-		<li>
-			<a href="/progress">
-				<Icon name="progress" />
-				<span class="what">Progress</span>
-				<small class="numbers">
-					{#if data.numbers.words}
-						<span>{data.numbers.words} {data.numbers.words === 1 ? 'word' : 'words'} known</span>
-					{/if}
-					{#if data.numbers.can?.shown}
-						<span>{data.numbers.can.shown} of {data.numbers.can.of} skills</span>
-					{:else if data.numbers.can?.begun}
-						<span>{data.numbers.can.begun} {data.numbers.can.begun === 1 ? 'skill' : 'skills'} begun</span>
-					{/if}
-				</small>
-				<span class="arrow"><Icon name="next" /></span>
-			</a>
-		</li>
-		{#if !unit}
-			<li class="on-phone">
-				<a href="/path"><Icon name="path" /><span class="what">Path</span><span class="arrow"><Icon name="next" /></span></a>
-			</li>
-		{/if}
-	</ul>
+	</div>
 </Page>
 
 <style>
-	section:not(.panel) {
+	.course {
+		padding: 0.6rem 0.4rem;
+		color: var(--muted);
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.course:hover {
+		color: var(--text);
+	}
+
+	.parts,
+	.now {
 		display: grid;
-		gap: 0.6rem;
-	}
-
-	h2 {
-		font-size: 1.3rem;
-	}
-
-	.what {
-		flex: 1 1 6rem;
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-
-	.what small {
-		display: block;
-	}
-
-	/* With very large text, what is beside the name goes below it. */
-	.rows a {
-		flex-wrap: wrap;
-	}
-
-	.arrow {
-		display: grid;
-		margin-inline: auto -0.35rem;
-		color: var(--line);
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
+		gap: 1.75rem;
 	}
 
 	/* From one edge of the panel to the other. */
 	.road {
-		margin: calc(-1 * clamp(1.1rem, 4vw, 1.75rem)) calc(-1 * clamp(1.1rem, 4vw, 1.75rem)) -0.9rem;
+		margin: calc(-1 * clamp(1.1rem, 4vw, 1.75rem)) calc(-1 * clamp(1.1rem, 4vw, 1.75rem)) 0;
 		border-radius: 2rem 2rem 0 0;
 		overflow: hidden;
 	}
 
-	.where {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.5rem;
-	}
-
-	.where h2 {
-		font-size: 1.6rem;
-	}
-
-	.numbers {
+	.about {
 		display: grid;
-		margin-inline: -0.5rem;
-		text-align: end;
-		line-height: 1.35;
-	}
-
-	.teacher {
-		display: grid;
-		grid-template-columns: 2.75rem minmax(0, 1fr);
-		align-items: center;
-		gap: 0.9rem;
-		margin-top: 0.3rem;
-	}
-
-	.greeting {
-		font: 600 1.15rem / 1.35 var(--display);
-		letter-spacing: -0.01em;
+		gap: 0.25rem;
 		overflow-wrap: anywhere;
-		text-wrap: pretty;
 	}
 
-	.greeting small {
-		display: block;
-		font: 500 1rem / 1.4 var(--body);
+	.topic h2 {
+		font-size: 1.45rem;
 	}
 
-	/* About as much room as what is being written will take, so that nothing below it moves. */
-	.waiting {
-		display: grid;
-		align-content: center;
-		min-height: 5.4em;
-	}
-
-	.ways {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.2rem), 1fr));
-		gap: 0.5rem;
-	}
-
-	.ways :global(.button) {
-		width: 100%;
-		height: 100%;
-		padding: 0.7rem 0.3rem;
-		border-radius: var(--bubble);
-		font-size: 1rem;
-	}
-
-	@media (min-width: 40rem) {
-		.ways {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-		}
+	.link {
+		justify-self: start;
 	}
 
 	@media (min-width: 64rem) {
+		.parts:not(.alone) {
+			grid-template-columns: minmax(0, 59fr) minmax(0, 41fr);
+			align-items: start;
+			gap: 1.5rem;
+		}
+
+		.alone {
+			max-width: 42rem;
+		}
+
 		/* The menu has them. */
 		.settings,
-		.on-phone {
+		.path {
 			display: none;
 		}
 	}

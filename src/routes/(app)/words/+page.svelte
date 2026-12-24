@@ -1,21 +1,23 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import Due from '#lib/components/Due.svelte';
+	import Choice from '#lib/components/Choice.svelte';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Level from '#lib/components/Level.svelte';
 	import Menu from '#lib/components/Menu.svelte';
+	import Next from '#lib/components/Next.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import { FILTERS, GROUPINGS, LEVEL_NAMES, LEVELS_OF_WORDS, PAGE_SIZE } from '#lib/words.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const { query } = $derived(data);
-	const toReview = $derived(data.left.new + data.left.learning + data.left.review);
+	const { query, due, topic } = $derived(data);
+	/** So many at once when they do not choose. */
+	const FEW = 10;
 	const filtered = $derived(Boolean(query.search || query.show || query.topic || query.deck));
 	const shown = $derived(data.groups.reduce((sum, { words }) => sum + words.length, 0));
 
@@ -73,36 +75,78 @@
 
 <JobWatcher job={data.job} url="/words/events?of=completion" />
 
-<Page title="Words">
+<Page title="Words" lead="The words you collect, and the cards to keep them.">
 	{#snippet actions()}
-		{#if data.all}<a class={['button', { quiet: toReview }]} href="/words/new">New words</a>{/if}
-		<Menu>
-			<a class="item" href="/words/own">Your own words</a>
-			<a class="item" href="/words/anki">Anki</a>
-			<a class="item" href="/settings/words">Settings</a>
+		<Menu label="Settings for Words" title="For everything in Words">
+			<a class="item" href="/words/anki">From Anki</a>
+			<a class="item" href="/words/anki#export-title">To Anki</a>
+			<a class="item" href="/settings/words#new">New words a day <small>{data.perDay}</small></a>
+			<a class="item" href="/settings/words#design">How cards look <small>{data.design}</small></a>
 		</Menu>
 	{/snippet}
 
-	{#if !data.all}
-		<section class="panel">
-			<h2>No words yet</h2>
-			<div class="buttons">
-				<a class="button" href="/words/new">New words</a>
-				<a class="button quiet" href="/words/anki">From Anki</a>
-			</div>
-		</section>
-	{:else}
-		{#if toReview}
-			<Due count={toReview} />
+	<div class="start">
+		{#if due}
+			<Next title={due.title} text={due.text} minutes={due.minutes}>
+				<a class="button wide" href={due.href}>{due.button}</a>
+			</Next>
+		{:else}
+			<Next
+				title={data.all ? 'Learn new words' : 'No words yet'}
+				text={!data.all
+					? 'They come from talks and texts, or you add your own.'
+					: `Nothing to go over today.${data.isMoreTomorrow ? ' The next ones come tomorrow.' : ''}`}
+			>
+				{#snippet note()}{#if topic}For your topic, {topic.title}.{/if}{/snippet}
+				{#if topic}
+					<Form action="/words/new?/start">
+						{#snippet children(pending)}
+							<input type="hidden" name="unit" value={topic.id} />
+							<input type="hidden" name="count" value={FEW} />
+							<button class="button wide">
+								{pending ? 'Starting…' : `Learn ${FEW} words`}
+							</button>
+						{/snippet}
+					</Form>
+				{:else}
+					<a class="button wide" href="/words/new">Learn {FEW} words</a>
+				{/if}
+			</Next>
 		{/if}
+		<ul class="choices">
+			<Choice
+				icon="words"
+				name={due ? 'Learn new words' : 'About something else'}
+				detail={topic && due ? `For ${topic.title}, or anything else` : 'You say what about, and how many'}
+				href="/words/new"
+			/>
+			<Choice icon="practice" name="Add your own" detail="Type them, or paste a list" href="/words/own" />
+		</ul>
+	</div>
+
+	{#if data.all}
+		<section class="yours" aria-labelledby="yours">
+		<div class="line">
+			<h2 id="yours">Your words <small>{data.all}</small></h2>
+			{#if data.groups.length}
+				<label class="chip">
+					<input class="visually-hidden" type="checkbox" id="select" />
+					<Icon name="check" /> Choose several
+				</label>
+			{/if}
+		</div>
 
 		<nav aria-label="How well you know them">
 			{#each LEVELS_OF_WORDS as level (level)}
 				{#if data.levels[level]}
 					<a
+						class={level}
+						style:flex-grow={data.levels[level]}
 						href="/words{addressOf({ show: query.show === level ? '' : level, pages: 1 })}"
 						aria-current={query.show === level ? 'true' : undefined}
+						data-sveltekit-reset="false"
 					>
+						<i aria-hidden="true"></i>
 						<strong>{data.levels[level]}</strong>
 						{LEVEL_NAMES[level]}
 					</a>
@@ -177,15 +221,6 @@
 			</details>
 			<noscript><button class="button quiet">Apply</button></noscript>
 		</form>
-
-		{#if data.groups.length}
-			<div class="tools">
-				<label class="chip">
-					<input class="visually-hidden" type="checkbox" id="select" />
-					<Icon name="check" /> Select
-				</label>
-			</div>
-		{/if}
 
 		{#if data.job}
 			<p class="muted" role="status">Looking up what you have saved…</p>
@@ -289,48 +324,111 @@
 		{:else if filtered}
 			<p class="muted">No such words. <a href="/words">Show all</a></p>
 		{/if}
+		</section>
 	{/if}
 </Page>
 
 <style>
-	/* How many words there are of each kind, which also shows only those. */
+	.start,
+	.yours {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
+		gap: 0.6rem;
+	}
+
+	.yours {
+		gap: 1.25rem;
+		width: auto;
+	}
+
+	.start :global(.choices) {
+		align-content: start;
+	}
+
+	.line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+	}
+
+	.line h2 {
+		margin: 0;
+		font-size: 1.45rem;
+	}
+
+	/* One bar of all words, by how well they are known. A piece of it shows only those. */
 	nav {
 		display: flex;
-		border-radius: var(--bubble);
-		background: var(--surface);
+		gap: 0.25rem;
 	}
 
 	nav a {
 		display: grid;
 		flex: 1 1 0;
-		align-content: center;
-		justify-items: center;
-		min-width: 0;
-		min-height: 4rem;
-		padding: 0.5rem 0.2rem;
-		border: 2px solid transparent;
-		border-radius: var(--bubble);
+		align-content: start;
+		min-width: min(4.4rem, 23%);
+		padding-bottom: 0.3rem;
 		color: var(--muted);
-		font-size: clamp(0.78rem, 3.4vw, 1rem);
+		font-size: clamp(0.8rem, 3.5vw, 1rem);
 		font-weight: 550;
-		line-height: 1.3;
-		text-align: center;
+		line-height: 1.25;
 		text-decoration: none;
 	}
 
-	nav a:hover {
-		border-color: var(--line);
+	nav i {
+		height: 1.1rem;
+		margin-bottom: 0.45rem;
+		background: color-mix(in oklab, var(--text) var(--share), var(--raised));
+	}
+
+	.saved {
+		--share: 0%;
+	}
+
+	.learning {
+		--share: 30%;
+	}
+
+	.familiar {
+		--share: 60%;
+	}
+
+	.known {
+		--share: 100%;
+	}
+
+	nav a:first-child i {
+		border-radius: 0.6rem 0 0 0.2rem;
+	}
+
+	nav a:last-child i {
+		border-start-end-radius: 0.6rem;
+		border-end-end-radius: 0.6rem;
+	}
+
+	nav a:hover,
+	nav [aria-current] {
+		color: var(--text);
 	}
 
 	nav [aria-current] {
-		border-color: var(--text);
-		background: var(--raised);
-		color: var(--text);
+		text-decoration: underline;
+		text-underline-offset: 0.25em;
 	}
 
 	nav strong {
 		color: var(--text);
 		font: 750 1.4rem / 1.2 var(--display);
+	}
+
+	@media (min-width: 64rem) {
+		.start {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			gap: 1.5rem;
+		}
 	}
 
 	.search {
@@ -437,22 +535,16 @@
 		grid-column: 4;
 	}
 
-	.tools {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-
-	.tools label {
+	.line label {
 		cursor: pointer;
 	}
 
-	.tools label:has(:checked) {
+	.line label:has(:checked) {
 		background: var(--text);
 		color: var(--ground);
 	}
 
-	.tools label:has(:focus-visible) {
+	.line label:has(:focus-visible) {
 		outline: 3px solid var(--accent);
 		outline-offset: 2px;
 	}

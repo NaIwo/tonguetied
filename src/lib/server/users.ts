@@ -157,7 +157,10 @@ export async function getSettings(id: string) {
 			teacherModel: users.teacherModel,
 			helperModel: users.helperModel,
 			searchesWeb: users.searchesWeb,
-			followPath: users.followPath
+			followPath: users.followPath,
+			correctsInWriting: users.correctsInWriting,
+			roundLength: users.roundLength,
+			newPerDay: users.newPerDay
 		})
 		.from(users)
 		.leftJoin(

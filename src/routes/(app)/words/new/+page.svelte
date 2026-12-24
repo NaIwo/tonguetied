@@ -1,13 +1,13 @@
 <script lang="ts">
-	import Beginning from '#lib/components/Beginning.svelte';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Meanwhile from '#lib/components/Meanwhile.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Segments from '#lib/components/Segments.svelte';
+	import Topic from '#lib/components/Topic.svelte';
 	import type { WordsSoFar } from '#lib/server/words/writer.ts';
-	import { BATCH_MAX, LINK_NAMES, LINKS, TOPIC_REQUEST_MAX } from '#lib/words.ts';
+	import { LINK_NAMES, LINKS, TOPIC_REQUEST_MAX } from '#lib/words.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -20,14 +20,14 @@
 		['skip', 'Skip']
 	] as const;
 
-	let count = $state('20');
+	let count = $state('10');
 	$effect.pre(() => {
 		if (form?.count) count = form.count;
 	});
 </script>
 
 <svelte:head>
-	<title>New words – Tonguetied</title>
+	<title>Learn new words – Tonguetied</title>
 </svelte:head>
 
 <JobWatcher
@@ -38,7 +38,7 @@
 <JobWatcher job={data.topicsJob} url="/words/events?of=topics" />
 
 <Page
-	title={data.proposal?.topic || live?.topic || 'New words'}
+	title={data.proposal?.topic || live?.topic || 'Learn new words'}
 	back={{ href: '/words', name: 'Words' }}
 >
 	<Meanwhile waiting={Boolean(data.job) && !live?.words.length} />
@@ -105,55 +105,36 @@
 		{/if}
 	{:else}
 		{#if data.failure}<Failure reason={data.failure} />{/if}
-		<Beginning
-			unit={data.unit}
-			sent={form}
-			max={TOPIC_REQUEST_MAX}
-			ideas={data.topics}
-			lang={data.explainedIn}
-			isThinking={Boolean(data.topicsJob)}
-		>
-			<div class="count">
-				<Segments
-					name="count"
-					label="How many"
-					options={COUNTS.map((option) => [option, option] as const)}
-					value={count}
-					onpick={(option) => (count = option)}
-				/>
-				<input
-					type="number"
-					name="other"
-					min="1"
-					max={BATCH_MAX}
-					inputmode="numeric"
-					aria-label="Another number, up to {BATCH_MAX}"
-					placeholder="Other"
-					aria-invalid={form?.countError ? 'true' : undefined}
-					aria-describedby={form?.countError ? 'count-error' : undefined}
-					value={COUNTS.includes(count) ? '' : count}
-					oninput={({ currentTarget }) => (count = currentTarget.value || '20')}
-				/>
-			</div>
-			{#if form?.countError}<p class="error" id="count-error">{form.countError}</p>{/if}
-		</Beginning>
+		<Form action="?/start">
+			{#snippet children(pending)}
+				<div class="panel">
+					<Topic
+						label="What about?"
+						value={form?.about ?? data.unit?.title}
+						error={form?.aboutError}
+						max={TOPIC_REQUEST_MAX}
+						ideas={[...(data.unit ? [data.unit.title] : []), ...(data.topics ?? [])]}
+						lang={data.explainedIn}
+					/>
+					<Segments
+						name="count"
+						label="How many?"
+						options={COUNTS.map((option) => [option, option] as const)}
+						value={count}
+						onpick={(option) => (count = option)}
+						wide
+					/>
+					{#if form?.countError}<p class="error" role="alert">{form.countError}</p>{/if}
+					{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
+					<button class="button wide">{pending ? 'Starting…' : `Choose ${count} words`}</button>
+					<p class="muted">You see them first, and say which ones you want.</p>
+				</div>
+			{/snippet}
+		</Form>
 	{/if}
 </Page>
 
 <style>
-	.count {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		gap: 0.6rem;
-	}
-
-	.count input {
-		width: 6rem;
-		border-radius: 1.6rem;
-		text-align: center;
-	}
-
 	.words {
 		border-radius: var(--bubble-large);
 		background: var(--surface);

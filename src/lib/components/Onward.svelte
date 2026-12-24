@@ -3,6 +3,7 @@
 	// there is to do here. Today for those who are on no unit.
 	import type { Snippet } from 'svelte';
 	import type { Step } from '#lib/server/ways.ts';
+	import { STEPS } from '#lib/steps.ts';
 	import Icon from './Icon.svelte';
 	import UnitWay from './UnitWay.svelte';
 
@@ -12,17 +13,29 @@
 	const isNew = $derived(next?.steps.some(({ isDone }) => !isDone));
 </script>
 
-{#if next?.turn}
+{#if next}
+	{const { turn, href, way, what, minutes } = $derived(next)}
 	<p class="muted">
-		{#if next.turn.done}
-			<span><Icon name="check" /><span class="visually-hidden">Done:</span> {next.turn.done}</span>
+		{#if turn?.done}
+			<span><Icon name="check" /><span class="visually-hidden">Done:</span> {turn.done}</span>
 		{/if}
-		<span>Next: {next.turn.next}</span>
+		<span>Next: {turn?.next ?? STEPS[way].title.toLowerCase()}{#if !href}{what && ` · ${what}`} · about {minutes} min{/if}</span>
 	</p>
 {/if}
 <div class="buttons">
 	{#if next}
-		<UnitWay way={next.way} unit={next.unit} openLesson={next.openLesson} step={isNew ? step : undefined} main />
+		{const { way, unit, href } = $derived(next)}
+		<UnitWay {way} {unit} {href}>
+			{#snippet children(pending)}
+				<Icon name={STEPS[way].icon} />{pending
+					? 'Starting…'
+					: href
+						? STEPS[way].goOn
+						: isNew
+							? `Step ${step}: ${STEPS[way].name}`
+							: STEPS[way].start}
+			{/snippet}
+		</UnitWay>
 	{:else}
 		<a class="button" href="/today">Today</a>
 	{/if}

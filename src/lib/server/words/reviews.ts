@@ -1,5 +1,5 @@
 // Asking the flashcards: which one is next, what an answer does, and taking it back.
-import { and, asc, desc, eq, gte, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, lt, ne, or, sql } from 'drizzle-orm';
 import { db } from '../db.ts';
 import type { Clock } from '../day.ts';
 import { cards, reviews, users, words, type CardBefore } from '../schema.ts';
@@ -14,6 +14,9 @@ const LONGEST_ANSWER = 60_000;
 export const SET = 20;
 /** With no more than this left there is no point in stopping. */
 const NO_STOP = 5;
+
+/** How many of those that are due come before the end. */
+export const wordsAtOnce = (due: number) => (due > SET + NO_STOP ? SET : due);
 
 export type Limits = Pick<
 	typeof users.$inferSelect,
@@ -253,6 +256,38 @@ export async function undo(courseId: string, clock: Clock) {
 			.where(eq(cards.id, last.cardId));
 		return last.cardId;
 	});
+}
+
+/** When they have last gone over a word. */
+export async function lastReviewAt(courseId: string) {
+	const [last] = await db
+		.select({ at: reviews.at })
+		.from(reviews)
+		.innerJoin(cards, eq(cards.id, reviews.cardId))
+		.innerJoin(words, eq(words.id, cards.wordId))
+		.where(eq(words.courseId, courseId))
+		.orderBy(desc(reviews.at))
+		.limit(1);
+	return last?.at ?? null;
+}
+
+/** Until they have gone over so many, nobody knows better. In seconds. */
+const ENOUGH = 20;
+const GUESS = 12;
+const LATEST = 200;
+/** How long one word takes them on a day, with all the times it comes back. */
+export async function secondsPerWord(courseId: string) {
+	const latest = await db
+		.select({ card: reviews.cardId, at: reviews.at, took: reviews.took })
+		.from(reviews)
+		.innerJoin(cards, eq(cards.id, reviews.cardId))
+		.innerJoin(words, eq(words.id, cards.wordId))
+		// Without JavaScript nobody measures it.
+		.where(and(eq(words.courseId, courseId), gt(reviews.took, 0)))
+		.orderBy(desc(reviews.at))
+		.limit(LATEST);
+	const asked = new Set(latest.map(({ card, at }) => `${card} ${at.toDateString()}`)).size;
+	return asked < ENOUGH ? GUESS : latest.reduce((sum, { took }) => sum + took, 0) / 1000 / asked;
 }
 
 export async function hasCards(courseId: string) {

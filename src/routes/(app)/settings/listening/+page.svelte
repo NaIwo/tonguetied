@@ -90,8 +90,8 @@
 	</a>
 {/snippet}
 
-<Page title="Voice" back={{ href: '/settings', name: 'Settings' }} narrow>
-	<section class="panel" aria-label="Speed">
+<Page title="Voices and speed" back={{ href: '/settings', name: 'Settings' }} narrow>
+	<section class="panel" id="speed" aria-label="Speed">
 		<Form action="?/speed" saves saved={form?.speedSaved}>
 			{#snippet children()}
 				{#if form?.speedError}<p class="error" role="alert">{form.speedError}</p>{/if}
@@ -117,7 +117,7 @@
 		</p>
 	</section>
 
-	<section class="panel" aria-labelledby="key-title">
+	<section class="panel" id="voices" aria-labelledby="key-title">
 		<h2 id="key-title" tabindex="-1" data-next={!natural || undefined}>ElevenLabs</h2>
 		{#if natural}
 			{#if natural.voices && problem !== 'key'}<Connected />{/if}

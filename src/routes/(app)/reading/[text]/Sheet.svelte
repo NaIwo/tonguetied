@@ -137,8 +137,11 @@
 		<div class="side">
 			{#if saved}
 				<a class="chip done" href="/words/{saved}" data-next>
-					<span class={{ name: level !== 'saved' }}>{LEVEL_NAMES[level]}</span>
-					{#if level === 'saved'}<Icon name="check" />{:else}<Level {level} decorative />{/if}
+					{#if level === 'saved'}
+						<span>Saved</span> <Icon name="check" />
+					{:else}
+						<span class="name">{LEVEL_NAMES[level]}</span> <Level {level} decorative />
+					{/if}
 				</a>
 			{:else if term.length <= TERM_MAX}
 				<Form action={to('save')}>

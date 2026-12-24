@@ -1,14 +1,17 @@
 import { eq } from 'drizzle-orm';
+import type { Cookies } from '@sveltejs/kit';
 import { beforeAll, beforeEach, expect, it } from 'vitest';
 import type { Exercise } from '../exercises/types.ts';
-import { firstOf } from '../today.ts';
 import { db, migrate } from './db.ts';
+import { clockIn } from './day.ts';
 import { currentLearner, type Learner } from './learner.ts';
+import { setUnitState } from './path.ts';
 import { addExercises, answerExercise, createRound, findRound } from './practice/rounds.ts';
-import { addText, fillText, finishText, setPosition, unfinishedText } from './reading/store.ts';
-import { clips, lessons, messages, texts, users } from './schema.ts';
-import { listUnfinished, placeIn } from './today.ts';
+import { lessons, messages, rounds, users } from './schema.ts';
+import { getToday } from './today.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
+import { firstOf, type Day } from './ways.ts';
+import { addWords } from './words/store.ts';
 
 const DAY = 24 * 60 * 60_000;
 const gap: Exercise = {
@@ -34,96 +37,159 @@ beforeEach(async () => {
 	sam = (await currentLearner(user!.id))!;
 });
 
-const shown = async (now?: number) =>
-	(await listUnfinished(sam, undefined, now)).map(({ icon, title, detail }) => [icon, title, detail].join(': '));
+const cookies = { get: () => undefined } as unknown as Cookies;
+/** Today, or so many days from now. */
+const look = async (days = 0, learner = sam) =>
+	getToday(learner, cookies, clockIn('UTC', new Date(Date.now() + days * DAY)));
+const titles = async (days = 0) => (await look(days)).offers.map(({ title }) => title);
 
-/** A round of which one is answered. */
-async function begin(clipId?: string) {
-	const id = await createRound(sam.courseId, { clipId, unit: 'about-me', about: '', kind: null, mode: 'type' });
+/** A round of which so many of three are answered. */
+async function practise(answered: number, unit = 'first-words') {
+	const id = await createRound(sam.courseId, { unit, about: '', kind: null, mode: 'type' });
 	await addExercises(id, [gap, gap, gap]);
 	const round = (await findRound(sam.courseId, id))!;
-	await answerExercise(round, 1, 'soy');
-	return round;
-}
-
-async function write(title: string, pages: number) {
-	const id = await addText(sam.courseId, { about: '', length: 'medium' });
-	const page = Array.from({ length: 60 }, () => 'Una frase bastante corta sobre nada.').join(' ');
-	await fillText(id, sam, { title, body: Array.from({ length: pages }, () => page).join('\n\n') });
+	for (let number = 1; number <= answered; number++) await answerExercise(round, number, 'soy');
+	if (answered === 3) await db.update(rounds).set({ finishedAt: new Date() }).where(eq(rounds.id, id));
 	return id;
 }
+/** A lesson of which only the last question is not reviewed, as after they have left it. */
+async function talk(unit: string | null, isOver: boolean) {
+	const [lesson] = await db.insert(lessons).values({ courseId: sam.courseId, unit, title: 'Hola' }).returning();
+	const said = async (author: 'teacher' | 'learner', text: string) =>
+		(await db.insert(messages).values({ lessonId: lesson!.id, author, text }).returning())[0]!.id;
+	const answer = await said('learner', 'Soy Sam');
+	const question = await said('teacher', 'Very good.\n\nAnd **where** are you from?');
+	await db.update(lessons).set({ reviewedUpTo: isOver ? question : answer }).where(eq(lessons.id, lesson!.id));
+	return lesson!.id;
+}
+const save = (count: number) =>
+	addWords(
+		sam,
+		Array.from({ length: count }, (_, index) => ({ term: `palabra${index}`, meaning: 'word' })),
+		['recognise']
+	);
 
-it('shows everything they are in the middle of, the latest first', async () => {
-	expect(await shown()).toEqual([]);
-	const text = await write('El gato', 3);
-	await setPosition(text, 2);
-	const round = await begin();
-	const [clip] = await db
-		.insert(clips)
-		.values({ courseId: sam.courseId, title: 'En la cafetería', form: 'message' })
-		.returning();
-	await begin(clip!.id);
-	const [lesson] = await db.insert(lessons).values({ courseId: sam.courseId, title: 'Food' }).returning();
-	expect(await shown()).toEqual([
-		'listening: En la cafetería: Recording, 1 of 3',
-		'practice: About me: Practice, 1 of 3',
-		expect.stringMatching(/^reading: El gato: Text, 2 of \d$/)
-	]);
-
-	await db.insert(messages).values({ lessonId: lesson!.id, author: 'learner', text: 'Hola' });
-	expect((await shown())[0]).toBe('lessons: Food: Lesson');
-
-	for (const number of [2, 3]) await answerExercise(round, number, 'soy');
-	await finishText(text);
-	expect((await shown()).map((one) => one.split(':')[0])).toEqual(['lessons', 'listening']);
-});
-
-it('goes on with the text they had open last, not with the one they got last', async () => {
-	const book = await write('Un libro', 3);
-	const story = await write('El gato', 1);
-	expect((await unfinishedText(sam.courseId, new Date(0)))?.id).toBe(story);
-	await setPosition(book, 2);
-	expect((await unfinishedText(sam.courseId, new Date(0)))?.id).toBe(book);
-	await finishText(book);
-	expect((await unfinishedText(sam.courseId, new Date(0)))?.id).toBe(story);
-});
-
-it('puts what is for a unit that is over after the rest', async () => {
-	await write('El gato', 3);
-	await begin();
-	const order = async (isOver?: (unit: string) => boolean) =>
-		(await listUnfinished(sam, isOver)).map(({ way, isOver }) => [way, isOver]);
-	expect(await order()).toEqual([['practice', false], ['reading', false]]);
-	expect(await order((unit) => unit === 'about-me')).toEqual([['reading', false], ['practice', true]]);
-});
-
-it('lets go of what nobody comes back to', async () => {
-	await write('El gato', 1);
-	await begin();
-	expect(await shown(Date.now() + 13 * DAY)).toHaveLength(2);
-	expect(await shown(Date.now() + 15 * DAY)).toEqual([]);
-	await db.update(texts).set({ readAt: new Date(Date.now() + 10 * DAY) }).where(eq(texts.title, 'El gato'));
-	expect(await shown(Date.now() + 15 * DAY)).toHaveLength(1);
-});
-
-it('has one thing to press first: reviews, what to say again, what is open, the unit', () => {
+it('puts what does not wait first, and says no more than three things', () => {
+	type One = { isOver: boolean; name?: string };
+	const quiet: Day<One> = {
+		...{ words: 0, hasReviewed: false, aloud: 0, begun: [], steps: ['practice', 'listening', 'reading'] },
+		...{ isLevelOver: false, isAway: false, finished: 0 }
+	};
+	const order = (day: Partial<Day<One>>) =>
+		firstOf({ ...quiet, ...day }).map((one) => (one.is === 'step' ? one.way : one.is));
 	const open = { isOver: false };
-	const nothing = { toReview: 0, hasReviewed: false, aloud: null, unfinished: [], nextLevel: null };
-	expect(firstOf({ ...nothing, toReview: 3, aloud: 1, unfinished: [open], nextLevel: 'A2' })).toBe('review');
-	// The rest of a pile can wait.
-	const some = { ...nothing, toReview: 171, hasReviewed: true };
-	expect(firstOf({ ...some, unfinished: [open] })).toBe('unfinished');
-	expect(firstOf(some)).toBe('unit');
-	expect(firstOf({ ...nothing, aloud: 1, unfinished: [open] })).toBe('aloud');
-	expect(firstOf({ ...nothing, unfinished: [open], nextLevel: 'A2' })).toBe('unfinished');
-	// Nobody is sent back into a unit that is over.
 	const over = { isOver: true };
-	expect(firstOf({ ...nothing, unfinished: [over] })).toBe('unit');
-	expect(firstOf({ ...nothing, unfinished: [open, over] })).toBe('unfinished');
-	expect(firstOf({ ...nothing, nextLevel: 'A2' })).toBe('level');
-	expect(firstOf(nothing)).toBe('unit');
+	expect(order({})).toEqual(['practice', 'listening', 'reading']);
+	expect(order({ words: 14, begun: [open] })).toEqual(['words', 'begun', 'practice']);
+	// A few words are no reason to begin with them.
+	expect(order({ words: 3, begun: [open] })).toEqual(['begun', 'words', 'practice']);
+	expect(order({ words: 3, steps: [] })).toEqual(['words']);
+	// They have gone over enough of the pile, so the rest comes last.
+	expect(order({ words: 170, hasReviewed: true })).toEqual(['practice', 'listening', 'reading']);
+	expect(order({ words: 170, hasReviewed: true, steps: ['lesson'] })).toEqual(['lesson', 'words']);
+	// Whoever comes back goes on where they were.
+	expect(order({ words: 170, isAway: true, begun: [open] })).toEqual(['begun', 'words', 'practice']);
+	expect(order({ words: 170, isAway: true })).toEqual(['practice', 'words', 'listening']);
+	// Nobody is sent back into a topic that is over.
+	expect(order({ begun: [over] })).toEqual(['practice', 'begun', 'listening']);
+	expect(order({ aloud: 2 })).toEqual(['practice', 'aloud', 'listening']);
+	expect(order({ isLevelOver: true, steps: [], begun: [over] })).toEqual(['level', 'begun']);
+	// Three things are a day, unless something does not wait.
+	expect(order({ finished: 3 })).toEqual(['enough']);
+	expect(order({ finished: 3, words: 2 })).toEqual(['words']);
+	expect(order({ finished: 3, words: 40, hasReviewed: true })).toEqual(['enough']);
+	expect(order({ finished: 3, begun: [open] })[0]).toBe('begun');
+	// Without Claude nothing new can begin.
+	expect(order({ steps: [] })).toEqual([]);
 });
 
-it('says how far somebody is, unless they have not begun or only what comes back is left', () => {
-	expect([placeIn(0, 8), placeIn(3, 8), placeIn(8, 8)]).toEqual(['', '3 of 8', '']);
+it('tells somebody new what their first lesson is', async () => {
+	const { offers, topic, isNew, missing } = await look();
+	expect({ isNew, missing }).toEqual({ isNew: true, missing: null });
+	expect(offers[0]).toMatchObject({
+		kicker: 'Your first lesson',
+		title: 'Say hello and goodbye',
+		text: 'Your teacher begins, you answer. If you are stuck, answer in Polish.',
+		...{ minutes: 10, button: 'Start the lesson', href: null },
+		form: { action: '/lessons?/start', fields: { unit: 'first-words' } }
+	});
+	expect(offers.slice(1).map(({ title, detail, minutes }) => [title, detail, minutes])).toEqual([
+		['Practise what you learned', '8 exercises', 5],
+		['Listen to a recording', 'First words', expect.any(Number)]
+	]);
+	expect(topic).toMatchObject({ title: 'First words', now: 'lesson' });
+});
+
+it('leads from step to step, and never makes a second one of what is there', async () => {
+	await talk('first-words', true);
+	const [first] = (await look()).offers;
+	expect(first).toMatchObject({
+		...{ kicker: 'First words · step 2 of 4', title: 'Practise what you learned', button: 'Start 8 exercises' },
+		href: null
+	});
+	// Asked for, and not begun with.
+	const round = await practise(0);
+	expect((await look()).offers[0]).toMatchObject({ button: 'Go on practising', href: `/practice/${round}` });
+});
+
+it('goes on with what they were in the middle of', async () => {
+	const lesson = await talk('first-words', false);
+	const { offers, topic } = await look(1);
+	expect(offers[0]).toMatchObject({
+		...{ kicker: 'You stopped here yesterday', title: 'Hola', text: 'And where are you from?' },
+		...{ button: 'Go on talking', href: `/lessons/${lesson}` }
+	});
+	expect(offers[1]?.title).toBe('Practise what you learned');
+	expect(topic?.now).toBe('lesson');
+	// However long it was: it is still the last thing they did.
+	expect((await look(30)).offers[0]?.kicker).toMatch(/^You stopped here on \d+ \w+$/);
+	await practise(1);
+	expect((await look()).offers[0]).toMatchObject({
+		...{ kicker: 'You are in the middle of this', text: '1 of 3 done', minutes: 1 },
+		detail: 'Practice · 1 of 3 done · today'
+	});
+});
+
+it('has the words first while they are many, and never more than a set of them', async () => {
+	await save(3);
+	expect(await titles()).toEqual([expect.stringMatching(/^Say hello/), 'Learn 3 new words', 'Practise what you learned']);
+	await save(12);
+	expect((await look()).offers[0]).toMatchObject({ title: 'Learn 12 new words', href: '/words/review' });
+});
+
+it('has an end', async () => {
+	await talk('first-words', true);
+	await practise(3);
+	expect(await titles()).toHaveLength(3);
+	await practise(3);
+	const { offers } = await look();
+	expect(offers).toEqual([
+		expect.objectContaining({
+			...{ title: 'That was today.', text: 'The next step is waiting: listen to a recording.' },
+			...{ button: 'Go on anyway', isQuiet: true }
+		})
+	]);
+	// Tomorrow is another day.
+	expect(await titles(1)).toHaveLength(3);
+});
+
+it('says that a topic is over, and what comes next', async () => {
+	await talk('first-words', true);
+	await setUnitState(sam.courseId, 'first-words', 'done');
+	expect((await look()).offers[0]).toMatchObject({
+		...{ kicker: 'First words: you can do it all.', title: 'Next: About me', button: 'Go to the next topic' }
+	});
+	await talk('about-me', true);
+	expect((await look()).offers[0]?.kicker).toBe('About me · step 2 of 4');
+});
+
+it('has something to do for those without a path', async () => {
+	const { offers, topic } = await look(0, { ...sam, followPath: false });
+	expect(topic).toBeNull();
+	expect(offers.map(({ title }) => title)).toEqual([
+		'Talk about your day',
+		'Practise a bit of everything',
+		'Listen to a recording'
+	]);
+	expect(offers.every(({ kicker }) => !kicker)).toBe(true);
 });

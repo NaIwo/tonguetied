@@ -21,6 +21,16 @@ export const CHECKPOINTS: Record<Level, string> = {
 	C2: 'Understand practically everything, with its humour and allusions, and write in your own style.'
 };
 
+/** What people can do already when they begin with a level, the way they would say it. */
+export const STARTS: Record<Level, string> = {
+	A1: 'I know nothing yet, or hello, thank you and a few words.',
+	A2: 'I can introduce myself, order, ask the way and talk about my day.',
+	B1: 'I manage everyday things, and can tell what I did last week.',
+	B2: 'I can tell a story, give advice and explain what I think.',
+	C1: 'I can argue a point, follow the news and hold a long conversation.',
+	C2: 'I speak without looking for words, and hardly ever miss anything.'
+};
+
 export const nextLevel = (level: Level): Level | null => LEVELS[LEVELS.indexOf(level) + 1] ?? null;
 
 export const isLevel = (value: string): value is Level =>

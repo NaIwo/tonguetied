@@ -53,7 +53,17 @@ async function setUp(page: Page) {
 	await expect(page.getByRole('heading', { name: 'I am learning' })).toBeVisible();
 	await page.getByRole('button', { name: '¡Hola! Spanish' }).tap();
 	await page.getByRole('button', { name: 'A1 Beginner' }).tap();
-	await expect(page.getByText('Hola, what shall we do?')).toBeVisible();
+	// The first lesson begins at once.
+	await page.waitForURL('**/lessons/*');
+	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
+	await page.goto('/today');
+}
+
+/** The one their last answer has begun. */
+async function firstLesson(page: Page) {
+	await page.goto('/today');
+	await page.getByRole('link', { name: 'Go on talking' }).first().tap();
+	await page.waitForURL('**/lessons/*');
 }
 
 /** Something about a topic of their own, wherever that is. */
@@ -94,25 +104,21 @@ test('the first pages', async ({ page }) => {
 
 test('a whole lesson', async ({ page }) => {
 	await setUp(page);
+	await expect(page.getByRole('heading', { name: 'Say hello and goodbye' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Go on talking' }).first()).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
+	await firstLesson(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
 	const send = page.getByRole('button', { name: 'Send' });
 	await expect(send).toBeInViewport({ ratio: 1 });
 	await expect(field).not.toBeFocused();
-
-	// An answer to the teacher begins the lesson of the unit.
-	const message = 'son la una y son la una y son la una y son la una';
-	await field.fill(message);
-	await send.tap();
-	await page.waitForURL('**/lessons/*');
-	await expect(page.getByText('Hola, what shall we do?')).toBeVisible();
 	await expectComfortable(page);
+
+	const message = 'son la una y son la una y son la una y son la una';
 	const teacher = page.getByText('Hola <b>there</b>');
-	for (let answers = 1; answers <= 5; answers++) {
-		if (answers > 1) {
-			await field.fill(message);
-			await send.tap();
-		}
+	for (let answers = 2; answers <= 6; answers++) {
+		await field.fill(message);
+		await send.tap();
 		await expect(teacher).toHaveCount(answers);
 	}
 	await expect(page.getByText('es la una').last()).toBeVisible();
@@ -137,7 +143,7 @@ test('a whole lesson', async ({ page }) => {
 
 test('the path', async ({ page }) => {
 	await setUp(page);
-	await page.getByRole('main').getByRole('link', { name: 'Path: Hello, topic 1 of 6' }).tap();
+	await page.getByRole('link', { name: 'See the whole path' }).tap();
 	await expect(page.getByRole('heading', { name: 'Path' })).toBeVisible();
 	const stop = (name: string) => page.getByRole('link', { name: new RegExp(`^\\W*\\d*\\W*${name}`) });
 	const chapter = (name: string) => page.getByRole('link', { name: new RegExp(`${name} \\d`) });
@@ -145,7 +151,7 @@ test('the path', async ({ page }) => {
 	// Where they are is open.
 	await expect(stop('First words')).toHaveAttribute('aria-current', 'step');
 	await expect(stop('First words')).toHaveAttribute('aria-expanded', 'true');
-	await expect(inside('First words').getByRole('button', { name: 'Start the lesson' })).toBeInViewport();
+	await expect(inside('First words').getByRole('link', { name: 'Go on talking' })).toBeInViewport();
 	await expect(inside('First words').getByRole('listitem')).toContainText(['Talk', 'Practise', 'Listen', 'Read', 'Say hello and goodbye', '', '']);
 	await expectComfortable(page);
 	await inside('First words').getByRole('button', { name: 'I can do this already' }).tap();
@@ -197,6 +203,7 @@ test('progress', async ({ page }) => {
 	await setUp(page);
 	const open = async () => {
 		await page.goto('/today');
+		await page.goto('/settings');
 		await page.getByRole('main').getByRole('link', { name: 'Progress' }).tap();
 		await expect(page.getByRole('heading', { name: 'Progress' })).toBeVisible();
 		await expectComfortable(page);
@@ -204,7 +211,7 @@ test('progress', async ({ page }) => {
 	// There is nothing to draw on the first day.
 	await open();
 	await expect(page.getByRole('heading', { name: 'Nothing done yet' })).toBeVisible();
-	await expect(page.getByText('0 of 91 shown')).toBeVisible();
+	await expect(page.getByText('You can do 0 of 91 things')).toBeVisible();
 
 	await startLesson(page);
 	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
@@ -227,22 +234,6 @@ test('progress', async ({ page }) => {
 	await expectComfortable(page);
 	await page.getByRole('button', { name: 'Practice your mistakes' }).tap();
 	await page.waitForURL('**/practice/*');
-});
-
-test('a page that stays where it is while the teacher is writing', async ({ page }) => {
-	await setUp(page);
-	await page.goto('/settings/claude');
-	await page.getByLabel('Lessons').fill('half-a-second');
-	await page.getByRole('button', { name: 'Save' }).tap();
-	await expect(page.getByText('Saved')).toBeVisible();
-	await page.goto('/path');
-	await page.getByRole('button', { name: 'Not now' }).tap();
-	await expect(page.getByText('Left out', { exact: true })).toBeVisible();
-	await page.goto('/today');
-	const ways = page.getByRole('button', { name: 'Practise' });
-	const before = await ways.boundingBox();
-	await expect(page.getByText('Hola, what shall we do?')).toBeVisible();
-	expect((await ways.boundingBox())?.y).toBe(before?.y);
 });
 
 /** So that there is time to see it, or to break it off. */
@@ -282,26 +273,27 @@ test('a message written before the page is ready', async ({ page }) => {
 
 test('a long message, sent from the keyboard', async ({ page }) => {
 	await setUp(page);
+	await firstLesson(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
 	await field.fill('Donaudampfschifffahrtsgesellschaftskapitän'.repeat(12));
 	await field.scrollIntoViewIfNeeded();
 	await expect(field).toBeInViewport({ ratio: 0.9 });
 	await field.press('Enter');
-	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
+	await expect(page.getByText('Hola <b>there</b>')).toHaveCount(2);
 	await expectComfortable(page);
 });
 
 test('reading while the teacher writes', async ({ page }) => {
 	await setUp(page);
 	await writeSlowly(page);
-	await page.goto('/today');
+	await firstLesson(page);
 	const field = page.getByRole('textbox', { name: 'Your message' });
 	const teacher = page.getByText('Hola <b>there</b>');
 	const send = async (text: string) => {
 		await field.fill(text);
 		await page.getByRole('button', { name: 'Send' }).tap();
 	};
-	for (let answers = 1; answers <= 5; answers++) {
+	for (let answers = 2; answers <= 5; answers++) {
 		await send('son la una');
 		await expect(teacher).toHaveCount(answers);
 	}
@@ -545,12 +537,13 @@ test('new words and their first review', async ({ page }) => {
 	await setUp(page);
 	await page.getByRole('link', { name: 'Words', exact: true }).tap();
 	await expectComfortable(page);
-	await page.getByRole('link', { name: 'New words' }).tap();
+	await expect(page.getByRole('button', { name: 'Learn 10 words' })).toBeInViewport({ ratio: 1 });
+	await page.getByRole('link', { name: 'About something else' }).tap();
 	await expect(page.getByRole('button', { name: 'Climbing' })).toBeVisible();
 	await expectComfortable(page);
 	await page.getByLabel('What about?').fill('food');
 	await page.getByRole('radio', { name: '10' }).tap();
-	await page.getByRole('button', { name: 'Start', exact: true }).last().tap();
+	await page.getByRole('button', { name: 'Choose 10 words' }).tap();
 	const make = page.getByRole('button', { name: 'Save' });
 	await expect(make).toBeVisible();
 	await expectComfortable(page);
@@ -577,7 +570,7 @@ test('new words and their first review', async ({ page }) => {
 	await page.getByLabel('Search').fill('palabra10');
 	await expect(page.getByRole('link', { name: 'la palabra9' })).toHaveCount(0);
 	await expect(page.getByRole('checkbox', { name: 'Select la palabra10' })).toBeHidden();
-	await page.getByText('Select', { exact: true }).tap();
+	await page.getByText('Choose several', { exact: true }).tap();
 	await page.getByText('Select la palabra10').locator('..').tap();
 	await expect(page.getByRole('group', { name: 'Selected words' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
@@ -1885,13 +1878,12 @@ test('a pile of words has an end', async ({ page }) => {
 	await page.getByRole('button', { name: 'Save' }).tap();
 	await page.waitForURL('**/words?*');
 
-	const review = page.getByRole('link', { name: 'Review' });
+	// They come first, and only as many as one sitting has.
 	await page.goto('/today');
-	await expect(review).toContainText('26');
-	await expect(review.locator('.button')).not.toHaveClass(/quiet/);
+	await expect(page.getByRole('heading', { name: 'Learn 20 new words' })).toBeVisible();
 	await expectComfortable(page);
-	await review.tap();
-	const over = page.getByRole('heading', { name: 'Done', exact: true });
+	await page.getByRole('link', { name: /words$/ }).first().tap();
+	const over = page.getByRole('heading', { name: 'Done. The rest can wait.', exact: true });
 	for (let index = 0; index < 20; index++) {
 		await expect(over).toHaveCount(0);
 		await expect(page.getByText(`${index + 1} of 20`, { exact: true })).toBeVisible();
@@ -1902,13 +1894,15 @@ test('a pile of words has an end', async ({ page }) => {
 	}
 	await expect(over).toBeFocused();
 	await expectComfortable(page);
-	await expect(page.getByRole('button', { name: 'Step 1: Talk' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Go on talking' })).toBeVisible();
 
 	// The rest waits, and is not in the way of anything else.
 	await page.goto('/today');
-	await expect(review).toContainText('6');
-	await expect(review.locator('.button')).toHaveClass(/quiet/);
+	await expect(page.getByRole('link', { name: 'Go on talking' }).first()).toBeVisible();
 	await expectComfortable(page);
+	await page.goto('/words');
+	await expect(page.getByRole('heading', { name: 'Learn 6 new words' })).toBeVisible();
+	await page.goBack();
 	await page.goBack();
 	// One that is taken back is asked again, in its place.
 	await page.getByRole('button', { name: 'Undo' }).tap();
@@ -1922,20 +1916,19 @@ test('a pile of words has an end', async ({ page }) => {
 
 test('a lesson goes on from Today', async ({ page }) => {
 	await setUp(page);
-	await page.goto('/today');
-	const field = page.getByRole('textbox', { name: 'Your message' });
-	const teacher = page.getByText('Hola <b>there</b>');
-	await field.fill('Hola');
-	await page.getByRole('button', { name: 'Send' }).tap();
-	await page.waitForURL('**/lessons/*');
+	const card = page.getByRole('link', { name: 'Go on talking' }).first();
+	// What they have not answered is still the first lesson.
+	await expect(page.getByText('Your first lesson')).toBeVisible();
+	await firstLesson(page);
 	const lesson = page.url();
-	await expect(teacher).toBeVisible();
-	await page.goto('/today');
-	// What the teacher has said last is what they answer.
-	await expect(teacher).toBeVisible();
-	await expectComfortable(page);
-	await field.fill('Bien');
+	const teacher = page.getByText('Hola <b>there</b>');
+	await page.getByRole('textbox', { name: 'Your message' }).fill('Hola');
 	await page.getByRole('button', { name: 'Send' }).tap();
+	await expect(teacher).toHaveCount(2);
+	await page.goto('/today');
+	await expect(page.getByText('You are in the middle of this')).toBeVisible();
+	await expectComfortable(page);
+	await card.tap();
 	await page.waitForURL(lesson);
 	await expect(teacher).toHaveCount(2);
 	await page.goto('/lessons');
@@ -1958,7 +1951,7 @@ test('a whole day', async ({ page }) => {
 	await setUp(page);
 	const main = page.getByRole('main');
 	/** The one button that stands out. */
-	const first = main.locator('.button:not(.quiet):visible, .composer:not(.quiet) .send');
+	const first = main.locator('.button:not(.quiet):visible');
 	const heading = (name: string) => page.getByRole('heading', { name, exact: true });
 	const today = async () => {
 		await page.goto('/today');
@@ -1974,12 +1967,15 @@ test('a whole day', async ({ page }) => {
 
 	// A lesson, with a word to save.
 	await today();
-	await expect(first).toHaveAccessibleName('Send');
-	await page.getByRole('textbox', { name: 'Your message' }).fill('Yo soy cansado');
+	await expect(first).toHaveText('Go on talking');
 	await first.tap();
-	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
+	await page.waitForURL('**/lessons/*');
+	await page.getByRole('textbox', { name: 'Your message' }).fill('Yo soy cansado');
+	await page.getByRole('button', { name: 'Send' }).tap();
+	await expect(page.getByText('Hola <b>there</b>')).toHaveCount(2);
 	await today();
-	await expect(first).toHaveText('Go on');
+	await expect(page.getByText('You are in the middle of this')).toBeVisible();
+	await expect(first).toHaveText('Go on talking');
 	await first.tap();
 	await page.waitForURL('**/lessons/*');
 	const bar = await selectWord(page);
@@ -1992,13 +1988,14 @@ test('a whole day', async ({ page }) => {
 
 	// It comes back by itself, and leads on to what is next in the unit.
 	await today();
-	await expect(first).toHaveText('Review');
-	await first.tap();
+	await expect(first).toHaveText('Start 8 exercises');
+	await main.getByRole('link', { name: /^Learn 1 new word/ }).tap();
 	await expect(heading('Review')).toBeVisible();
 	await page.getByRole('button', { name: 'Show answer' }).tap();
 	await expect(page.getByText('meaning of Hola', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Easy' }).tap();
-	await expect(heading('Done for today')).toBeVisible();
+	await expect(page.getByRole('heading', { name: /^Done\./ })).toBeVisible();
+	await expect(main.getByRole('link', { name: 'Practise them in sentences' })).toBeVisible();
 	await expect(first).toHaveText('Step 2: Practise');
 	await first.tap();
 
@@ -2011,7 +2008,7 @@ test('a whole day', async ({ page }) => {
 	};
 	await skip();
 	await today();
-	await expect(main.getByRole('link', { name: /^First words Practice, 1 of/ })).toBeVisible();
+	await expect(first).toHaveText('Go on practising');
 	await first.tap();
 	const result = page.getByRole('heading', { name: /^\d of 8 right$/ });
 	while (!(await result.isVisible())) {
@@ -2027,8 +2024,7 @@ test('a whole day', async ({ page }) => {
 	// The way back is where they have come from, by way of the round.
 	await main.getByRole('link', { name: 'Today', exact: true }).tap();
 	await page.waitForURL('**/today');
-	await expect(main.getByRole('link', { name: /Recording, 1 of 5/ })).toBeVisible();
-	await expect(first).toHaveText('Go on');
+	await expect(first).toHaveText('Go on listening');
 	await first.tap();
 	for (const place of [2, 3, 4, 5]) {
 		await expect(main.getByText(`${place} of 5`)).toBeVisible();
@@ -2042,14 +2038,17 @@ test('a whole day', async ({ page }) => {
 	// A text.
 	await expect(heading('El gato')).toBeVisible();
 	await today();
-	await expect(first).toHaveText('Go on');
-	await main.getByRole('link', { name: /^El gato/ }).tap();
+	await expect(first).toHaveText('Go on reading');
+	await first.tap();
 	await page.getByRole('button', { name: 'Done' }).tap();
 	await expect(heading('Done')).toBeFocused();
 	await leadsTo('Start the lesson');
-	await today();
-	await expect(first).toHaveAccessibleName('Send');
-	await expect(heading('Go on')).toHaveCount(0);
+	// Nothing has to be done any more, so nothing stands out.
+	await page.goto('/today');
+	await expect(heading('That was today.')).toBeVisible();
+	await expect(main.getByRole('button', { name: 'Go on anyway' })).toBeVisible();
+	await expect(first).toHaveCount(0);
+	await expectComfortable(page);
 });
 
 test.describe('without JavaScript', () => {
@@ -2062,7 +2061,9 @@ test.describe('without JavaScript', () => {
 		await page.getByLabel('Password', { exact: true }).fill('good-password');
 		for (const name of ['Create account', 'Cześć! Polish', '¡Hola! Spanish', 'A1 Beginner'])
 			await page.getByRole('button', { name }).tap();
-		await page.getByRole('button', { name: 'Read' }).tap();
+		await page.waitForURL('**/lessons/*');
+		await page.goto('/path');
+		await page.getByRole('button', { name: 'Step 4: Read' }).tap();
 		await page.waitForURL('**/reading/*');
 		await expect(async () => {
 			await page.reload();
@@ -2070,7 +2071,7 @@ test.describe('without JavaScript', () => {
 		}).toPass();
 		await page.getByRole('button', { name: 'Done' }).tap();
 		await expect(page.getByRole('heading', { name: 'Done', exact: true })).toBeVisible();
-		await page.getByRole('button', { name: 'Step 1: Talk' }).tap();
+		await page.getByRole('link', { name: 'Go on talking' }).tap();
 		await page.waitForURL('**/lessons/*');
 
 		// The road opens and changes by its addresses.

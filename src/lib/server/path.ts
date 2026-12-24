@@ -1,6 +1,6 @@
 // Where a learner is on the path in path.ts. Every way of learning reports here what they have
 // shown they can do, and asks here what comes next.
-import { and, eq, isNotNull, ne, notExists, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, ne, notExists, sql } from 'drizzle-orm';
 import type { Level } from '../levels.ts';
 import { findUnit, unitsOf, type Unit } from '../path.ts';
 import { db } from './db.ts';
@@ -249,6 +249,17 @@ export type Path = {
 	/** By unit, the places of what has gone well before. */
 	begunIn: Map<string, number[]>;
 };
+
+/** The topic they have finished last. */
+export async function lastDone(courseId: string) {
+	const [last] = await db
+		.select({ unit: unitStates.unit })
+		.from(unitStates)
+		.where(and(eq(unitStates.courseId, courseId), eq(unitStates.state, 'done')))
+		.orderBy(desc(unitStates.at))
+		.limit(1);
+	return last?.unit ?? null;
+}
 
 export const stateOf = (
 	can: number,

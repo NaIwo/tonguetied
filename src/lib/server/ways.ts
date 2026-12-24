@@ -1,17 +1,21 @@
-// The ways into a unit of the path: what somebody has done in it, and what to do next.
+// The ways into a unit of the path: what somebody has done in it, and what to do next, there and on a day.
 import { and, eq, exists, inArray, isNotNull, isNull, max } from 'drizzle-orm';
+import { waitingFor, type Begun } from '../begun.ts';
 import { findUnit } from '../path.ts';
+import { listBegun } from './begun.ts';
+import { clockIn } from './day.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
 import { getPath } from './path.ts';
 import { clips, lessons, messages, rounds, texts } from './schema.ts';
+import { sizeOf } from './sizes.ts';
 import { listOpenLessons } from './teacher/teacher.ts';
 
 /** In the order in which they build on each other. */
 const WAYS = ['lesson', 'practice', 'listening', 'reading'] as const;
 export type Way = (typeof WAYS)[number];
 export type Done = Record<Way, Date | null>;
-const NOTHING: Done = { lesson: null, practice: null, listening: null, reading: null };
+export const NOTHING: Done = { lesson: null, practice: null, listening: null, reading: null };
 
 /** What to do next: first what is new, then talking and practising in turns. */
 export function mainWay(done: Done, listens: boolean): Way {
@@ -19,6 +23,16 @@ export function mainWay(done: Done, listens: boolean): Way {
 	const age = (way: Way) => done[way]?.getTime() ?? 0;
 	// Only what they say and write themselves shows that they can.
 	return WAYS.find(isNew) ?? (age('lesson') <= age('practice') ? 'lesson' : 'practice');
+}
+
+/** So many ways, one after the other, as if each of them had been taken by then. */
+export function nextWays(done: Done, listens: boolean, count: number, now = Date.now()): Way[] {
+	const taken = { ...done };
+	return Array.from({ length: count }, (_, index) => {
+		const way = mainWay(taken, listens);
+		taken[way] = new Date(now + index);
+		return way;
+	});
 }
 
 /** When each way was last taken in each of these units. */
@@ -59,18 +73,25 @@ async function listDone(courseId: string, units: string[]): Promise<Map<string, 
 export const getDone = async (courseId: string, unit: string): Promise<Done> =>
 	(await listDone(courseId, [unit])).get(unit)!;
 
-/** The steps of a topic, in their order. A lesson they are in the middle of is not behind them. */
-const stepsOf = (done: Done, isInLesson: boolean) =>
-	WAYS.map((way) => ({ way, isDone: done[way] !== null && !(way === 'lesson' && isInLesson) }));
+/**
+ * The steps of a topic, in their order. A lesson they are in the middle of is not behind them. `href`
+ * leads to what there is of it already, so that nobody gets a second one before the first is over.
+ */
+const stepsOf = (unit: string, done: Done, openLesson: string | null, begun: Begun[]) =>
+	WAYS.map((way) => ({
+		way,
+		isDone: done[way] !== null && !(way === 'lesson' && openLesson),
+		href: way === 'lesson' && openLesson ? `/lessons/${openLesson}` : waitingFor(begun, unit, way)
+	}));
 export type Steps = ReturnType<typeof stepsOf>;
 
-/** The steps of each of these units, and the lesson they are in the middle of there. */
-export async function listSteps(courseId: string, units: string[]) {
+/** The steps of each of these units. `begun` is what they have begun, for what there is already. */
+export async function listSteps(courseId: string, units: string[], begun: Begun[] = []) {
 	const [open, done] = await Promise.all([listOpenLessons(courseId), listDone(courseId, units)]);
 	return new Map(
 		units.map((unit) => {
 			const openLesson = open.find((lesson) => lesson.unit === unit)?.id ?? null;
-			return [unit, { openLesson, steps: stepsOf(done.get(unit)!, openLesson !== null) }];
+			return [unit, { steps: stepsOf(unit, done.get(unit)!, openLesson, begun) }];
 		})
 	);
 }
@@ -92,7 +113,8 @@ async function listensTo(courseId: string) {
 
 export type Next = {
 	main: Way;
-	openLesson: string | null;
+	/** What to do after that, the first of it first. */
+	after: Way[];
 	/**
 	 * Of the topic, in their order. Once all are behind them and something is still open, they go on
 	 * talking and practising until it is shown.
@@ -100,28 +122,39 @@ export type Next = {
 	steps: Steps;
 };
 
+/** As many as Today has room for. */
+const AHEAD = 3;
 /**
  * What to press first in a unit. A lesson they are in the middle of goes before anything new. The
  * ways in `last`, which they come from or are offered already, go after all the others.
  */
-export async function nextIn(courseId: string, unit: string, last: Way[] = []): Promise<Next> {
+export async function nextIn(
+	courseId: string,
+	unit: string,
+	{ last = [], begun = [] }: { last?: Way[]; begun?: Begun[] } = {}
+): Promise<Next> {
 	const [open, done, listens] = await Promise.all([
 		listOpenLessons(courseId),
 		getDone(courseId, unit),
 		listensTo(courseId)
 	]);
 	const openLesson = open.find((lesson) => lesson.unit === unit)?.id ?? null;
-	const steps = stepsOf(done, openLesson !== null);
-	if (openLesson && !last.includes('lesson')) return { main: 'lesson', openLesson, steps };
-	const now = new Date();
-	for (const way of last) done[way] = now;
-	return { main: mainWay(done, listens), openLesson, steps };
+	const steps = stepsOf(unit, done, openLesson, begun);
+	const now = Date.now();
+	const first: Way[] = openLesson && !last.includes('lesson') ? ['lesson'] : [];
+	for (const way of [...last, ...first]) done[way] = new Date(now);
+	const [main = 'lesson', ...after] = [...first, ...nextWays(done, listens, AHEAD, now + 1)];
+	return { main, after: after.slice(0, AHEAD - 1), steps };
 }
 
 export type Step = {
 	unit: string;
 	way: Way;
-	openLesson: string | null;
+	/** What there is of it already. */
+	href: string | null;
+	/** "8 exercises", if there is anything to count, and how long it takes them. */
+	what: string;
+	minutes: number;
 	steps: Steps;
 	/** Only when what is over was not for this unit: the one it was for, if that is done, and this one. */
 	turn: { done: string | null; next: string } | null;
@@ -142,7 +175,72 @@ export async function nextStep(
 	const before = of === unit.id ? null : findUnit(of);
 	const done = before && states.get(before.id) === 'done' ? before.title : null;
 	// Another unit begins with its first step, whatever the last one ended with.
-	const { main, openLesson, steps } = await nextIn(learner.courseId, unit.id, just && !before ? [just] : []);
+	const last = just && !before ? [just] : [];
+	const begun = await listBegun(learner, clockIn('UTC'));
+	const { main, steps } = await nextIn(learner.courseId, unit.id, { last, begun });
 	const turn = of === unit.id ? null : { done, next: unit.title };
-	return { unit: unit.id, way: main, openLesson, steps, turn };
+	const href = steps.find(({ way }) => way === main)?.href ?? null;
+	return { unit: unit.id, way: main, href, ...(await sizeOf(learner, main)), steps, turn };
+}
+
+/** Fewer words than this are no reason to begin with them. */
+const MANY_WORDS = 5;
+/** After so many things on one day, nothing more is asked of them. */
+const A_DAY = 3;
+const AT_MOST = 3;
+
+export type Day<One extends { isOver: boolean }> = {
+	/** That are due. */
+	words: number;
+	/** They have gone over enough of them today, and the rest can wait. */
+	hasReviewed: boolean;
+	/** How many words there are to say again. */
+	aloud: number;
+	/** What they were in the middle of when they were last here, the latest first. `isOver`: its topic is. */
+	begun: One[];
+	/** What to do next in their topic, one after the other. */
+	steps: Way[];
+	/** Everything of their level is over. */
+	isLevelOver: boolean;
+	/** They have not been here for a week. */
+	isAway: boolean;
+	/** How many things they have finished today. */
+	finished: number;
+};
+
+export type First<One> =
+	| { is: 'words' }
+	| { is: 'aloud' }
+	| { is: 'begun'; one: One }
+	| { is: 'step'; way: Way }
+	| { is: 'level' }
+	/** That was today. */
+	| { is: 'enough' };
+
+/**
+ * What to do now, and up to two more things after it. Words come first while there are many of them,
+ * as they do not wait, and what they were in the middle of goes before anything new. Whoever has been
+ * away goes on where they stopped, and not with a pile of words. Nobody is sent back first into a topic
+ * that is over.
+ */
+export function firstOf<One extends { isOver: boolean }>(day: Day<One>): First<One>[] {
+	const words = day.words && !day.hasReviewed ? [{ is: 'words' } as const] : [];
+	const rest = day.words && day.hasReviewed ? [{ is: 'words' } as const] : [];
+	const goOn = (isOver: boolean) =>
+		day.begun.filter((one) => one.isOver === isOver).map((one) => ({ is: 'begun', one }) as const);
+	if (day.finished >= A_DAY && !goOn(false).length) return words.length ? words : [{ is: 'enough' }];
+	const [next, ...later] = [
+		...(day.isLevelOver ? [{ is: 'level' } as const] : []),
+		...day.steps.map((way) => ({ is: 'step', way }) as const)
+	];
+	const others = [
+		...goOn(false),
+		...(next ? [next] : []),
+		...goOn(true),
+		...(day.aloud ? [{ is: 'aloud' } as const] : []),
+		...later,
+		...rest
+	];
+	const isPile = day.words >= MANY_WORDS && !day.isAway;
+	return (isPile ? [...words, ...others] : [...others.slice(0, 1), ...words, ...others.slice(1)]).slice(0, AT_MOST);
 }

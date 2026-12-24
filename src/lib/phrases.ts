@@ -1,7 +1,7 @@
 // Finding what there is to learn in a message of the teacher, which is Markdown.
 
 /** The same text without the marks of Markdown, one block on a line. */
-const plain = (markdown: string) =>
+export const plain = (markdown: string) =>
 	markdown
 		.replace(/^\s*(>|[-*]\s|\d+\.\s|#+\s)\s*/gm, '')
 		.replace(/^\|?[\s:|-]+\|[\s:|-]*$/gm, '')
