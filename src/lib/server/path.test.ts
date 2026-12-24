@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { and, eq, sql } from 'drizzle-orm';
 import { beforeAll, expect, it } from 'vitest';
+import type { Level } from '../levels.ts';
 import { findUnit, UNITS, unitsOf } from '../path.ts';
 import { db, migrate } from './db.ts';
 import { currentLearner } from './learner.ts';
@@ -357,35 +358,81 @@ it('tells Claude what a unit brings, and that a review brings nothing new', () =
 
 it('has left everybody where they were when it grew', async () => {
 	const migration = await readFile('drizzle/0033_longer_path.sql', 'utf8');
-	const before = async (name: string, over: [string, UnitState][], chosen: string | null = null, level = 'A1' as const) => {
-		const { courseId } = await newLearner(`grown-${name}`);
+	// What A1 was then.
+	const A1 = 'first-words about-me numbers at-the-cafe family-and-friends my-things likes days-and-times my-day buying-food around-town getting-around my-home clothes making-plans last-weekend'.split(' ');
+	const upTo = (last: string) =>
+		A1.slice(0, A1.indexOf(last) + 1).map((unit): [string, UnitState] => [unit, 'done']);
+	type Before = { over?: [string, UnitState][]; chosen?: string; level?: Level };
+	const before = async (name: string, { over = [], chosen, level = 'A1' }: Before) => {
+		const learner = await newLearner(`grown-${name}`);
+		const { courseId, userId } = learner;
 		if (over.length)
 			await db.insert(unitStates).values(over.map(([unit, state]) => ({ courseId, unit, state })));
-		await db.update(courses).set({ unit: chosen }).where(eq(courses.id, courseId));
-		return { courseId, level };
+		await db.update(courses).set({ level, unit: chosen ?? null }).where(eq(courses.id, courseId));
+		return { userId, courseId, level };
 	};
-	const upTo = (last: string) => {
-		// What A1 was then.
-		const old = 'first-words about-me numbers at-the-cafe family-and-friends my-things likes days-and-times my-day buying-food around-town getting-around my-home clothes making-plans last-weekend'.split(' ');
-		return old.slice(0, old.indexOf(last) + 1).map((unit): [string, UnitState] => [unit, 'done']);
-	};
-	const learners = [
-		await before('begun', []),
-		await before('middle', upTo('my-day')),
+	const people = {
+		begun: await before('begun', {}),
+		middle: await before('middle', { over: upTo('my-day') }),
 		// They had gone on from somewhere, finished that, and were at what came after it.
-		await before('ahead', [['clothes', 'done'], ['first-words', 'claimed']], 'clothes'),
+		ahead: await before('ahead', { over: [['clothes', 'done'], ['first-words', 'claimed']], chosen: 'clothes' }),
 		// All after it was over, so what they had left out was next.
-		await before('round', upTo('last-weekend').filter(([unit]) => unit !== 'numbers'), 'my-day'),
-		await before('elsewhere', upTo('about-me'), 'trips'),
-		await before('finished', upTo('last-weekend'))
-	];
+		round: await before('round', { over: upTo('last-weekend').filter(([unit]) => unit !== 'numbers'), chosen: 'my-day' }),
+		// The same after they had changed the level and come back.
+		hole: await before('hole', { over: upTo('my-day').filter(([unit]) => unit !== 'numbers') }),
+		elsewhere: await before('elsewhere', { over: upTo('about-me'), chosen: 'trips' }),
+		last: await before('last', { over: upTo('making-plans') }),
+		finished: await before('finished', { over: upTo('last-weekend') }),
+		above: await before('above', { over: [...upTo('last-weekend'), ['small-talk', 'done'], ['trips', 'done']], level: 'A2' }),
+		// From the middle of one level to the next.
+		between: await before('between', { over: upTo('my-day'), level: 'A2' })
+	};
+	type Name = keyof typeof people;
+	const names = Object.keys(people) as Name[];
+	const each = async (find: (name: Name) => Promise<string | undefined>) =>
+		Object.fromEntries(await Promise.all(names.map(async (name) => [name, await find(name)] as const)));
+	const placeOf = async (name: Name, level = people[name].level) =>
+		(await getPath({ ...people[name], level })).unit?.id;
 	await db.execute(sql.raw(migration));
-	const now = await Promise.all(learners.map((learner) => getPath(learner)));
-	expect(now.map(({ unit }) => unit?.id)).toEqual(['first-words', 'buying-food', 'making-plans', 'numbers', 'trips', undefined]);
-	// Nothing they have done is lost, and the end of the level is still the end.
-	expect(now[1]!.states.size).toBe(9);
-	const { courseId } = learners.at(-1)!;
-	const skipped = and(eq(unitStates.courseId, courseId), eq(unitStates.state, 'skipped'));
-	expect(await db.$count(unitStates, skipped)).toBe(unitsOf('A1').length - 16);
-	expect(now.at(-1)!.states.get('my-day')).toBe('done');
+
+	expect(await each((name) => placeOf(name))).toEqual({
+		...{ begun: 'first-words', middle: 'buying-food', ahead: 'making-plans', round: 'numbers', hole: 'numbers' },
+		...{ elsewhere: 'trips', last: 'last-weekend', finished: undefined, above: 'people', between: 'small-talk' }
+	});
+	// What is new before them is left out, and nothing they have done is lost.
+	const { states } = await getPath(people.middle);
+	expect([...states.values()].filter((state) => state === 'done')).toHaveLength(9);
+	const left = [...states].flatMap(([unit, state]) => (state === 'skipped' ? [unit] : []));
+	const units = unitsOf('A1').map(({ id }) => id);
+	const behind = units.slice(0, units.indexOf('buying-food'));
+	expect(left.sort()).toEqual(behind.filter((id) => !A1.includes(id)).sort());
+	expect((await getPath(people.finished)).states.size).toBe(units.length);
+	expect((await getPath(people.begun)).states.size).toBe(0);
+
+	// Another level, and back: where that has always led, and never to something new behind them.
+	const there = await each(async (name) => {
+		const { userId, level } = people[name];
+		const other = level === 'A1' ? 'A2' : 'A1';
+		await setLevel(userId, 'es', other);
+		return placeOf(name, other);
+	});
+	expect(there).toMatchObject({ middle: 'small-talk', finished: 'small-talk', above: undefined, between: 'buying-food' });
+	expect(
+		await each(async (name) => {
+			await setLevel(people[name].userId, 'es', people[name].level);
+			return placeOf(name);
+		})
+	).toEqual({
+		...{ begun: 'first-words', middle: 'buying-food', ahead: 'about-me', round: 'numbers', hole: 'numbers' },
+		...{ elsewhere: 'numbers', last: 'last-weekend', finished: undefined, above: 'people', between: 'small-talk' }
+	});
+
+	// After that comes what is new past everything they have done.
+	for (const name of ['round', 'hole', 'last'] as const) {
+		const at = await placeOf(name);
+		await setUnitState(people[name].courseId, at!, 'claimed');
+	}
+	expect([await placeOf('round'), await placeOf('hole'), await placeOf('last')]).toEqual([
+		...['a-weekend-together', 'right-now', 'a-weekend-together']
+	]);
 });
