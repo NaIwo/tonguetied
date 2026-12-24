@@ -119,9 +119,11 @@ function startIdeas(learner: Learner, kind: Section, unwanted: string[] = [], jo
 					.join('\n\n'),
 				schema: IDEAS_SCHEMA
 			});
+			// One of them may have been written in the meantime.
+			const taken = await listTaken(courseId);
 			const ideas = (data as { ideas: { title: string; drawing: string }[] }).ideas.flatMap((idea): Idea[] => {
 				const title = idea.title.replace(/\s+/g, ' ').trim();
-				const isNew = title && title.length <= TITLE_MAX && !known.includes(title);
+				const isNew = title && title.length <= TITLE_MAX && !known.includes(title) && !taken.includes(title);
 				return isNew ? [{ title, drawing: isDrawing(idea.drawing) ? idea.drawing : 'book' }] : [];
 			});
 			// As a failure, or the page would ask again each time it is opened.

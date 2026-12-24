@@ -606,7 +606,7 @@ it('reads a text without JavaScript', async () => {
 	expect(written.status).toBe(303);
 	const text = written.location ?? '';
 	await settles(browser, text, 'Words on this page');
-	expect((await browser.get('/reading')).html).toMatch(/Ready for you[^]*El gato[^]*Story · 1 min/);
+	expect((await browser.get('/reading')).html).toMatch(/Go on reading[^]*El gato[^]*Story · 1 min/);
 	// Nothing is explained before somebody asks for it.
 	expect((await browser.get(text)).html).not.toContain('darse cuenta');
 	expect((await browser.post(`${text}?/words`, { page: '1' })).status).toBe(200);

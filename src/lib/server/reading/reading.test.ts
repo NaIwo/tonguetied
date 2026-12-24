@@ -392,6 +392,15 @@ it('does not show a cover of ours again once it has been written', async () => {
 	expect(await titlesOf()).not.toContain(first);
 });
 
+it('does not put back what was written while others were thought of', async () => {
+	await ensureIdeas(sam);
+	await addText(sam.courseId, { about: 'A cat at the market', length: 'short' });
+	await dropIdea(sam.courseId, 'A cat at the market');
+	await allIdeas();
+	expect(await titlesOf()).toContain('A lost key');
+	expect(await titlesOf()).not.toContain('A cat at the market');
+});
+
 it('shows others at once when there are some, and thinks of more', async () => {
 	await ensureIdeas(sam);
 	await allIdeas();

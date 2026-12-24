@@ -50,7 +50,6 @@ export async function startText({ request, locals, cookies, url }: RequestEvent)
 		...(drawing && { drawing })
 	};
 	if (field(data, 'remember')) setUsual(cookies, url, { length: wish.length, ease: wish.ease ?? usual.ease });
-	if (idea) await dropIdea(courseId, idea);
 	// What they ask for themselves says nothing about the unit they are on.
 	const unit = after || (about && !idea) ? null : ((await unitFor(learner, asked))?.id ?? null);
 	const id = await onlyOnce(`text ${courseId} ${unit} ${JSON.stringify(wish)}`, async () => {
@@ -58,5 +57,6 @@ export async function startText({ request, locals, cookies, url }: RequestEvent)
 		startWriting({ id, courseId, request: wish, unit });
 		return id;
 	});
+	if (idea) await dropIdea(courseId, idea);
 	redirect(303, `/reading/${id}`);
 }
