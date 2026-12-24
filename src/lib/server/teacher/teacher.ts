@@ -19,6 +19,7 @@ import type { InWriting } from '../../corrections.ts';
 import { findUnit, type Unit } from '../../path.ts';
 import {
 	describeUnit,
+	knownSoFar,
 	getPath,
 	isStillOn,
 	listCanDos,
@@ -55,7 +56,7 @@ import {
 	type Noted
 } from './lessons.ts';
 import { takesTones } from '../voice/natural.ts';
-import { atOnceNote, cutOffNote, notesFor, openingPrompt, reviewPrompt, teacherPrompt, toneNote } from './prompts.ts';
+import { atOnceNote, cutOffNote, knownInTalk, notesFor, openingPrompt, reviewPrompt, teacherPrompt, toneNote } from './prompts.ts';
 import { isWhole, parseReply, type Reply, type ReplySoFar } from './reply.ts';
 import { saidThemselves } from './shown.ts';
 import { describeTopic, transcript, type Topic } from './topics.ts';
@@ -193,7 +194,7 @@ const BEGIN_ABOUT = `[They have just finished what this conversation is about an
 
 const BEGIN_SCENE = `[They have just opened the scene and have not said anything. No hello of your own and no <title>: set the scene and say the first line of the person you play.]`;
 
-const BEGIN_CHAT = `[They have just sat down with you and have not said anything. You have not greeted them yet. Say hello in two or three words and begin with the first question. No <title> yet.]`;
+const BEGIN_CHAT = `[They have just sat down with you and have not said anything. You have not greeted them yet. Say hello in two or three words and begin with the first question, without a word about earlier talks or how they are doing. No <title> yet.]`;
 
 const beginningOf = ({ kind }: Topic) =>
 	kind === 'scene' ? BEGIN_SCENE : kind === 'chat' ? BEGIN_CHAT : BEGIN_ABOUT;
@@ -254,6 +255,12 @@ type Asked = {
 	topic: string;
 	isSpoken: boolean;
 };
+/** At the very beginning nobody can talk about everything, whatever they have chosen. */
+async function describeAbility(learner: Learner, lesson: Lesson) {
+	const known = lesson.topic ? await knownSoFar(learner) : null;
+	return known?.isNew ? knownInTalk(learner, known.text) : '';
+}
+
 /** What Claude is asked in a lesson, whatever they say next. Whatever came after the last reply was taken back. */
 async function requestFor(learner: Learner, lesson: Lesson, { earlier, topic, isSpoken }: Asked): Promise<Unasked> {
 	return {
@@ -266,7 +273,7 @@ async function requestFor(learner: Learner, lesson: Lesson, { earlier, topic, is
 		thinks: !isSpoken,
 		system: teacherPrompt(learner, await describeLearner(learner), {
 			...(await describeGoal(learner, lesson)),
-			topic
+			topic: `${topic}${await describeAbility(learner, lesson)}`
 		}),
 		session: lesson.claudeSession,
 		resumeAt: placeAfter(lesson, earlier)?.at,

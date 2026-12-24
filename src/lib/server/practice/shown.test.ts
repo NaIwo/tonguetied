@@ -46,6 +46,15 @@ describe('an exercise for somebody who has only just begun', () => {
 		expect(unseenIn(gap('Un ___, per favore.', 'caffè', 'grazie', 'Poproszę kawę.'), { ...limits, isWish: true })).toEqual(['caffè']);
 	});
 
+	it('means what it meant in the lesson', () => {
+		const order: Exercise = { kind: 'build', ...about, meaning: 'Może pan powtórzyć, proszę?', tiles: [], accepted: ['può ripetere per favore'] };
+		expect(onlyShown(order, limits)).toMatchObject({ meaning: 'Może pan powtórzyć?' });
+		expect(onlyShown(reply('Come sta?', 'Bene, grazie. E lei?', 'Non capisco, Marco.'), limits)).toMatchObject({
+			lines: [{ means: 'Jak się pan ma?' }],
+			options: [{ means: 'Dobrze, dziękuję. A pan?' }, { text: 'Non capisco, Marco.' }]
+		});
+	});
+
 	it('does without an example that they could not read, and keeps the rule', () => {
 		const more = { rule: 'To a stranger: **sta**.', said: 'Come state?', meaning: 'Jak się macie?' };
 		expect(onlyShown({ ...reply('Come sta?', 'Bene, grazie.', 'Non capisco.'), more }, limits)?.more).toEqual({ ...more, said: '', meaning: '' });

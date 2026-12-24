@@ -1,7 +1,7 @@
 import { DRAWINGS } from '../../drawings.ts';
 import type { Level } from '../../levels.ts';
 import { wordsFor, type Ease, type Kind, type Length, type NoteKind, type Section } from '../../reading.ts';
-import { knownRules, naturalRules, type Known } from '../beginner.ts';
+import { FIRST_SCENE, knownRules, naturalRules, type Known } from '../beginner.ts';
 import { explainedIn, type Learner } from '../learner.ts';
 import type { TextRequest } from '../schema.ts';
 import { toneRules } from '../tones.ts';
@@ -159,8 +159,8 @@ ${knownRules(known, learner, newsIn(length, ease, known))}
 - ${subject}${hasUnit ? ' It goes with the topic they are on: people do in it what that is for, with its phrases. The text never mentions the topic, or that somebody is learning.' : ''}
 - ${kind ? FIRST_KINDS[kind] : Object.values(FIRST_KINDS).join(' Or: ')}
 - What people say comes one line after the other, each a paragraph of its own that begins with the name and a colon. Before it at most one line of two to four words that says where they are. In a story, a few short sentences may tell something in between, if there is a verb for it among what they know.
-- It is one small whole that makes sense: one sees who the two are to each other, each line answers the one before it, and at the end something has been said, settled or found out. That is enough. No drama, no secret, no joke that needs explaining.
-- People speak to each other as they would: friends and family informally, strangers formally, from the first line to the last. ${notTheirName(learner)}
+${FIRST_SCENE}
+- ${notTheirName(learner)}
 - About ${words} words, never more than ${Math.round(words * 1.2)}. Sentences of 1 to 7 words.
 
 # The language

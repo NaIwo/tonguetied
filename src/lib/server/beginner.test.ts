@@ -77,7 +77,7 @@ describe('words that no topic has had', () => {
 
 	it('are found, each once', () => {
 		expect(news('Buongiorno! Il treno parte. Il treno!')).toEqual(['il', 'treno', 'parte']);
-		expect(news('Ciao, come stai? Bene, grazie.')).toEqual([]);
+		expect(news('Ciao, come stai? Ah, bene, grazie. Mhm.')).toEqual([]);
 	});
 
 	it('are not names or who speaks', () => {

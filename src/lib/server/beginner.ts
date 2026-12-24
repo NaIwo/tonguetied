@@ -120,9 +120,11 @@ export const pickMoment = () =>
 	`${MOMENTS[Math.floor(Math.random() * MOMENTS.length)]!}, unless people would not talk about the topic there; then another everyday moment of two people today`;
 
 /** What makes a few phrases into something that two people would say to each other. */
-export const FIRST_SCENE = `- It is one small whole, and something comes of it: two find out that they are from the same town, that she is the doctor he is here to see, that he is at the wrong door, that they will see each other again tomorrow. Something small has come of it at the end: a wish is granted, a name is known, they will meet again. Whoever could not hear hears it then and says so. One notices from what they say who they are to each other. No drama, and no joke that needs explaining.
+export const FIRST_SCENE = `- It is one small whole, and something small comes of it, as much as their words can carry. With hello, thank you and sorry that is little, and little is enough: somebody is let through a door, has taken the wrong seat, has the wrong person on the phone, or two run into each other and part until tomorrow. With more words two find out that they are from the same town, or that she is the doctor he is here to see. One notices from what they say who they are to each other. No drama, and no joke that needs explaining.
+- Every line is a whole thing that people say. Nobody throws in a single word, a town or a thing, because the words around it are missing: "Bologna? You, Bologna?" is nothing anybody says.
 - Each line answers the one before it and takes up what it says. Nobody asks the same thing twice, nobody asks back before they have answered, and not every line ends with "And you?".
-- If somebody does not understand, one sees why: they come from abroad and have a name from there, or the line is bad. It is never a greeting that they do not understand.
+- If somebody does not understand, it is a name, a place or a number that they did not catch, because it comes from abroad or the line is bad, and the other one says it again. Everybody understands a hello and a "How are you?", so nobody ever asks to hear those again. Where there is nothing like that, nobody says that they do not understand: not every phrase of the topic has to come up, and a natural talk without one of them is better than an odd one with all.
+- Nobody says sorry, thank you or that they do not understand unless one sees in the lines or in the scene what for: somebody has bumped into them, held the door, spoken too quietly.
 - A greeting is one that such people give each other there: nobody asks a stranger in a shop how they are. Greetings come only at the beginning and a goodbye only at the very end.
 - Only the two of them are there. They can talk about somebody else, but nobody speaks to a third person.
 - People speak to each other as they would: friends and family informally, strangers formally, from the first line to the last. Nobody in it has the name of the learner, unless it is they themselves.`;
@@ -141,6 +143,9 @@ function isAlike(one: string, other: string) {
 	while (same < shorter && one[same] === other[same]) same++;
 	return same >= Math.max(3, shorter - 2);
 }
+
+/** "Ah", "oh", "mhm": they mean the same everywhere. */
+const SOUND = /^(a+h+a*|o+h+|e+h+|m{2,}|m*h+m+)$/u;
 
 type Closely = {
 	/** Another form of what they know is new too. For what they are asked themselves. */
@@ -172,5 +177,5 @@ export function newIn(
 	}));
 	const names = new Set([...speakers, ...found.filter(({ isName }) => isName).map(({ word }) => word)]);
 	const isHad = (word: string) => had.has(word) || (!isExact && [...had].some((one) => isAlike(one, word)));
-	return [...new Set(found.flatMap(({ word }) => (names.has(word) || isHad(word) ? [] : [word])))];
+	return [...new Set(found.flatMap(({ word }) => (names.has(word) || SOUND.test(word) || isHad(word) ? [] : [word])))];
 }

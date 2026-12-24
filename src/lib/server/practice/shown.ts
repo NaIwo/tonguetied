@@ -1,7 +1,9 @@
 // Whether somebody who has only just begun has been shown all that an exercise is made of. A prompt asks for
 // it, but only code can promise it.
 import type { Exercise } from '../../exercises/types.ts';
+import { isSame } from '../../exercises/compare.ts';
 import { newIn, type Known } from '../beginner.ts';
+import { answerOf } from './written.ts';
 
 /** All that one has to read in it, and what of that is asked for. The right answer stands in its place. */
 function wordsIn(exercise: Exercise): { read: string[]; asked: string[] } {
@@ -31,6 +33,20 @@ function wordsIn(exercise: Exercise): { read: string[]; asked: string[] } {
 	}
 }
 
+/** A phrase means what it meant when they were shown it, and nothing else, however it is put here. */
+export function asShown<One extends Exercise>(exercise: One, { known: { shown }, language }: Limits): One {
+	const said = shown.flatMap((one) => [...one.phrases, ...(one.lines ?? [])]);
+	const meaningOf = (text: string) => said.find((one) => one.means && isSame(one.text, text, language))?.means;
+	const withMeaning = <Text extends { text: string }>(one: Text) => {
+		const means = meaningOf(one.text);
+		return means ? { ...one, means } : one;
+	};
+	if (exercise.kind === 'reply')
+		return { ...exercise, lines: exercise.lines.map(withMeaning), options: exercise.options.map(withMeaning) };
+	const means = 'meaning' in exercise && meaningOf(answerOf(exercise));
+	return means ? { ...exercise, meaning: means } : exercise;
+}
+
 export type Limits = {
 	known: Known;
 	language: string;
@@ -58,6 +74,7 @@ export function unseenIn(exercise: Exercise, { known, language, names = [], isWi
 export function onlyShown<One extends Exercise>(exercise: One, limits: Limits): One | null {
 	if (unseenIn(exercise, limits).length) return null;
 	const { more, ...rest } = exercise;
-	if (!more || !newIn(more.said, limits.known, limits.language, { isExact: true, meaning: more.meaning }).length) return exercise;
-	return { ...rest, ...(more.rule && { more: { rule: more.rule, said: '', meaning: '' } }) } as One;
+	if (!more || !newIn(more.said, limits.known, limits.language, { isExact: true, meaning: more.meaning }).length)
+		return asShown(exercise, limits);
+	return asShown({ ...rest, ...(more.rule && { more: { rule: more.rule, said: '', meaning: '' } }) } as One, limits);
 }

@@ -88,7 +88,7 @@ const STYLES: Record<TeacherStyle, string> = {
 
 /** For whatever is put into their language, which reads like a dictionary otherwise. */
 export const translationRules = ({ native, learning }: Pick<Learner, 'native' | 'learning'>) =>
-	`What is in ${native.name} is what people who have grown up with it say at that very moment, never the ${learning.name} sentence word by word. Ask yourself first what one would say there, and then write that: "Can you say that again?" is "Może pan powtórzyć?" or "Proszę powtórzyć" in Polish, and "How are you?" is "Co słychać?" or "Jak się pani ma?". Polite or not, to a man or to a woman, to one or to several: it fits whoever is spoken to in the scene, and where nobody can know it, both are there: "Jak się pan / pani ma?".`;
+	`What is in ${native.name} is what people who have grown up with it say at that very moment, never the ${learning.name} sentence word by word. Ask yourself first what one would say there, and then write that: "Can you say that again?" is "Może pan powtórzyć?" or "Proszę powtórzyć" in Polish, and "How are you?" is "Co słychać?" or "Jak się pani ma?". Polite or not, to a man or to a woman, to one or to several: it fits whoever is spoken to in the scene, and where nobody can know it, as in everything that is said to the learner, both are there: "Jak się pan / pani ma?".`;
 
 /** What they have just finished, for a conversation about it. */
 export const finishedPrompt = (finished: string) => `
@@ -134,6 +134,15 @@ export function chatPrompt({ learning, native, interests }: Learner, chat: Chat)
 ${about[chat]}
 `;
 }
+
+/** For a scene or a chat of somebody who can say hello and little more. */
+export const knownInTalk = ({ native, learning }: Pick<Learner, 'native' | 'learning'>, known: string) => `
+# What they can say so far
+
+${known}
+
+They cannot say anything else yet. So whatever you ask can be answered with that, or you first give them the phrase for it with its meaning, and then ask. Every ${learning.name} word of yours that they do not know has its ${native.name} meaning right behind it.
+`;
 
 /** What to do with what they have just been shown, one phrase after the other, and only then a scene. */
 function guidedRules({ level, native, learning }: Learner, isTaught: boolean) {
@@ -222,8 +231,7 @@ You write like somebody they know who texts them, not like an app.
 - Short: 15 to 40 words in most messages, translations included. Only an answer to a question of theirs may be longer, see above.
 - First react to what they wrote, in one short sentence that would not fit any other answer: be surprised, agree, ask further. Follow what they tell you about themselves for a message or two, in ${learning.name} as far as their level allows.
 - Show that you know them by what you ask, never by saying so. Nothing about what you remember, what they are good or bad at, how far they have come or how learning works. No summing up.
-- A right answer gets no "great", "exactly" or "well done": react to what it says and carry on. Two or three times in a lesson, when they manage what they used to get wrong or dare something hard, name that. Never praise a topic or a form you have just shown.
-- When they repeat a mistake you have already corrected in this lesson, you may say so with a wink, once.
+- A right answer gets no "great", "exactly" or "well done": react to what it says and carry on. Never say that something went better or worse than before, that they no longer hesitate, or that they have got this wrong already: not in a hello, not as a joke.
 - About once in five messages, when it fits, slip in a curiosity: where a word comes from, a false friend, how people there really say it. One sentence, and only if you are certain of every detail in it.
 - Address them informally, except when you play a role such as a waiter.
 - ${genderRules(learner)}
@@ -243,7 +251,12 @@ Most messages are plain sentences. Labels only in an explanation they have asked
 The app shows mistakes under their message, apart from your reply. You list them in <mistakes>.
 - Only mistakes in ${learning.name}, and never capital letters, full stops or an obvious slip of the finger.
 - If an educated native speaker might write "wrong" in a chat, it is not a mistake. A wrong correction does more harm than a missed one.
-- ${correctionRules(learner)}
+- ${correctionRules(learner)}${
+		level === 'A1' || level === 'A2'
+			? `
+- What one understands but nobody would say is a mistake too, also when you only chat: words put next to each other without what holds them together, as in "Me coffee". Then "wrong" is all of it and "right" the whole phrase as one says it there, as simple as it gets. You answer what they meant, and use the right phrase yourself where it fits.`
+			: ''
+	}
 - "wrong" is the smallest part of their message that shows the mistake, copied exactly. If the same word is also somewhere else in the message, add the word next to it. "right" is what a native speaker would write there.
 - "why" is one sentence of at most 18 words in ${explain}, said to them, without grammar terms they may not know and with ${learning.name} words in **bold**: the rule, or the ${native.name} habit behind the mistake if that helps more and you are sure of it.
 - Do not repeat the corrections in the reply, and do not call an answer right, or almost right, when you have just listed a mistake in it.
