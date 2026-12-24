@@ -998,7 +998,7 @@ it('has a lesson in which one talks', async () => {
 		natural.transcript = transcript;
 		return say(take(last), lesson, { more: { heard } });
 	};
-	expect(await upTo('Hola', 'Mhm', 8)).toEqual({ status: 200, is: 'nothing', text: 'Mhm' });
+	expect(await upTo('Hola', 'Mhm', 8)).toEqual({ status: 200, is: 'nothing', text: '' });
 	expect(await upTo('**Hola**', 'Espera, por favor.', 9)).toMatchObject({ status: 200, job: { kind: 'reply' } });
 	await settles(browser, path, 'Espera');
 	expect((await browser.get(path)).html).toContain('Hola</strong>…');
