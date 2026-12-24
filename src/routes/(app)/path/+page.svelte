@@ -159,7 +159,6 @@
 			<p>{CHECKPOINTS[data.level]}</p>
 			<p class="muted">
 				{over || skipped ? `${over} of ${of} topics done` : `${of} topics in ${data.chapters.length} chapters`}{skipped ? `, ${skipped} left out` : ''}
-				· <a href="/progress">Progress</a>
 			</p>
 		</header>
 
@@ -227,12 +226,20 @@
 		{/if}
 	</section>
 
-	<p class="muted">
-		{#if data.isFollowed}<a href="/settings/path">Turn the path off</a> · {/if}<a href="/settings/start-over">Start over</a>
+	<p class="more">
+		<a class="link" href="/progress">Progress</a>
+		{#if data.isFollowed}<a class="link" href="/settings/path">Turn the path off</a>{/if}
+		<a class="link" href="/settings/start-over">Start over</a>
 	</p>
 </Page>
 
 <style>
+	.more {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.5rem;
+	}
+
 	.off {
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;

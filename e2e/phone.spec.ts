@@ -1720,8 +1720,10 @@ test('a pile of words has an end', async ({ page }) => {
 	// The rest waits, and is not in the way of anything else.
 	await page.goto('/today');
 	await expect(page.getByRole('link', { name: 'Go on talking' }).first()).toBeVisible();
-	await expect(page.getByRole('link', { name: /Learn 6 new words/ })).toBeVisible();
 	await expectComfortable(page);
+	await page.goto('/words');
+	await expect(page.getByRole('heading', { name: 'Learn 6 new words' })).toBeVisible();
+	await page.goBack();
 	await page.goBack();
 	// One that is taken back is asked again, in its place.
 	await page.getByRole('button', { name: 'Undo' }).tap();
@@ -1805,8 +1807,8 @@ test('a whole day', async ({ page }) => {
 
 	// It comes back by itself, and leads on to what is next in the unit.
 	await today();
-	await expect(first).toHaveText('Start with the words');
-	await first.tap();
+	await expect(first).toHaveText('Start 8 exercises');
+	await main.getByRole('link', { name: /^Learn 1 new word/ }).tap();
 	await expect(heading('Review')).toBeVisible();
 	await page.getByRole('button', { name: 'Show answer' }).tap();
 	await expect(page.getByText('meaning of Hola', { exact: true })).toBeVisible();
@@ -1860,9 +1862,12 @@ test('a whole day', async ({ page }) => {
 	await page.getByRole('button', { name: 'Done' }).tap();
 	await expect(heading('Done')).toBeFocused();
 	await leadsTo('Start the lesson');
-	await today();
-	await expect(first).toHaveText('Start the lesson');
-	await expect(page.getByText('You are in the middle of this')).toHaveCount(0);
+	// Nothing has to be done any more, so nothing stands out.
+	await page.goto('/today');
+	await expect(heading('That was today.')).toBeVisible();
+	await expect(main.getByRole('button', { name: 'Go on anyway' })).toBeVisible();
+	await expect(first).toHaveCount(0);
+	await expectComfortable(page);
 });
 
 test.describe('without JavaScript', () => {
@@ -1877,7 +1882,7 @@ test.describe('without JavaScript', () => {
 			await page.getByRole('button', { name }).tap();
 		await page.waitForURL('**/lessons/*');
 		await page.goto('/path');
-		await page.getByRole('button', { name: 'Read' }).tap();
+		await page.getByRole('button', { name: 'Step 4: Read' }).tap();
 		await page.waitForURL('**/reading/*');
 		await expect(async () => {
 			await page.reload();
