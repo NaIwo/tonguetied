@@ -12,9 +12,13 @@
 		lang: string;
 	};
 	let { message, text, error, lang }: Props = $props();
+
+	let send = $state<HTMLButtonElement>();
+	/** Not behind the bar at the bottom, which has grown by then, as the microphone pauses for this. */
+	const show = () => requestAnimationFrame(() => send?.scrollIntoView({ block: 'nearest' }));
 </script>
 
-<details open={Boolean(error)}>
+<details open={Boolean(error)} ontoggle={show}>
 	<summary class="link">I said something else</summary>
 	<Form action="?/putRight">
 		{#snippet children()}
@@ -30,9 +34,10 @@
 				spellcheck="false"
 				{lang}
 				value={text}
+				onfocus={show}
 			></textarea>
 			{#if error}<p class="error" id="heard-error">{error}</p>{/if}
-			<button class="button">Send</button>
+			<button class="button" bind:this={send}>Send</button>
 		{/snippet}
 	</Form>
 </details>
@@ -57,5 +62,6 @@
 
 	.button {
 		justify-self: end;
+		scroll-margin-bottom: 12rem;
 	}
 </style>

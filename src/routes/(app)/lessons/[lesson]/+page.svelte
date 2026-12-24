@@ -128,7 +128,7 @@
 		};
 	});
 	/** Something has to be written or tried again first, and then it goes on by itself. */
-	let isHeld = false;
+	let isHeld = $state(false);
 	function hold() {
 		if (conversation?.state !== 'open') return;
 		conversation.pause();
@@ -142,7 +142,7 @@
 		return () => clearTimeout(timer);
 	});
 	$effect(() => {
-		if (!replying || !isHeld) return;
+		if (!isHeld || (!replying && conversation?.state === 'paused')) return;
 		isHeld = false;
 		untrack(() => void conversation?.open());
 	});
@@ -363,6 +363,7 @@
 			onsend={say}
 			onwrite={write}
 			onwriting={hold}
+			isWriting={isHeld}
 			canFinish={data.canFinish}
 			isStuck={isUnanswered && data.waitsForReply}
 			{failure}

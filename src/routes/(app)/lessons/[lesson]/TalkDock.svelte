@@ -25,12 +25,14 @@
 		onwriting: () => void;
 		/** Whether there is a lesson to go over. */
 		canFinish: boolean;
+		/** It is paused because they write that, and goes on once it is sent. */
+		isWriting: boolean;
 		/** The teacher has to be asked again first. */
 		isStuck: boolean;
 		/** What went wrong with the answer. */
 		failure: Snippet;
 	};
-	let { conversation, answer, usual, unsent, onsend, onwrite, onwriting, canFinish, isStuck, failure }: Props =
+	let { conversation, answer, usual, unsent, onsend, onwrite, onwriting, isWriting, canFinish, isStuck, failure }: Props =
 		$props();
 
 	const isPaused = $derived(conversation?.state === 'paused');
@@ -49,13 +51,15 @@
 		void conversation?.open();
 	}
 
+	let box: HTMLElement;
 	let pausing = $state<HTMLButtonElement>();
-	let opening = $state<HTMLButtonElement>();
-	export const focus = () => (isPaused ? opening : pausing)?.focus({ preventScroll: true });
+	/** Where to go on: in a pause that is the first thing to press, whatever the reason is. */
+	export const focus = () =>
+		(isPaused ? box.querySelector<HTMLElement>(':scope > :not(.controls) button, :scope > button') : pausing)?.focus({ preventScroll: true });
 	onMount(focus);
 	$effect(() => {
-		void isPaused;
-		// The button they have pressed cannot be pressed any more.
+		void [isPaused, isStuck, unsent?.problem, answer?.hasBegun];
+		// What they have pressed is gone, or cannot be pressed any more.
 		const { activeElement } = document;
 		if (activeElement === document.body || activeElement === pausing) focus();
 	});
@@ -76,7 +80,7 @@
 	}}
 />
 
-<div class="dock">
+<div class="dock" bind:this={box}>
 	{#if isPaused}{@render failure()}{/if}
 	{#if unsent?.problem}
 		<Undelivered {unsent} {onsend} />
@@ -84,7 +88,7 @@
 		<p class="error" role="alert">{problem}</p>
 	{/if}
 	{#if isPaused && !unsent && !isStuck}
-		<button type="button" class="button wide" bind:this={opening} onclick={open}>
+		<button type="button" class={['button', 'wide', { quiet: isWriting }]} onclick={open}>
 			<Icon name="microphone" />{conversation?.problem ? 'Try again' : conversation?.isNew ? 'Start talking' : 'Go on'}
 		</button>
 	{:else if conversation?.isNoisy}

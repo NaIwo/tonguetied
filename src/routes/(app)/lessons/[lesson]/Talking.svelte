@@ -88,7 +88,7 @@
 		isolation: isolate;
 		justify-self: center;
 		width: clamp(5.5rem, 19vh, 10rem);
-		margin-block: 1.4rem 0.6rem;
+		margin-block: 1.6rem 1rem;
 		transition: opacity 0.2s;
 	}
 
@@ -100,7 +100,7 @@
 		border-radius: 50% 50% 50% 18%;
 		background: var(--raised);
 		opacity: 0;
-		scale: calc(1 + 0.22 * var(--level));
+		scale: calc(1 + 0.15 * var(--level));
 		transition:
 			scale 0.1s linear,
 			opacity 0.2s;
@@ -126,6 +126,8 @@
 	}
 
 	.status {
+		/* Above the ring, whatever its size. */
+		position: relative;
 		color: var(--muted);
 		font-weight: 600;
 		line-height: 1.5rem;
