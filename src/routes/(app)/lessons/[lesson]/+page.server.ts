@@ -1,4 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { IN_WRITING_NAMES } from '#lib/corrections.ts';
 import { deleteLesson } from '#lib/server/delete.ts';
 import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { explainedIn, learnerOfCourse } from '#lib/server/learner.ts';
@@ -14,10 +15,11 @@ import {
 } from '#lib/server/teacher/asides.ts';
 import {
 	findLesson,
-	isOver,
+	isEnded,
 	lastSaid,
 	listMessages,
-	needsReview,
+	NAME_MAX,
+	renameLesson,
 	titleOf
 } from '#lib/server/teacher/lessons.ts';
 import {
@@ -30,12 +32,16 @@ import {
 } from '#lib/server/teacher/teacher.ts';
 import { WAIT } from '#lib/server/teacher/talk.ts';
 import { requireUser } from '#lib/server/user.ts';
+import { getCorrectionSettings } from '#lib/server/users.ts';
 import { nextStep } from '#lib/server/ways.ts';
 import { findSaved, isId, type NewWord } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
 import { field, MESSAGE_MAX, textError } from '#lib/validation.ts';
 import { TERM_MAX, TEXT_MAX } from '#lib/words.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+/** So many messages of theirs. A scene has come to its end by then. */
+const LONG = 6;
 
 async function requireLesson(locals: App.Locals, id: string) {
 	const lesson = await findLesson(requireUser(locals).id, id);
@@ -50,8 +56,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const learner = await learnerOfCourse(lesson.courseId);
 	const asking = currentJob(asideJob(lesson.id));
 	const [messages, asides] = await Promise.all([listMessages(lesson.id), listAsides(lesson.id)]);
-	// Only while it covers the whole conversation.
-	const summary = needsReview(lesson, messages) ? null : lesson.summary;
+	const hasEnded = isEnded(lesson, messages);
+	const summary = hasEnded ? lesson.summary : null;
 	const phrases = new Map(
 		messages.map(({ id, author, text }) => [id, author === 'teacher' ? phrasesIn(text) : []])
 	);
@@ -75,7 +81,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		),
 		asking,
 		askingFailed: lastFailure(asideJob(lesson.id)),
-		canFinish: needsReview(lesson, messages),
+		canFinish: !hasEnded && messages.some(({ author }) => author === 'learner'),
+		/** They have said enough for the teacher to come to an end. */
+		isLong: messages.filter(({ author }) => author === 'learner').length >= LONG,
 		waitsForReply: messages.at(-1)?.author !== 'teacher',
 		/** What else they could begin with, as long as they have not. */
 		ideas: messages.some(({ author }) => author === 'learner') ? [] : lesson.ideas,
@@ -83,19 +91,20 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		isSpoken: messages.some(({ takeId }) => takeId),
 		messages: messages.map(({ takeId: _, corrections, ...message }) => ({
 			...message,
-			corrections: corrections.filter(
-				({ isHeld }) => !isHeld || (!summary && isOver(lesson, message))
-			)
+			corrections: corrections.filter(({ isHeld }) => !isHeld)
 		})),
 		/**
-		 * What they wanted to see only now, and what went by while they were talking. It is with the
-		 * summary, as nobody would look for it further up.
+		 * What was wrong, with the summary, as nobody would look for it further up. First what they have not
+		 * seen yet: what they wanted to see only now, and what went by while they were talking.
 		 */
-		held: summary
-			? messages.flatMap(({ id, text, corrections, takeId }) => {
-					const held = corrections.filter(({ isHeld }) => isHeld || takeId);
-					return held.length ? [{ id, text, corrections: held }] : [];
-				})
+		wrong: summary
+			? messages
+					.filter(({ corrections }) => corrections.length)
+					.map(({ id, text, corrections, takeId }) => ({
+						...{ id, text, corrections },
+						isNew: Boolean(takeId) || corrections.some(({ isHeld }) => isHeld)
+					}))
+					.sort((a, b) => Number(b.isNew) - Number(a.isNew))
 			: [],
 		/** The message that may have been heard wrongly. */
 		lastSaid: lastSaid(lesson, messages)?.id ?? null,
@@ -103,6 +112,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		level: learner.level,
 		lessonLanguage: explainedIn(learner).code,
 		character: learner.teacherStyle,
+		corrects: IN_WRITING_NAMES[(await getCorrectionSettings(learner.userId)).correctsInWriting],
 		job,
 		failure: lastFailure(lessonJob(lesson.id))
 	};
@@ -157,6 +167,14 @@ export const actions: Actions = {
 		// Whoever talks can end it at any time.
 		await letFinish(lesson.id);
 		if (!startReview(lesson.id, lesson.courseId)) return fail(409, { text: '', error: WAIT });
+	},
+
+	rename: async ({ request, locals, params }) => {
+		const lesson = await requireLesson(locals, params.lesson);
+		const name = field(await readForm(request), 'name').replace(/\s+/g, ' ').trim();
+		const nameError = textError(name, NAME_MAX, 'a name');
+		if (nameError) return fail(400, { name, nameError });
+		await renameLesson(lesson.id, name);
 	},
 
 	delete: async ({ locals, params }) => {

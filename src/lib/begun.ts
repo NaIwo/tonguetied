@@ -8,10 +8,10 @@ export type State =
 	| { is: 'failed'; why: string; canRetry: boolean }
 	/** It is there, and they have done nothing with it. */
 	| { is: 'ready' }
-	/** `left`: what comes back at the end, as it went wrong. A talk has no numbers. */
-	| { is: 'begun'; done?: number; of?: number; left?: number }
+	/** `left`: what comes back at the end, as it went wrong. A talk only has the minutes they have talked. */
+	| { is: 'begun'; done?: number; of?: number; left?: number; minutes?: number }
 	/** What came of it, if there is anything to count. */
-	| { is: 'done'; right?: number; of?: number };
+	| { is: 'done'; right?: number; of?: number; minutes?: number };
 
 export type Begun = {
 	way: Way;
@@ -42,6 +42,7 @@ export const YOUR_WORDS = 'Your words';
 /** How far it is, or what came of it. */
 export function describeState({ way, state, when }: Pick<Begun, 'way' | 'state' | 'when'>) {
 	const parts = (what: string) => [what, when].filter(Boolean).join(' · ');
+	if ('minutes' in state && state.minutes) return `${when} · ${state.minutes} min`;
 	switch (state.is) {
 		case 'making':
 			return 'Being written';

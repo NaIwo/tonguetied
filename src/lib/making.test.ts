@@ -36,7 +36,7 @@ it('says how far something is', () => {
 	expect(said('practice', { is: 'begun', done: 8, of: 8, left: 2 })).toBe('2 left · yesterday');
 	expect(said('listening', { is: 'begun', done: 3, of: 4, left: 1 })).toBe('1 question left · yesterday');
 	expect(said('reading', { is: 'begun', done: 2, of: 5 })).toBe('Page 2 of 5 · yesterday');
-	expect(said('lesson', { is: 'begun' })).toBe('yesterday');
+	expect(said('lesson', { is: 'begun', minutes: 8 })).toBe('yesterday · 8 min');
 	expect(said('practice', { is: 'done', right: 6, of: 8 })).toBe('6 of 8 right · yesterday');
 	expect(said('reading', { is: 'done' })).toBe('Done · yesterday');
 });

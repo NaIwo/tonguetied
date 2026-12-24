@@ -135,24 +135,43 @@ async function findTexts({ courseId, ids }: Which, lang: string): Promise<Found[
 	);
 }
 
+/** In seconds. Whoever says nothing for longer than this has done something else. */
+const LONGEST_PAUSE = 180;
+
 /** Those in which nobody has said anything are there again when the next one begins. */
 async function findTalks({ courseId }: Which, lang: string): Promise<Found[]> {
 	const said = sql`count(*) filter (where ${messages.author} = 'learner')`;
+	const before = sql`lag(${messages.createdAt}) over (partition by ${messages.lessonId} order by ${messages.id})`;
+	const pauses = db
+		.select({
+			id: messages.id,
+			// Nothing comes before the first one.
+			seconds:
+				sql`least(coalesce(extract(epoch from ${messages.createdAt} - ${before}), 0), ${LONGEST_PAUSE})`.as(
+					'seconds'
+				)
+		})
+		.from(messages)
+		.innerJoin(lessons, eq(lessons.id, messages.lessonId))
+		.where(eq(lessons.courseId, courseId))
+		.as('pauses');
 	const rows = await db
 		.select({
 			lesson: lessons,
 			at: max(messages.createdAt),
+			seconds: sql`coalesce(sum(${pauses.seconds}), 0)`.mapWith(Number),
 			isOver: sql<boolean>`coalesce(${lessons.reviewedUpTo}::text >= max(${messages.id}::text), false)`
 		})
 		.from(lessons)
 		.innerJoin(messages, eq(messages.lessonId, lessons.id))
+		.innerJoin(pauses, eq(pauses.id, messages.id))
 		.where(eq(lessons.courseId, courseId))
 		.groupBy(lessons.id)
 		.having(gt(said, 0));
-	return rows.map(({ lesson, at, isOver }) => ({
+	return rows.map(({ lesson, at, seconds, isOver }) => ({
 		...{ way: 'lesson' as const, id: lesson.id, href: `/lessons/${lesson.id}`, unit: lesson.unit },
 		...{ what: 'A talk', title: titleOfLesson(lesson), lang: lesson.title ? lang : undefined },
-		...{ state: { is: isOver ? 'done' : 'begun' }, work: null },
+		...{ state: { is: isOver ? 'done' : 'begun', minutes: Math.max(1, Math.round(seconds / 60)) }, work: null },
 		at: +latest(at, lesson.createdAt)
 	}));
 }

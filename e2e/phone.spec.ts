@@ -75,8 +75,14 @@ async function startRound(page: Page, name: string, about = '') {
 const fillTheGap = (page: Page) => startRound(page, 'Fill the gap');
 
 const startLesson = async (page: Page, about = 'Food') => {
-	await askFor(page, '/lessons', about);
+	await page.goto('/lessons');
+	await page.getByLabel('Or say what you want to talk about').fill(about);
+	await page.getByRole('button', { name: 'Start talking' }).tap();
 	await page.waitForURL('**/lessons/*');
+};
+const endLesson = async (page: Page) => {
+	await page.getByLabel('This talk').tap();
+	await page.getByRole('button', { name: 'End the lesson' }).first().tap();
 };
 
 test('the first pages', async ({ page }) => {
@@ -115,7 +121,7 @@ test('a whole lesson', async ({ page }) => {
 	await expect(teacher.last()).toBeInViewport();
 	await expect(field).toBeInViewport({ ratio: 0.9 });
 
-	await page.getByRole('button', { name: 'Finish' }).tap();
+	await endLesson(page);
 	const summary = page.getByText('You can say what time it is.');
 	await expect(summary).toBeInViewport();
 	await expectComfortable(page);
@@ -123,7 +129,7 @@ test('a whole lesson', async ({ page }) => {
 	// Back is where they came from.
 	await page.getByRole('link', { name: 'Today' }).first().tap();
 	await page.getByRole('link', { name: 'Talk', exact: true }).tap();
-	await expect(page.getByRole('heading', { name: 'Talk' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Talk', exact: true })).toBeVisible();
 	await expectComfortable(page);
 	await page.getByRole('link', { name: 'A lesson' }).tap();
 	await expect(summary).toBeInViewport();
@@ -592,10 +598,60 @@ test('new words and their first review', async ({ page }) => {
 	}
 });
 
+test('Talk leads by the hand, from a scene to what was wrong in it', async ({ page }) => {
+	await setUp(page);
+	const first = page.getByRole('main').locator('.button:not(.quiet):visible');
+	await page.goto('/lessons');
+	await expect(first).toHaveText('Start the lesson');
+	await expectComfortable(page);
+
+	// Without a voice, it says what is missing. Writing goes on.
+	await page.getByRole('button', { name: 'Speak' }).tap();
+	const sheet = page.getByRole('dialog', { name: 'Speak with me' });
+	await expect(sheet.getByRole('link', { name: 'Set it up' })).toBeVisible();
+	await expectComfortable(page);
+	await sheet.getByRole('link', { name: 'Write instead' }).tap();
+	await expect(sheet).toBeHidden();
+	await expect(page.getByRole('button', { name: 'Write' })).toHaveAttribute('aria-pressed', 'true');
+
+	await page.getByRole('link', { name: 'More scenes' }).tap();
+	await expect(page.getByRole('heading', { name: 'Harder' })).toBeVisible();
+	await page.getByRole('button', { name: /Order at a bar/ }).tap();
+	await expect(page.getByRole('heading', { name: 'Order at a bar' })).toBeVisible();
+	const teacher = page.getByText('Hola <b>there</b>');
+	await expect(teacher).toHaveCount(1);
+	const field = page.getByRole('textbox', { name: 'Your message' });
+	const line = page.getByRole('log').locator('~ form').getByRole('button', { name: 'End the lesson' });
+	for (let answers = 1; answers <= 6; answers++) {
+		await expect(line).toHaveCount(0);
+		await field.fill('son la una');
+		await page.getByRole('button', { name: 'Send' }).tap();
+		await expect(teacher).toHaveCount(answers + 1);
+		if (answers > 1) continue;
+		// It waits for them.
+		await page.goto('/lessons');
+		await expect(first).toHaveText('Go on talking');
+		await expect(page.getByText('You stopped here today')).toBeVisible();
+		await expect(page.getByText('«Hola <b>there</b>»')).toBeVisible();
+		await expectComfortable(page);
+		await first.tap();
+	}
+	await page.getByLabel('This talk').tap();
+	await page.getByText('Rename').tap();
+	await expectComfortable(page);
+	await page.getByLabel('This talk').tap();
+	await line.tap();
+	await expect(page.getByRole('heading', { name: 'What was wrong' })).toBeFocused();
+	await expect(page.getByText('1 more')).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('link', { name: 'Back to Talk' }).tap();
+	await expect(first).toHaveText('Start the lesson');
+	await expect(page.getByRole('link', { name: /Order at a bar/ })).toBeVisible();
+});
+
 test('words and questions in a lesson', async ({ page }) => {
 	await setUp(page);
-	await page.goto('/lessons');
-	await page.getByRole('button', { name: 'Food' }).tap();
+	await startLesson(page);
 	const teacher = page.getByText('Hola <b>there</b>');
 	await expect(teacher).toBeVisible();
 	const bar = await selectWord(page);
@@ -619,12 +675,12 @@ test('deleting a lesson, a language and the account', async ({ page }) => {
 	await setUp(page);
 	await startLesson(page, 'Hola');
 	await expect(page.getByText('there', { exact: false }).first()).toBeVisible();
-	await page.getByLabel('This lesson').tap();
+	await page.getByLabel('This talk').tap();
 	await page.getByText('Delete', { exact: true }).tap();
 	await expect(page.getByRole('button', { name: 'Delete for good' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
 	await page.getByRole('button', { name: 'Delete for good' }).tap();
-	await expect(page.getByRole('heading', { name: 'Talk' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Talk', exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Earlier' })).toHaveCount(0);
 
 	await page.goto('/settings/language');
@@ -1883,8 +1939,7 @@ test('a lesson goes on from Today', async ({ page }) => {
 	await page.waitForURL(lesson);
 	await expect(teacher).toHaveCount(2);
 	await page.goto('/lessons');
-	await expect(page.getByRole('link', { name: 'Go on' })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Start', exact: true })).toHaveCount(1);
+	await expect(page.getByRole('link', { name: 'Go on talking' })).toBeVisible();
 });
 
 test('without a language, the arrow goes one step back', async ({ page }) => {
@@ -1911,8 +1966,8 @@ test('a whole day', async ({ page }) => {
 		await expect(first).toHaveCount(1);
 	};
 	/** Every way ends like this. */
-	const leadsTo = async (name: string, more = 'One more') => {
-		await expect(main.getByRole('button', { name: more })).toBeVisible();
+	const leadsTo = async (name: string, more = main.getByRole('button', { name: 'One more' })) => {
+		await expect(more).toBeVisible();
 		await expect(first).toHaveText(name);
 		await expectComfortable(page);
 	};
@@ -1930,10 +1985,10 @@ test('a whole day', async ({ page }) => {
 	const bar = await selectWord(page);
 	await bar.getByRole('button', { name: 'Hola', exact: true }).tap();
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-	await page.getByRole('button', { name: 'Finish' }).tap();
+	await endLesson(page);
 	await expect(heading('To remember')).toBeVisible();
 	await expect(page.locator('.composer')).toHaveClass(/quiet/);
-	await leadsTo('Step 2: Practise');
+	await leadsTo('Step 2: Practise', main.getByRole('link', { name: 'Back to Talk' }));
 
 	// It comes back by itself, and leads on to what is next in the unit.
 	await today();
@@ -2122,7 +2177,8 @@ test('a conversation without tapping', async ({ page }) => {
 	await page.getByRole('button', { name: 'End', exact: true }).tap();
 	await expect(page.getByRole('heading', { name: 'To remember' })).toBeVisible();
 	await expectComfortable(page);
-	await page.getByRole('button', { name: 'One more' }).tap();
+	await page.getByRole('link', { name: 'Back to Talk' }).tap();
+	await page.getByRole('button', { name: /Order at a bar/ }).tap();
 	await expect(turn).toBeVisible();
 	await expect(page).not.toHaveURL(lesson);
 });
