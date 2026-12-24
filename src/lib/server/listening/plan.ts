@@ -19,6 +19,10 @@ export type Plan = {
 
 /** What is said in a minute. Whoever begins has it played more slowly. */
 const PER_MINUTE: Record<Level, number> = { A1: 90, A2: 110, B1: 130, B2: 130, C1: 145, C2: 145 };
+/** How long that is, in minutes. */
+export const minutesSaid = (lines: { text: string }[], level: Level) =>
+	Math.max(1, Math.round(lines.flatMap(({ text }) => text.match(/\S+/g) ?? []).length / PER_MINUTE[level]));
+
 /** Claude counts lines better than words. */
 const PER_LINE: Record<Level, number> = { A1: 7, A2: 12, B1: 14, B2: 13, C1: 14, C2: 14 };
 

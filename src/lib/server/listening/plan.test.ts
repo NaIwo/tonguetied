@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countOf, lengthFor, planFor } from './plan.ts';
+import { countOf, lengthFor, minutesSaid, planFor } from './plan.ts';
 
 const settings = { roundLength: 12, unwantedKinds: [], answerMode: 'type' } as const;
 
@@ -25,6 +25,11 @@ describe('a recording for somebody in the first topics', () => {
 		expect(spot.exercises).toEqual(exercises);
 		expect(planFor('A1', 'none', settings, 1, { isNew: true, grown: 0 }).exercises).toEqual({});
 	});
+});
+
+it('says how long it is by what is said', () => {
+	const lines = (count: number) => Array(count).fill({ text: 'Hola, ¿qué tal estás hoy?' });
+	expect([1, 18, 40].map((count) => minutesSaid(lines(count), 'A1'))).toEqual([1, 1, 2]);
 });
 
 describe('what is asked about a recording', () => {

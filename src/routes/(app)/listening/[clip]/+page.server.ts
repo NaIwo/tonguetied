@@ -13,7 +13,7 @@ import {
 	roundOf,
 	type Clip
 } from '#lib/server/listening/store.ts';
-import { lengthFor } from '#lib/server/listening/plan.ts';
+import { lengthFor, minutesSaid } from '#lib/server/listening/plan.ts';
 import { askForClip, clipJob, startAgain, unseen } from '#lib/server/listening/writer.ts';
 import { wordsToSave } from '#lib/server/listening/words.ts';
 import { answerExercise, exercisesOf, finishRound, readRound, type Round, type Shown } from '#lib/server/practice/rounds.ts';
@@ -122,7 +122,7 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 		/** They were in the middle of it, so what they have heard is a while ago. */
 		isBack: step === 'questions' && !searchParams.has('n') && exercises.length > 0,
 		/** How long it is, more or less, in minutes. */
-		length: lengthFor(learner.level, work?.size ?? 0),
+		length: clip.lines.length ? minutesSaid(clip.lines, learner.level) : lengthFor(learner.level, work?.size ?? 0),
 		mode: round?.mode ?? 'choose',
 		/** The one that was asked for, or the first one that is left. */
 		number: isThere ? wanted : (open[0]?.number ?? null),
