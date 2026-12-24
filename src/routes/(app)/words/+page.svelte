@@ -119,12 +119,16 @@
 			</Next>
 		{/if}
 		<ul class="choices">
-			<Choice
-				icon="words"
-				name={due ? 'Learn new words' : 'About something else'}
-				detail={topic && due ? `For ${topic.title}, or anything else` : 'You say what about, and how many'}
-				href="/words/new"
-			/>
+			{#if !data.waiting}
+				<Choice
+					icon="words"
+					name={due ? 'Learn new words' : 'About something else'}
+					detail={topic && due ? `For ${topic.title}, or anything else` : 'You say what about, and how many'}
+					href="/words/new"
+				/>
+			{:else if due}
+				<Choice icon="words" name="Pick your new words" detail="{data.waiting.count} about {data.waiting.topic}" href="/words/new" />
+			{/if}
 			<Choice icon="practice" name="Add your own" detail="Type them, or paste a list" href="/words/own" />
 		</ul>
 	</div>
