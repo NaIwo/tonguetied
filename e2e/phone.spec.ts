@@ -233,7 +233,7 @@ test('a page that stays where it is while the teacher is writing', async ({ page
 	await page.getByRole('button', { name: 'Not now' }).tap();
 	await expect(page.getByText('Left out', { exact: true })).toBeVisible();
 	await page.goto('/today');
-	const ways = page.getByRole('button', { name: 'Practice' });
+	const ways = page.getByRole('button', { name: 'Practise' });
 	const before = await ways.boundingBox();
 	await expect(page.getByText('Hola, what shall we do?')).toBeVisible();
 	expect((await ways.boundingBox())?.y).toBe(before?.y);
@@ -1936,7 +1936,7 @@ test('talking', async ({ page }) => {
 	test.slow();
 	await page.addInitScript(hum);
 	await setUp(page);
-	const start = page.getByRole('button', { name: 'Talk', exact: true });
+	const start = page.locator('form[action$="&aloud"]').getByRole('button', { name: 'Talk', exact: true });
 	await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
 	await expect(start).toBeHidden();
 	await page.goto('/settings/listening');
