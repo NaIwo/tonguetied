@@ -36,6 +36,7 @@
 		letter-spacing: -0.01em;
 		overflow-wrap: anywhere;
 		hyphens: auto;
+		hyphenate-limit-chars: 11 5 4;
 	}
 
 	.under {

@@ -86,7 +86,7 @@
 				<Choice
 					icon="path"
 					name="Your topic: {topic.title}"
-					detail="A story for step {topic.step} of {topic.of}"
+					detail="Step {topic.step} of {topic.of}: a story"
 					href="/reading/new?unit={topic.id}"
 				/>
 			{/if}

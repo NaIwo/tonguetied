@@ -1,5 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { describeState } from '../begun.ts';
 import type { Exercise } from '../exercises/types.ts';
 import { listBegun, listNews } from './begun.ts';
 import { clockIn } from './day.ts';
@@ -10,7 +11,7 @@ import { askForClip, clipJob } from './listening/writer.ts';
 import { addExercises, answerExercise, createRound, findRound, roundJob } from './practice/rounds.ts';
 import { addText, fillText, setPosition } from './reading/store.ts';
 import { startWriting, textJob } from './reading/writer.ts';
-import { lessons, messages, rounds, users, works } from './schema.ts';
+import { lessons, messages, rounds, texts, users, works } from './schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
 import { CUT_OFF, startWork, timeFor, watchWork } from './works.ts';
 
@@ -92,6 +93,30 @@ describe('what somebody has begun', () => {
 		const [message] = await db.select().from(messages);
 		await db.update(lessons).set({ reviewedUpTo: message!.id }).where(eq(lessons.id, talk!.id));
 		expect((await listBegun(sam, clock(), 'lesson')).map(({ state }) => state.is)).toEqual(['done']);
+	});
+
+	it('says of a text what it is, and how long what is left of it takes', async () => {
+		const about = async () => {
+			const [text] = await listBegun(sam, clock(), 'reading');
+			return [text?.drawing, describeState(text!)];
+		};
+		const wish = { about: 'cats', length: 'short', kind: 'letter' } as const;
+		const id = await addText(sam.courseId, wish);
+		const page = 'Un gato duerme. '.repeat(90).trim();
+		await fillText(id, sam, { title: 'El gato', body: `${page}\n\n${page}` });
+		const pages = (await listBegun(sam, clock(), 'reading')).length;
+		expect(pages).toBe(1);
+		const [drawing, ready] = await about();
+		expect(drawing).toBe('letter');
+		expect(ready).toMatch(/^Ready · Letter · \d min$/);
+		await setPosition(id, 2);
+		expect((await about())[1]).toMatch(/^Page 2 of \d · Letter · \d min left$/);
+		const minutes = ([, state = '']: (string | undefined)[]) => Number(/(\d+) min/.exec(state)?.[1]);
+		expect(minutes(await about())).toBeLessThan(minutes([drawing, ready]));
+		await db.update(texts).set({ finishedAt: new Date(), request: { ...wish, drawing: 'cat' } });
+		expect(await about()).toEqual(['cat', 'Read today · Letter']);
+		await db.update(texts).set({ request: null, sources: ['https://www.example.org/a'] });
+		expect((await about())[1]).toBe('Read today · example.org');
 	});
 
 	it('says when, on their calendar', async () => {

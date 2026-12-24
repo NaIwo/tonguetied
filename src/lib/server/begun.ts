@@ -114,6 +114,9 @@ async function findClips({ courseId, ids }: Which, lang: string): Promise<Found[
 const wordsLeft = sql<number>`coalesce(sum(length(${textPages.body}) - length(replace(${textPages.body}, ' ', '')) + 1)
 	filter (where ${textPages.number} >= ${texts.position}), 0)`.mapWith(Number);
 
+/** For what has none of its own, as it does not come from a cover. */
+const COVERS = { story: 'book', article: 'newspaper', letter: 'letter', dialogue: 'people' } as const;
+
 /** What it is: "Story", or where it is from. */
 function sourceOf({ request, sources }: typeof texts.$inferSelect) {
 	if (!request) return URL.parse(sources[0] ?? '')?.hostname.replace(/^www\./, '') ?? 'Your own';
@@ -142,7 +145,7 @@ async function findTexts({ courseId, ids }: Which, lang: string, level: Level): 
 				...{ what: 'A text', title: title || about || findUnit(unit)?.title || '' },
 				lang: title ? lang : undefined,
 				about: [sourceOf(text), `${minutesFor(words, level)} min${position > 1 ? ' left' : ''}`],
-				drawing: request && 'drawing' in request ? request.drawing : undefined,
+				drawing: request && 'about' in request ? (request.drawing ?? COVERS[request.kind ?? 'story']) : undefined,
 				at: +latest(readAt, text.createdAt)
 			};
 		})

@@ -64,6 +64,7 @@
 		font-size: clamp(1.75rem, 1.4rem + 1.6vw, 2.25rem);
 		line-height: 1.1;
 		hyphens: auto;
+		hyphenate-limit-chars: 11 5 4;
 	}
 
 	.detail {

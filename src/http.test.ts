@@ -567,6 +567,37 @@ it('saves words from a lesson and answers on the side', async () => {
 		expect((await stranger.post(`${lesson}?/${action}`, { message })).status).toBe(404);
 });
 
+it('picks something to read without JavaScript, and says how long and how hard', async () => {
+	const browser = await setUp();
+	await settles(browser, '/reading', 'A cat at the market');
+	const { html } = await browser.get('/reading');
+	for (const name of ['Stories', 'Good to know', 'Letters and messages', 'Bring your own text', 'Name a topic'])
+		expect(html).toContain(name);
+	const asked = '/reading/new?idea=A%20cat%20at%20the%20market';
+	expect((await browser.get(asked)).html).toMatch(/Stories[^]*A cat at the market[^]*2 min[^]*120 words[^]*few new words/);
+	const sheet = { idea: 'A cat at the market', kind: 'story', drawing: 'cat', length: 'short', ease: 'easier', remember: 'yes' };
+	const text = (await browser.post(`${asked}&/start`, sheet)).location ?? '';
+	expect(text).toMatch(/^\/reading\/[0-9a-f-]{36}$/);
+	await settles(browser, text, 'El gato');
+	// It has left the shelves, and how long and how hard it was counts for the next ones.
+	expect((await browser.get(asked)).location).toBe('/reading');
+	expect((await browser.get('/reading/new')).html).toMatch(/value="short" checked[^]*value="easier" checked/);
+	expect((await browser.post('/settings/reading', { length: 'long', ease: 'huge' })).status).toBe(400);
+	expect((await browser.post('/settings/reading', { length: 'long', ease: 'usual' })).status).toBe(200);
+	expect((await browser.get('/reading/new')).html).toMatch(/value="long" checked[^]*value="usual" checked/);
+
+	const unnamed = await browser.post('/reading/new?/start', { of: 'topic', about: ' ' });
+	expect(unnamed).toMatchObject({ status: 400 });
+	expect(unnamed.html).toContain('Name a topic.');
+	expect((await browser.get('/reading/new?unit=first-words')).html).toMatch(/First words[^]*name="unit" value="first-words"/);
+	const shelf = async () => (await browser.get('/reading')).html.split('Good to know')[0];
+	const before = await shelf();
+	expect((await browser.post('/reading?/other', { kind: 'story' })).status).toBe(200);
+	expect(await shelf()).not.toBe(before);
+	expect((await browser.post('/reading?/other', { kind: 'poem' })).status).toBe(400);
+	expect((await browser.get('/reading/events?of=poem')).status).toBe(404);
+});
+
 it('reads a text without JavaScript', async () => {
 	const browser = await setUp();
 	expect((await browser.get('/reading')).html).toContain('First words');
@@ -575,7 +606,7 @@ it('reads a text without JavaScript', async () => {
 	expect(written.status).toBe(303);
 	const text = written.location ?? '';
 	await settles(browser, text, 'Words on this page');
-	expect((await browser.get('/reading')).html).toContain('El gato');
+	expect((await browser.get('/reading')).html).toMatch(/Ready for you[^]*El gato[^]*Story · 1 min/);
 	// Nothing is explained before somebody asks for it.
 	expect((await browser.get(text)).html).not.toContain('darse cuenta');
 	expect((await browser.post(`${text}?/words`, { page: '1' })).status).toBe(200);
