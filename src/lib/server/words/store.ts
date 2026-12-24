@@ -313,6 +313,8 @@ export const completeWord = ({ courseId, learning }: Course, id: string, draft: 
 
 /** Tells notes in Anki that were made here from others. */
 export const GUID_PREFIX = 'tonguetied:';
+/** Tells that somebody knows a word, for when it comes back. Anki itself has nothing like it. */
+export const KNOWN_TAG = 'tonguetied::known';
 const guidOf = (id: string) => GUID_PREFIX + id;
 
 /** The words that these notes in Anki belong to, whatever has become of either text since. */

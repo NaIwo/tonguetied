@@ -4,7 +4,7 @@
 </script>
 
 <form method="POST" action="/words/anki/export">
-	<input type="hidden" name="which" value="all" />
+	<input type="hidden" name="which" value="whole" />
 	<input type="hidden" name="progress" value="on" />
 	<h2>Keep your words?</h2>
 	<p>Save them as an Anki file, with your progress. You can add it again later under Words, Anki.</p>

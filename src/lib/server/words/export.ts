@@ -16,11 +16,11 @@ import type { Clock } from '../day.ts';
 import type { Learner } from '../learner.ts';
 import { cards, reviews, words } from '../schema.ts';
 import type { Rating } from '../../words.ts';
-import { chunks, GUID_PREFIX } from './store.ts';
+import { chunks, GUID_PREFIX, KNOWN_TAG } from './store.ts';
 
 // Anki recognises the note type by its id. Its fields and the names of its templates must never
 // change: Anki would then refuse updates of notes it already has. A new layout needs a new id.
-const NOTE_TYPE = 1_797_892_104_511;
+export const NOTE_TYPE = 1_797_892_104_511;
 const FIELDS = [
 	'Word',
 	'Meaning',
@@ -114,8 +114,11 @@ const media = () =>
 		])
 	);
 
-export const WHICH = ['changed', 'mine', 'all'] as const;
-/** changed: new or changed since the last export. mine: all that did not come from Anki. */
+export const WHICH = ['changed', 'mine', 'all', 'whole'] as const;
+/**
+ * changed: new or changed since the last export. mine: all that did not come from Anki. all: whatever has
+ * flashcards. whole: every word there is, to bring back here later and not for Anki.
+ */
 export type Which = (typeof WHICH)[number];
 
 const hasCards = exists(
@@ -164,6 +167,12 @@ function idsFrom() {
 	};
 }
 
+/** For a word that was never to be asked. Anki drops notes without a card. */
+const placeholder = (wordId: string): typeof cards.$inferSelect => ({
+	...{ id: wordId, wordId, direction: 'recognise', state: 'new', due: new Date(0), interval: 0, step: 0 },
+	...{ stability: null, difficulty: null, reps: 0, lapses: 0, lastReview: null, suspended: true }
+});
+
 export type ExportOptions = {
 	which: Which;
 	deck: string;
@@ -187,8 +196,8 @@ export async function exportWords(
 		.from(words)
 		.where(
 			and(
-				ready(courseId),
-				which === 'all' ? undefined : isMine,
+				which === 'whole' ? eq(words.courseId, courseId) : ready(courseId),
+				which === 'all' || which === 'whole' ? undefined : isMine,
 				which === 'changed' ? isChanged : undefined
 			)
 		)
@@ -240,7 +249,7 @@ export async function exportWords(
 			changedAt: clock.now
 		},
 		notes: rows.map((word) => {
-			const own = cardsOf.get(word.id) ?? [];
+			const own = cardsOf.get(word.id) ?? [placeholder(word.id)];
 			const asks = (direction: 'recognise' | 'produce') =>
 				own.some((card) => card.direction === direction) ? '1' : '';
 			const example = highlight(word.example, word.term)
@@ -263,7 +272,10 @@ export async function exportWords(
 					native.code
 				],
 				// Anki separates tags with spaces.
-				tags: word.topic ? [word.topic.replace(/\s+/g, '_')] : [],
+				tags: [
+					...(word.topic ? [word.topic.replace(/\s+/g, '_')] : []),
+					...(which === 'whole' && word.known ? [KNOWN_TAG] : [])
+				],
 				changedAt: word.updatedAt,
 				cards: own.map((card) => {
 					const past = reviewsOf.get(card.id) ?? [];
@@ -316,6 +328,7 @@ export async function exportWords(
 		now: clock.now
 	};
 	const file = writePackage(content);
+	if (which === 'whole') return { file, words: rows.length };
 
 	await db.transaction(async (tx) => {
 		for (const part of chunks(rows))

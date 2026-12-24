@@ -1277,8 +1277,7 @@ it('starts the path again, or the whole language from zero', async () => {
 
 	const zero = await page('/zero');
 	for (const text of ['1 lesson', '1 word and its reviews', 'Save 1 word', 'Delete and start from zero']) expect(zero).toContain(text);
-	const file = await browser.post('/words/anki/export', { which: 'all', progress: 'on' });
-	expect(file.status).toBe(200);
+	const file = await browser.download('/words/anki/export', { which: 'whole', progress: 'on' });
 	expect((await browser.post('/settings/start-over/zero', { language: 'es' })).location).toBe('/settings/level');
 	expect((await browser.get('/today')).location).toBe('/settings/level');
 	expect((await browser.post('/settings/level', { choice: 'A1' })).location).toBe('/today');
@@ -1286,6 +1285,11 @@ it('starts the path again, or the whole language from zero', async () => {
 	expect((await browser.get(lesson)).status).toBe(404);
 	expect((await browser.get('/words')).html).toContain('No words yet');
 	expect(await page('/zero')).not.toContain('Save 1 word');
+	// What they saved is there for them again.
+	expect((await browser.upload('/words/anki?/upload', { file })).status).toBe(200);
+	const deck = 'Tonguetied::Spanish';
+	const fields = { term0: '0', meaning0: '1', example0: '2', exampleMeaning0: '3', note0: '4' };
+	expect((await browser.post('/words/anki?/import', { ...fields, deck, progress: 'on' })).location).toContain('added=1&merged=0');
 });
 
 it('keeps the first account while there are others', async () => {
