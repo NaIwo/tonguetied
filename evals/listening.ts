@@ -10,7 +10,10 @@ import type { ClipForm, ClipKind, ClipLength, Line } from '../src/lib/listening.
 import { askClaude, trackUsage } from '../src/lib/server/claude.ts';
 import { closeDb, db, migrate } from '../src/lib/server/db.ts';
 import { followJob, jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
+import { newIn } from '../src/lib/server/beginner.ts';
+import { findUnit } from '../src/lib/path.ts';
 import { currentLearner } from '../src/lib/server/learner.ts';
+import { chooseUnit, knownSoFar } from '../src/lib/server/path.ts';
 import { countOf, planFor } from '../src/lib/server/listening/plan.ts';
 import { findClip, roundOf } from '../src/lib/server/listening/store.ts';
 import { askForClip, clipJob } from '../src/lib/server/listening/writer.ts';
@@ -37,6 +40,10 @@ type Case = {
 };
 
 const CASES: Case[] = [
+	{ name: 'first-italian', native: 'en', learning: 'it', level: 'A1', unit: 'first-words' },
+	{ name: 'first-polish', native: 'en', learning: 'pl', level: 'A1', unit: 'first-words' },
+	{ name: 'me-italian', native: 'pl', learning: 'it', level: 'A1', unit: 'about-me' },
+	{ name: 'me-polish', native: 'en', learning: 'pl', level: 'A1', unit: 'about-me' },
 	{ name: 'new', native: 'pl', learning: 'es', level: 'A1', unit: 'about-me', interests: 'climbing\ncats' },
 	{ name: 'cafe', native: 'pl', learning: 'es', level: 'A1', form: 'conversation', unit: 'at-the-cafe' },
 	{ name: 'long', native: 'pl', learning: 'es', level: 'A1', form: 'conversation', unit: 'at-the-cafe', minutes: 4 },
@@ -54,6 +61,7 @@ const JUDGE_SCHEMA = {
 	type: 'object',
 	properties: {
 		script: { type: 'string' },
+		score: { type: 'number' },
 		problems: {
 			type: 'array',
 			items: {
@@ -63,11 +71,12 @@ const JUDGE_SCHEMA = {
 			}
 		}
 	},
-	required: ['script', 'problems']
+	required: ['script', 'score', 'problems']
 };
 const JUDGE = `You are an experienced language teacher and a native speaker of the language that is taught. A script was written for a learner, who hears it and does not see it, with exercises about it. An app marks the answers. Be strict but fair.
 
-"script": in at most 50 words, whether people really talk like that, whether it hangs together, and whether the language is correct and right for the level. Name what is wrong.
+"script": in at most 50 words, whether people really talk like that, whether it hangs together, whether somebody asks and answers themselves, and whether the language is correct and right for the level. Where it says what they know, whether somebody with only that can follow every line. Quote each sentence that nobody would say. Name what is wrong.
+"score": of the script alone, from 1 to 10, with a half if needed. 5 is usable, 8 is good, 10 could not be better.
 "problems": only the exercises you would not give to a learner, with the reason in at most 25 words: more than one answer is right or the right one is wrong; what it is about is not in the script; another exercise, the title or the situation gives it away; the changed line in "spot" is not correct language; a word that is offered for a gap and called wrong fits as well; an explanation is false; a wrong answer to a question is silly, or never comes up in the script. Leave out what you would only have done differently.`;
 
 const GUESS_SCHEMA = {
@@ -116,6 +125,9 @@ const TRIES = 3;
 /** Only the guesses, which show a change of the prompt for less. */
 const QUICK = '--quick';
 const isQuick = process.argv.includes(QUICK);
+/** `--judge=sonnet` for less. */
+const JUDGE_OPTION = '--judge=';
+const judgeModel = process.argv.find((arg) => arg.startsWith(JUDGE_OPTION))?.slice(JUDGE_OPTION.length) ?? 'opus';
 
 /** How many of the questions can be answered by somebody who has not listened. */
 async function guess(all: Heard[]) {
@@ -146,11 +158,11 @@ async function guess(all: Heard[]) {
 async function judge(name: string, about: string, lines: Line[], asked: string[]) {
 	const script = lines.map(({ speaker, text, meaning }, index) => `${index + 1}. ${speaker}: ${text} — ${meaning}`);
 	const { data } = await askClaude({
-		...{ user: name, task: 'eval', model: 'opus', effort: 'medium', system: JUDGE },
+		...{ user: name, task: 'eval', model: judgeModel, effort: 'medium', system: JUDGE },
 		prompt: `${about}\n\n${script.join('\n')}\n\nThe exercises:\n${asked.join('\n')}`,
 		schema: JUDGE_SCHEMA
 	});
-	return data as { script: string; problems: { number: number; problem: string }[] };
+	return data as { script: string; score: number; problems: { number: number; problem: string }[] };
 }
 
 /** How long they wait until there is something to hear. */
@@ -175,9 +187,12 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 		await setInterests(user.id, given.interests ?? '');
 		const learner = await currentLearner(user.id);
 		if (!learner) throw new Error('No learner');
-		const { form = null, kind = null, unit = null, about = '', minutes } = given;
+		const topic = findUnit(given.unit ?? null);
+		if (topic) await chooseUnit(learner.courseId, topic);
+		const known = await knownSoFar(learner, topic);
+		const { form = null, kind = null, unit = null, about: wish = '', minutes } = given;
 		const begun = Date.now();
-		const id = await askForClip(learner, { form, kind, unit, about, minutes });
+		const id = await askForClip(learner, { form, kind, unit, about: wish, minutes });
 		const waited = await firstLine(id);
 		await jobFinished(clipJob(id));
 		const took = Math.round((Date.now() - begun) / 1000);
@@ -193,12 +208,14 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 			.orderBy(exercises.number);
 		const contents = rows.map(({ content }) => content);
 		const asked = contents.map((one, index) => `${index + 1}. ${describe(one, lines)}`);
+		const news = known ? newIn(lines.map(({ speaker, text }) => `${speaker}: ${text}`).join('\n'), known, learning) : [];
 		const facts = `${learner.learning.name}, level ${level}, for a speaker of ${learner.native.name}. ${clip.form}: ${title}. ${situation}`;
-		const { script, problems } = isQuick
-			? { script: '', problems: [] }
-			: await judge(name, facts, lines, asked);
+		const about = [facts, known?.text].filter(Boolean).join('\n\n');
+		const { script, score, problems } = isQuick
+			? { script: '', score: 0, problems: [] }
+			: await judge(name, about, lines, asked);
 		const [settings] = await db.select().from(users).where(eq(users.id, user.id));
-		const plan = planFor(level, kind, settings!, minutes);
+		const plan = planFor(level, kind, settings!, minutes, known);
 		const wanted = countOf(plan);
 		const words = lines.reduce((sum, { text }) => sum + text.split(' ').length, 0);
 		const unread = lines.filter(({ text, spoken }) => /\p{N}/u.test(text) && !spoken).length;
@@ -206,7 +223,8 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 			[
 				`\n======== ${name}: ${words} of ${plan.words} words, ${contents.length} of ${wanted} exercises, ${isQuick ? '?' : problems.length} bad, ${unread} lines with digits and nothing for the voice`,
 				`The first line after ${waited} s, all after ${took}, ${spent.get(user.id)}`,
-				script,
+				`Script: ${score} of 10. ${script}`,
+				known && `${news.length} words outside what they know: ${news.join(', ')}`,
 				...problems.map(({ number, problem }) => `- ${number}: ${problem}`),
 				`\n${title} (${clip.form}): ${situation}`,
 				...lines.map(({ speaker, text, spoken }) => `${speaker}: ${text}${spoken && ` {${spoken}}`}`),
@@ -220,7 +238,7 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 }
 
 await migrate();
-const wanted = process.argv.slice(2).filter((name) => name !== QUICK);
+const wanted = process.argv.slice(2).filter((name) => !name.startsWith('--'));
 const done = await Promise.all(
 	CASES.filter(({ name }) => !wanted.length || wanted.includes(name)).map((one) =>
 		tryOut(one).catch((error) => {
