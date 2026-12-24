@@ -23,7 +23,7 @@
 		/** Something else is what to press first. Only for `Beginning`. */
 		small?: boolean;
 		/** The button, `wide`. On a wide card it stands beside the rest. */
-		children: Snippet;
+		children?: Snippet | undefined;
 	};
 	let {
 		kicker,
@@ -52,7 +52,7 @@
 			</div>
 			{#if hasFace}<div class="face"><Face character={page.data.character} /></div>{/if}
 		</div>
-		<div class="do">{@render children()}</div>
+		{#if children}<div class="do">{@render children()}</div>{/if}
 	</div>
 </section>
 
@@ -119,7 +119,7 @@
 
 	.face {
 		flex: none;
-		width: 4.4rem;
+		width: clamp(3.4rem, 19cqi, 8rem);
 	}
 
 	@container (min-width: 40rem) {

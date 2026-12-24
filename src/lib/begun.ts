@@ -62,6 +62,12 @@ export function describeState({ way, state, when }: Pick<Begun, 'way' | 'state' 
 	}
 }
 
+/** What there is of a topic in one way that they have not finished, whether they have begun with it or not. */
+export const waitingFor = (begun: Begun[], unit: string | null, way: Way) =>
+	begun.find(
+		(one) => one.unit === unit && one.way === way && one.state.is !== 'done' && one.state.is !== 'failed'
+	)?.href ?? null;
+
 /** What nobody has come back to for this many days is not on Today any more. It stays in its place. */
 export const FORGOTTEN_AFTER = 14;
 /** More than so many new things of a place would leave no room for the place. */

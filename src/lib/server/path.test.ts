@@ -199,15 +199,18 @@ it('knows what has been done in a unit', async () => {
 	const nothing = { lesson: null, practice: null, listening: null, reading: null };
 	const say = (lessonId: string, createdAt = new Date()) =>
 		db.insert(messages).values({ lessonId, author: 'learner', text: 'Hola', createdAt }).returning();
+	const lessonIn = async () => (await nextIn(courseId, unit)).steps[0]?.href;
 	await db.insert(lessons).values({ courseId });
 	await db.insert(texts).values([{ courseId, unit }, { courseId, title: 'Without a unit' }]);
 	await db.insert(rounds).values({ courseId, unit, mode: 'type' });
-	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'lesson', openLesson: null });
+	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'lesson', after: ['practice', 'listening'] });
+	expect(await lessonIn()).toBeNull();
 
 	// Begun by the teacher and not answered: there to go on with, but nothing they have done.
 	const [lesson] = await db.insert(lessons).values({ courseId, unit }).returning();
 	expect(await getDone(courseId, unit)).toEqual(nothing);
-	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'lesson', openLesson: lesson!.id });
+	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'lesson', after: ['practice', 'listening'] });
+	expect(await lessonIn()).toBe(`/lessons/${lesson!.id}`);
 
 	const at = new Date('2026-01-02');
 	const [message] = await say(lesson!.id);
@@ -221,23 +224,27 @@ it('knows what has been done in a unit', async () => {
 	expect(done).toMatchObject({ practice: null, listening: at, reading: expect.any(Date) });
 	expect(done.lesson).toEqual(expect.any(Date));
 	const steps = (isTalked: boolean) => [
-		{ way: 'lesson', isDone: isTalked },
-		{ way: 'practice', isDone: false },
-		{ way: 'listening', isDone: true },
-		{ way: 'reading', isDone: true }
+		{ way: 'lesson', isDone: isTalked, href: isTalked ? null : `/lessons/${lesson!.id}` },
+		{ way: 'practice', isDone: false, href: null },
+		{ way: 'listening', isDone: true, href: null },
+		{ way: 'reading', isDone: true, href: null }
 	];
-	expect(await nextIn(courseId, unit)).toMatchObject({ openLesson: lesson!.id, steps: steps(false) });
+	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'lesson', steps: steps(false) });
 
 	await db.update(lessons).set({ reviewedUpTo: message!.id }).where(eq(lessons.id, lesson!.id));
-	expect(await nextIn(courseId, unit)).toEqual({ main: 'practice', openLesson: null, steps: steps(true) });
+	expect(await nextIn(courseId, unit)).toEqual({
+		main: 'practice',
+		after: ['lesson', 'practice'],
+		steps: steps(true)
+	});
 	// The same for many at once, whatever there is in them.
 	const all = await listSteps(courseId, ['about-me', unit]);
-	expect(all.get(unit)).toEqual({ openLesson: null, steps: steps(true) });
+	expect(all.get(unit)).toEqual({ steps: steps(true) });
 	expect(all.get('about-me')?.steps.every(({ isDone }) => !isDone)).toBe(true);
 	// One that was left will be reviewed soon, and is closed then.
 	const [left] = await db.insert(lessons).values({ courseId, unit }).returning();
 	await say(left!.id, new Date(Date.now() - DAY));
-	expect((await nextIn(courseId, unit)).openLesson).toBeNull();
+	expect(await lessonIn()).toBeNull();
 	expect((await listOpenLessons(courseId)).map(({ isAnswered }) => isAnswered)).toEqual([false]);
 });
 
@@ -256,7 +263,7 @@ it('offers listening until somebody reads on without it', async () => {
 
 it('leads on from what is over', async () => {
 	const learner = await newLearner('path-leads');
-	const step = { unit: 'first-words', openLesson: null, turn: null };
+	const step = { unit: 'first-words', href: null, turn: null };
 	expect(await nextStep(learner, 'lesson', 'first-words')).toMatchObject({ ...step, way: 'practice' });
 	expect(await nextStep(learner, 'practice', 'first-words')).toMatchObject({ ...step, way: 'lesson' });
 	// After something that was for no unit, they have to be told which one this is.
@@ -267,7 +274,7 @@ it('leads on from what is over', async () => {
 		.insert(lessons)
 		.values({ courseId: learner.courseId, unit: 'first-words' })
 		.returning();
-	expect(await nextStep(learner, 'reading', 'first-words')).toMatchObject({ ...step, way: 'lesson', openLesson: lesson!.id });
+	expect(await nextStep(learner, 'reading', 'first-words')).toMatchObject({ ...step, way: 'lesson', href: `/lessons/${lesson!.id}` });
 	expect(await nextStep({ ...learner, followPath: false })).toBeNull();
 
 	// What is over was for a unit that is over, too.

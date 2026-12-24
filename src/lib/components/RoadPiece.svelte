@@ -1,22 +1,19 @@
 <script lang="ts">
-	// A piece of the road through a chapter, with where they are in the middle of it, as a link to all of it.
+	// A piece of the road through a chapter, with where they are in the middle of it. Only to look at: what
+	// it shows is said below it.
 	import type { Snippet } from 'svelte';
-	import { around, STATE_NAMES, swing, walked, type StopState } from '#lib/road.ts';
+	import { around, swing, walked, type StopState } from '#lib/road.ts';
 	import Icon from './Icon.svelte';
 
 	type Props = {
-		/** Of the chapter. */
-		title: string;
-		stops: { id: string; title: string; state: StopState; isReview: boolean }[];
-		href: string;
+		stops: { id: string; state: StopState; isReview: boolean }[];
 		/** Who stands where they are. */
 		children: Snippet;
 	};
-	let { title, stops, href, children }: Props = $props();
+	let { stops, children }: Props = $props();
 
 	const MOST = 5;
 	const at = $derived(Math.max(0, stops.findIndex(({ state }) => state === 'now')));
-	const where = $derived(`${title}, topic ${at + 1} of ${stops.length}`);
 	const { from, shown } = $derived(around(stops, at, MOST));
 	const isWalked = $derived(walked(stops.map(({ state }) => state)));
 	/** On a field of 100 by 100, one after the other a little higher and a little lower. */
@@ -35,9 +32,8 @@
 	});
 </script>
 
-<a {href} aria-label="Path: {where}">
-<div class="piece">
-	<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+<div class="piece" aria-hidden="true">
+	<svg viewBox="0 0 100 100" preserveAspectRatio="none">
 		<!-- In one piece, as there would be seams. -->
 		<path d="{lines[0]?.from}{lines.map(({ to }) => to).join('')}" />
 		{#each lines as line, index (index)}
@@ -50,7 +46,6 @@
 				{@render children()}
 			{:else if state}
 				<Icon name={state === 'skipped' ? 'skip' : 'check'} />
-				<span class="visually-hidden">{STATE_NAMES[state]}</span>
 			{:else if isReview}
 				<Icon name="flag" />
 			{:else}
@@ -59,39 +54,12 @@
 		</span>
 	{/each}
 </div>
-<p><strong>Path</strong><span>{where}</span><Icon name="next" /></p>
-</a>
 
 <style>
-	a {
-		display: block;
-		color: var(--muted);
-		text-decoration: none;
-	}
-
 	.piece {
 		position: relative;
 		height: 6.2rem;
 		overflow: hidden;
-	}
-
-	p {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 0.5rem;
-		padding-inline: clamp(1.1rem, 4vw, 1.75rem);
-		font-weight: 500;
-		line-height: 1.4;
-	}
-
-	strong {
-		color: var(--text);
-		font-weight: 650;
-	}
-
-	a:hover strong {
-		text-decoration: underline;
 	}
 
 	.piece > svg {
@@ -154,10 +122,6 @@
 	@media (max-height: 40rem) {
 		.piece {
 			height: 5.2rem;
-		}
-
-		p {
-			margin-top: -0.35rem;
 		}
 	}
 </style>

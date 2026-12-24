@@ -1,48 +1,51 @@
 <script lang="ts">
 	// The steps of a topic, in their order: what is behind them, where they are, and one tap into each.
-	// The one to take next, if there is one, stands above them.
+	// On Today each leads to its place. On the path it begins at once, and the one to take stands above.
 	import { page } from '$app/state';
-	import type { Next, Steps, Way } from '#lib/server/ways.ts';
+	import { placeOf } from '#lib/modes.ts';
+	import type { Steps, Way } from '#lib/server/ways.ts';
+	import { STEPS } from '#lib/steps.ts';
 	import Icon from './Icon.svelte';
 	import UnitWay from './UnitWay.svelte';
 
 	type Props = {
 		unit: string;
 		steps: Steps;
-		openLesson: string | null;
-		next?: Next | null;
-		/** Something of this unit they are in the middle of, which goes first. */
-		begun?: { href: string; way: Way } | null;
+		/** The one to take now. */
+		now?: Way | null;
+		toPlaces?: boolean;
 	};
-	let { unit, steps, openLesson, next = null, begun = null }: Props = $props();
+	let { unit, steps, now = null, toPlaces = false }: Props = $props();
 
-	const NAMES = {
-		lesson: { name: 'Talk', goOn: 'Go on with the lesson', icon: 'lessons' },
-		practice: { name: 'Practise', goOn: 'Go on practising', icon: 'practice' },
-		listening: { name: 'Listen', goOn: 'Go on listening', icon: 'listening' },
-		reading: { name: 'Read', goOn: 'Go on reading', icon: 'reading' }
-	} as const;
 	/** Only a script can listen. */
 	let isAlive = $state(false);
 	$effect(() => {
 		isAlive = true;
 	});
 	const canTalk = $derived(isAlive && Boolean(page.data.voice?.canTalk));
-	const now = $derived(begun?.way ?? next?.main);
+	const first = $derived(toPlaces ? undefined : steps.find(({ way }) => way === now));
 </script>
 
-{#if begun}
-	<a class="button" href={begun.href}><Icon name={NAMES[begun.way].icon} />{NAMES[begun.way].goOn}</a>
-{:else if next}
-	<UnitWay way={next.main} {unit} {openLesson} main aloud={canTalk && next.main === 'lesson'} />
+{#if first}
+	{const { way, href } = $derived(first)}
+	<UnitWay {way} {unit} {href} aloud={canTalk && way === 'lesson'}>
+		{#snippet children(pending)}
+			<Icon name={STEPS[way].icon} />{pending ? 'Starting…' : href ? STEPS[way].goOn : STEPS[way].start}
+		{/snippet}
+	</UnitWay>
 {/if}
 <ol role="list">
-	{#each steps as { way, isDone }, index (way)}
+	{#each steps as { way, isDone, href }, index (way)}
+		{#snippet children()}
+			<span class="mark"><Icon name={isDone && way !== now ? 'check' : STEPS[way].icon} /></span>
+			<span><span class="visually-hidden">Step {index + 1}:</span> {STEPS[way].name}<span class="visually-hidden">{isDone ? ', done' : ''}</span></span>
+		{/snippet}
 		<li class={{ done: isDone, now: way === now }} aria-current={way === now ? 'step' : undefined}>
-			<UnitWay {way} {unit} {openLesson} aloud={canTalk && way === 'lesson'}>
-				<span class="mark"><Icon name={isDone && way !== now ? 'check' : NAMES[way].icon} /></span>
-				<span><span class="visually-hidden">Step {index + 1}:</span> {NAMES[way].name}<span class="visually-hidden">{isDone ? ', done' : ''}</span></span>
-			</UnitWay>
+			{#if toPlaces}
+				<a class="step" href={placeOf(way)}>{@render children()}</a>
+			{:else}
+				<UnitWay {way} {unit} {href} aloud={canTalk && way === 'lesson'} looks="step" {children} />
+			{/if}
 		</li>
 	{/each}
 </ol>

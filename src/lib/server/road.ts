@@ -10,7 +10,6 @@ import { stateOf, type Path } from './path.ts';
 import { titleOf as titleOfRound } from './practice/rounds.ts';
 import { clips, exercises, lessons, messages, rounds, texts } from './schema.ts';
 import { titleOf as titleOfLesson } from './teacher/lessons.ts';
-import { placeIn } from './today.ts';
 
 /** Something they did in a unit. */
 export type Trace = {
@@ -23,6 +22,10 @@ export type Trace = {
 	detail: string;
 	at: Date;
 };
+
+/** Where somebody has stopped. Nothing if they have not begun, or if only what comes back is left. */
+export const placeIn = (done: number, total: number) =>
+	done && done < total ? `${done} of ${total}` : '';
 
 /** How much of a unit is listed. The rest is in the places of the app. */
 const TRACES_SHOWN = 12;

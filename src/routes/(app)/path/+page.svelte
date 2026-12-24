@@ -77,7 +77,7 @@
 {/snippet}
 
 {#snippet stop(id: string)}
-	{const { title, goal, state, can, steps, openLesson, traces, isReview, reviews, words, grammar, sounds } = $derived(
+	{const { title, goal, state, can, steps, traces, isReview, reviews, words, grammar, sounds } = $derived(
 		data.chapters.flatMap(({ stops }) => stops).find((one) => one.id === id)!
 	)}
 	<div class="stop">
@@ -88,13 +88,7 @@
 		</header>
 		<div class="todo">
 			{#if data.isConnected}
-				<Steps
-					unit={id}
-					{steps}
-					{openLesson}
-					next={state === 'now' ? data.next : null}
-					begun={state === 'now' ? data.begun : null}
-				/>
+				<Steps unit={id} {steps} now={state === 'now' ? data.now : null} />
 			{:else}
 				<p class="muted">
 					Claude is not connected.
