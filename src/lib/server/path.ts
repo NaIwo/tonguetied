@@ -3,6 +3,7 @@
 import { and, desc, eq, isNotNull, ne, notExists, sql } from 'drizzle-orm';
 import type { Level } from '../levels.ts';
 import { findUnit, unitsOf, type Unit } from '../path.ts';
+import { describeKnown, type Known } from './beginner.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
 import { asides, canDos, clips, courses, lessons, messages, rounds, texts, unitStates, users } from './schema.ts';
@@ -310,6 +311,25 @@ export async function getPath({ courseId, level }: Pick<Learner, 'courseId' | 'l
 export async function unitFor(learner: Learner, asked = '') {
 	const unit = findUnit(asked);
 	return unit || !learner.followPath ? unit : (await getPath(learner)).unit;
+}
+
+/**
+ * What somebody at A1 can know: the topics before the one they are on, that one and what else they say
+ * they know. Whatever is written for them stays within it. `unit` is what it is about, if that is another
+ * one. Null for those past A1 or without the path, as nobody knows it of them.
+ */
+export async function knownSoFar(learner: Learner, unit: Unit | null = null): Promise<Known | null> {
+	if (learner.level !== 'A1' || !learner.followPath) return null;
+	const { unit: current, states } = await getPath(learner);
+	const units = unitsOf('A1');
+	// Where they are may be a unit of another level, or behind the last one.
+	const at = units.findIndex(({ id }) => id === current?.id);
+	const behind = units.filter(({ id }, index) =>
+		states.has(id) ? states.get(id) !== 'skipped' : at < 0 || index < at
+	);
+	// Something about another topic comes on top of the one they are on.
+	if (unit && at >= 0 && unit.id !== current?.id && !behind.includes(units[at]!)) behind.push(units[at]!);
+	return describeKnown(behind, unit ?? current, learner.learning.code);
 }
 
 /** Numbered from 1. */
