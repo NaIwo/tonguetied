@@ -37,6 +37,12 @@ export const LIBRARY = [
 	shared('Mary', 'Mary', 'female', 'en')
 ];
 
+/** What was added from there. The account does not say which language it is. */
+const inAccount = ({ id, name }: { id: string; name: string }) => ({
+	...{ voice_id: id, name, category: 'professional', verified_languages: [], is_legacy: false },
+	labels: { gender: Object(LIBRARY.find((one) => one.voice_id === id)).gender }
+});
+
 const ERRORS: Record<string, [status: number, code: string]> = {
 	unknown: [401, 'invalid_api_key'],
 	no_reading: [403, 'insufficient_permissions'],
@@ -98,7 +104,7 @@ export async function startFakeElevenLabs(port = 0) {
 		if (pathname === '/v2/voices') {
 			await fake.until;
 			if (key.includes('no_voices')) return refuse([401, 'missing_permissions']);
-			return [200, { voices: key.includes('empty') ? [] : fake.voices, has_more: false }];
+			return [200, { voices: key.includes('empty') ? [] : [...fake.voices, ...fake.added.map(inAccount)], has_more: false }];
 		}
 		if (pathname === '/v1/shared-voices') {
 			if (key.includes('no_library')) return refuse([401, 'missing_permissions']);

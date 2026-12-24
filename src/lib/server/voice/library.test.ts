@@ -86,6 +86,9 @@ it('adds only what they tap, and reads with it from then on', async () => {
 		...{ woman: { name: 'Lucía' }, 'other-woman': { id: CARMEN, name: 'Carmen', language: 'es' } }
 	});
 	expect((await getAccount(ola.id, after))?.voices.some(({ id }) => id === CARMEN)).toBe(true);
+	// It stays when the account is read again, which does not say what language it speaks.
+	await saveKey(ola.id, GOOD_KEY, 'es');
+	expect((await getNatural(ola.id))?.casts.es?.['other-woman']).toEqual({ id: CARMEN, name: 'Carmen', language: 'es' });
 	expect((await offerVoices(ola.id, after, 'es', 'woman')).map(({ name }) => name)).not.toContain('Carmen');
 });
 

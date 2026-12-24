@@ -44,8 +44,9 @@ export const isNative = ({ language: own }: AccountVoice, language: string) => c
 
 /**
  * Finds a voice for all of `roles`, all of them different. What was chosen stays as long as it is in the
- * account, and one with an accent only if they have picked it. Nobody is given a voice whose own language is another one: an English one says "come" in
- * Italian as in English, whatever it is told. For whom there is nobody left, this computer reads.
+ * account, and one with an accent only if they have picked it. Nobody is given a voice whose own language
+ * is another one: an English one says "come" in Italian as in English, whatever it is told. For whom there
+ * is nobody left, this computer reads.
  */
 export function castFor(
 	voices: AccountVoice[],
@@ -55,9 +56,10 @@ export function castFor(
 ): Cast {
 	let cast: Cast = {};
 	const isTaken = (id: string) => Object.values(cast).some((one) => one.id === id);
-	for (const [role, { id, picked }] of Object.entries(chosen) as [Voice, Member][]) {
+	for (const [role, { id, picked, language: said = '' }] of Object.entries(chosen) as [Voice, Member][]) {
 		const kept = voices.find((one) => one.id === id);
-		if (kept) cast[role] = { ...read(kept), ...(picked && { picked }) };
+		// Where the account does not say, what the library has said about a voice counts.
+		if (kept) cast[role] = { ...read({ ...kept, language: kept.language || said }), ...(picked && { picked }) };
 	}
 	cast = withoutAccents(cast, language);
 	for (const role of roles) {

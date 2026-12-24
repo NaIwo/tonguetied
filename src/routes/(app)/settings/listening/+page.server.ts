@@ -96,7 +96,7 @@ export const actions: Actions = {
 				const before = natural.casts[learning.code]?.[role];
 				const voice = account?.voices.find((one) => one.id === id) ?? (before?.id === id ? before : null);
 				if (!voice) return fail(400, { voicesError: 'This voice is no longer there. Pick another one.' });
-				const own = voice.language?.split('-')[0] ?? '';
+				const own = (voice.language || (before?.id === id && before.language) || '').split('-')[0]!;
 				// None with an accent is ever suggested, so this is what they want.
 				cast[role] = { id, name: voice.name, language: own, ...(hasAccent(voice, learning.code) && { picked: true }) };
 			}

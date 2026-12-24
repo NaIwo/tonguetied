@@ -265,7 +265,8 @@
 		grid-column: 2 / -1;
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 0.6rem;
+		align-items: baseline;
+		column-gap: 0.6rem;
 		margin-block: -0.35rem 0;
 	}
 
