@@ -8,7 +8,7 @@ import { currentLearner, type Learner } from './learner.ts';
 import { addGuide } from './learn/store.ts';
 import { setUnitState } from './path.ts';
 import { addExercises, answerExercise, createRound, findRound } from './practice/rounds.ts';
-import { guides, lessons, messages, rounds, users } from './schema.ts';
+import { clips, guides, lessons, messages, rounds, texts, users } from './schema.ts';
 import { getToday } from './today.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
 import { firstOf, type Day } from './ways.ts';
@@ -63,6 +63,17 @@ async function talk(unit: string | null, isOver: boolean) {
 	await db.update(lessons).set({ reviewedUpTo: isOver ? question : answer }).where(eq(lessons.id, lesson!.id));
 	return lesson!.id;
 }
+/** All steps of the first topic, though not everything in it is shown. */
+async function finishTopic() {
+	const about = { courseId: sam.courseId, unit: 'first-words' };
+	const finishedAt = new Date();
+	await db.insert(guides).values({ ...about, finishedAt });
+	await talk('first-words', true);
+	await practise(3);
+	const [clip] = await db.insert(clips).values(about).returning();
+	await db.insert(rounds).values({ ...about, clipId: clip!.id, mode: 'choose', finishedAt });
+	await db.insert(texts).values({ ...about, title: 'Hola', finishedAt });
+}
 const save = (count: number) =>
 	addWords(
 		sam,
@@ -74,7 +85,7 @@ it('puts what does not wait first, and says no more than three things', () => {
 	type One = { isOver: boolean; name?: string };
 	const quiet: Day<One> = {
 		...{ words: 0, hasReviewed: false, aloud: 0, begun: [], steps: ['practice', 'listening', 'reading'] },
-		...{ isLevelOver: false, isAway: false, finished: 0 }
+		...{ isOpen: false, isLevelOver: false, isAway: false, finished: 0 }
 	};
 	const order = (day: Partial<Day<One>>) =>
 		firstOf({ ...quiet, ...day }).map((one) => (one.is === 'step' ? one.way : one.is));
@@ -85,6 +96,9 @@ it('puts what does not wait first, and says no more than three things', () => {
 	// A few words are no reason to begin with them.
 	expect(order({ words: 3, begun: [open] })).toEqual(['begun', 'words', 'practice']);
 	expect(order({ words: 3, steps: [] })).toEqual(['words']);
+	// The open step of their topic is what the whole app leads to.
+	expect(order({ words: 14, isOpen: true })).toEqual(['practice', 'words', 'listening']);
+	expect(order({ words: 14, isOpen: true, begun: [open] })).toEqual(['begun', 'words', 'practice']);
 	// They have gone over enough of the pile, so the rest comes last.
 	expect(order({ words: 170, hasReviewed: true })).toEqual(['practice', 'listening', 'reading']);
 	expect(order({ words: 170, hasReviewed: true, steps: ['lesson'] })).toEqual(['lesson', 'words']);
@@ -157,11 +171,22 @@ it('goes on with what they were in the middle of', async () => {
 	});
 });
 
-it('has the words first while they are many, and never more than a set of them', async () => {
+it('has the words first while they are many and no step is open, and never more than a set of them', async () => {
 	await save(3);
 	expect(await titles()).toEqual([expect.stringMatching(/^Say hello/), 'Learn 3 new words', 'Talk with your teacher']);
 	await save(12);
+	expect((await titles()).slice(0, 2)).toEqual([expect.stringMatching(/^Say hello/), 'Learn 12 new words']);
+	await finishTopic();
 	expect((await look()).offers[0]).toMatchObject({ title: 'Learn 12 new words', href: '/words/review' });
+});
+
+it('does not call new what a guided lesson has shown', async () => {
+	const phrases = ['¡Hola!', '¡Adiós!'].map((text) => ({ text, means: 'x', when: '' }));
+	await db.insert(guides).values({ courseId: sam.courseId, unit: 'first-words', parts: [{ is: 'phrases', phrases }], seen: 1, finishedAt: new Date() });
+	await addWords(sam, phrases.map(({ text }) => ({ term: text, meaning: 'x', kind: 'phrase' as const })), ['recognise']);
+	expect((await look()).offers[1]).toMatchObject({ title: 'Go over 2 phrases', button: 'Go over them' });
+	await save(1);
+	expect((await look()).offers[1]?.title).toBe('Learn 3 new words');
 });
 
 it('has an end', async () => {

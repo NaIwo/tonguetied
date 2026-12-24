@@ -27,13 +27,21 @@ export const NOTHING: Done = { learn: null, lesson: null, practice: null, listen
 /** They have done something else in it already, so nobody is sent back to where it begins. */
 const hasGoneOn = ({ learn: _, ...others }: Done) => Object.values(others).some(Boolean);
 
-/** What to do next: first what is new, then talking and practising in turns. */
+const isStillOpen = (way: Way, done: Done) => !done[way] && (way !== 'learn' || !hasGoneOn(done));
+
+/**
+ * What to do next: first what is new, then talking and practising in turns. Those who do not listen much get
+ * that last, but nobody is sent back to a step that is behind them while another one is open.
+ */
 export function mainWay(done: Done, listens: boolean): Way {
-	const isNew = (way: Way) =>
-		!done[way] && (way !== 'listening' || listens) && (way !== 'learn' || !hasGoneOn(done));
+	const isNew = (way: Way) => isStillOpen(way, done);
 	const age = (way: Way) => done[way]?.getTime() ?? 0;
-	// Only what they say and write themselves shows that they can.
-	return WAYS.find(isNew) ?? (age('lesson') <= age('practice') ? 'lesson' : 'practice');
+	return (
+		WAYS.find((way) => isNew(way) && (way !== 'listening' || listens)) ??
+		WAYS.find(isNew) ??
+		// Only what they say and write themselves shows that they can.
+		(age('lesson') <= age('practice') ? 'lesson' : 'practice')
+	);
 }
 
 /** So many ways, one after the other, as if each of them had been taken by then. */
@@ -255,6 +263,8 @@ export type Day<One extends { isOver: boolean }> = {
 	begun: One[];
 	/** What to do next in their topic, one after the other. */
 	steps: Way[];
+	/** The first of them is still to be done, and not only to be done again. */
+	isOpen: boolean;
 	/** Everything of their level is over. */
 	isLevelOver: boolean;
 	/** They have not been here for a week. */
@@ -273,8 +283,9 @@ export type First<One> =
 	| { is: 'enough' };
 
 /**
- * What to do now, and up to two more things after it. Words come first while there are many of them,
- * as they do not wait, and what they were in the middle of goes before anything new. Whoever has been
+ * What to do now, and up to two more things after it. The next step of their topic comes first, as it does
+ * everywhere else in the app, and words right after it. Once all steps are behind them, words come first
+ * while there are many of them, as they do not wait, and what they were in the middle of goes before anything new. Whoever has been
  * away goes on where they stopped, and not with a pile of words. Nobody is sent back first into a topic
  * that is over.
  */
@@ -297,6 +308,6 @@ export function firstOf<One extends { isOver: boolean }>(day: Day<One>): First<O
 		...later,
 		...rest
 	];
-	const isPile = day.words >= MANY_WORDS && !day.isAway;
+	const isPile = day.words >= MANY_WORDS && !day.isAway && !day.isOpen;
 	return (isPile ? [...words, ...others] : [...others.slice(0, 1), ...words, ...others.slice(1)]).slice(0, AT_MOST);
 }
