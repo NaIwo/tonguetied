@@ -32,6 +32,7 @@ export const GET: RequestHandler = async ({ params, url, request, locals }) => {
 		...{ text, language: params.language, voice },
 		...(by && { by }),
 		...(tone && { tone, toneAt: Number(at) }),
+		...(url.searchParams.has('live') && { isLive: true }),
 		...(as && { as, purpose: 'trial' as const })
 	};
 	const caching = `private, max-age=${KEEP}, immutable`;

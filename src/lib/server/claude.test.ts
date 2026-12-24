@@ -189,10 +189,29 @@ describe('one that has started already', () => {
 	it('ends with whom it is for, and makes room for others', async () => {
 		prepareClaude({ ...request, user: 'ida' });
 		await endClaude('ida');
-		for (const system of ['One.', 'Two.', 'Three.']) prepareClaude({ ...request, system });
+		for (const system of ['One.', 'Two.', 'Three.', 'Four.']) prepareClaude({ ...request, system });
 		expect(await isPrepared({ system: 'One.' })).toBe(false);
-		expect(await isPrepared({ system: 'Two.' })).toBe(true);
-		expect(await isPrepared({ system: 'Three.' })).toBe(true);
+		for (const system of ['Two.', 'Three.', 'Four.']) expect(await isPrepared({ system })).toBe(true);
+	});
+
+	it('is there again when something else may be asked in the same place', async () => {
+		const { session, at } = await ask();
+		const place = { session, resumeAt: at, belongsTo: ['lesson'], mayComeAgain: true };
+		expect(await isPrepared(place)).toBe(false);
+		expect(await isPrepared(place)).toBe(true);
+		// The session keeps its instructions, whatever is known about somebody by now.
+		expect(await isPrepared({ ...place, system: 'Teach well.', mayComeAgain: false })).toBe(true);
+		expect(await isPrepared(place)).toBe(false);
+		// From the beginning, as there was no session yet.
+		expect(await isPrepared({ belongsTo: ['lesson'], mayComeAgain: true })).toBe(false);
+		expect(await isPrepared({ belongsTo: ['lesson'] })).toBe(true);
+	});
+
+	it('is dropped when the same lesson goes on somewhere else', async () => {
+		await ask({ belongsTo: ['lesson'], mayComeAgain: true });
+		const { session } = await ask({ belongsTo: ['other'] });
+		await ask({ session, belongsTo: ['lesson'] });
+		expect(await isPrepared({ belongsTo: ['lesson'] })).toBe(false);
 	});
 });
 

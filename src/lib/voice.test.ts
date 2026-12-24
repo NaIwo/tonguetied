@@ -122,6 +122,37 @@ it('buys the next line only when this one is nearly over', () => {
 	expect(fetched).toEqual(['dos']);
 });
 
+it('reads a line of a conversation while it is still coming', () => {
+	setUp();
+	const lines = [es('uno dos tres, cuatro cinco'), es('seis')].map((line) => ({ ...line, isLive: true }));
+	const isLive = () => new URL(FakeAudio.last.src, 'http://x').searchParams.has('live');
+	// The built-in voices are as fast as they can be.
+	player.play(lines);
+	expect(isLive()).toBe(false);
+	player.stop();
+	player.setUp({ speed: 100, isUp: true, isNatural: true });
+	player.play(lines);
+	expect(isLive()).toBe(true);
+	const audio = FakeAudio.last;
+	audio.duration = Infinity;
+	audio.begin();
+	// Nobody knows how long it is going to be, so its text has to tell.
+	expect(player.share).toBeCloseTo(0.05, 1);
+	audio.ontimeupdate?.();
+	expect(fetched).toEqual(['seis']);
+	audio.currentTime = 60;
+	expect(player.share).toBe(1);
+	audio.currentTime = 1;
+	audio.duration = 2;
+	expect(player.share).toBe(0.5);
+	// It breaks off, and is not begun again.
+	audio.onerror?.();
+	vi.advanceTimersByTime(400);
+	expect(player).toMatchObject({ index: 1, state: 'waiting' });
+	expect(asked()).toBe('seis');
+	expect(said).toEqual([]);
+});
+
 it('finds out when the words are said, but only while somebody follows them', async () => {
 	setUp();
 	const asked: [string, unknown][] = [];

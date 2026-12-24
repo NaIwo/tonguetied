@@ -48,6 +48,17 @@ it('never shows a cue that is in the wrong place', () => {
 	expect(parseReply(odd, true)).toEqual(parseReply(whole, true));
 });
 
+it('never shows where it is going, nor a second try', () => {
+	const planned = `<plan>What else?</plan>\n${whole}`;
+	expect(parseReply(planned)).toEqual(parseReply(whole));
+	expect(parseReply('<plan>What else?</plan>\nHola', true).text).toBe('Hola');
+	const twice = '<reply>Un café. No, dos.</reply>\n\nLet me do that again.\n\n<reply>Dos cafés.</reply>\n<title>A</title>';
+	for (let end = 0; end <= twice.length; end++)
+		expect(parseReply(twice.slice(0, end)).text).not.toMatch(/again|Dos|reply/);
+	// What was heard first is what was said.
+	expect(parseReply(twice, true)).toMatchObject({ title: 'A', text: 'Un café. No, dos.' });
+});
+
 it('ignores corrections it cannot use', () => {
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 	expect(parseReply('<mistakes>[oops</mistakes><reply>Hola</reply>', true)).toMatchObject({ corrections: [], text: 'Hola' });

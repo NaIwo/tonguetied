@@ -13,9 +13,10 @@ import { apiKeys, messages, naturalVoices, purchases, users } from '../schema.ts
 import { createUser, setCorrectionSettings, setLearningLanguage, setLevel, setModels, setNativeLanguage } from '../users.ts';
 import { getNatural, saveKey, setNatural } from '../voice/natural.ts';
 import { createLesson, getLesson, lastSaid, listMessages, setMispronounced } from './lessons.ts';
-import { notesFor } from './prompts.ts';
+import { atOnceNote, notesFor } from './prompts.ts';
 import { isElsewhere, mispronounced, say, type Take } from './talk.ts';
-import { lessonJob, putRight, sendMessage, startLesson, startReview } from './teacher.ts';
+import { lessonJob, putRight, sendMessage, startLesson, startReview, talkAbout } from './teacher.ts';
+import { readTopic } from './topics.ts';
 
 let natural: Awaited<ReturnType<typeof startFakeElevenLabs>>;
 let azure: Awaited<ReturnType<typeof startFakeAzure>>;
@@ -275,6 +276,40 @@ describe('somebody whose turn ends by itself', () => {
 		expect(await texts(id)).toEqual(['Hola.', HOLA]);
 	});
 
+	it.each(['Jajaja.', 'Mh.', 'Mh, mh.', 'Ehm...', 'Uff.', 'Ah ah ah!'])('is nobody who says %s', async (noise) => {
+		const learner = await newLearner();
+		const [id, next] = [await newLesson(learner), parts()];
+		expect(await say(learner, id, next(noise))).toEqual({ is: 'nothing', text: '' });
+		// Whoever has tapped is told why nothing happens.
+		await expect(say(learner, id, next(noise, { isOver: true }))).rejects.toThrow('Nothing was heard.');
+		expect(await listMessages(id)).toEqual([]);
+	});
+
+	it.each(['Hola. Mh.', 'Hola. Uff.', 'Hola. Ehm...', 'Hola. Jajaja.', '¡Hola! Ah ah ah!', 'hola'])(
+		'is not answered again when it was heard as %s',
+		async (again) => {
+			const learner = await newLearner();
+			const [id, next] = [await newLesson(learner), parts()];
+			await setModels(learner.userId, 'half-a-second', 'sonnet');
+			await say(learner, id, next('Hola.'));
+			const job = currentJob(lessonJob(id))?.id;
+			expect(job).toBeTruthy();
+			expect(await say(learner, id, next(again))).toEqual({ is: 'answered', text: 'Hola.' });
+			expect(currentJob(lessonJob(id))?.id).toBe(job);
+			await answered(id);
+			expect(await texts(id)).toEqual(['Hola.', HOLA]);
+		}
+	);
+
+	it('is waited for when they look for words after a sentence', async () => {
+		const learner = await newLearner();
+		const [id, next] = [await newLesson(learner), parts()];
+		expect(await say(learner, id, next('Quiero un café. Ehm...'))).toEqual({ is: 'open', text: 'Quiero un café.' });
+		// A laugh is not looking for anything.
+		expect(await say(learner, id, next('Quiero un café. Jajaja.'))).toEqual({ is: 'answered', text: 'Quiero un café.' });
+		await answered(id);
+	});
+
 	it('is not answered twice when an older part comes last', async () => {
 		const learner = await newLearner();
 		const [id, next] = [await newLesson(learner), parts()];
@@ -318,11 +353,13 @@ describe('cutting in', () => {
 	});
 
 	it.each([
-		['Mhm.', 'nothing'],
-		['Yo conozco a muchas', 'echo']
-	])('goes unnoticed when it was only %s', async (text, is) => {
+		['Mhm.', 'nothing', ''],
+		['Jajaja.', 'nothing', ''],
+		['Sí, sí.', 'nothing', 'Sí, sí.'],
+		['Yo conozco a muchas', 'echo', 'Yo conozco a muchas']
+	])('goes unnoticed when it was only %s', async (said, is, text) => {
 		const { learner, id } = await interrupted();
-		natural.transcript = text;
+		natural.transcript = said;
 		expect(await say(learner, id, { ...newTake(), isOver: true, heard: HEARD })).toEqual({ is, text });
 		expect((await listMessages(id)).map(({ text }) => text)).toEqual(['son la una', LONG]);
 	});
@@ -421,6 +458,21 @@ describe('corrections', () => {
 		// The teacher speaks first, so nothing has been heard yet.
 		expect(notesFor(learner, true, 'all', 'matters', false)).not.toMatch(/written down|mistake makes/);
 	});
+
+	it('come after the answer has begun, which is told to come at once when it is heard', async () => {
+		const learner = await newLearner();
+		const id = await newLesson(learner);
+		natural.transcript = '[debug]';
+		await tell(learner, id);
+		const seen = async () => JSON.parse((await listMessages(id)).at(-1)?.text ?? '');
+		expect((await seen()).prompt).toMatch(/\[They are waiting to hear you.*begin with <plan> at once\.\]\n\n\[debug\]/s);
+		expect(atOnceNote(false)).not.toContain('<tone>');
+		// Who reads can wait for a better answer.
+		await setCorrectionSettings(learner.userId, { correctsInWriting: 'all' });
+		await sendMessage(id, 'Hola [debug]');
+		await answered(id);
+		expect((await seen()).prompt).not.toContain('waiting to hear');
+	});
 });
 
 describe('pronunciation', () => {
@@ -455,6 +507,44 @@ describe('pronunciation', () => {
 		await tell(learner, id);
 		expect((await listMessages(id))[2]?.mispronounced).toEqual([]);
 		expect(azure.asked).toHaveLength(1);
+	});
+
+	it.each([
+		['a chat', 'chat:likes'],
+		['a scene', 'scene:bar'],
+		['a guided talk', 'about-me']
+	])('is corrected in %s', async (_, about) => {
+		const learner = await newLearner();
+		await connectAzure(learner.userId, { key: azureKey(), region: 'westeurope' });
+		azure.asked.length = 0;
+		azure.troubles = { perro: { score: 10, error: 'Mispronunciation', sounds: [{ score: 5 }] } };
+		natural.transcript = 'tengo un perro muy grande';
+		const topic = readTopic(about);
+		const id = topic ? await talkAbout(learner, topic, true) : (await createLesson(learner.courseId, about, false)).id;
+		await answered(id);
+		await tell(learner, id, { ...newTake(), isOver: false });
+		expect((await listMessages(id)).findLast(({ author }) => author === 'learner')?.mispronounced).toEqual(['perro']);
+	});
+
+	it('keeps nobody waiting, and is not about a laugh', async () => {
+		const learner = await newLearner();
+		await connectAzure(learner.userId, { key: azureKey(), region: 'westeurope' });
+		azure.asked.length = 0;
+		const id = await newLesson(learner);
+		natural.transcript = 'Jajaja.';
+		expect(await say(learner, id, { ...newTake(), isOver: false })).toMatchObject({ is: 'nothing' });
+		expect(azure.asked).toHaveLength(0);
+
+		const judging = Promise.withResolvers<void>();
+		azure.until = judging.promise;
+		natural.transcript = 'Hola.';
+		await say(learner, id, newTake());
+		// The answer is there although nobody has judged yet.
+		await vi.waitFor(async () => expect(await listMessages(id)).toHaveLength(2));
+		await vi.waitFor(() => expect(azure.asked).toHaveLength(1));
+		judging.resolve();
+		azure.until = Promise.resolve();
+		await answered(id);
 	});
 
 	it('is not marked in a message that was put right in the meantime', async () => {

@@ -52,6 +52,7 @@ class FakeAudio {
 
 const WORDS = 'WYWrpoWXXQWxrwWWSXXRnWXUOVXXVXXVOb';
 const COUGHS = 'aaWYWaaa';
+const LAUGH = 'pqXXrpWXVrqWWsqVWrqVUqpTUpo';
 const quiet = (seconds: number) => 'a'.repeat(Math.round(seconds * 25));
 let now = 0;
 /** Lets some time go by, with everything that is waited for in between. */
@@ -148,6 +149,33 @@ describe('a turn', () => {
 		expect(one).toMatchObject({ isHearing: false, isWaiting: false });
 	});
 
+	it('is looked at after a third of a second, and not waited for any longer than two', async () => {
+		answers = [{ is: 'open', text: 'Quiero un' }];
+		const one = begin();
+		void one.open();
+		await hear(quiet(1) + WORDS + quiet(0.2));
+		expect(sent).toHaveLength(0);
+		await hear(quiet(0.3));
+		expect(sent.map(({ isOpen }) => isOpen)).toEqual([true]);
+		await hear(quiet(1.3));
+		expect(sent).toHaveLength(1);
+		await hear(quiet(0.4));
+		expect(sent.map(({ isOpen }) => isOpen)).toEqual([true, false]);
+	});
+
+	it('is sent once when it is answered only after they were waited for long enough', async () => {
+		const slow = Promise.withResolvers<Answer>();
+		answers = [slow.promise];
+		const one = begin();
+		void one.open();
+		await hear(quiet(1) + WORDS + quiet(3));
+		slow.resolve({ job, text: 'Hola.' });
+		await hear(quiet(1));
+		expect(sent).toHaveLength(1);
+		expect(answered).toHaveLength(1);
+		expect(one).toMatchObject({ isHearing: false, isWaiting: false });
+	});
+
 	it('goes on when they do, although the teacher is thinking already', async () => {
 		answers = [{ job, text: 'Ayer fui.' }, { job: { ...job, id: 'other' }, text: 'Ayer fui al cine.' }];
 		const one = begin();
@@ -199,7 +227,7 @@ describe('a turn', () => {
 		const one = begin();
 		void one.open();
 		// Never a pause that is long enough.
-		await hear(quiet(1) + (WORDS + quiet(0.3)).repeat(22));
+		await hear(quiet(1) + (WORDS + quiet(0.2)).repeat(24));
 		await hear(quiet(1));
 		expect(sent.length).toBeGreaterThan(1);
 		expect(sent.at(-1)).toMatchObject({ before: expect.stringContaining('Primero.') });
@@ -220,6 +248,39 @@ describe('noise', () => {
 		}
 		expect(one.isNoisy).toBe(true);
 		expect(answered).toEqual([]);
+	});
+
+	it('leaves the answer alone that is on its way, or paused because of it', async () => {
+		answers = [{ job, text: 'Hola.' }];
+		const one = begin();
+		void one.open();
+		await hear(quiet(1) + WORDS + quiet(1));
+		isBusy = true;
+		// The server leaves out the laugh, so it is what was answered already.
+		await hear(LAUGH + quiet(1));
+		expect(answered.map(({ text }) => text)).toEqual(['Hola.', 'Hola.']);
+		expect(one).toMatchObject({ isHearing: false, isWaiting: false });
+		expect(talk.unsentIn('one')).toBeNull();
+	});
+
+	it('is not kept when they leave in the middle of it, or before the server has said that it was nothing', async () => {
+		const one = begin();
+		void one.open();
+		await hear(quiet(1) + LAUGH + LAUGH);
+		expect(one.isHearing).toBe(true);
+		one.close();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(talk.unsentIn('one')).toBeNull();
+
+		const slow = Promise.withResolvers<Answer>();
+		answers = [slow.promise];
+		void one.open();
+		await hear(quiet(1) + LAUGH + quiet(1));
+		expect(sent).toHaveLength(1);
+		one.close();
+		slow.resolve({ is: 'nothing', text: '' });
+		await vi.advanceTimersByTimeAsync(1);
+		expect(talk.unsentIn('one')).toBeNull();
 	});
 
 	it('does not cost them the beginning of what they say after it', async () => {

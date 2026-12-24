@@ -20,19 +20,22 @@ export type Happening =
 export type Teacher = 'speaking' | 'busy' | 'silent';
 
 type Patience = {
-	/** How long a pause is after which what they have said is looked at. All in milliseconds. */
+	/**
+	 * How long a pause is after which what they have said is looked at. All in milliseconds. Nobody is cut off
+	 * by it: until an answer is heard it takes much longer, and whoever goes on by then takes it back.
+	 */
 	pause: number;
 	/** How long they are waited for when it does not sound finished. */
 	over: number;
 };
-/** Being cut off is worse than waiting, and beginners look for every other word. */
+/** Longer than between two words of somebody who speaks. Beginners look for every other word. */
 export const PATIENCE: Record<Level, Patience> = {
-	A1: { pause: 800, over: 4000 },
-	A2: { pause: 700, over: 3500 },
-	B1: { pause: 600, over: 2800 },
-	B2: { pause: 500, over: 2300 },
-	C1: { pause: 450, over: 2000 },
-	C2: { pause: 450, over: 2000 }
+	A1: { pause: 350, over: 2000 },
+	A2: { pause: 350, over: 1800 },
+	B1: { pause: 320, over: 1600 },
+	B2: { pause: 300, over: 1400 },
+	C1: { pause: 300, over: 1200 },
+	C2: { pause: 300, over: 1200 }
 };
 export const GONE = 40_000;
 
@@ -51,7 +54,7 @@ type Evidence = { of: number; needed: number };
 const WORD: Evidence = { of: 7, needed: 3 };
 /** They have been speaking already. */
 const NEXT_WORD: Evidence = { of: 6, needed: 3 };
-/** To stop the teacher takes more than a cough or an "mhm". */
+/** To stop the teacher takes more than a cough, an "mhm" or a laugh, which is mostly breath. */
 const INTERRUPTION: Evidence = { of: 18, needed: 11 };
 
 /** The teacher may come back through the microphone. So much of that is remembered, in moments. */
@@ -60,6 +63,9 @@ const ECHO = 125;
 const UNKNOWN = 38;
 /** They have to be louder by so much. */
 const ABOVE_ECHO = 0.1;
+
+/** Somebody who laughs has a voice for a moment at a time, and in most words it lasts for longer. */
+const SYLLABLE = 4;
 
 type Heard = Moment & { at: number };
 
@@ -86,6 +92,8 @@ export class Turns {
 	}
 	/** Somebody may be about to interrupt. */
 	isSuspected = false;
+	/** There was more than a laugh or a cough in what they are saying. */
+	hasWords = false;
 
 	/** It was the teacher all along, who is louder than anybody knew. */
 	mistake() {
@@ -124,6 +132,7 @@ export class Turns {
 
 		if (this.#state === 'silent') return this.#listen(now, teacher, loud);
 
+		this.hasWords ||= this.#hasSyllable(SYLLABLE, loud);
 		if (moment.level >= loud) {
 			if (moment.hasVoice) this.#lastVoice = now;
 			if (now - this.#lastVoice <= ENDING) this.#lastSound = now;
@@ -150,6 +159,7 @@ export class Turns {
 		if (teacher === 'speaking' && !this.isSuspected) return null;
 		if (this.#says(teacher === 'speaking' ? INTERRUPTION : WORD, loud)) {
 			this.isSuspected = false;
+			this.hasWords = this.#hasSyllable(INTERRUPTION.of, loud);
 			this.#state = 'speaking';
 			this.#lastVoice = this.#lastSound = now;
 			return 'begun';
@@ -166,6 +176,15 @@ export class Turns {
 		// Nearly the loudest: once in a while somebody says "mhm" in between.
 		const echo = this.#echo.toSorted((a, b) => a - b)[Math.floor(this.#echo.length * 0.9)] ?? 0;
 		return Math.max(room, echo + ABOVE_ECHO);
+	}
+
+	/** Whether there was one in so many of the last moments. */
+	#hasSyllable(of: number, loud: number) {
+		let voiced = 0;
+		return this.#heard.slice(-of).some(({ level, hasVoice }) => {
+			voiced = hasVoice && level >= loud ? voiced + 1 : 0;
+			return voiced >= SYLLABLE;
+		});
 	}
 
 	#says({ of, needed }: Evidence, loud: number) {

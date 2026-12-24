@@ -200,14 +200,14 @@ export async function cutLastReply(lessonId: string, heard: string) {
 	return true;
 }
 
-/** Changes a message, and forgets whatever was made of it. */
-export const replaceMessage = (lessonId: string, messageId: string, text: string) =>
+/** Changes a message, and forgets whatever was made of it. `session` is one that can go back to before it. */
+export const replaceMessage = (lessonId: string, messageId: string, text: string, session: string | null = null) =>
 	db.transaction(async (tx) => {
 		await tx.delete(mistakes).where(eq(mistakes.messageId, messageId));
 		await tx.delete(messages).where(and(eq(messages.lessonId, lessonId), gt(messages.id, messageId)));
 		await tx.update(messages).set({ text, mispronounced: [] }).where(eq(messages.id, messageId));
 		// The teacher remembers it there.
-		await tx.update(lessons).set({ claudeSession: null }).where(eq(lessons.id, lessonId));
+		await tx.update(lessons).set({ claudeSession: session }).where(eq(lessons.id, lessonId));
 	});
 
 /** Saves a reply together with the corrections of the messages it answers. Returns its id. */

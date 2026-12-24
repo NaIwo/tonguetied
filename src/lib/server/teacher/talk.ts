@@ -12,9 +12,9 @@ import { currentJob, onlyOnce } from '../jobs.ts';
 import { rememberSaid, type Learner } from '../learner.ts';
 import { Memory } from '../memory.ts';
 import { getCorrectionSettings } from '../users.ts';
-import { NotHeard, writeDown } from '../voice/hearing.ts';
+import { NotHeard, nothingHeard, writeDown } from '../voice/hearing.ts';
 import { isStill, listMessages, messageOfTake, setMispronounced } from './lessons.ts';
-import { isFinished, noInterruption } from './said.ts';
+import { isFinished, isThinking, noInterruption, soundsLike, withoutNoise } from './said.ts';
 import { letFinish, lessonJob, putRight, sendMessage, startReply, takeBack } from './teacher.ts';
 
 export const WAIT = 'Wait for the teacher first.';
@@ -69,30 +69,44 @@ export const say = (learner: Learner, lessonId: string, take: Take) =>
 			arrived.set(name, part, HOUR);
 			// Before anything is paid for.
 			if (currentJob(lessonJob(lessonId))?.kind === 'review') throw new NotHeard(WAIT);
-			const own = await writeDown(userId, { takeId, part, language: learning.code, recording }).catch((cause) => {
+			const written = await writeDown(userId, { takeId, part, language: learning.code, recording }).catch((cause) => {
 				if (before && cause instanceof NotHeard && cause.isEmpty) return '';
 				throw cause;
 			});
+			const own = withoutNoise(written, [learning.code, learner.native.code]);
 			const text = `${before} ${own}`.trim().slice(0, MESSAGE_MAX).toWellFormed();
+			if (!text) {
+				// Whoever has tapped to say something wants to know why nothing comes of it.
+				if (take.isOver !== false && typeof take.heard !== 'string') throw nothingHeard();
+				return { is: 'nothing', text };
+			}
 			return inTurn(lessonId, async () => {
 				if (part < (arrived.get(name) ?? 0)) return { is: 'open', text };
-				return decide(learner, lessonId, take, text, own);
+				return decide(learner, lessonId, take, { text, own, isLooking: isThinking(written) });
 			});
 		}
 	);
 
-async function decide(learner: Learner, lessonId: string, take: Take, text: string, own: string): Promise<Outcome> {
+type Written = {
+	text: string;
+	/** What of it is in this recording. */
+	own: string;
+	/** It ended with an "um", which is not in the text any more. */
+	isLooking: boolean;
+};
+
+async function decide(learner: Learner, lessonId: string, take: Take, { text, own, isLooking }: Written): Promise<Outcome> {
 	const { takeId, isOver = true, heard = null } = take;
 	const sent = await messageOfTake(takeId);
 	const afterwards = await judging(learner, take, text, own);
-	if (sent?.text === text) {
+	if (sent && soundsLike(sent.text, text)) {
 		// The answer may have been taken back in between.
 		if (!currentJob(lessonJob(lessonId)) && (await listMessages(lessonId)).at(-1)?.id === sent.id)
 			startReply(lessonId);
-		return { is: 'answered', text };
+		return { is: 'answered', text: sent.text };
 	}
 	const languages = [learner.learning.code, learner.native.code];
-	const isDone = isOver || isFinished(text, languages);
+	const isDone = isOver || (!isLooking && isFinished(text, languages));
 	if (sent) {
 		await takeBack(lessonId);
 		if (!isDone) return { is: 'open', text };

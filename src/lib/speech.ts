@@ -26,6 +26,8 @@ export type Spoken = {
 	tone?: string;
 	/** Where in the `speakable` text that begins, if not at once. */
 	toneAt?: number;
+	/** Said in a conversation, where the first sound has to come at once. For those who pay for it. */
+	isLive?: boolean;
 };
 
 const TONE_MAX = 30;
@@ -60,11 +62,11 @@ export function speakable(text: string) {
 
 /** Where the sound of a line is. With other voices, which have another tag, it is somewhere else. */
 export function addressOf(line: Spoken, tag = '') {
-	const { text, language, voice = 'woman', as, by, address, take, tone, toneAt } = line;
+	const { text, language, voice = 'woman', as, by, address, take, tone, toneAt, isLive } = line;
 	const known = take ?? address;
 	if (known) return known;
 	const said = tone && { tone, ...(toneAt && { at: String(toneAt) }) };
-	const query = { text, ...(as && { as }), ...(by && { by }), ...said, ...(tag && { v: tag }) };
+	const query = { text, ...(as && { as }), ...(by && { by }), ...said, ...(isLive && { live: '' }), ...(tag && { v: tag }) };
 	return `/voice/${language}/${voice}?${new URLSearchParams(query)}`;
 }
 

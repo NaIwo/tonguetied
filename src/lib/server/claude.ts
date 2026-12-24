@@ -45,6 +45,8 @@ export type ClaudeRequest = {
 	once?: boolean;
 	/** Nobody waits for it, so it lets everything else go first. */
 	isAhead?: boolean;
+	/** Something else may be asked in its place before long, so everything is made ready for that at once. */
+	mayComeAgain?: boolean;
 	/** JSON Schema of the answer, which is then in `data`. Never continued either. */
 	schema?: object;
 	/** May search the web, and nothing else: opening pages could lead into the network of the app. */
@@ -329,10 +331,14 @@ function begin(request: Unasked, isStream?: boolean) {
 type Prepared = ReturnType<typeof begin> & { request: Unasked; end: () => void; take: () => void };
 /** Processes that have started and wait for what is asked, by everything else about the request. */
 const prepared = new Map<string, Prepared>();
-/** Each takes as much memory as one that works. */
-const MAX_PREPARED = 2;
+/** Each takes as much memory as one that works, about 200 MB. Whoever talks needs up to two. */
+const MAX_PREPARED = 3;
 const PREPARED_FOR = 2 * 60_000;
-const nameOf = (request: Unasked) => JSON.stringify([request.user, request.thinks, options(request, undefined, true)]);
+function nameOf(request: Unasked) {
+	// A session keeps its instructions, and what they say about somebody may have changed since.
+	const system = request.session ? '' : request.system;
+	return JSON.stringify([request.user, request.thinks, options({ ...request, system }, undefined, true)]);
+}
 
 /**
  * Starts Claude Code before anybody knows what it will be asked, as that alone takes a second or two.
@@ -360,8 +366,10 @@ function takePrepared(request: ClaudeRequest) {
 	const ready = prepared.get(nameOf(request));
 	ready?.take();
 	// The others know the session as it was before this.
-	for (const other of prepared.values())
-		if (request.session && other.request.session === request.session) other.end();
+	const { session, belongsTo = [] } = request;
+	const isSame = (other: Unasked) =>
+		(session && other.session === session) || (belongsTo.length && String(other.belongsTo) === String(belongsTo));
+	for (const other of prepared.values()) if (isSame(other.request)) other.end();
 	return ready;
 }
 
@@ -382,6 +390,7 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 	// It may exit before reading everything; the exit itself is reported below.
 	child.stdin.on('error', () => {});
 	child.stdin.end(input(request, Boolean(ready || request.files)));
+	if (request.mayComeAgain) prepareClaude(request);
 
 	/** Of each message, as far as it has been told. All of it comes with the result, if there is one. */
 	const soFar: Usage[] = [];

@@ -306,6 +306,14 @@ export function notesFor(
 export const cutOffNote = (heard: string) =>
 	`[They have cut in while you were speaking. Of your last reply they have heard ${heard.trim() ? `only this: "${heard.trim()}…"` : 'nothing'} So the rest of it is not said: never speak of it as if they knew it, and come back to it only if it still matters after what they say now.]`;
 
+/**
+ * Goes last with whatever is read out. Claude thinks for two to five seconds otherwise, as no option of
+ * Claude Code keeps the newer models from it. Without any thought it corrects itself aloud, so it writes down
+ * where it is going first, which takes a quarter of a second. `canAct` if there may be a cue.
+ */
+export const atOnceNote = (canAct: boolean) =>
+	`[They are waiting to hear you. Write <plan>the question you will end with, in at most ten words</plan>, then ${canAct ? '<tone></tone> if there is a cue, and ' : ''}<reply>. Its first sentence has one to five words and never praises: they hear it while you write the rest. A sentence that does not come out as you wanted stays as it is. Do not think before you write, not even briefly: begin with <plan> at once.]`;
+
 /** Goes along with what is said aloud, for those whose voice can act. */
 export const toneNote = ({ level, teacherStyle }: Pick<Learner, 'level' | 'teacherStyle'>) =>
 	`[How you say it. Your voice can act. When they have told you something sad, funny, surprising or annoying, your first sentence reacts to it, and one hears that you mean it: write a cue for that sentence on a line of its own right before <reply>, <tone>amused</tone>. To everything else there is none, and that is most of the time. Never write a cue inside of <reply>.

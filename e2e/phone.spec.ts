@@ -2301,6 +2301,41 @@ test('a conversation without tapping', async ({ page }) => {
 	await expect(page).not.toHaveURL(lesson);
 });
 
+test('a word that was said wrongly in a conversation', async ({ page }) => {
+	await setUpToTalk(page);
+	await page.getByText('Have Azure listen').tap();
+	await page.getByLabel('Azure key', { exact: true }).fill('testgood'.padEnd(32, '0'));
+	await page.getByRole('region', { name: 'Pronunciation' }).getByRole('button', { name: 'Connect' }).tap();
+	await expect(page.getByRole('radio', { name: 'Azure' })).toBeChecked();
+	await hush(page);
+	await page.goto('/lessons');
+	await page.getByRole('button', { name: 'Start the lesson' }).tap();
+	const turn = page.getByText('Your turn. Just speak.');
+	await expect(turn).toBeVisible();
+	await sayAloud(page);
+	await expect(turn).toBeVisible();
+	const sayIt = page.getByRole('button', { name: 'Say it' });
+	await expect(sayIt).toBeVisible();
+	await expectComfortable(page);
+
+	// What they try out is not for the teacher.
+	let isSent = false;
+	page.on('request', (request) => (isSent ||= request.url().endsWith('/say')));
+	await sayIt.tap();
+	const sheet = page.getByRole('dialog', { name: 'Say it' });
+	await expect(sheet).toBeVisible();
+	await expectComfortable(page);
+	await unhush(page);
+	await page.waitForTimeout(1200);
+	await hush(page);
+	await page.waitForTimeout(1200);
+	expect(isSent).toBe(false);
+	await sheet.getByRole('button', { name: 'Close' }).tap();
+	await expect(sheet).toBeHidden();
+	await expect(turn).toBeVisible();
+	expect(await sayAloud(page)).toMatchObject({ job: { kind: 'reply' } });
+});
+
 /** For loud places. */
 async function tapToSpeak(page: Page) {
 	await page.getByLabel('This talk').tap();

@@ -173,6 +173,11 @@ when it starts.
   nothing else is said there until it is sent or deleted; `tape.svelte.ts` reads replies out. A line that costs
   something is bought just before it is heard, never earlier. `aloud` in `speech.ts` leaves out what is only for
   the eyes and gives each language its voice: what is bold is in the learned one.
+- What counts in a talk is the time from the end of what they say to the first sound. So `turns.ts` looks after a
+  third of a second, `atOnceNote` keeps Claude from thinking (no option does that) and asks for a short first
+  sentence, `mayComeAgain` keeps a second Claude Code ready for the same place in the session (`places`), and lines
+  that are `isLive` are read by the fast model and heard while they are made (`voice/flow.ts`); Safari gets them whole.
+  Laughs, coughs and hums are no words: `withoutNoise` in `said.ts` takes them out before anything is compared.
 - How much is corrected (`src/lib/corrections.ts`) and that somebody talks changes from message to message,
   so `notesFor` puts it with the message: a changed system prompt would lose the cache of the session.
   Mistakes held back until the end are kept with `isHeld` and shown once the lesson is over.
