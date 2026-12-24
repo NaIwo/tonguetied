@@ -79,7 +79,11 @@
 				detail={story}
 				drawing="book"
 			>
-				{@render write({ unit: topic.id })}
+				{#if topic.href}
+					<a class="button" href={topic.href} data-sveltekit-preload-data="tap">Read it</a>
+				{:else}
+					{@render write({ unit: topic.id })}
+				{/if}
 			</Paper>
 		{:else if first}
 			<Paper kicker="Begin with this one" title={first.title} lang={langOf(first)} detail={story} drawing={first.drawing}>
@@ -93,7 +97,7 @@
 					icon="path"
 					name="Your topic: {topic.title}"
 					detail="Step {topic.step} of {topic.of}: a story"
-					href="/reading/new?unit={topic.id}"
+					href={topic.href ?? `/reading/new?unit=${topic.id}`}
 				/>
 			{/if}
 			<Choice

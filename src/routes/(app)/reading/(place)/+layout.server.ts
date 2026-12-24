@@ -1,3 +1,4 @@
+import { waitingFor } from '#lib/begun.ts';
 import { SECTIONS } from '#lib/reading.ts';
 import { fewOf, listBegun } from '#lib/server/begun.ts';
 import { clockFor } from '#lib/server/day.ts';
@@ -36,7 +37,9 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 	const steps = unit && (await listSteps(courseId, [unit.id])).get(unit.id)!.steps;
 	const topic = unit && steps && {
 		...{ id: unit.id, title: unit.title, goal: unit.goal },
-		...{ step: steps.findIndex(({ way }) => way === 'reading') + 1, of: steps.length }
+		...{ step: steps.findIndex(({ way }) => way === 'reading') + 1, of: steps.length },
+		/** What there is about it already, so that nobody gets a second one. */
+		href: waitingFor(begun, unit.id, 'reading')
 	};
 	/** What is new stands above everything else already. */
 	const open = begun.find(({ state, isNew }) => state.is === 'begun' || (state.is === 'ready' && !isNew));

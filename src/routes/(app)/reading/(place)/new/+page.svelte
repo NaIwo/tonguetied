@@ -36,7 +36,7 @@
 				<input type="hidden" name="of" value="topic" />
 				<Topic
 					label="What do you want to read about?"
-					value={form?.about}
+					value={form?.about ?? data.about}
 					error={form?.aboutError}
 					max={ABOUT_MAX}
 					ideas={data.examples}

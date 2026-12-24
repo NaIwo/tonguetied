@@ -1,3 +1,4 @@
+import { waitingFor } from '#lib/begun.ts';
 import { PRACTICE_KINDS } from '#lib/exercises/types.ts';
 import { fewOf, listBegun } from '#lib/server/begun.ts';
 import { clockFor } from '#lib/server/day.ts';
@@ -32,6 +33,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 	const all = kindsFor(level, [], listens).length;
 	const kinds = kindsFor(level, settings.unwantedKinds, listens);
 	const open = begun.find((one) => one.state.is === 'begun' && one.unit === (unit?.id ?? null));
+	const waiting = unit && waitingFor(begun, unit.id, 'practice');
 	return {
 		length: settings.roundLength,
 		mode: settings.answerMode,
@@ -40,6 +42,8 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 				...{ id: unit.id, title: unit.title, goal: unit.goal },
 				step: steps.findIndex(({ way }) => way === 'practice') + 1,
 				of: steps.length,
+				/** What there is about it already, so that nobody gets a second one. */
+				href: waiting,
 				isTalkedAbout: Boolean(steps.find(({ way }) => way === 'lesson')?.isDone)
 			},
 		/** A round about it that they are in the middle of. */
@@ -48,7 +52,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		words: words.length,
 		kinds: kinds.map(({ kind }) => PRACTICE_KINDS.find((one) => one.kind === kind)!),
 		allKinds: all,
-		earlier: fewOf(begun, url),
+		earlier: fewOf(begun.filter((one) => one !== open), url),
 		/** Null when nobody listens to them anyway. */
 		isQuiet: listens ? isQuiet(cookies) : null
 	};

@@ -58,6 +58,10 @@
 		{/snippet}
 		{#if open}
 			<a class="button wide" href={open.href}>Go on: {open.done} of {open.of} done</a>
+		{:else if topic?.href}
+			<a class="button wide" href={topic.href} data-sveltekit-preload-data="tap">
+				Start {countExercises(data.length)}
+			</a>
 		{:else}
 			<Form action="/practice?/start">
 				{#snippet children(pending)}

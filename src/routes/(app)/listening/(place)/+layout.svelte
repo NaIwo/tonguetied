@@ -23,8 +23,7 @@
 <Page title="Listen" lead="Short recordings. First you listen, then come a few questions.">
 	{#snippet actions()}
 		<Menu label="Settings for Listen" title="For everything in Listen">
-			<a class="item" href="/settings/practice#length">Questions after each <small>{data.questions}</small></a>
-			<a class="item" href="/settings/practice#kinds">
+			<a class="item" href="/settings/practice#after">
 				Kinds of questions <small>{data.kinds} of {data.allKinds}</small>
 			</a>
 			<a class="item" href="/settings/listening#voices">Voices</a>
@@ -42,6 +41,8 @@
 	>
 		{#if open}
 			<a class="button wide" href={open.href}>Go on: {open.done} of {open.of} done</a>
+		{:else if topic?.href}
+			<a class="button wide" href={topic.href} data-sveltekit-preload-data="tap">Listen</a>
 		{:else}
 			<Form action="/listening?/start">
 				{#snippet children(pending)}
