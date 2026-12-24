@@ -1,5 +1,5 @@
 // The path as a road: the stops of a chapter, what they hold, what somebody has shown there and did.
-import { and, eq, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, max, ne, or, sql } from 'drizzle-orm';
 import type { IconName } from '../icons.ts';
 import { LEVELS } from '../levels.ts';
 import { toLearner, unitsOf, type Unit } from '../path.ts';
@@ -7,7 +7,7 @@ import type { StopState } from '../road.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
 import { stateOf, type Path } from './path.ts';
-import { titleOf as titleOfRound } from './practice/rounds.ts';
+import { isPractice, titleOf as titleOfRound } from './practice/rounds.ts';
 import { clips, exercises, lessons, messages, rounds, texts } from './schema.ts';
 import { titleOf as titleOfLesson } from './teacher/lessons.ts';
 
@@ -54,7 +54,7 @@ export async function listTraces(courseId: string, units: string[]) {
 			})
 			.from(rounds)
 			.innerJoin(exercises, eq(exercises.roundId, rounds.id))
-			.where(and(eq(rounds.courseId, courseId), isNull(rounds.clipId), inArray(rounds.unit, units)))
+			.where(and(eq(rounds.courseId, courseId), isPractice, inArray(rounds.unit, units)))
 			.groupBy(rounds.id)
 			.having(({ answered }) => sql`${answered} > 0`),
 		db

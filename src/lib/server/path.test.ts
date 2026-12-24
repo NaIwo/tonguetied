@@ -198,14 +198,14 @@ it('forgets what was prepared only when the unit changes', async () => {
 it('knows what has been done in a unit', async () => {
 	const { courseId } = await newLearner('path-work');
 	const unit = 'first-words';
-	const nothing = { lesson: null, practice: null, listening: null, reading: null };
+	const nothing = { learn: null, lesson: null, practice: null, listening: null, reading: null };
 	const say = (lessonId: string, createdAt = new Date()) =>
 		db.insert(messages).values({ lessonId, author: 'learner', text: 'Hola', createdAt }).returning();
-	const lessonIn = async () => (await nextIn(courseId, unit)).steps[0]?.href;
+	const lessonIn = async () => (await nextIn(courseId, unit)).steps.find(({ way }) => way === 'lesson')?.href;
 	await db.insert(lessons).values({ courseId });
 	await db.insert(texts).values([{ courseId, unit }, { courseId, title: 'Without a unit' }]);
 	await db.insert(rounds).values({ courseId, unit, mode: 'type' });
-	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'lesson', after: ['practice', 'listening'] });
+	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'learn', after: ['lesson', 'practice'] });
 	expect(await lessonIn()).toBeNull();
 
 	// Begun by the teacher and not answered: there to go on with, but nothing they have done.
@@ -233,10 +233,12 @@ it('knows what has been done in a unit', async () => {
 	expect((await getDone(courseId, 'about-me')).lesson).toEqual(expect.any(Date));
 	await db.delete(lessons).where(eq(lessons.id, talk!.id));
 	const steps = (isTalked: boolean) => [
-		{ way: 'lesson', isDone: isTalked, href: isTalked ? null : `/lessons/${lesson!.id}` },
-		{ way: 'practice', isDone: false, href: null },
-		{ way: 'listening', isDone: true, href: null },
-		{ way: 'reading', isDone: true, href: null }
+		// They have gone on without it, so it is only there for them.
+		{ way: 'learn', isDone: false, isLeftOut: true, href: null },
+		{ way: 'lesson', isDone: isTalked, isLeftOut: false, href: isTalked ? null : `/lessons/${lesson!.id}` },
+		{ way: 'practice', isDone: false, isLeftOut: false, href: null },
+		{ way: 'listening', isDone: true, isLeftOut: false, href: null },
+		{ way: 'reading', isDone: true, isLeftOut: false, href: null }
 	];
 	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'lesson', steps: steps(false) });
 
@@ -273,11 +275,12 @@ it('offers listening until somebody reads on without it', async () => {
 it('leads on from what is over', async () => {
 	const learner = await newLearner('path-leads');
 	const step = { unit: 'first-words', href: null, turn: null };
+	expect(await nextStep(learner, 'learn', 'first-words')).toMatchObject({ ...step, way: 'lesson' });
 	expect(await nextStep(learner, 'lesson', 'first-words')).toMatchObject({ ...step, way: 'practice' });
 	expect(await nextStep(learner, 'practice', 'first-words')).toMatchObject({ ...step, way: 'lesson' });
 	// After something that was for no unit, they have to be told which one this is.
 	const turn = { done: null, next: 'First words' };
-	expect(await nextStep(learner)).toMatchObject({ ...step, turn, way: 'lesson' });
+	expect(await nextStep(learner)).toMatchObject({ ...step, turn, way: 'learn' });
 	// They are still in the middle of it, but have just done something else.
 	const [lesson] = await db
 		.insert(lessons)
@@ -293,8 +296,8 @@ it('leads on from what is over', async () => {
 		unit: 'about-me',
 		turn: { done: 'First words', next: 'About me' }
 	});
-	// The next one begins with its lesson, even after a lesson.
-	expect((await nextStep(learner, 'lesson', 'first-words'))?.way).toBe('lesson');
+	// The next one begins with what there is to learn, whatever the last one ended with.
+	expect((await nextStep(learner, 'lesson', 'first-words'))?.way).toBe('learn');
 	expect((await nextStep(learner, 'lesson', 'about-me'))?.way).toBe('practice');
 	await setUnitState(learner.courseId, 'numbers', 'skipped');
 	expect((await nextStep(learner, 'practice', 'numbers'))?.turn).toEqual({ done: null, next: 'About me' });
@@ -311,12 +314,14 @@ it('tells what has gone well once from what is sure', async () => {
 
 it('leads through a unit, and then has them talk and practise in turns', () => {
 	const [first, second, third, fourth] = [1, 2, 3, 4].map((day) => new Date(day * DAY));
-	const none = { lesson: null, practice: null, listening: null, reading: null };
+	const nothing = { learn: null, lesson: null, practice: null, listening: null, reading: null };
+	expect(mainWay(nothing, true)).toBe('learn');
+	const none = { ...nothing, learn: first! };
 	expect(mainWay(none, true)).toBe('lesson');
 	expect(mainWay({ ...none, lesson: first! }, true)).toBe('practice');
 	expect(mainWay({ ...none, lesson: first!, practice: second! }, true)).toBe('listening');
 	expect(mainWay({ ...none, lesson: first!, practice: second! }, false)).toBe('reading');
-	const all = { lesson: first!, practice: second!, listening: null, reading: fourth! };
+	const all = { learn: first!, lesson: first!, practice: second!, listening: null, reading: fourth! };
 	expect(mainWay(all, false)).toBe('lesson');
 	expect(mainWay({ ...all, listening: third! }, true)).toBe('lesson');
 	expect(mainWay({ ...all, lesson: fourth! }, false)).toBe('practice');
@@ -421,9 +426,9 @@ it('starts again, and keeps what they made', async () => {
 	const path = await getPath(learner);
 	expect(path.unit?.id).toBe('first-words');
 	expect([path.states.size, path.progress.size, path.begunIn.size]).toEqual([0, 0, 0]);
-	// Nothing of it counts as done there, so a lesson comes first again.
+	// Nothing of it counts as done there, so its phrases come first again.
 	const next = await nextIn(courseId, unit);
-	expect(next.main).toBe('lesson');
+	expect(next.main).toBe('learn');
 	expect(next.steps.map(({ isDone, href }) => [isDone, href])).toEqual(next.steps.map(() => [false, null]));
 	expect(await listBelongings(learner)).toEqual({ ...before, path: [] });
 	const kept = await db.select().from(lessons).where(eq(lessons.courseId, courseId)).orderBy(lessons.id);

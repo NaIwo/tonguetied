@@ -31,6 +31,9 @@ export type Round = typeof rounds.$inferSelect;
 type Row = typeof exercises.$inferSelect;
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+/** On its own, and not about something to listen to or in a guided lesson. */
+export const isPractice = and(isNull(rounds.clipId), isNull(rounds.guideId));
+
 /** Whatever writes the exercises of a round runs under this name. The round goes on until it is over. */
 export const roundJob = (roundId: string) => `round:${roundId}`;
 
@@ -42,6 +45,7 @@ export type NewRound = {
 	/** How many exercises it will have. */
 	length?: number;
 	clipId?: string;
+	guideId?: string;
 };
 
 export async function createRound(courseId: string, round: NewRound) {
@@ -117,6 +121,8 @@ async function rulesFor(courseId: string): Promise<Rules> {
 export type Shown = {
 	number: number;
 	helped: boolean;
+	/** Which part of a guided lesson it asks about. */
+	stage?: number | undefined;
 	/** It went wrong a moment ago and comes back. */
 	isAgain: boolean;
 } & (
@@ -139,7 +145,7 @@ export type Shown = {
 
 function show(row: Row, mode: AnswerMode, rules: Rules): Shown {
 	const { number, content, answer, result, helped } = row;
-	const about = { number, helped, isAgain: Boolean(content.again) };
+	const about = { number, helped, isAgain: Boolean(content.again), stage: content.stage };
 	if (!result || answer === null) {
 		const hint = hintFor(content, mode);
 		const asked = hideAnswer(content, mode);
@@ -181,8 +187,8 @@ function evidenceOf(round: Round, { content, helped }: Pick<Row, 'content' | 'he
 			: isSaid || isTyped(content, round.mode)
 				? 'produced'
 				: 'picked';
-	// They have seen the answer to one that comes back.
-	return [{ unit, can, how, right, helped: helped || Boolean(again || seen) }];
+	// They have seen the answer to one that comes back, and in a guided lesson only a moment ago.
+	return [{ unit, can, how, right, helped: helped || Boolean(again || seen || round.guideId) }];
 }
 
 /** Right on two days when they wrote it themselves, or on four when they picked it. */
@@ -257,7 +263,9 @@ export async function answerExercise(round: Round, number: number, answer: strin
 		await tx.update(exercises).set(change).where(eq(exercises.id, row.id));
 		if (checked.result === 'wrong' && !content.again) {
 			if (!round.clipId) await append(tx, id, [{ ...content, again: true }]);
-			const mistake = content.fromCard ? null : mistakeIn(content, answer, checked);
+			// Nobody has to come back to what they have met a minute ago.
+			const isNew = content.fromCard || round.guideId;
+			const mistake = isNew ? null : mistakeIn(content, answer, checked);
 			if (mistake) await tx.insert(mistakes).values({ courseId, ...mistake, why: content.why });
 		}
 		return { ...row, ...change, checked };
@@ -377,7 +385,7 @@ async function latestRound(courseId: string) {
 	const [round] = await db
 		.select()
 		.from(rounds)
-		.where(and(eq(rounds.courseId, courseId), isNull(rounds.clipId)))
+		.where(and(eq(rounds.courseId, courseId), isPractice))
 		.orderBy(desc(rounds.id))
 		.limit(1);
 	return round;
@@ -385,13 +393,13 @@ async function latestRound(courseId: string) {
 
 export const deleteRound = ({ id }: Round) => db.delete(rounds).where(eq(rounds.id, id));
 
-/** The latest exercises of a course that were not about a clip, newest first. */
+/** The latest exercises of a course that were practice, newest first. */
 export async function recentExercises(courseId: string, limit: number) {
 	const rows = await db
 		.select({ content: exercises.content })
 		.from(exercises)
 		.innerJoin(rounds, eq(rounds.id, exercises.roundId))
-		.where(and(eq(rounds.courseId, courseId), isNull(rounds.clipId)))
+		.where(and(eq(rounds.courseId, courseId), isPractice))
 		.orderBy(desc(exercises.id))
 		.limit(limit);
 	return rows.map(({ content }) => content).filter(({ again }) => !again);

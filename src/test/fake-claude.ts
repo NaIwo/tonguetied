@@ -265,6 +265,39 @@ function writeClip() {
 	];
 	write(parts, about === 'slowly' ? 4 : undefined);
 }
+/** A guided lesson: two groups of phrases, a rule and a talk. */
+function writeGuide() {
+	const phrase = (text: string, means: string, when: string, can = 1) => ({ is: 'phrase', text, means, when, can });
+	const lines = [
+		{ is: 'plan', talk: ['¡Hola!', 'Me llamo Ana.'], phrases: ['¡Hola!'] },
+		phrase('¡Hola!', 'Hello!', 'To anybody, at any time.'),
+		phrase('¡Adiós!', 'Goodbye!', 'When you leave for longer.'),
+		{ is: 'ask', ask: 'You run into a friend.', right: '¡Hola!', wrong: ['¡Adiós!'] },
+		phrase('Me llamo Ana.', 'My name is Ana.', 'Put your own name at the end.', 2),
+		phrase('¿Cómo te llamas?', 'What is your name?', 'To a friend.', 2),
+		{ is: 'ask', ask: 'You tell somebody who you are.', right: 'Me llamo Ana.', wrong: ['¿Cómo te llamas?', '¡Adiós!'] },
+		// Nobody has seen this word.
+		{ is: 'ask', ask: 'You are thirsty.', right: 'Quiero agua.', wrong: ['¡Adiós!'] },
+		{
+			...{ is: 'rule', title: 'I or you', text: 'The ending says who: **me llamo** is about you, **te llamas** about the other one.' },
+			table: [['Who', 'Form'], ['I', '**me llamo**'], ['you', '**te llamas**']],
+			...{ examples: [['Me llamo Ana.', 'My name is Ana.']], trap: 'Leave out the word for "I".' }
+		},
+		{ is: 'gap', sentence: '¿Cómo te ___?', means: 'What is your name?', right: 'llamas', wrong: ['llamo'], why: '**llamas** is for you.' },
+		{ is: 'build', means: 'My name is Ana.', right: 'Me llamo Ana.', why: '**me** comes first.' },
+		{ is: 'talk', where: 'You meet Luis at a party.', you: 'Marek', with: 'Luis', voice: 'man' },
+		{ is: 'line', who: 'Luis', text: '¡Hola! ¿Cómo te llamas?', means: 'Hello! What is your name?' },
+		{ is: 'line', who: 'Marek', text: 'Me llamo Marek.', means: 'My name is Marek.' },
+		{ is: 'line', who: 'Luis', text: 'Me llamo Luis. ¡Adiós!', means: 'My name is Luis. Goodbye!' },
+		{ is: 'line', who: 'Marek', text: '¡Adiós!', means: 'Goodbye!' },
+		{ is: 'next', line: 2, wrong: ['¿Cómo te llamas?', '¡Adiós!'] },
+		{ is: 'build', means: 'What is your name?', right: '¿Cómo te llamas?', why: '**te** comes before the verb.' }
+	].map((line) => `${JSON.stringify(line)}\n`);
+	if (options.model === 'no-guide') write(['I would rather not.']);
+	// The first two groups are there, and then it takes a while.
+	else write(lines, options.model === 'slow-guide' ? 6 : Infinity);
+}
+
 
 /** One of each kind that is asked for, and one in between that cannot be used. */
 function writeExercises() {
@@ -335,8 +368,10 @@ if (schema.includes('"doubt"')) {
 	const notes = Array.from({ length: 8 }, (_, index) => `**palabra${before + index + 1}** is a word.`);
 	write(['Here they are:\n', '**Olé** is from a legend.\n', ...notes.map((note, index) => `${index + 1}. ${note}\n`)]);
 } else if (schema.includes('"greeting"')) {
-	const opening = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };
-	print({ type: 'result', is_error: false, result: '', structured_output: opening });
+	const guided = { greeting: 'You meet a friend. Say hello: **Ho…**' };
+	const free = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };
+	const structured_output = schema.includes('"ideas"') ? free : guided;
+	print({ type: 'result', is_error: false, result: '', structured_output });
 } else if (schema.includes('"summary"')) {
 	const review = {
 		skills: [{ name: 'Telling the time', mastery: 'weak', note: 'Says "son la una"' }],
@@ -366,6 +401,8 @@ if (schema.includes('"doubt"')) {
 	const isRight = prompt.includes('vale');
 	const structured_output = { why: isRight ? 'People say both.' : 'That is another person.', isRight };
 	print({ type: 'result', is_error: false, result: '', structured_output });
+} else if (system.includes('You write a guided lesson')) {
+	writeGuide();
 } else if (system.includes('You write exercises for')) {
 	if (options.model === 'no-exercises') write(['I would rather not.']);
 	else writeExercises();

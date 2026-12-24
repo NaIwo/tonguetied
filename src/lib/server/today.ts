@@ -4,12 +4,13 @@ import type { Cookies } from '@sveltejs/kit';
 import { describeState, onDay, type Begun } from '../begun.ts';
 import { minutesFor } from '../exercises/types.ts';
 import type { IconName } from '../icons.ts';
+import { minutesToLearn } from '../learn.ts';
 import { CHECKPOINTS, nextLevel } from '../levels.ts';
 import { describeTime } from '../making.ts';
 import { minutesToListen } from '../minutes.ts';
 import { chapterOf, findUnit, toLearner, type Unit } from '../path.ts';
 import { endingOf, plain } from '../phrases.ts';
-import { STEPS } from '../steps.ts';
+import { areBehind, STEPS } from '../steps.ts';
 import { listBegun } from './begun.ts';
 import { getConnection } from './claude-login.ts';
 import { clockFor, type Clock } from './day.ts';
@@ -59,6 +60,7 @@ const EACH_ALOUD = 20;
 
 const count = (words: number) => (words === 1 ? '1 word' : `${words} words`);
 const NOUNS: Record<Way, string> = {
+	learn: 'Guided lesson',
 	lesson: 'Talk',
 	practice: 'Practice',
 	listening: 'Recording',
@@ -94,7 +96,7 @@ async function offerBegun(one: Begun, learner: Learner): Promise<Offer> {
 	const { way, id, href, title, what, lang, state, when } = one;
 	const { done = 0, of = 0, left = 0 } = state.is === 'begun' ? state : {};
 	const open = of - done || left;
-	const minutes = { practice: minutesFor(open), listening: minutesToListen(0, open), lesson: 0, reading: 0 }[way];
+	const minutes = { learn: minutesToLearn(0, open), practice: minutesFor(open), listening: minutesToListen(0, open), lesson: 0, reading: 0 }[way];
 	const isTalk = way === 'lesson';
 	return {
 		...{ icon: STEPS[way].icon, href, title: title || what, lang, button: STEPS[way].goOn },
@@ -119,11 +121,11 @@ type Where = {
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
-/** What people do in their first lesson. They have never seen one. */
-const asFirst = (unit: Unit, learner: Learner): Partial<Offer> => ({
+/** What people do at the very beginning. They know nothing yet, and nobody asks them for it. */
+const asFirst = (unit: Unit): Partial<Offer> => ({
 	kicker: 'Your first lesson',
 	title: toLearner(unit.can[0] ?? unit.title),
-	text: `Your teacher begins, you answer. If you are stuck, answer in ${learner.native.name}.`
+	text: 'First you see a few phrases and one rule. Then you try them.'
 });
 const asNextTopic = (unit: Unit, finished: Unit): Partial<Offer> => ({
 	kicker: `${finished.title}: you can do it all.`,
@@ -132,6 +134,8 @@ const asNextTopic = (unit: Unit, finished: Unit): Partial<Offer> => ({
 });
 /** Without a topic, there has to be something else to talk and read about. */
 const FREE: Record<Way, Partial<Offer>> = {
+	/** There is none without a topic. */
+	learn: {},
 	lesson: { title: 'Talk about your day', form: { action: STEPS.lesson.action, fields: { about: 'My day' } } },
 	practice: { title: 'Practise a bit of everything', text: 'Your words, your mistakes and something new.' },
 	listening: { text: 'Written for you, with a few questions.' },
@@ -145,7 +149,7 @@ async function offerStep(way: Way, where: Where, learner: Learner): Promise<Offe
 	const at = steps.findIndex((step) => step.way === way);
 	const href = steps[at]?.href ?? null;
 	const isMade = way === 'listening' ? 'clip' : way === 'reading' ? 'text' : null;
-	const isOver = steps.every(({ isDone }) => isDone);
+	const isOver = areBehind(steps);
 	return {
 		...{ icon, title, minutes, href, isTalk: way === 'lesson' },
 		button: href ? goOn : what ? `Start ${what}` : start,
@@ -157,8 +161,8 @@ async function offerStep(way: Way, where: Where, learner: Learner): Promise<Offe
 		}),
 		...(isMade && !href && { note: `It is written for you first. That takes ${describeTime(await timeFor(isMade))}.` }),
 		...(!unit && { form: { action, fields: {} }, ...FREE[way] }),
-		...(unit && way === 'lesson' && !at && finished && asNextTopic(unit, finished)),
-		...(unit && way === 'lesson' && isFirst && asFirst(unit, learner))
+		...(unit && way === 'learn' && finished && asNextTopic(unit, finished)),
+		...(unit && way === 'learn' && isFirst && asFirst(unit))
 	};
 }
 
@@ -213,7 +217,8 @@ export async function getToday(learner: Learner, cookies: Cookies, clock: Clock 
 	const next = unit && (await nextIn(courseId, unit.id, { last, begun: all }));
 	const isLevelOver = Boolean(path && !unit && nextLevel(level));
 	const free = () => {
-		const done = doneIn(all);
+		// Without a topic, nothing is taught first.
+		const done = { ...doneIn(all), learn: new Date(0) };
 		for (const way of last) done[way] = clock.now;
 		return nextWays(done, true, 3, +clock.now + 1);
 	};

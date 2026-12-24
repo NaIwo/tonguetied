@@ -40,7 +40,7 @@ async function requireRound(locals: App.Locals, id: string) {
 	const learner = await requireLearner(locals);
 	const round = await findRound(learner.courseId, id);
 	// Rounds about a clip are on the page of the clip.
-	if (!round || round.clipId) error(404, 'Not Found');
+	if (!round || round.clipId || round.guideId) error(404, 'Not Found');
 	return { learner, round };
 }
 
@@ -176,7 +176,7 @@ export const actions: Actions = {
 			return fail(429, { roundError: TOO_MANY_REQUESTS });
 		const { about, kind, mode, unit } = round;
 		const id = await onlyOnce(`round after ${round.id}`, () =>
-			beginRound(learner, { about, kind, mode, unit, isQuiet: isQuiet(cookies) })
+			beginRound(learner, { about, kind, mode, unit: unit ?? undefined, isQuiet: isQuiet(cookies) })
 		);
 		if (!id) return fail(400, { roundError: 'There is nothing to say.' });
 		redirect(303, `/practice/${id}`);

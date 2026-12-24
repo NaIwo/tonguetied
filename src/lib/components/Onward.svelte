@@ -3,14 +3,14 @@
 	// there is to do here. Today for those who are on no unit.
 	import type { Snippet } from 'svelte';
 	import type { Step } from '#lib/server/ways.ts';
-	import { STEPS } from '#lib/steps.ts';
+	import { areBehind, STEPS } from '#lib/steps.ts';
 	import Icon from './Icon.svelte';
 	import UnitWay from './UnitWay.svelte';
 
 	let { next, children }: { next: Step | null; children?: Snippet } = $props();
 	const step = $derived((next?.steps.findIndex(({ way }) => way === next.way) ?? -1) + 1);
 	/** Once all of them are behind them, they take them in turns. */
-	const isNew = $derived(next?.steps.some(({ isDone }) => !isDone));
+	const isNew = $derived(next && !areBehind(next.steps));
 </script>
 
 {#if next}

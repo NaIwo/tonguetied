@@ -13,6 +13,7 @@
 	const state = $derived(one.state);
 
 	const NAMES = {
+		learn: 'The lesson',
 		lesson: 'The talk',
 		practice: 'The exercises',
 		listening: 'The recording',

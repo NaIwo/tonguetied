@@ -49,6 +49,8 @@ type Base = {
 	again?: true;
 	/** What Claude said about an answer the learner thought was right too. */
 	verdict?: string;
+	/** Which part of a guided lesson it asks about, see learn.ts. */
+	stage?: number;
 };
 
 /** An option to pick, and why it is wrong. Empty for the right one. */
@@ -156,6 +158,8 @@ export type Question = Base & {
 	line: number;
 	/** What to hear again for it. Not known of old ones, or when Claude has not said. */
 	part?: Part;
+	/** The question is a phrase, and the options say what it could mean, in the native language. */
+	isPhrase?: true;
 };
 
 /** A line to write down as it is heard. */

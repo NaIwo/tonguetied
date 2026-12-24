@@ -11,7 +11,8 @@ import type { Clock } from './day.ts';
 import { db } from './db.ts';
 import { currentJob } from './jobs.ts';
 import { explainedIn, type Learner } from './learner.ts';
-import { titleOf as titleOfRound } from './practice/rounds.ts';
+import { listSeenGuides } from './learn/store.ts';
+import { isPractice, titleOf as titleOfRound } from './practice/rounds.ts';
 import {
 	clips,
 	exercises,
@@ -58,7 +59,7 @@ async function findRounds({ courseId, ids }: Which): Promise<Found[]> {
 		.from(rounds)
 		.leftJoin(exercises, eq(exercises.roundId, rounds.id))
 		.leftJoin(works, eq(works.roundId, rounds.id))
-		.where(and(eq(rounds.courseId, courseId), isNull(rounds.clipId), ids && inArray(rounds.id, ids)))
+		.where(and(eq(rounds.courseId, courseId), isPractice, ids && inArray(rounds.id, ids)))
 		.groupBy(rounds.id, works.id);
 	return Promise.all(
 		rows.map(async ({ round, work, total, done, right, left, answeredAt }) => {
@@ -108,6 +109,27 @@ async function findClips({ courseId, ids }: Which, lang: string): Promise<Found[
 			};
 		})
 	);
+}
+
+/** Only what they have begun: what is written ahead is no news to anybody. */
+async function findGuides({ courseId }: Which): Promise<Found[]> {
+	const guides = await listSeenGuides(courseId);
+	if (!guides.length) return [];
+	const rows = await db
+		.select({ guide: rounds.guideId, ...counts })
+		.from(rounds)
+		.innerJoin(exercises, eq(exercises.roundId, rounds.id))
+		.where(inArray(rounds.guideId, guides.map(({ id }) => id)))
+		.groupBy(rounds.guideId);
+	return guides.map(({ id, unit, createdAt, finishedAt }) => {
+		const { total: of = 0, done = 0, right = 0, left = 0, answeredAt } = rows.find(({ guide }) => guide === id) ?? {};
+		return {
+			...{ way: 'learn' as const, id, href: `/learn/${unit}`, unit, work: null },
+			...{ what: 'A guided lesson', title: findUnit(unit)?.title ?? '' },
+			state: finishedAt ? { is: 'done', right, of } : { is: 'begun', done, of, left },
+			at: +latest(answeredAt, finishedAt, createdAt)
+		} satisfies Found;
+	});
 }
 
 /** Words from where they are to the end. Counting what is between them is quick, also in a novel. */
@@ -209,6 +231,8 @@ const find = (learner: Learner, way: Way, ids?: string[]) => {
 	const { courseId, learning, level } = learner;
 	const which = { courseId, ids };
 	switch (way) {
+		case 'learn':
+			return findGuides(which);
 		case 'lesson':
 			return findTalks(which, explainedIn(learner).code);
 		case 'practice':
@@ -233,7 +257,7 @@ function inOrder(found: Found[], clock: Clock): Begun[] {
 		});
 }
 
-const EVERYWHERE: Way[] = ['lesson', 'practice', 'listening', 'reading'];
+const EVERYWHERE: Way[] = ['learn', 'lesson', 'practice', 'listening', 'reading'];
 
 /** Everything of a place, or of all of them, the latest first. */
 export const listBegun = async (learner: Learner, clock: Clock, way?: Way) =>

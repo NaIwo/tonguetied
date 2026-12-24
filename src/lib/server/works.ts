@@ -10,10 +10,14 @@ import { works } from './schema.ts';
 export type Work = typeof works.$inferSelect;
 
 /** Which column says what a work is about. */
-const ITEMS = { round: works.roundId, clip: works.clipId, text: works.textId, copy: works.textId };
+const ITEMS = {
+	...{ round: works.roundId, clip: works.clipId, guide: works.guideId },
+	...{ text: works.textId, copy: works.textId }
+};
 const itemOf = (kind: WorkKind, id: string) => ({
 	roundId: kind === 'round' ? id : null,
 	clipId: kind === 'clip' ? id : null,
+	guideId: kind === 'guide' ? id : null,
 	textId: kind === 'text' || kind === 'copy' ? id : null
 });
 
@@ -77,7 +81,7 @@ export const CUT_OFF = 'The app was restarted in the middle of it.';
 
 /** Until this computer has made so many of a kind, nobody knows better. In seconds. */
 const ENOUGH = 5;
-const GUESSES: Record<WorkKind, number> = { round: 60, clip: 75, text: 35, copy: 60 };
+const GUESSES: Record<WorkKind, number> = { round: 60, clip: 75, text: 35, copy: 60, guide: 60 };
 const LATEST = 20;
 const SHARE = 0.8;
 

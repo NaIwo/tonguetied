@@ -11,16 +11,18 @@
 		what: string;
 		making: Making;
 		live?: ComponentProps<typeof Progress>['live'];
+		/** What they can do meanwhile. */
+		then?: string;
 		/** The place it belongs to. */
 		back: { href: string; name: string };
 	};
-	let { what, making, live, back }: Props = $props();
+	let { what, making, live, then = 'You can leave this page, I will tell you.', back }: Props = $props();
 </script>
 
 <section aria-labelledby="wait-title">
 	<div class="face"><Face character={page.data.character} thinking /></div>
 	<h2 id="wait-title">On it: {what}</h2>
-	<div class="when" role="status"><Progress {making} {live} then="You can leave this page, I will tell you." /></div>
+	<div class="when" role="status"><Progress {making} {live} {then} /></div>
 	<a class="button quiet wide" href={back.href}>Back to {back.name}</a>
 </section>
 

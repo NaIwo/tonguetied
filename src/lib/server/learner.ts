@@ -8,6 +8,7 @@ import type { HeardWord, Judgement } from '../pronunciation.ts';
 import { db } from './db.ts';
 import type { TeacherStyle } from '../teacher-styles.ts';
 import { courses, hardWords, languages, lessons, messages, mistakes, skills, texts, users } from './schema.ts';
+import { dropUnseenGuides } from './learn/store.ts';
 import { wordsInProgress } from './words/reviews.ts';
 
 export type Skill = Pick<typeof skills.$inferSelect, 'name' | 'mastery' | 'note'>;
@@ -147,6 +148,7 @@ const settingsOf = (userId: string) =>
 			id: courses.id,
 			about: sql<string>`jsonb_build_array(${courses.level}, ${users.name}, ${users.nativeLanguage}, ${users.interests})::text`,
 			native: users.nativeLanguage,
+			guide: sql<string>`jsonb_build_array(${courses.level}, ${users.name}, ${users.nativeLanguage})::text`,
 			teacher: users.teacherStyle
 		})
 		.from(courses)
@@ -161,7 +163,7 @@ const settingsOf = (userId: string) =>
 export async function changeSettings<Result>(userId: string, change: () => Promise<Result>) {
 	const before = new Map((await settingsOf(userId)).map((course) => [course.id, course]));
 	const result = await change();
-	for (const { id, about, native, teacher } of await settingsOf(userId)) {
+	for (const { id, about, native, teacher, guide } of await settingsOf(userId)) {
 		const old = before.get(id);
 		const isAboutThem = old?.about !== about;
 		if (!old || (!isAboutThem && old.teacher === teacher)) continue;
@@ -175,6 +177,7 @@ export async function changeSettings<Result>(userId: string, change: () => Promi
 				...(old.native !== native && { proposal: null })
 			})
 			.where(eq(courses.id, id));
+		if (old.guide !== guide) await dropUnseenGuides(id);
 	}
 	return result;
 }

@@ -14,6 +14,10 @@ type Step = {
 };
 
 export const STEPS = {
+	learn: {
+		...{ name: 'Learn', title: 'Learn the first phrases', icon: 'learn' },
+		...{ start: 'Start learning', goOn: 'Go on learning', action: '/learn?/start' }
+	},
 	lesson: {
 		...{ name: 'Talk', title: 'Talk with your teacher', icon: 'lessons' },
 		...{ start: 'Start the lesson', goOn: 'Go on talking', action: '/lessons?/start' }
@@ -31,3 +35,7 @@ export const STEPS = {
 		...{ start: 'Start reading', goOn: 'Go on reading', action: '/reading?/start' }
 	}
 } satisfies Record<string, Step>;
+
+type Done = { isDone: boolean; isLeftOut: boolean };
+/** Nothing waits for them any more. */
+export const areBehind = (steps: Done[]) => steps.every(({ isDone, isLeftOut }) => isDone || isLeftOut);

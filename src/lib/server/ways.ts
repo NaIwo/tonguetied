@@ -1,26 +1,36 @@
 // The ways into a unit of the path: what somebody has done in it, and what to do next, there and on a day.
-import { and, eq, exists, gt, inArray, isNotNull, isNull, max, notExists, or, sql } from 'drizzle-orm';
+import { and, eq, exists, gt, inArray, isNotNull, max, notExists, or, sql } from 'drizzle-orm';
 import { waitingFor, type Begun } from '../begun.ts';
 import { findUnit, toLearner } from '../path.ts';
 import { listBegun } from './begun.ts';
 import { clockIn } from './day.ts';
+import { areBehind } from '../steps.ts';
 import { db } from './db.ts';
+import { hasJustFailed } from './jobs.ts';
 import type { Learner } from './learner.ts';
 import { getPath } from './path.ts';
-import { clips, lessons, messages, rounds, texts } from './schema.ts';
+import { findGuide, guideJob } from './learn/store.ts';
+import { askForGuide, stateOfGuide } from './learn/writer.ts';
+import { claudeLimit } from './limits.ts';
+import { isPractice } from './practice/rounds.ts';
+import { clips, guides, lessons, messages, rounds, texts } from './schema.ts';
 import { sizeOf } from './sizes.ts';
 import { LONG_TALK } from './teacher/lessons.ts';
 import { listOpenLessons } from './teacher/teacher.ts';
 
 /** In the order in which they build on each other. */
-const WAYS = ['lesson', 'practice', 'listening', 'reading'] as const;
+const WAYS = ['learn', 'lesson', 'practice', 'listening', 'reading'] as const;
 export type Way = (typeof WAYS)[number];
 export type Done = Record<Way, Date | null>;
-export const NOTHING: Done = { lesson: null, practice: null, listening: null, reading: null };
+export const NOTHING: Done = { learn: null, lesson: null, practice: null, listening: null, reading: null };
+
+/** They have done something else in it already, so nobody is sent back to where it begins. */
+const hasGoneOn = ({ learn: _, ...others }: Done) => Object.values(others).some(Boolean);
 
 /** What to do next: first what is new, then talking and practising in turns. */
 export function mainWay(done: Done, listens: boolean): Way {
-	const isNew = (way: Way) => !done[way] && (way !== 'listening' || listens);
+	const isNew = (way: Way) =>
+		!done[way] && (way !== 'listening' || listens) && (way !== 'learn' || !hasGoneOn(done));
 	const age = (way: Way) => done[way]?.getTime() ?? 0;
 	// Only what they say and write themselves shows that they can.
 	return WAYS.find(isNew) ?? (age('lesson') <= age('practice') ? 'lesson' : 'practice');
@@ -51,7 +61,11 @@ async function listDone(courseId: string, units: string[]): Promise<Map<string, 
 		and(isNotNull(lessons.reviewedUpTo), notExists(unread), exists(answers)),
 		sql`(select count(*) from (${answers}) as said) >= ${LONG_TALK}`
 	);
-	const [lesson, practice, listening, reading] = await Promise.all([
+	const [learn, lesson, practice, listening, reading] = await Promise.all([
+		db
+			.select({ unit: guides.unit, at: guides.finishedAt })
+			.from(guides)
+			.where(and(eq(guides.courseId, courseId), inArray(guides.unit, units))),
 		db
 			.select({ unit: lessons.unit, at: max(lessons.createdAt) })
 			.from(lessons)
@@ -60,7 +74,7 @@ async function listDone(courseId: string, units: string[]): Promise<Map<string, 
 		db
 			.select({ unit: rounds.unit, at: max(rounds.finishedAt) })
 			.from(rounds)
-			.where(and(eq(rounds.courseId, courseId), inArray(rounds.unit, units), isNull(rounds.clipId)))
+			.where(and(eq(rounds.courseId, courseId), inArray(rounds.unit, units), isPractice))
 			.groupBy(rounds.unit),
 		db
 			.select({ unit: clips.unit, at: max(rounds.finishedAt) })
@@ -75,7 +89,7 @@ async function listDone(courseId: string, units: string[]): Promise<Map<string, 
 			.groupBy(texts.unit)
 	]);
 	const done = new Map(units.map((unit): [string, Done] => [unit, { ...NOTHING }]));
-	for (const [way, taken] of Object.entries({ lesson, practice, listening, reading }) as [Way, typeof lesson][])
+	for (const [way, taken] of Object.entries({ learn, lesson, practice, listening, reading }) as [Way, typeof lesson][])
 		for (const { unit, at } of taken) done.get(unit ?? '')![way] = at;
 	return done;
 }
@@ -87,12 +101,21 @@ export const getDone = async (courseId: string, unit: string): Promise<Done> =>
  * The steps of a topic, in their order. A lesson they are in the middle of is not behind them. `href`
  * leads to what there is of it already, so that nobody gets a second one before the first is over.
  */
-const stepsOf = (unit: string, done: Done, openLesson: string | null, begun: Begun[]) =>
-	WAYS.map((way) => ({
+function stepsOf(unit: string, done: Done, openLesson: string | null, begun: Begun[]) {
+	const hrefOf = (way: Way) => {
+		if (way === 'lesson' && openLesson) return `/lessons/${openLesson}`;
+		// There is only one, and what was shown in it is worth another look.
+		if (way === 'learn' && done.learn) return `/learn/${unit}`;
+		return waitingFor(begun, unit, way);
+	};
+	return WAYS.map((way) => ({
 		way,
 		isDone: done[way] !== null && !(way === 'lesson' && openLesson),
-		href: way === 'lesson' && openLesson ? `/lessons/${openLesson}` : waitingFor(begun, unit, way)
+		/** They have gone on without it. It is there for them, and nothing waits for it. */
+		isLeftOut: way === 'learn' && !done.learn && hasGoneOn(done),
+		href: hrefOf(way)
 	}));
+}
 export type Steps = ReturnType<typeof stepsOf>;
 
 /** The steps of each of these units. `begun` is what they have begun, for what there is already. */
@@ -190,11 +213,28 @@ export async function nextStep(
 	const last = just && !before ? [just] : [];
 	const begun = await listBegun(learner, clockIn('UTC'));
 	const { main, steps } = await nextIn(learner.courseId, unit.id, { last, begun });
+	// So that it is there when they press the button.
+	if (main === 'learn') await ensureGuide(learner);
 	const turn = of === unit.id ? null : { done, next: unit.title };
 	const href = steps.find(({ way }) => way === main)?.href ?? null;
-	const isOver = steps.every(({ isDone }) => isDone);
+	const isOver = areBehind(steps);
 	const open = (isOver && unit.can.map(toLearner).find((_, index) => !shown.includes(index))) || null;
 	return { unit: unit.id, way: main, href, ...(await sizeOf(learner, main)), steps, open, turn };
+}
+
+/**
+ * Has the guided lesson of the unit they are on written ahead, as it is the first thing there. Not for
+ * those who have gone past it: they can still ask for it.
+ */
+export async function ensureGuide(learner: Learner) {
+	if (!learner.followPath) return;
+	const { unit } = await getPath(learner);
+	if (!unit) return;
+	const guide = await findGuide(learner.courseId, unit.id);
+	if (guide && (guide.seen || hasJustFailed(guideJob(guide.id)) || (await stateOfGuide(guide)) !== 'missing')) return;
+	const done = await getDone(learner.courseId, unit.id);
+	if (done.learn || hasGoneOn(done)) return;
+	if (claudeLimit.hit(learner.userId)) await askForGuide(learner, unit, true);
 }
 
 /** Fewer words than this are no reason to begin with them. */

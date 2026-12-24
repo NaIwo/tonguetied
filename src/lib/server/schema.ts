@@ -22,6 +22,7 @@ import { IN_WRITING } from '../corrections.ts';
 import type { Checked } from '../exercises/check.ts';
 import { ANSWER_MODES, RESULTS, type Exercise, type ExerciseKind } from '../exercises/types.ts';
 import { CLIP_FORMS, type Line } from '../listening.ts';
+import type { GuidePart } from '../learn.ts';
 import { LEVELS } from '../levels.ts';
 import { PURPOSES, QUALITIES, type Cast, type Problem } from '../natural.ts';
 import {
@@ -155,7 +156,12 @@ export const sessions = pgTable(
 );
 
 /** How the teacher starts the next lesson, and answers the learner can pick with one tap. */
-export type Opening = { greeting: string; ideas: string[] };
+export type Opening = {
+	greeting: string;
+	ideas: string[];
+	/** The unit whose guided lesson they must have seen to answer it. */
+	after?: string | undefined;
+};
 
 /** A word as Claude writes it, before it is saved. */
 export type WordDraft = {
@@ -471,7 +477,30 @@ export const clips = pgTable(
 	(table) => [index().on(table.courseId)]
 );
 
-/** A few exercises in a row: on their own, or about something to listen to. */
+/**
+ * Guided lessons, see learn/: one for each unit of the path somebody has come to, written ahead. What is in
+ * it is also what other ways of learning may take as known, see learn/taught.ts.
+ */
+export const guides = pgTable(
+	'guides',
+	{
+		id: id(),
+		courseId: uuid()
+			.notNull()
+			.references(() => courses.id, { onDelete: 'cascade' }),
+		unit: text().notNull(),
+		/** In the order in which they are shown. More may come while it is being written. */
+		parts: jsonb().$type<GuidePart[]>().notNull().default([]),
+		/** How many of them they have gone on from. */
+		seen: smallint().notNull().default(0),
+		createdAt: createdAt(),
+		/** When they came to its end for the first time. It stays when they do it again. */
+		finishedAt: timestamp({ withTimezone: true })
+	},
+	(table) => [unique().on(table.courseId, table.unit)]
+);
+
+/** A few exercises in a row: on their own, about something to listen to, or in a guided lesson. */
 export const rounds = pgTable(
 	'rounds',
 	{
@@ -480,6 +509,7 @@ export const rounds = pgTable(
 			.notNull()
 			.references(() => courses.id, { onDelete: 'cascade' }),
 		clipId: uuid().references(() => clips.id, { onDelete: 'cascade' }),
+		guideId: uuid().references(() => guides.id, { onDelete: 'cascade' }),
 		unit: text(),
 		/** What the learner asked for. Empty when they left it open. */
 		about: text().notNull().default(''),
@@ -491,7 +521,7 @@ export const rounds = pgTable(
 		createdAt: createdAt(),
 		finishedAt: timestamp({ withTimezone: true })
 	},
-	(table) => [index().on(table.courseId), index().on(table.clipId)]
+	(table) => [index().on(table.courseId), index().on(table.clipId), index().on(table.guideId)]
 );
 
 export const exercises = pgTable(
@@ -538,6 +568,9 @@ export const works = pgTable(
 		textId: uuid()
 			.unique()
 			.references(() => texts.id, { onDelete: 'cascade' }),
+		guideId: uuid()
+			.unique()
+			.references(() => guides.id, { onDelete: 'cascade' }),
 		/** What makes one take longer than another of its kind, such as the number of exercises. */
 		size: smallint().notNull().default(0),
 		startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

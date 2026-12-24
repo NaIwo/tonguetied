@@ -1,10 +1,11 @@
 // Where a learner is on the path in path.ts. Every way of learning reports here what they have
 // shown they can do, and asks here what comes next.
-import { and, desc, eq, isNotNull, ne, notExists, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, ne, notExists, sql } from 'drizzle-orm';
 import type { Level } from '../levels.ts';
 import { findUnit, unitsOf, type Unit } from '../path.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
+import { forgetGuides } from './learn/store.ts';
 import { asides, canDos, clips, courses, lessons, messages, rounds, texts, unitStates, users } from './schema.ts';
 
 export type UnitState = (typeof unitStates.$inferSelect)['state'];
@@ -191,6 +192,7 @@ export const startPathAgain = (courseId: string) =>
 			.where(eq(courses.id, courseId));
 		await tx.delete(canDos).where(eq(canDos.courseId, courseId));
 		await tx.delete(unitStates).where(eq(unitStates.courseId, courseId));
+		await forgetGuides(tx, courseId);
 
 		const ofUnit = and(eq(lessons.courseId, courseId), isNotNull(lessons.unit));
 		const answers = tx
@@ -200,7 +202,7 @@ export const startPathAgain = (courseId: string) =>
 		const questions = tx.select({ id: asides.id }).from(asides).where(eq(asides.lessonId, lessons.id));
 		// Nobody has said anything there but the teacher.
 		await tx.delete(lessons).where(and(ofUnit, notExists(answers), notExists(questions)));
-		const isOfRounds = and(eq(rounds.courseId, courseId), isNotNull(rounds.unit));
+		const isOfRounds = and(eq(rounds.courseId, courseId), isNotNull(rounds.unit), isNull(rounds.guideId));
 		const units = [
 			...(await tx.selectDistinct({ unit: lessons.unit }).from(lessons).where(ofUnit)),
 			...(await tx.selectDistinct({ unit: rounds.unit }).from(rounds).where(isOfRounds))

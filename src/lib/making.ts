@@ -2,7 +2,7 @@
 // to see of it by now.
 
 /** `copy` is a text that comes out of photos or a PDF. */
-export const WORK_KINDS = ['round', 'clip', 'text', 'copy'] as const;
+export const WORK_KINDS = ['round', 'clip', 'text', 'copy', 'guide'] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
 
 /** Something that is being made, was made or was not. Times are in seconds. */

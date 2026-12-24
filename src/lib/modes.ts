@@ -24,6 +24,7 @@ export const MODES: Mode[] = [
 
 /** Pages that fill a phone, so that the menu makes room for them. Their own way back stays. */
 export const FULL_SCREEN = [
+	'/learn/[unit]',
 	'/lessons/[lesson]',
 	'/listening/[clip]',
 	'/practice/[round]',
@@ -32,6 +33,8 @@ export const FULL_SCREEN = [
 ];
 
 const PLACES: Record<Way, string> = {
+	/** Of its own address: a topic has only one. */
+	learn: '/learn',
 	lesson: '/lessons',
 	practice: '/practice',
 	listening: '/listening',

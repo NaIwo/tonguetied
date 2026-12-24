@@ -5,9 +5,10 @@ import type { Exercise } from '../exercises/types.ts';
 import { db, migrate } from './db.ts';
 import { clockIn } from './day.ts';
 import { currentLearner, type Learner } from './learner.ts';
+import { addGuide } from './learn/store.ts';
 import { setUnitState } from './path.ts';
 import { addExercises, answerExercise, createRound, findRound } from './practice/rounds.ts';
-import { lessons, messages, rounds, users } from './schema.ts';
+import { guides, lessons, messages, rounds, users } from './schema.ts';
 import { getToday } from './today.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from './users.ts';
 import { firstOf, type Day } from './ways.ts';
@@ -110,22 +111,27 @@ it('tells somebody new what their first lesson is', async () => {
 	expect(offers[0]).toMatchObject({
 		kicker: 'Your first lesson',
 		title: 'Say hello and goodbye',
-		text: 'Your teacher begins, you answer. If you are stuck, answer in Polish.',
-		...{ minutes: 10, button: 'Start the lesson', href: null },
-		form: { action: '/lessons?/start', fields: { unit: 'first-words' } }
+		text: 'First you see a few phrases and one rule. Then you try them.',
+		...{ minutes: 7, button: 'Start learning', href: null },
+		form: { action: '/learn?/start', fields: { unit: 'first-words' } }
 	});
 	expect(offers.slice(1).map(({ title, detail, minutes }) => [title, detail, minutes])).toEqual([
-		['Practise what you learned', '8 exercises', 5],
-		['Listen to a recording', 'First words', expect.any(Number)]
+		['Talk with your teacher', 'First words', 10],
+		['Practise what you learned', '8 exercises', 5]
 	]);
-	expect(topic).toMatchObject({ title: 'First words', now: 'lesson' });
+	expect(topic).toMatchObject({ title: 'First words', now: 'learn' });
 });
 
 it('leads from step to step, and never makes a second one of what is there', async () => {
+	const guide = await addGuide(sam.courseId, 'first-words', 'choose');
+	await db.update(guides).set({ finishedAt: new Date() }).where(eq(guides.id, guide!.id));
+	expect((await look()).offers[0]).toMatchObject({
+		...{ kicker: 'First words · step 2 of 5', title: 'Talk with your teacher' }
+	});
 	await talk('first-words', true);
 	const [first] = (await look()).offers;
 	expect(first).toMatchObject({
-		...{ kicker: 'First words · step 2 of 4', title: 'Practise what you learned', button: 'Start 8 exercises' },
+		...{ kicker: 'First words · step 3 of 5', title: 'Practise what you learned', button: 'Start 8 exercises' },
 		href: null
 	});
 	// Asked for, and not begun with.
@@ -153,7 +159,7 @@ it('goes on with what they were in the middle of', async () => {
 
 it('has the words first while they are many, and never more than a set of them', async () => {
 	await save(3);
-	expect(await titles()).toEqual([expect.stringMatching(/^Say hello/), 'Learn 3 new words', 'Practise what you learned']);
+	expect(await titles()).toEqual([expect.stringMatching(/^Say hello/), 'Learn 3 new words', 'Talk with your teacher']);
 	await save(12);
 	expect((await look()).offers[0]).toMatchObject({ title: 'Learn 12 new words', href: '/words/review' });
 });
@@ -181,7 +187,7 @@ it('says that a topic is over, and what comes next', async () => {
 		...{ kicker: 'First words: you can do it all.', title: 'Next: About me', button: 'Go to the next topic' }
 	});
 	await talk('about-me', true);
-	expect((await look()).offers[0]?.kicker).toBe('About me · step 2 of 4');
+	expect((await look()).offers[0]?.kicker).toBe('About me · step 3 of 5');
 });
 
 it('has something to do for those without a path', async () => {

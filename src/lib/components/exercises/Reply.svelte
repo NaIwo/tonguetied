@@ -9,7 +9,8 @@
 </script>
 
 <div class="text">
-	<p class="muted" lang={languages.explained} dir="auto">{asked.situation}</p>
+	<!-- When nobody has said anything yet, this is the question. -->
+	<p class={asked.lines.length ? 'muted' : 'sentence'} lang={languages.explained} dir="auto">{asked.situation}</p>
 	{#each asked.lines as { speaker, text }, index (index)}
 		<p class="line" lang={languages.learning} dir="auto"><b>{speaker}</b> {text}</p>
 	{/each}

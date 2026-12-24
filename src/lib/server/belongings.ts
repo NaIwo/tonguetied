@@ -1,10 +1,12 @@
 // What somebody has in the language they are learning, in plain words: for the pages that ask them
 // whether it may go.
-import { and, eq, exists, isNotNull, isNull, ne, or } from 'drizzle-orm';
+import { and, eq, exists, isNotNull, ne, or } from 'drizzle-orm';
 import { UNITS, unitsOf } from '../path.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
+import { listSeenGuides } from './learn/store.ts';
 import { getPath } from './path.ts';
+import { isPractice } from './practice/rounds.ts';
 import { asides, clips, courses, exercises, languages, lessons, messages, rounds, texts, words } from './schema.ts';
 import { listSteps } from './ways.ts';
 
@@ -23,12 +25,13 @@ export async function listBelongings(learner: Pick<Learner, 'courseId' | 'level'
 		.select({ id: exercises.id })
 		.from(exercises)
 		.where(and(eq(exercises.roundId, rounds.id), isNotNull(exercises.answeredAt)));
-	const [theirLessons, theirWords, theirTexts, theirClips, theirRounds, path, steps] = await Promise.all([
+	const [theirLessons, theirWords, theirTexts, theirClips, theirRounds, theirGuides, path, steps] = await Promise.all([
 		db.$count(lessons, and(eq(lessons.courseId, courseId), or(exists(answered), exists(asked)))),
 		db.$count(words, eq(words.courseId, courseId)),
 		db.$count(texts, and(eq(texts.courseId, courseId), ne(texts.title, ''))),
 		db.$count(clips, and(eq(clips.courseId, courseId), ne(clips.title, ''))),
-		db.$count(rounds, and(eq(rounds.courseId, courseId), isNull(rounds.clipId), exists(tried))),
+		db.$count(rounds, and(eq(rounds.courseId, courseId), isPractice, exists(tried))),
+		listSeenGuides(courseId),
 		getPath(learner),
 		listSteps(courseId, UNITS.map(({ id }) => id))
 	]);
@@ -40,6 +43,7 @@ export async function listBelongings(learner: Pick<Learner, 'courseId' | 'level'
 		words: theirWords,
 		things: [
 			...some(theirLessons, 'lesson'),
+			...some(theirGuides.length, 'guided lesson'),
 			...some(theirWords, 'word and its reviews', 'words and their reviews'),
 			...some(theirTexts, 'text'),
 			...some(theirClips, 'recording'),

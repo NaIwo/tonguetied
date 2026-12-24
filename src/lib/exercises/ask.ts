@@ -31,7 +31,7 @@ export type Asked =
 	| Shown<Say, 'meaning' | 'situation' | 'use' | 'tiles'>
 	| Shown<Guess, 'clues' | 'options'>
 	| (Shown<Pair, 'words'> & { sentences: string[] })
-	| (Shown<Question, 'question'> & { options: string[]; part: Part | null })
+	| (Shown<Question, 'question' | 'isPhrase'> & { options: string[]; part: Part | null })
 	| (Shown<Dictation, 'line'> & { tiles: string[] })
 	| Shown<Missing, 'line' | 'words' | 'gaps' | 'options'>
 	| Shown<Spot, 'line' | 'words'>
@@ -75,8 +75,8 @@ export function hideAnswer(exercise: Exercise, mode: AnswerMode): Asked {
 			return { kind, words, sentences: texts(sentences) };
 		}
 		case 'question': {
-			const { kind, question, options, part = null } = exercise;
-			return { kind, question, options: texts(options), part };
+			const { kind, question, isPhrase, options, part = null } = exercise;
+			return { kind, question, isPhrase, options: texts(options), part };
 		}
 		case 'dictation': {
 			const { kind, line, tiles = [] } = exercise;

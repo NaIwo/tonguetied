@@ -48,8 +48,10 @@
 		to?: (action: string) => string;
 		/** Needed when it is about something to listen to. */
 		hear?: Hear;
+		/** Where they can look once more at what it asks about. */
+		look?: string | undefined;
 	};
-	let { exercise, mode, languages, title, error, next, hear, to = (action) => `?/${action}` }: Props = $props();
+	let { exercise, mode, languages, title, error, next, hear, look, to = (action) => `?/${action}` }: Props = $props();
 
 	/** The component of a kind only ever gets exercises of that kind. */
 	const COMPONENTS: Record<ExerciseKind, unknown> = {
@@ -81,10 +83,16 @@
 	const done = $derived(exercise.result ? exercise : null);
 	const asked = $derived(exercise.result ? hideAnswer(exercise.exercise, mode) : exercise.asked);
 	const Kind = $derived(COMPONENTS[asked.kind] as Component<KindProps<ExerciseKind>>);
-	const name = $derived(
-		asked.kind === 'build' && asked.isWord ? 'Build the word' : (NAMES.get(asked.kind) ?? '')
+	const name = $derived.by(() => {
+		if (asked.kind === 'build' && asked.isWord) return 'Build the word';
+		if (asked.kind === 'question' && asked.isPhrase) return 'What does it mean?';
+		// Nobody has said anything yet.
+		if (asked.kind === 'reply' && !asked.lines.length && asked.line === undefined) return 'What do you say?';
+		return NAMES.get(asked.kind) ?? '';
+	});
+	const rightLang = $derived(
+		asked.kind !== 'question' ? languages.learning : asked.isPhrase ? languages.native : languages.explained
 	);
-	const rightLang = $derived(asked.kind === 'question' ? languages.explained : languages.learning);
 	const isAloud = $derived(asked.kind === 'aloud');
 	const canHelp = $derived(!exercise.result && exercise.canHelp);
 
@@ -196,6 +204,7 @@
 							</button>
 						{/if}
 						<div class="help">
+							{#if look}<a class="link" href={look}>Look again</a>{/if}
 							{#if canHelp && !exercise.result && !exercise.hint}
 								<button class="link" formaction={to('hint')}>Hint</button>
 							{/if}
@@ -231,7 +240,7 @@
 				{#if result === 'wrong'}
 					<p class="visually-hidden">Right answer: <span lang={rightLang}>{right}</span></p>
 				{/if}
-				{#if !hear}<Speak text={right} language={languages.learning} />{/if}
+				{#if !hear && asked.kind !== 'question'}<Speak text={right} language={languages.learning} />{/if}
 			</div>
 			{#if checked.parts[0]?.isMoved}
 				<p>The usual order: <span lang={languages.learning}>{checked.parts[0].right}</span></p>
