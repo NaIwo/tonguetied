@@ -12,4 +12,4 @@
 	lang={languages.explained}
 	done={picked(done)}
 />
-{#if done}{@render hear?.(done.exercise.line, 'text')}{/if}
+{#if done}{@render hear?.(done.exercise.line, 'text')}{:else}{@render hear?.(asked.part)}{/if}

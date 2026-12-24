@@ -14,10 +14,12 @@
 		words: { term: string; isSaved: boolean }[][];
 		tape: Tape;
 		canPlay: boolean;
+		/** The lines that an answer went wrong about, with where to look at it again. */
+		missed: Map<number, string>;
 		lang: string;
 		native: string;
 	};
-	let { lines, words, tape, canPlay, lang, native }: Props = $props();
+	let { lines, words, tape, canPlay, missed, lang, native }: Props = $props();
 
 	const speakers = $derived(lines.map(({ speaker }) => speaker));
 	const isAlone = $derived(new Set(speakers).size < 2);
@@ -64,6 +66,7 @@
 					</div>
 				</details>
 			</div>
+			{#if missed.has(index)}<a class="missed" href={missed.get(index)}>You missed this one</a>{/if}
 		</li>
 	{/each}
 </ol>
@@ -119,7 +122,35 @@
 	}
 
 	li .now {
-		background: var(--raised);
+		background: var(--text);
+		color: var(--ground);
+	}
+
+	.now :global(:is(summary, .round, .muted)) {
+		color: inherit;
+	}
+
+	.now :global(:is(.round:hover, .chip)) {
+		background: rgb(10 9 9 / 0.1);
+		color: inherit;
+	}
+
+	.missed {
+		display: flex;
+		align-items: center;
+		min-height: 2.75rem;
+		padding-inline: 0.3rem;
+		color: var(--error);
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.missed:hover {
+		text-decoration: underline;
+	}
+
+	.alone .missed {
+		padding-inline: clamp(1.1rem, 4vw, 1.5rem);
 	}
 
 	.told .said:not(.now) .line {
@@ -147,7 +178,7 @@
 		gap: 0.75rem;
 	}
 
-	.more :global(.chip:not(:hover, .done)) {
+	li .said:not(.now) .more :global(.chip:not(:hover, .done)) {
 		background: var(--ground);
 	}
 

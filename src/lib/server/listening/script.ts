@@ -1,10 +1,10 @@
 // Something to listen to as Claude writes it: one JSON object on a line, first what it is, then what
 // is said, then the exercises. Whatever does not hold together is left out.
 import { shuffled } from '../../exercises/ask.ts';
-import type { Exercise, Option, Target } from '../../exercises/types.ts';
+import type { Exercise, Option, Part, Target } from '../../exercises/types.ts';
 import { CLIP_FORMS, type ClipForm, type Line, type Voice } from '../../listening.ts';
 import { toneIn } from '../tones.ts';
-import { ORDER, type Kind, type Plan } from './plan.ts';
+import { countOf, ORDER, type Kind, type Plan } from './plan.ts';
 
 export type Script = {
 	title: string;
@@ -127,8 +127,14 @@ type Asker = {
 	cans: number;
 };
 
+/** The lines in which the answers come up, always with the one that has the right one. */
+function readPart(part: unknown, line: number, numbers: number[]): Part | null {
+	const [from = -1, to = -1] = Array.isArray(part) ? part.map((n) => numbers.indexOf(Number(n))) : [];
+	return from < 0 || to < from ? null : [Math.min(from, line), Math.max(to, line)];
+}
+
 /** Reads questions with the same three answers, of which one is asked. */
-function readQuestions({ three, why, ask, can }: Data, { lines, numbers, cans }: Known): Question[] {
+function readQuestions({ three, why, ask, part, can }: Data, { lines, numbers, cans }: Known): Question[] {
 	const [answers, whys] = [texts(three), texts(why)];
 	if (answers.length !== 3 || whys.length !== 3 || new Set(answers.map(bare)).size !== 3) return [];
 	// A price between two streets is easy to tell.
@@ -144,7 +150,8 @@ function readQuestions({ three, why, ask, can }: Data, { lines, numbers, cans }:
 		}));
 		const target = targetOf(can, cans);
 		const said = { question, options: shuffled(options), line };
-		const read: Question = { kind: 'question', target, why: '', ...said };
+		const again = readPart(part, line, numbers);
+		const read: Question = { kind: 'question', target, why: '', ...said, ...(again && { part: again }) };
 		return sticksOut(read) || givesAway(read, lines) ? [] : [read];
 	});
 }
@@ -363,7 +370,7 @@ export function complete(script: Script, plan: Plan): Exercise[] {
 		({ kind }, index, all) =>
 			all.slice(0, index).filter((one) => one.kind === kind).length < (plan.exercises[kind as Kind] ?? 0)
 	);
-	const total = Object.values(plan.exercises).reduce((sum, number) => sum + number, 0);
+	const total = countOf(plan);
 	const count = Math.max(plan.exercises.question ?? 0, total - exercises.length);
 	const chosen: Exercise[] = [...pick(script, count), ...exercises];
 

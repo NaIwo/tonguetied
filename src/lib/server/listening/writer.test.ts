@@ -6,8 +6,9 @@ import { currentLearner, type Learner } from '../learner.ts';
 import { answerExercise, exercisesOf, readRound } from '../practice/rounds.ts';
 import { users } from '../schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from '../users.ts';
-import { deleteClip, fillClip, findClip, listClips, openTranscript, roundOf, sameTopic } from './store.ts';
-import { askForClip, clipJob, spokenOf, startClip, unseen } from './writer.ts';
+import { findWork } from '../works.ts';
+import { deleteClip, fillClip, findClip, lastLength, listClips, openTranscript, roundOf, sameTopic } from './store.ts';
+import { askForClip, clipJob, spokenOf, startAgain, unseen } from './writer.ts';
 
 let sam: Learner;
 const ANYTHING = { about: '', form: null, unit: null, kind: null };
@@ -110,9 +111,21 @@ describe('a recording', () => {
 		expect(exercises).toEqual([]);
 		expect(lastFailure(clipJob(id))).toBeTruthy();
 		await db.update(users).set({ helperModel: 'sonnet' });
-		startClip(clip);
+		await startAgain(clip, sam.level);
 		await jobFinished(clipJob(id));
 		expect((await findClip(sam.courseId, id))?.lines).toHaveLength(7);
+	});
+
+	it('is as long as they ask for, also the next time and when it is tried again', async () => {
+		await db.update(users).set({ helperModel: 'nothing' });
+		const { id, clip } = await newClip({ minutes: 4 });
+		await db.update(users).set({ helperModel: 'sonnet' });
+		expect((await findWork('clip', id))?.size).toBe(4);
+		await startAgain(clip, sam.level);
+		await jobFinished(clipJob(id));
+		expect((await findWork('clip', id))?.size).toBe(4);
+		expect((await findWork('clip', (await newClip()).id))?.size).toBe(4);
+		expect(await lastLength(sam.courseId)).toBe(4);
 	});
 
 	it('is followed by another one about the same', async () => {

@@ -37,6 +37,7 @@
 	{/each}
 	{#if !done}<Letters lang={languages.learning} />{/if}
 </div>
+{#if !done}{@render hear?.(asked.part)}{/if}
 
 <style>
 	.form {

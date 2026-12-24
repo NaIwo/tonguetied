@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planFor } from './plan.ts';
+import { countOf, lengthFor, planFor } from './plan.ts';
 
 const settings = { roundLength: 12, unwantedKinds: [], answerMode: 'type' } as const;
 
@@ -7,7 +7,7 @@ describe('what is asked about a recording', () => {
 	it('is a mix that starts with what it is about', () => {
 		const { exercises, words } = planFor('A2', null, { ...settings, roundLength: 8 });
 		expect(Object.keys(exercises)[0]).toBe('question');
-		expect(Object.values(exercises).reduce((sum, number) => sum + number)).toBe(8);
+		expect(countOf(planFor('A2', null, { ...settings, roundLength: 8 }))).toBe(8);
 		expect(exercises).toMatchObject({ missing: 1, dictation: 1, reply: 1, details: 1, spot: 1 });
 		expect(words).toBeLessThan(planFor('B2', null, settings).words);
 	});
@@ -19,9 +19,16 @@ describe('what is asked about a recording', () => {
 	});
 
 	it('is not more than a short recording has to offer', () => {
-		const { exercises } = planFor('A1', null, settings);
-		expect(Object.values(exercises).reduce((sum, number) => sum + number)).toBe(7);
-		expect(exercises).not.toHaveProperty('spot');
+		const short = planFor('A1', null, settings, 1);
+		expect(countOf(short)).toBe(8);
+		expect(short.exercises).not.toHaveProperty('spot');
+		const long = planFor('A1', null, settings, 4);
+		expect(long.words).toBe(4 * short.words);
+		expect(countOf(long)).toBeGreaterThan(8);
+	});
+
+	it('is as long as the last one, or as their level can take', () => {
+		expect([lengthFor('A1', 4), lengthFor('A1', 0), lengthFor('C1', 0), lengthFor('A1', 9)]).toEqual([4, 1, 2, 1]);
 	});
 
 	it('leaves out what they do not want, but always asks something', () => {

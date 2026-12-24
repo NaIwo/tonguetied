@@ -1,7 +1,7 @@
 // How long something to listen to is, and what is asked about it.
 import { LISTENING_KINDS, type AnswerMode } from '../../exercises/types.ts';
 import { LEVELS, type Level } from '../../levels.ts';
-import type { ClipKind } from '../../listening.ts';
+import { CLIP_LENGTHS, type ClipKind, type ClipLength } from '../../listening.ts';
 
 export type Kind = Exclude<ClipKind, 'none'> | 'reply';
 export type Plan = {
@@ -14,11 +14,21 @@ export type Plan = {
 	isMix: boolean;
 };
 
-const WORDS: Record<Level, number> = { A1: 70, A2: 110, B1: 160, B2: 230, C1: 290, C2: 290 };
+/** What is said in a minute. Whoever begins has it played more slowly. */
+const PER_MINUTE: Record<Level, number> = { A1: 90, A2: 110, B1: 130, B2: 130, C1: 145, C2: 145 };
 /** Claude counts lines better than words. */
 const PER_LINE: Record<Level, number> = { A1: 7, A2: 12, B1: 14, B2: 13, C1: 14, C2: 14 };
+
+/** In minutes, for those who have not said how long. */
+const USUAL: Record<Level, ClipLength> = { A1: 1, A2: 1, B1: 1, B2: 2, C1: 2, C2: 2 };
+/** `last`: what they asked for the last time. */
+export const lengthFor = (level: Level, last: number): ClipLength =>
+	CLIP_LENGTHS.find((one) => one === last) ?? USUAL[level];
+
 /** A short recording has only so much to ask about. */
-const MOST: Record<Level, number> = { A1: 7, A2: 8, B1: 10, B2: 12, C1: 12, C2: 12 };
+const mostAbout = (words: number) => Math.min(12, Math.floor(5 + words / 30));
+/** With more questions of one kind, one gives away the other. */
+const mostQuestions = (words: number) => Math.min(8, Math.floor(2 + words / 40));
 
 /** What it was about first, the letters last, as the later ones show what was said. */
 export const ORDER = ['question', 'details', 'missing', 'spot', 'dictation', 'reply'] as const;
@@ -36,19 +46,20 @@ type Settings = { roundLength: number; unwantedKinds: readonly string[]; answerM
 export function planFor(
 	level: Level,
 	kind: ClipKind | null,
-	{ roundLength, unwantedKinds, answerMode }: Settings
+	{ roundLength, unwantedKinds, answerMode }: Settings,
+	minutes: ClipLength = USUAL[level]
 ): Plan {
-	const words = WORDS[level];
+	const words = PER_MINUTE[level] * minutes;
 	const lines = Math.round(words / PER_LINE[level]);
 	if (kind === 'none') return { words, lines, exercises: {}, isMix: false };
-	const most = Math.min(roundLength, MOST[level]);
+	const most = Math.min(roundLength, mostAbout(words));
 	const suits = (one: Kind) =>
 		LEVELS.indexOf(startsAt(one)) <= LEVELS.indexOf(level) &&
 		// There is nothing to choose in a form.
 		(answerMode === 'type' || one !== 'details');
 	const wanted: Kind[] = kind
 		? // One about the whole, or nobody would listen to what it is about. A form is long enough alone.
-			['question', ...Array<Kind>(Math.min(most, MOST_ALONE[kind] ?? QUESTIONS[level]) - 1).fill(kind)]
+			['question', ...Array<Kind>(Math.min(most, MOST_ALONE[kind] ?? mostQuestions(words)) - 1).fill(kind)]
 		: MIX.filter((one) => one === 'question' || (suits(one) && !unwantedKinds.includes(one))).slice(0, most);
 	const count = (one: Kind) => wanted.filter((other) => other === one).length;
 	return {
@@ -59,10 +70,12 @@ export function planFor(
 	};
 }
 
+/** How many exercises that makes. */
+export const countOf = ({ exercises }: Plan) =>
+	Object.values(exercises).reduce((sum, number) => sum + number, 0);
+
 /** Some can be dropped then, and there are still as many as there should be. */
 export const SPARE = 2;
 
 /** With the question. Lines that are read closely; more of them would be the whole script. */
 const MOST_ALONE: Partial<Record<Kind, number>> = { details: 2, missing: 5, dictation: 4, spot: 5 };
-/** With more of them, one gives away the other. */
-const QUESTIONS: Record<Level, number> = { A1: 4, A2: 5, B1: 6, B2: 8, C1: 8, C2: 8 };

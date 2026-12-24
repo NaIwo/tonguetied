@@ -1,4 +1,4 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect, type Cookies } from '@sveltejs/kit';
 import { readAnswer } from '#lib/exercises/check.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
 import type { ClipKind } from '#lib/listening.ts';
@@ -13,14 +13,17 @@ import {
 	roundOf,
 	type Clip
 } from '#lib/server/listening/store.ts';
-import { askForClip, clipJob, startClip, unseen } from '#lib/server/listening/writer.ts';
+import { lengthFor } from '#lib/server/listening/plan.ts';
+import { askForClip, clipJob, startAgain, unseen } from '#lib/server/listening/writer.ts';
 import { wordsToSave } from '#lib/server/listening/words.ts';
 import { answerExercise, exercisesOf, finishRound, readRound, type Round, type Shown } from '#lib/server/practice/rounds.ts';
 import { judgeAnswer } from '#lib/server/practice/writer.ts';
+import { isQuiet } from '#lib/server/quiet.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
+import { getOwner } from '#lib/server/users.ts';
 import { nextStep } from '#lib/server/ways.ts';
-import { watchWork } from '#lib/server/works.ts';
+import { findWork, watchWork } from '#lib/server/works.ts';
 import { getVoice } from '#lib/server/voice/voice.ts';
 import { findSaved } from '#lib/server/words/store.ts';
 import { saveFound } from '#lib/server/words/writer.ts';
@@ -63,7 +66,22 @@ async function wordsIn(learner: Learner, { lines }: Clip) {
 	return words.map((line) => line.map((term) => ({ term, isSaved: saved.has(term) })));
 }
 
-export const load: PageServerLoad = async ({ locals, params, url }) => {
+/** The latest one they have heard, which nothing else tells as long as no question is answered. */
+const HEARD = 'heard';
+const DAYS = 30;
+const rememberHeard = (cookies: Cookies, id: string, url: URL) =>
+	cookies.set(HEARD, id, {
+		...{ path: '/listening', secure: url.protocol === 'https:' },
+		maxAge: DAYS * 24 * 60 * 60
+	});
+
+/**
+ * Always in this order: to listen, to answer, to read along, and what comes after it. The address says
+ * which one, and without it they go on where they have stopped.
+ */
+export type Step = 'listen' | 'questions' | 'read' | 'done';
+
+export const load: PageServerLoad = async ({ locals, params, url, cookies }) => {
 	const { learner, clip } = await requireClip(locals, params.clip);
 	// Before the exercises: a job that ends in between would otherwise leave them unseen.
 	const writing = currentJob(clipJob(clip.id));
@@ -79,19 +97,41 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const lines = hidden
 		? clip.lines.map((line, index) => (seen.has(index) ? line : hidden[index]!))
 		: clip.lines;
-	const { id, title, situation, about, sources } = clip;
-	const wanted = Number(url.searchParams.get('n'));
+	const { id, title, situation, form, about, sources } = clip;
+	/** There are some, or will be. */
+	const hasQuestions = round !== null && (!lines.length || exercises.length > 0);
+	const { searchParams } = url;
+	const wanted = Number(searchParams.get('n'));
 	const isThere = exercises.some(({ number }) => number === wanted);
+	const isRead = isOpen && lines.length > 0;
+	const hasHeard = open.length < exercises.length || cookies.get(HEARD) === id;
+	const stepOf = (): Step => {
+		if (searchParams.has('listen')) return 'listen';
+		if (searchParams.has('done') && isRead) return 'done';
+		if (searchParams.has('transcript') && isRead) return 'read';
+		if (searchParams.has('n')) return hasQuestions ? 'questions' : isRead ? 'read' : 'listen';
+		if (exercises.length && !open.length) return 'read';
+		return hasQuestions && hasHeard ? 'questions' : 'listen';
+	};
+	const step = stepOf();
+	if (step === 'questions' && open.length === exercises.length) rememberHeard(cookies, id, url);
+	const [work, voice] = await Promise.all([findWork('clip', id), getVoice(learner.userId)]);
 	return {
-		...{ id, title, situation, about, sources, lines, exercises },
+		...{ id, title, situation, form, about, sources, lines, exercises },
+		...{ step, hasQuestions, hasHeard },
+		/** They were in the middle of it, so what they have heard is a while ago. */
+		isBack: step === 'questions' && !searchParams.has('n') && exercises.length > 0,
+		/** How long it is, more or less, in minutes. */
+		length: lengthFor(learner.level, work?.size ?? 0),
 		mode: round?.mode ?? 'choose',
-		wantsExercises: Boolean(round),
 		/** The one that was asked for, or the first one that is left. */
 		number: isThere ? wanted : (open[0]?.number ?? null),
 		isOpen,
 		next: lines.length ? await nextStep(learner, 'listening', clip.unit) : null,
-		wantsTranscript: url.searchParams.has('transcript'),
 		words: isOpen ? await wordsIn(learner, clip) : [],
+		/** Whether they can start the voices, if those are missing. */
+		isOwner: !voice.isUp && (await getOwner())?.id === learner.userId,
+		isQuiet: isQuiet(cookies),
 		writing: lines.length ? null : writing,
 		...(await watchWork('clip', id, lines.length > 0)),
 		learning: learner.learning,
@@ -109,7 +149,7 @@ export const actions: Actions = {
 		const { learner, clip } = await requireClip(locals, params.clip);
 		if (clip.lines.length) return;
 		if (!claudeLimit.hit(learner.userId)) return fail(429, { error: TOO_MANY_REQUESTS });
-		startClip(clip);
+		await startAgain(clip, learner.level);
 	},
 
 	answer: async ({ request, locals, params }) => {
@@ -163,14 +203,17 @@ export const actions: Actions = {
 		redirect(303, `/listening/${id}`);
 	},
 
-	/** Saves a word of a line. */
+	/** Saves a word of a line, or of the first one it is in. */
 	save: async ({ request, locals, params }) => {
 		const { learner, clip } = await requireClip(locals, params.clip);
 		const data = await readForm(request);
 		const term = field(data, 'term').replace(/\s+/g, ' ').trim();
 		const saveError = textError(term, TERM_MAX, 'a word');
 		if (saveError) return fail(400, { saveError });
-		const context = clip.lines[Number(field(data, 'line'))]?.text ?? '';
+		const line = data.has('line')
+			? clip.lines[Number(field(data, 'line'))]
+			: clip.lines.find(({ text }) => text.includes(term));
+		const context = line?.text ?? '';
 		await saveFound(learner, [{ term, context }]);
 	},
 

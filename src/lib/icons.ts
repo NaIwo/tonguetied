@@ -40,6 +40,9 @@ export const ICONS = {
 	question: 'M9 9.5a3 3 0 1 1 4.25 2.75c-.75.35-1.25 1-1.25 1.75v.5m0 3.25h.01',
 	pair: 'M3.5 6.5h6.75v11H3.5Zm10.25 0h6.75v11h-6.75Z',
 	people: 'M3.5 5h9.5v6.5H8L5.25 14v-2.5H3.5Zm8.5 9.5V15h4.5l2.75 2.5V15h1.25V8.5H16',
+	megaphone: 'M4 10v4h3l9 4.5v-13L7 10H4Zm3.5 4 1.5 5h2.5l-1.25-3.75M19 10v4',
+	/** Somebody is talking. */
+	wave: 'M4.5 10.5v3m3.75-6v9M12 4.5v15m3.75-12v9m3.75-6v3',
 	undo: 'M9 5 4.5 9.5 9 14M5 9.5h9a5 5 0 0 1 0 10h-3'
 } as const;
 export type IconName = keyof typeof ICONS;

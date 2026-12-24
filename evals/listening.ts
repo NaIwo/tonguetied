@@ -11,7 +11,7 @@ import { askClaude, trackUsage } from '../src/lib/server/claude.ts';
 import { closeDb, db, migrate } from '../src/lib/server/db.ts';
 import { followJob, jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
 import { currentLearner } from '../src/lib/server/learner.ts';
-import { planFor } from '../src/lib/server/listening/plan.ts';
+import { countOf, planFor } from '../src/lib/server/listening/plan.ts';
 import { findClip, roundOf } from '../src/lib/server/listening/store.ts';
 import { askForClip, clipJob } from '../src/lib/server/listening/writer.ts';
 import { exercises, users } from '../src/lib/server/schema.ts';
@@ -89,7 +89,7 @@ function describe(exercise: Exercise, lines: Line[]) {
 		.join(' | ');
 	switch (exercise.kind) {
 		case 'question':
-			return `question, ${at}: ${exercise.question}\n   ${listed}`;
+			return `question, ${at}, part ${exercise.part?.map((line) => line + 1).join('-')}: ${exercise.question}\n   ${listed}`;
 		case 'reply':
 			return `reply to ${at}: ${exercise.situation}\n   ${listed}\n   ${exercise.why}`;
 		case 'missing': {
@@ -196,7 +196,7 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 			: await judge(name, facts, lines, asked);
 		const [settings] = await db.select().from(users).where(eq(users.id, user.id));
 		const plan = planFor(level, kind, settings!);
-		const wanted = Object.values(plan.exercises).reduce((sum, number) => sum + number, 0);
+		const wanted = countOf(plan);
 		const words = lines.reduce((sum, { text }) => sum + text.split(' ').length, 0);
 		const unread = lines.filter(({ text, spoken }) => /\p{N}/u.test(text) && !spoken).length;
 		console.log(

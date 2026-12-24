@@ -105,6 +105,13 @@ describe('exercises about a script', () => {
 		expect(questions({ ...wish, can: 7 })[0]?.target).toEqual({ name: '' });
 	});
 
+	it('know which part to hear again, always with the answer', () => {
+		const partOf = (part?: unknown) => questions({ ...wish, part }).map((one) => one.part);
+		expect(partOf([2, 3])).toEqual([[1, 2], [1, 3], [0, 2]]);
+		for (const nothing of [undefined, 'x', [], [2], [3, 2], [2, 99]])
+			expect(partOf(nothing)).toEqual([undefined, undefined, undefined]);
+	});
+
 	it('leave out a question whose answer or line is not there', () => {
 		const ask = [['What?', 4, 2], ['What?', 1, 9], ['', 1, 2], 'x', ['What does Ana want?', 1, 2]];
 		expect(questions({ ...wish, ask })).toHaveLength(1);

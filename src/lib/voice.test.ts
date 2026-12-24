@@ -364,6 +364,32 @@ it('has not come to the end when somebody leaves in the middle of the last line'
 	expect(tape.onend).toHaveBeenCalledOnce();
 });
 
+it('plays only some of the lines, and stops', () => {
+	vi.advanceTimersByTime(60_001);
+	setUp();
+	const tape = new Tape();
+	tape.onend = vi.fn();
+	tape.change([es('uno'), es('dos'), es('tres'), es('cuatro')]);
+	tape.hear(1, 2);
+	expect(asked()).toBe('dos');
+	expect([tape.isHearing(1, 2), tape.isHearing(1)]).toEqual([true, false]);
+	for (const at of [1, 2]) {
+		FakeAudio.last.begin();
+		tape.follow();
+		expect(tape.at).toBe(at);
+		FakeAudio.last.end();
+		vi.advanceTimersByTime(1000);
+		tape.follow();
+	}
+	expect(asked()).toBe('tres');
+	expect(tape).toMatchObject({ state: 'idle', isOn: false });
+	expect(tape.onend).not.toHaveBeenCalled();
+	// Once more is a tap to stop it.
+	tape.hear(1, 2);
+	tape.hear(1, 2);
+	expect(tape.isHearing(1, 2)).toBe(false);
+});
+
 it('has not come to the end when something else is heard', () => {
 	vi.advanceTimersByTime(60_001);
 	setUp();
