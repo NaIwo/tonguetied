@@ -99,9 +99,9 @@ export const actions: Actions = {
 	pass: async ({ request, locals, params }) => {
 		const { learner, guide } = await requireGuide(locals, params.unit);
 		const part = Number(field(await readForm(request), 'part'));
-		if (!Number.isInteger(part) || part < 0) error(400, 'Bad Request');
+		if (!Number.isInteger(part) || part < 0 || part >= guide.parts.length) error(400, 'Bad Request');
 		await passPart(guide, part);
-		await settleGuide(learner.courseId, guide.unit);
+		await settleGuide(guide);
 	},
 
 	answer: async ({ request, locals, params }) => {
@@ -113,7 +113,7 @@ export const actions: Actions = {
 		const answer = field(data, 'skip') ? '' : readAnswer(data);
 		if (!field(data, 'skip') && !answer.trim()) return fail(400, { answered, error: 'There is no answer yet.' });
 		await answerExercise(round, answered, answer);
-		await settleGuide(learner.courseId, guide.unit);
+		await settleGuide(guide);
 		return { answered };
 	},
 

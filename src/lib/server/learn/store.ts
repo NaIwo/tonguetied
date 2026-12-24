@@ -48,7 +48,8 @@ export const emptyGuide = (guide: Guide) =>
 export const addParts = (guide: Guide, stages: { part: GuidePart; exercises: Exercise[] }[]) =>
 	db.transaction(async (tx) => {
 		const [there] = await tx.select().from(guides).where(eq(guides.id, guide.id)).for('update');
-		const [round] = await tx.select().from(rounds).where(eq(rounds.guideId, guide.id));
+		// Whoever answers holds the round and may add a question too, so that both would take the same number.
+		const [round] = await tx.select().from(rounds).where(eq(rounds.guideId, guide.id)).for('update');
 		if (!there || !round) return;
 		const parts = [...there.parts, ...stages.map(({ part }) => part)];
 		await tx.update(guides).set({ parts }).where(eq(guides.id, guide.id));
@@ -86,9 +87,10 @@ export function placeOfGuide(
 }
 
 /** Notes that they are through with it, if they are. Not when the rest of it could not be written. */
-export async function settleGuide(courseId: string, unit: string, isWhole?: boolean) {
+export async function settleGuide({ id, courseId, unit }: Pick<Guide, 'id' | 'courseId' | 'unit'>, isWhole?: boolean) {
 	const guide = await findGuide(courseId, unit);
-	if (!guide || guide.finishedAt || !guide.parts.length) return;
+	// Another one may have taken its place while it was being written.
+	if (guide?.id !== id || guide.finishedAt || !guide.parts.length) return;
 	if (failureOf('guide', guide.id, await findWork('guide', guide.id))) return;
 	const { place } = placeOfGuide(guide, await readRound(await roundOfGuide(guide)), isWhole);
 	if (place.at !== 'end') return;
