@@ -2048,7 +2048,7 @@ test('talking', async ({ page }) => {
 	await expect(teacher).toHaveCount(3);
 
 	// Back to talking, which begins with what they say.
-	await start.tap();
+	await page.getByRole('button', { name: 'Talk', exact: true }).tap();
 	await expect(time).toBeVisible();
 	// Whoever leaves in the middle finds what they have said.
 	await page.getByRole('link', { name: 'Today' }).first().tap();
