@@ -90,6 +90,11 @@
 			<Next title={due.title} text={due.text} minutes={due.minutes}>
 				<a class="button wide" href={due.href}>{due.button}</a>
 			</Next>
+		{:else if data.waiting}
+			{const { topic: about, count } = $derived(data.waiting)}
+			<Next title="Your new words" text="{count} about {about}. Pick the ones to learn.">
+				<a class="button wide" href="/words/new">Pick words</a>
+			</Next>
 		{:else}
 			<Next
 				title={data.all ? 'Learn new words' : 'No words yet'}

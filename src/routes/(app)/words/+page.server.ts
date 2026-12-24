@@ -18,7 +18,7 @@ import {
 	setSuspended,
 	setTopic
 } from '#lib/server/words/store.ts';
-import { completionJob, ensureCompletion, startCompletion } from '#lib/server/words/writer.ts';
+import { completionJob, ensureCompletion, getProposal, startCompletion } from '#lib/server/words/writer.ts';
 import { field } from '#lib/validation.ts';
 import { browse, countLevels, readQuery, TOPIC_MAX } from '#lib/words.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -29,7 +29,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const clock = clockFor(cookies);
 	await ensureCompletion(learner);
 	const job = currentJob(completionJob(courseId));
-	const [words, topics, decks, limits] = await Promise.all([
+	const [{ proposal }, words, topics, decks, limits] = await Promise.all([
+		getProposal(courseId),
 		listWords(courseId),
 		listTopics(courseId),
 		listDecks(courseId),
@@ -51,6 +52,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		/** Whether any come tomorrow, for those who have none today. */
 		isMoreTomorrow: due ? false : Boolean((await comingDays(courseId, clock, 1))[0]),
 		topic: unit && { id: unit.id, title: unit.title },
+		/** Words they have asked for and not chosen from yet. */
+		waiting: proposal && proposal.words.length ? { topic: proposal.topic, count: proposal.words.length } : null,
 		perDay: limits.newPerDay,
 		design: CARD_DESIGN_NAMES[limits.cardDesign],
 		job,

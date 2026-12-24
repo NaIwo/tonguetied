@@ -2,7 +2,7 @@
 	import Form from '#lib/components/Form.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Segments from '#lib/components/Segments.svelte';
-	import { MODE_NAMES, ROUND_LENGTHS } from '#lib/exercises/types.ts';
+	import { MODE_NAMES, ROUND_LENGTHS, type ExerciseKind } from '#lib/exercises/types.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -32,22 +32,22 @@
 					<input type="checkbox" name="accents" checked={settings.strictAccents} />
 					A missing accent is a mistake
 				</label>
-				<fieldset id="kinds">
-					<legend>Kinds of exercises</legend>
-					{#each data.kinds as { kind, name } (kind)}
-						<label class="check">
-							<input
-								type="checkbox"
-								name="kind"
-								value={kind}
-								checked={!settings.unwantedKinds.includes(kind)}
-							/>
-							{name}
-						</label>
-					{/each}
-				</fieldset>
+				{@render choose('kinds', 'Kinds of exercises', data.kinds)}
+				{@render choose('after', 'After a recording, besides questions', data.listening)}
 				{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
 			{/snippet}
 		</Form>
 	</div>
 </Page>
+
+{#snippet choose(id: string, title: string, kinds: readonly { kind: ExerciseKind; name: string }[])}
+	<fieldset {id}>
+		<legend>{title}</legend>
+		{#each kinds as { kind, name } (kind)}
+			<label class="check">
+				<input type="checkbox" name="kind" value={kind} checked={!settings.unwantedKinds.includes(kind)} />
+				{name}
+			</label>
+		{/each}
+	</fieldset>
+{/snippet}
