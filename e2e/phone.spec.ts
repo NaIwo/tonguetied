@@ -135,6 +135,39 @@ test('the first pages', async ({ page }) => {
 	}
 });
 
+test('the guided lesson, from the first phrase to talking about it', async ({ page }) => {
+	// Many taps, and every kind of page is looked at.
+	test.slow();
+	await signUp(page);
+	for (const name of ['Cześć! Polish', '¡Hola! Spanish', 'A1 Beginner'])
+		await page.getByRole('button', { name }).tap();
+	await page.waitForURL('**/learn/*');
+	await expect(page.getByRole('heading', { name: 'New phrases' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Got it' })).toBeInViewport({ ratio: 1 });
+
+	const kinds = await learnAll(page, () => expectComfortable(page));
+	// Phrases, the rule and the talk, and questions about them, also once answered.
+	expect(kinds).toEqual(
+		expect.arrayContaining(['New phrases ', 'I or you ', 'All of it together ', 'You can say this now '])
+	);
+	for (const asked of ['What does it mean?', 'What do you say?', 'Fill the gap', 'Build a sentence', 'Answer somebody'])
+		expect(kinds).toEqual(expect.arrayContaining([`${asked} `, `${asked} answered`]));
+
+	const talk = page.getByRole('button', { name: 'Talk about it' });
+	await expect(talk).toBeInViewport({ ratio: 1 });
+	await talk.tap();
+	await page.waitForURL('**/lessons/*');
+	const replies = page.locator('li.teacher[data-message]');
+	await expect(replies).toHaveCount(1);
+	const field = page.getByRole('textbox', { name: 'Your message' });
+	await expect(field).toBeInViewport({ ratio: 0.9 });
+	await expectComfortable(page);
+	await field.fill('¡Hola!');
+	await page.getByRole('button', { name: 'Send' }).tap();
+	await expect(replies).toHaveCount(2);
+	await expectComfortable(page);
+});
+
 test('a whole lesson', async ({ page }) => {
 	await setUp(page);
 	await expect(page.getByRole('heading', { name: 'Say hello and goodbye' })).toBeVisible();
