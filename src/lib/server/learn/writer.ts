@@ -83,7 +83,7 @@ export const startGuide = (guide: Guide, isAhead = false) =>
 			take(text, true);
 			await saved;
 			// They may have been waiting at the end of what there was.
-			await settleGuide(guide.courseId, guide.unit, true);
+			await settleGuide(guide, true);
 			if (!written) throw new ClaudeError('failed', `No guided lesson in: ${text.slice(0, 200)}`);
 		},
 		explainFailure

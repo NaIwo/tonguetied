@@ -9,12 +9,12 @@ import { db, migrate } from '../db.ts';
 import { jobFinished } from '../jobs.ts';
 import { changeSettings, currentLearner, type Learner } from '../learner.ts';
 import { setFollowPath, startPathAgain } from '../path.ts';
-import { answerExercise, readRound } from '../practice/rounds.ts';
-import { guides, mistakes, rounds, users } from '../schema.ts';
+import { answerExercise, exercisesOf, readRound } from '../practice/rounds.ts';
+import { exercises, guides, mistakes, rounds, users } from '../schema.ts';
 import { createUser, setLearningLanguage, setLevel, setModels, setNativeLanguage } from '../users.ts';
 import { ensureGuide, getDone, nextStep } from '../ways.ts';
 import { watchWork } from '../works.ts';
-import { findGuide, guideJob, passPart, placeOfGuide, repeatGuide, roundOfGuide, settleGuide } from './store.ts';
+import { addParts, dropUnseenGuides, findGuide, guideJob, passPart, placeOfGuide, repeatGuide, roundOfGuide, settleGuide } from './store.ts';
 import { describeTaught, listTaught, taughtIn } from './taught.ts';
 import { askForGuide } from './writer.ts';
 
@@ -62,7 +62,7 @@ async function goOn(answer?: string) {
 		const { asked } = one;
 		await answerExercise(await roundOfGuide(guide), place.number, answer ?? rightFor(asked));
 	}
-	await settleGuide(sam.courseId, UNIT.id);
+	await settleGuide(guide);
 	return (await lookAt()).place;
 }
 
@@ -149,13 +149,40 @@ it('is there for whoever comes before it is written, and is over once they are t
 	expect((await lookAt()).place).toEqual({ at: 'part', part: 1 });
 }, 10_000);
 
+it('can be answered wrongly while more of it is being added', async () => {
+	const guide = await write();
+	await passPart(guide, 0);
+	const round = await roundOfGuide(guide);
+	const stage = { part: guide.parts[1]!, exercises: (await exercisesOf(round.id)).slice(0, 1) };
+	for (let time = 0; time < 12; time++) {
+		await db.update(exercises).set({ answer: null, result: null, answeredAt: null }).where(eq(exercises.number, 1));
+		await Promise.all([addParts(guide, [stage]), answerExercise(round, 1, 'nonsense'), addParts(guide, [stage])]);
+	}
+	const numbers = (await lookAt()).shown.map(({ number }) => number);
+	expect(new Set(numbers).size).toBe(numbers.length);
+	expect((await guideNow()).parts).toHaveLength(4 + 24);
+});
+
+it('is not ended by the one that it has replaced', async () => {
+	const old = await write();
+	await dropUnseenGuides(sam.courseId);
+	const guide = await write();
+	expect(guide.id).not.toBe(old.id);
+	while ((await lookAt()).place.at !== 'end') await goOn();
+	await db.update(guides).set({ finishedAt: null });
+	await settleGuide(old, true);
+	expect((await guideNow()).finishedAt).toBeNull();
+	await settleGuide(guide, true);
+	expect((await guideNow()).finishedAt).not.toBeNull();
+});
+
 it('says that it could not be written, and tries again', async () => {
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 	await setModels(sam.userId, 'opus', 'no-guide');
 	const guide = await write();
 	expect(guide.parts).toEqual([]);
 	expect((await watchWork('guide', guide.id, false)).failure).not.toBeNull();
-	await settleGuide(sam.courseId, UNIT.id);
+	await settleGuide(guide);
 	expect((await guideNow()).finishedAt).toBeNull();
 	await setModels(sam.userId, 'opus', 'sonnet');
 	expect((await write()).parts).toHaveLength(4);

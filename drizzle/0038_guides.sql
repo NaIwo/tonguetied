@@ -18,4 +18,7 @@ ALTER TABLE "works" ADD CONSTRAINT "works_guide_id_guides_id_fk" FOREIGN KEY ("g
 CREATE INDEX "rounds_guide_id_index" ON "rounds" USING btree ("guide_id");--> statement-breakpoint
 ALTER TABLE "works" ADD CONSTRAINT "works_guideId_unique" UNIQUE("guide_id");--> statement-breakpoint
 -- They were written for lessons that began with a scene, before anything was taught.
-UPDATE "courses" SET "opening" = NULL;
+UPDATE "courses" SET "opening" = NULL;--> statement-breakpoint
+DELETE FROM "lessons" WHERE "unit" IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM "messages" WHERE "messages"."lesson_id" = "lessons"."id" AND "messages"."author" = 'learner')
+	AND NOT EXISTS (SELECT 1 FROM "asides" WHERE "asides"."lesson_id" = "lessons"."id");

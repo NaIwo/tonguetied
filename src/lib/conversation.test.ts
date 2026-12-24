@@ -376,6 +376,17 @@ describe('nothing is lost', () => {
 		expect(talk.unsentIn('one')).toBeNull();
 	});
 
+	it('when somebody laughs after it, before the server has answered', async () => {
+		const slow = Promise.withResolvers<Answer>();
+		answers = [slow.promise];
+		const one = begin();
+		void one.open();
+		await hear(quiet(1) + WORDS + quiet(4) + LAUGH);
+		one.pause();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(talk.unsentIn('one')).not.toBeNull();
+	});
+
 	it('but a cough is, and what was answered', async () => {
 		answers = [{ job, text: 'Hola.' }];
 		const one = begin();

@@ -185,17 +185,18 @@ export class Conversation {
 			if (tape?.isOn && tape !== this.#sound.of) this.#sound = { of: tape, at };
 		}
 		const teacher = this.#teacher;
+		const hadWords = this.#turns.hasWords;
 		const happening = this.#turns.hear(moment, at * 1000, teacher);
 		player.duck(this.#turns.isSuspected);
-		if (happening) this.#act(happening, teacher);
+		if (happening) this.#act(happening, teacher, hadWords);
 		const turn = this.#turn;
 		const isLong = turn && this.#turns.state === 'speaking' && at - turn.from > LONGEST;
 		if (isLong && !this.#portion && this.#sendingIn !== this.#try) this.#send(turn, true);
 	}
 
-	#act(happening: Happening, teacher: Teacher) {
+	#act(happening: Happening, teacher: Teacher, hadWords: boolean) {
 		if (happening === 'gone') return this.pause('You have been quiet for a while.');
-		if (happening === 'begun') return this.#begin(teacher);
+		if (happening === 'begun') return this.#begin(teacher, hadWords);
 		const turn = this.#turn;
 		if (!turn) return;
 		if (happening === 'resumed') this.#goOn(turn);
@@ -203,13 +204,16 @@ export class Conversation {
 		else if (happening === 'paused' || !turn.answered) this.#send(turn, happening === 'paused');
 	}
 
-	#begin(teacher: Teacher) {
+	#begin(teacher: Teacher, hadWords: boolean) {
 		// So long that it may be the television.
 		if (player.isUntouched) return this.pause('Are you still there?');
 		const { tape, text } = this.#options.reply();
 		const isSpeaking = teacher === 'speaking';
-		if (this.#turn && !this.#isHeard(this.#turn, teacher)) this.#goOn(this.#turn);
-		else {
+		if (this.#turn && !this.#isHeard(this.#turn, teacher)) {
+			this.#goOn(this.#turn);
+			// They may only laugh now, but what they have said before that is still in it.
+			this.#turns.hasWords ||= hadWords;
+		} else {
 			const from = Math.max(0, this.#now - beganBefore(teacher));
 			const heard = isSpeaking && tape?.isOn ? tape.heardOf(text) : null;
 			const new_ = { from, before: '', heard, part: 0, sent: null, answered: null };
