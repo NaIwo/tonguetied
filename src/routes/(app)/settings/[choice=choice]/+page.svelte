@@ -3,7 +3,7 @@
 	import Choices from '#lib/components/Choices.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Page from '#lib/components/Page.svelte';
-	import { LEVEL_NAMES, LEVELS } from '#lib/levels.ts';
+	import { LEVEL_NAMES, LEVELS, STARTS } from '#lib/levels.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -21,7 +21,11 @@
 			}))
 	);
 	const learning = $derived(data.languages.find(({ code }) => code === settings.learningLanguage));
-	const levels = LEVELS.map((level) => ({ value: level, title: level, note: LEVEL_NAMES[level] }));
+	const levels = LEVELS.map((level) => ({
+		value: level,
+		title: `${level} ${LEVEL_NAMES[level]}`,
+		note: STARTS[level]
+	}));
 	const chosen = $derived(
 		{
 			native: settings.nativeLanguage,
@@ -52,6 +56,7 @@
 					name="choice"
 					options={choice === 'level' ? levels : languages}
 					chosen={picked ?? chosen}
+					wide={choice === 'level'}
 				/>
 			{/snippet}
 		</Form>

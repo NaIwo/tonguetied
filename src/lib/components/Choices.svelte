@@ -8,11 +8,13 @@
 		/** The value that is chosen now. */
 		chosen: string | null;
 		picture?: Snippet<[value: string]>;
+		/** One below the other, for notes that are sentences. */
+		wide?: boolean;
 	};
-	let { name, options, chosen, picture }: Props = $props();
+	let { name, options, chosen, picture, wide = false }: Props = $props();
 </script>
 
-<ul>
+<ul class={{ wide }}>
 	{#each options as { value, title, note, lang, rtl } (value)}
 		<li>
 			<button {name} {value} aria-pressed={value === chosen}>
@@ -29,6 +31,10 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
 		gap: 0.6rem;
+	}
+
+	.wide {
+		grid-template-columns: minmax(0, 1fr);
 	}
 
 	button {

@@ -29,7 +29,7 @@
 </svelte:head>
 
 <Page title="Words" back={{ href: '/settings', name: 'Settings' }}>
-	<section aria-labelledby="design-title">
+	<section id="design" aria-labelledby="design-title">
 		<h2 id="design-title">Design</h2>
 		<Form action="?/design" keepLatest>
 			{#snippet children(_pending, choice)}
@@ -56,7 +56,7 @@
 		</Form>
 	</section>
 
-	<section class="panel" aria-labelledby="review-title">
+	<section class="panel" id="new" aria-labelledby="review-title">
 		<h2 id="review-title">Reviewing</h2>
 		<Form action="?/direction" saves saved={form?.directionSaved}>
 			{#snippet children()}

@@ -18,6 +18,7 @@
 </svelte:head>
 
 <Page title="Teacher" back={{ href: '/settings', name: 'Settings' }} narrow>
+	<div id="style">
 	<Form action="?/style" keepLatest>
 		{#snippet children(_pending, choice)}
 			{#if form?.problem}<p class="error" role="alert">{form.problem}</p>{/if}
@@ -28,8 +29,9 @@
 			</Choices>
 		{/snippet}
 	</Form>
+	</div>
 
-	<section class="panel" aria-labelledby="corrections-title">
+	<section class="panel" id="corrections" aria-labelledby="corrections-title">
 		<Form action="?/corrections" saves saved={form?.saved}>
 			{#snippet children()}
 				<h2 id="corrections-title">Corrections</h2>

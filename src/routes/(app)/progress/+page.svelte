@@ -35,7 +35,7 @@
 
 		<div class="beside">
 			<section class="panel" aria-labelledby="can-title">
-				<h2 id="can-title">Skills</h2>
+				<h2 id="can-title">What you can do</h2>
 				<ul class="levels">
 					{#each data.canDos as { level, of, shown, begun, claimed } (level)}
 						<li>
@@ -47,7 +47,7 @@
 									<i class="claimed" style:width={part(claimed, of)}></i>
 								</span>
 								<small>
-									<span><b>{shown}</b> of {of} shown</span>
+									<span>You can do <b>{shown}</b> of {of} things</span>
 									{#if begun}<span class="key begun"><b>{begun}</b> shown once</span>{/if}
 									{#if claimed}<span class="key claimed"><b>{claimed}</b> known</span>{/if}
 								</small>

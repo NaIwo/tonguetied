@@ -172,6 +172,7 @@
 			<p>{CHECKPOINTS[data.level]}</p>
 			<p class="muted">
 				{over || skipped ? `${over} of ${of} topics done` : `${of} topics in ${data.chapters.length} chapters`}{skipped ? `, ${skipped} left out` : ''}
+				· <a href="/progress">Progress</a>
 			</p>
 		</header>
 
