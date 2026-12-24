@@ -5,7 +5,7 @@ import type { Level } from '../levels.ts';
 import { findUnit, unitsOf, type Unit } from '../path.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
-import { canDos, clips, courses, lessons, messages, rounds, texts, unitStates, users } from './schema.ts';
+import { asides, canDos, clips, courses, lessons, messages, rounds, texts, unitStates, users } from './schema.ts';
 
 export type UnitState = (typeof unitStates.$inferSelect)['state'];
 type CanDo = typeof canDos.$inferSelect;
@@ -189,8 +189,9 @@ export const startPathAgain = (courseId: string) =>
 			.select({ id: messages.id })
 			.from(messages)
 			.where(and(eq(messages.lessonId, lessons.id), eq(messages.author, 'learner')));
+		const questions = tx.select({ id: asides.id }).from(asides).where(eq(asides.lessonId, lessons.id));
 		// Nobody has said anything there but the teacher.
-		await tx.delete(lessons).where(and(ofUnit, notExists(answers)));
+		await tx.delete(lessons).where(and(ofUnit, notExists(answers), notExists(questions)));
 		const isOfRounds = and(eq(rounds.courseId, courseId), isNotNull(rounds.unit));
 		const units = [
 			...(await tx.selectDistinct({ unit: lessons.unit }).from(lessons).where(ofUnit)),

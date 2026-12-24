@@ -1,11 +1,11 @@
 // What somebody has in the language they are learning, in plain words: for the pages that ask them
 // whether it may go.
-import { and, eq, exists, isNotNull, isNull, ne } from 'drizzle-orm';
+import { and, eq, exists, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { UNITS, unitsOf } from '../path.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
 import { getPath } from './path.ts';
-import { clips, courses, exercises, languages, lessons, messages, rounds, texts, words } from './schema.ts';
+import { asides, clips, courses, exercises, languages, lessons, messages, rounds, texts, words } from './schema.ts';
 import { listSteps } from './ways.ts';
 
 const some = (count: number, one: string, many = `${one}s`) =>
@@ -18,12 +18,13 @@ export async function listBelongings(learner: Pick<Learner, 'courseId' | 'level'
 		.select({ id: messages.id })
 		.from(messages)
 		.where(and(eq(messages.lessonId, lessons.id), eq(messages.author, 'learner')));
+	const asked = db.select({ id: asides.id }).from(asides).where(eq(asides.lessonId, lessons.id));
 	const tried = db
 		.select({ id: exercises.id })
 		.from(exercises)
 		.where(and(eq(exercises.roundId, rounds.id), isNotNull(exercises.answeredAt)));
 	const [theirLessons, theirWords, theirTexts, theirClips, theirRounds, path, steps] = await Promise.all([
-		db.$count(lessons, and(eq(lessons.courseId, courseId), exists(answered))),
+		db.$count(lessons, and(eq(lessons.courseId, courseId), or(exists(answered), exists(asked)))),
 		db.$count(words, eq(words.courseId, courseId)),
 		db.$count(texts, and(eq(texts.courseId, courseId), ne(texts.title, ''))),
 		db.$count(clips, and(eq(clips.courseId, courseId), ne(clips.title, ''))),
