@@ -139,9 +139,10 @@ export class Conversation {
 	/** Ends it, wherever it is. What is `over` does not have to hear the rest. */
 	close(isOver = false) {
 		const [turn, mic, to] = [this.#turn, this.#mic, this.#now];
-		// What is on its way already is only kept if it does not arrive.
+		// What is on its way already is only kept if it does not arrive, and somebody who only laughs is not interrupted.
 		const isSent = this.#sendingIn === this.#try && this.#turns.state !== 'speaking';
-		if (mic && turn && !isOver && this.isHearing && !isSent && to - turn.begunAt > SHORTEST) this.#keep(turn, to, INTERRUPTED);
+		const isWorthIt = this.#turns.hasWords && to - (turn?.begunAt ?? to) > SHORTEST;
+		if (mic && turn && !isOver && this.isHearing && !isSent && isWorthIt) this.#keep(turn, to, INTERRUPTED);
 		this.#try++;
 		mic?.close();
 		this.#mic = this.#turn = this.#portion = null;
@@ -260,12 +261,16 @@ export class Conversation {
 	#takeLate(answer: Answer, turn: Turn, said: Said) {
 		// They were saying more, and that is kept.
 		if (turn.sent?.part !== said.part) return;
-		if ('job' in answer) this.#options.onanswer(answer);
-		else if (!('problem' in answer) || !answer.isFinal) talk.keep({ ...said, isOpen: false }, INTERRUPTED);
+		if ('job' in answer) return this.#options.onanswer(answer);
+		// Noise is over and done with.
+		const isLost = 'is' in answer ? answer.is === 'open' : !answer.isFinal;
+		if (isLost) talk.keep({ ...said, isOpen: false }, INTERRUPTED);
 	}
 
 	#take(answer: Answer, { turn, to }: Portion, said: Said) {
 		if (turn !== this.#turn) return;
+		// While it was on its way they were waited for long enough, and that was all they wanted to say.
+		if ('job' in answer && turn.sent === said) this.#portion = null;
 		const goesOn = this.#turns.state === 'speaking' || this.#portion !== null;
 		if ('problem' in answer && answer.problem !== NOTHING) {
 			// All of it, whatever it was that went wrong.

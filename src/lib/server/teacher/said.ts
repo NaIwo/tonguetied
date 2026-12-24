@@ -1,6 +1,6 @@
-// What words alone tell about a turn: whether somebody is likely to go on, and whether what was heard while
-// the teacher spoke is meant to stop it. The ears are those of a stranger, so where nobody can tell, they
-// are done: if they go on after all, the answer is taken back before anybody has heard it.
+// What words alone tell about a turn: whether there are any, whether somebody is likely to go on, and whether
+// what was heard while the teacher spoke is meant to stop it. The ears are those of a stranger, so where
+// nobody can tell, they are done: if they go on after all, the answer is taken back before anybody has heard it.
 import { wordsIn } from '../../cut-off.ts';
 
 /** Nobody ends a sentence with these: something has to follow. */
@@ -20,6 +20,8 @@ const OPEN: Record<string, string> = {
 };
 /** They are looking for the next word, in whatever language. */
 const THINKING = `um uh uhm uhh erm hm hmm hmmm mm mmm eh ehm em äh ähm öh euh heu ehh eee yyy mmh`;
+/** Breath that was written down. "Oh", "ah" and "aha" say something. */
+const BREATH = `mhm mmhm mh hm uf uff ufff puh puuh pf pff pfff phew`;
 /** Somebody is listening, and says so. */
 const LISTENING: Record<string, string> = {
 	en: `yeah yes right sure okay ok`,
@@ -32,6 +34,63 @@ const LISTENING: Record<string, string> = {
 const HUMMING = `mhm mm mmm mmhm hm hmm aha uh-huh ah oh o a`;
 
 const has = (list: string, word: string) => ` ${list.replace(/\s+/g, ' ')} `.includes(` ${word} `);
+
+/** How people laugh, by the sound it begins with: "haha", "ahahaha", "jajaja". */
+const laughOf = (start: string) =>
+	['aá', 'eéè', 'ií', 'oó'].map((vowel) => `[${vowel}]?(?:${start}+[${vowel}]+){2,}${start}*`);
+const LAUGHS = [...laughOf('h'), '(?:a+h+){2,}a*', '(?:e+h+){2,}e*', '(?:i+h+){2,}i*'];
+const MORE_LAUGHS: Record<string, string[]> = { es: laughOf('j'), pl: laughOf('ch') };
+/** A bit of it. Many of these are words, too, so there have to be more of them: "ha, ha". */
+const BITS = 'ha he hé hi ho ah eh ih';
+const MORE_BITS: Record<string, string> = { es: 'ja já je ji jo', pl: 'cha che chi' };
+/** Two of these are no laugh in those languages: "Ja, ja." "Hi, hi!" */
+const PAIRS: Record<string, string> = { de: 'ja', en: 'hi he' };
+/** Yes, yes in German, and eggs in Polish. */
+const SAYS_JAJA = ['de', 'pl'];
+
+const LETTER = '[\\p{L}\\p{N}]';
+const first = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * What was said, without laughs and without sentences that are only breath or a search for words. Empty if
+ * nothing else was said. Words stay, even those that sound like it: "aha", "ahí", "oh", and a German "jaja".
+ */
+export function withoutNoise(text: string, [learning = '', other = '']: string[]) {
+	const bits = `${BITS} ${MORE_BITS[learning] ?? ''}`.trim();
+	const laughs = [...LAUGHS, ...(MORE_LAUGHS[learning] ?? [])].join('|');
+	const isLaugh = new RegExp(`^(?:${laughs})$`, 'u');
+	const isPair = (bit: string) => ![learning, other].some((language) => has(PAIRS[language] ?? '', bit));
+	const isNoise = (words: string[]) => {
+		const own = words.filter((word) => has(bits, word));
+		return (
+			words.every((word) => isLaugh.test(word) || has(`${BREATH} ${THINKING}`, word) || own.includes(word)) &&
+			(!own.length || (new Set(own).size === 1 && own.length > (isPair(own[0]!) ? 1 : 2)))
+		);
+	};
+	const sentences = text.normalize('NFC').match(/[^.!?…]*[.!?…]*/g) ?? [];
+	// "Eh?" is a question.
+	const said = sentences.filter((sentence) => sentence.includes('?') || !isNoise(wordsIn(sentence))).join('');
+
+	const run = `(?<bit>${bits.replaceAll(' ', '|')})(?:[\\s,!¡-]+\\k<bit>){2,}`;
+	const laughing = new RegExp(`[\\s,;–—-]*[¡(]?(?<!${LETTER})(?:${laughs}|${run})(?!${LETTER})[!)]*`, 'giu');
+	const isWord = (found: string) => SAYS_JAJA.includes(other) && wordsIn(found).join() === 'jaja';
+	const rest = said
+		.replace(laughing, (found) => (isWord(found) ? found : ''))
+		.replace(/^[\s,;.!…–—-]+/, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	if (!new RegExp(LETTER, 'u').test(rest)) return '';
+	return rest === text.trim() ? rest : first(rest);
+}
+
+/** They were still looking for something to say, after a sentence that sounds finished. */
+export function isThinking(text: string) {
+	const last = wordsIn(text).at(-1) ?? '';
+	return has(THINKING, last) && !has(BREATH, last);
+}
+
+/** Whether two texts are the same to the ear, as no recording is written down twice in the same way. */
+export const soundsLike = (one: string, other: string) => wordsIn(one).join(' ') === wordsIn(other).join(' ');
 
 /** Whether that may be all they want to say, in the language they are learning or in the other one. */
 export function isFinished(text: string, [learning = '', other = '']: string[]) {

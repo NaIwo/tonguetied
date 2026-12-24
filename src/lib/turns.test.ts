@@ -13,6 +13,9 @@ const YES = 'gorsXXVN'; // Sí.
 const TEACHER = 'EfHGFFdEHHIGfeFGHHGFEcbEGHIHGFdeFGHGFEbcEFGHGGFE';
 const DOOR = 'zyvsqomkigec';
 const COUGH = 'yxwustvusqomkh';
+/** Mostly breath, with a voice for a moment at a time: hahaha. */
+const LAUGH = 'pqXXrpWXVrqWWsqVWrqVUqpTUpo';
+const HUM = 'NPPPPPPPNM'; // Mhm.
 
 const quiet = (seconds: number, letter = 'a') => letter.repeat(seconds * 25);
 /** The same from further away. */
@@ -46,8 +49,20 @@ describe('somebody who speaks', () => {
 		const { happened } = listen()
 			.during('silent', quiet(1) + THINKING)
 			.during('silent', quiet(5));
-		// After "Yo…" and "quiero…" they went on before anybody would have looked at it.
-		expect(happened).toEqual(['begun 1.2', 'paused 4.9', 'over 8.1']);
+		// "Yo…" and "quiero…" are looked at while they think, and nothing comes of it.
+		expect(happened).toEqual([
+			...['begun 1.2', 'paused 1.6', 'resumed 2.1', 'paused 2.6', 'resumed 3.1'],
+			...['paused 4.5', 'over 6.1']
+		]);
+	});
+
+	it('is looked at soon, but not between two words', () => {
+		for (const { pause, over } of Object.values(PATIENCE)) {
+			expect(pause).toBeGreaterThanOrEqual(300);
+			expect(pause).toBeLessThanOrEqual(350);
+			// What they have said has to be written down by then, or it is sent twice.
+			expect(over - pause).toBeGreaterThanOrEqual(900);
+		}
 	});
 
 	it('may go on after it looked as if they were done', () => {
@@ -62,9 +77,8 @@ describe('somebody who speaks', () => {
 			return Number(happened.at(-1)?.split(' ')[1]);
 		});
 		expect(over).toEqual(over.toSorted((a, b) => b - a));
-		// Even beginners are not kept waiting for ever, and nobody is cut off at once.
-		expect(Math.max(...over)).toBeLessThan(6);
-		expect(Math.min(...Object.values(PATIENCE).map(({ pause }) => pause))).toBeGreaterThan(400);
+		// Even beginners are not kept waiting for long.
+		expect(Math.max(...over)).toBeLessThan(4);
 	});
 
 	it('is heard when they speak from the first moment', () => {
@@ -79,15 +93,29 @@ describe('somebody who speaks', () => {
 
 	it('is heard when they speak quietly, or where it is never quiet', () => {
 		const far = listen().during('silent', quiet(1) + quieter(THINKING, 9) + quiet(5));
-		expect(kinds(far.happened)).toEqual(['begun', 'paused', 'over']);
+		const all = ['begun', 'paused', 'resumed', 'paused', 'resumed', 'paused', 'over'];
+		expect(kinds(far.happened)).toEqual(all);
 		const fan = [...THINKING].map((one) => (one.toLowerCase() < 'j' ? 'j' : one)).join('');
 		const near = listen().during('silent', quiet(4, 'j') + fan + quiet(5, 'j'));
-		expect(kinds(near.happened)).toEqual(['begun', 'paused', 'over']);
+		expect(kinds(near.happened)).toEqual(all);
 	});
 
 	it('is nobody when only something falls down', () => {
 		const { happened } = listen().during('silent', quiet(1) + DOOR + quiet(1) + COUGH + quiet(3) + 'tatata' + quiet(2));
 		expect(happened).toEqual([]);
+	});
+
+	it('has said nothing yet when they only laugh, or when something falls down', () => {
+		for (const [sound, hasWords] of [[LAUGH, false], [COUGH + 'SR', false], [YES, true], [THINKING, true], [LAUGH + WEEKEND, true]] as const)
+			expect(listen().during('silent', quiet(1) + sound + quiet(0.2)).turns.hasWords).toBe(hasWords);
+	});
+
+	it('begins anew after a laugh', () => {
+		const { during, happened, turns } = listen().during('silent', quiet(1) + LAUGH + quiet(3) + YES);
+		expect(kinds(happened)).toEqual(['begun', 'paused', 'over', 'begun']);
+		expect(turns.hasWords).toBe(true);
+		during('silent', quiet(3) + LAUGH);
+		expect(turns.hasWords).toBe(false);
 	});
 
 	it('is not waited for while something hisses', () => {
@@ -112,8 +140,9 @@ describe('the teacher', () => {
 		expect(listen().during('speaking', loud).happened).toEqual([]);
 	});
 
-	it('is not interrupted by a cough, a door or an "mhm"', () => {
-		const { happened, turns } = listen().during('speaking', talks(4) + 'STSqTS' + talks(2) + DOOR + talks(1) + COUGH + talks(3));
+	it('is not interrupted by a cough, a door, a laugh or an "mhm"', () => {
+		const noises = ['STSqTS', DOOR, COUGH, LAUGH, HUM];
+		const { happened, turns } = listen().during('speaking', talks(4) + noises.map((one) => one + talks(2)).join(''));
 		expect(happened).toEqual([]);
 		expect(turns.state).toBe('silent');
 	});
@@ -152,8 +181,8 @@ describe('the teacher', () => {
 
 	it('takes its turn, and what they have said before is over', () => {
 		const { happened } = listen()
-			.during('silent', quiet(1) + THINKING + quiet(1))
-			.during('busy', quiet(1))
+			.during('silent', quiet(1) + YES + quiet(1))
+			.during('busy', quiet(0.6))
 			.during('speaking', talks(3))
 			.during('silent', quiet(1) + YES + quiet(1));
 		expect(kinds(happened)).toEqual(['begun', 'paused', 'begun', 'paused']);
@@ -161,7 +190,7 @@ describe('the teacher', () => {
 
 	it('may be told that they were not done before it has begun', () => {
 		const { happened } = listen()
-			.during('silent', quiet(1) + THINKING + quiet(1))
+			.during('silent', quiet(1) + YES + quiet(1))
 			.during('busy', quiet(0.4) + YES);
 		expect(kinds(happened)).toEqual(['begun', 'paused', 'resumed']);
 	});
