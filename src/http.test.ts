@@ -847,6 +847,24 @@ it('has a lesson in which one talks', async () => {
 	expect(await say(take(0), lesson)).toMatchObject({ status: 422, problem: expect.stringContaining('key') });
 
 	await browser.post('/settings/listening?/connect', { key: GOOD_KEY });
+	// Now the switch on Talk decides how everything there begins, unless they can't talk.
+	const speaks = async () => {
+		const { html } = await browser.get('/lessons');
+		const isOn = /value="speak" aria-pressed="true"/.test(html);
+		expect(html.includes('/lessons?/start&amp;aloud')).toBe(isOn);
+		expect(html.includes('?aloud">Go on talking')).toBe(isOn);
+		return isOn;
+	};
+	expect(await speaks()).toBe(true);
+	await browser.post('/lessons?/how', { how: 'write' });
+	expect(await speaks()).toBe(false);
+	await browser.post('/lessons?/how', { how: 'speak' });
+	expect(await speaks()).toBe(true);
+	await browser.post('/lessons?/quiet', {});
+	expect(await speaks()).toBe(false);
+	expect((await browser.get('/lessons')).html).toContain('This ends within the hour.');
+	await browser.post('/lessons?/how', { how: 'speak' });
+	expect(await speaks()).toBe(true);
 	natural.transcript = 'son la una';
 	natural.heard.length = 0;
 	expect(await say(take(1), lesson, { wav: quiet })).toEqual({ status: 422, problem: 'Nothing was heard.', isFinal: true });
