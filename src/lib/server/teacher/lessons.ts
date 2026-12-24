@@ -264,6 +264,24 @@ export async function lastAnswerAt(lessonId: string) {
 	return row?.at ?? null;
 }
 
+/** From where on what they said counts for the path: they may have started it again since. */
+export async function firstOnPath(lessonId: string) {
+	const [row] = await db
+		.select({ id: messages.id })
+		.from(messages)
+		.innerJoin(lessons, eq(lessons.id, messages.lessonId))
+		.innerJoin(courses, eq(courses.id, lessons.courseId))
+		.where(
+			and(
+				eq(messages.lessonId, lessonId),
+				or(isNull(courses.pathBegunAt), gt(messages.createdAt, courses.pathBegunAt))
+			)
+		)
+		.orderBy(asc(messages.id))
+		.limit(1);
+	return row?.id ?? null;
+}
+
 const messageThat = (...conditions: (SQL | undefined)[]) =>
 	db
 		.select({ id: messages.id })

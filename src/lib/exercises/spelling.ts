@@ -18,8 +18,9 @@ const ELIDES = new Set(['fr', 'it']);
 /** Hidden signs, such as where a long word may be cut. */
 const UNSEEN = /[\u00ad\u200b-\u200f\u2060\ufeff]/gu;
 
+/** The stroke of "ł" is not a mark of its own to Unicode. */
 export const withoutAccents = (key: string) =>
-	key.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
+	key.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').normalize('NFC');
 const UMLAUTS: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
 /** How German is written where these letters are missing. */
 export const spelledOut = (key: string) => key.replace(/[äöüß]/g, (letter) => UMLAUTS[letter] ?? letter);
@@ -154,6 +155,8 @@ const SHORT_DE = new Map(
 const WITH_ES = /^(geht|gibt|ist|hat|war|wird|hab|kann|will|macht|tut|stimmt)s$/;
 /** Words that only lose their vowel before another one, so "dove è" is as good as "dov’è". */
 const ELIDED_IT: Record<string, string> = { dov: 'dove', com: 'come', quand: 'quando', anch: 'anche', d: 'di' };
+/** "z mną" is easily said for "ze mną", and everybody understands it. */
+const WITH_E_PL = /^(?:z|w|od|nad|pod|przed|bez)e$/;
 const WITH_ACCENT: Record<string, string[]> = { a: ['à'], e: ['è', 'é'], i: ['ì'], o: ['ò'], u: ['ù'] };
 
 export function alternativesOf(tokens: Token[], language: string): Alternative[] {
@@ -193,6 +196,8 @@ export function alternativesOf(tokens: Token[], language: string): Alternative[]
 				const accents = WITH_ACCENT[key.at(-1) ?? ''] ?? [];
 				return accents.map((vowel) => as([key.slice(0, -1) + vowel]));
 			}
+			case 'pl':
+				return WITH_E_PL.test(key) ? [as([key.slice(0, -1)], { isLoose: true })] : [];
 			default:
 				return [];
 		}
@@ -229,6 +234,8 @@ const pronouns = (list: [words: string, never: RegExp][]) =>
 	);
 /** "hizo", "dijo" and "tuvo" are not said about oneself. */
 const NOT_ME = '(?<!iz|us|ij|uv|ud|is|in|up|uj)o';
+/** What is said about oneself. Other words end in "-em" too: "wieczorem". */
+const I_PL = 'ę|am|łem|jestem|jem|[mw]iem';
 const PRONOUNS: Record<string, Map<string, Pronoun>> = {
 	es: pronouns([
 		['yo', /(?:mos|as|es|is|an|en|ó)$/],
@@ -245,12 +252,24 @@ const PRONOUNS: Record<string, Map<string, Pronoun>> = {
 		['noi', /(?:(?<!m)o|[aei]te)$/],
 		['voi', /o$/],
 		['loro', /(?:(?<!n)o|[aei]te)$/]
+	]),
+	pl: pronouns([
+		['ja', /(?:sz|my|cie|ł|li|ły|ł[ao]|ł[ae]ś)$/],
+		['ty', new RegExp(`(?:${I_PL}|[aeiy]my|cie|ją|ł|li|ły|ł[ao])$`)],
+		['on', new RegExp(`(?:${I_PL}|sz|[aeiy]my|cie|ją|li|ły|ł[ao]|ł[ae]ś)$`)],
+		['ona', new RegExp(`(?:${I_PL}|sz|[aeiy]my|cie|ją|li|ły|ł|ło|ł[ae]ś)$`)],
+		['ono', new RegExp(`(?:${I_PL}|sz|[aeiy]my|cie|ją|li|ły|ł|ła|ł[ae]ś)$`)],
+		['my', new RegExp(`(?:${I_PL}|sz|cie|ją|ł|ł[ao]|ł[ae]ś)$`)],
+		['wy', new RegExp(`(?:${I_PL}|sz|[aeiy]my|ją|ł|ł[ao]|ł[ae]ś)$`)],
+		['oni', new RegExp(`(?:${I_PL}|sz|[aeiy]my|cie|ł|ł[aoy]|ł[ae]ś)$`)],
+		['one', new RegExp(`(?:${I_PL}|sz|[aeiy]my|cie|ł|ł[ao]|li|ł[ae]ś)$`)]
 	])
 };
 /** May stand between the pronoun and its verb. */
 const BETWEEN: Record<string, Set<string>> = {
 	es: wordList('no me te se lo la le los las les nos os ya'),
-	it: wordList('non mi ti si lo la li le ci vi ne gli già')
+	it: wordList('non mi ti si lo la li le ci vi ne gli già'),
+	pl: wordList('nie się mi ci mu go ją je ich im nam wam was nas cię mnie to już tu tam by')
 };
 /** Neither, whatever they end in. */
 const NO_VERB: Record<string, Set<string>> = {
@@ -262,6 +281,12 @@ const NO_VERB: Record<string, Set<string>> = {
 	it: wordList(`
 		anche neanche spesso solo stesso stessa sempre adesso dopo subito certo intanto quando
 		se e o ho però
+	`),
+	pl: wordList(`
+		też także również sam sama samo sami same i a ale oraz lub czy teraz zaraz zawsze nigdy
+		często czasem czasami potem razem wtedy tylko chyba naprawdę trochę bardzo dzisiaj dziś
+		jutro wczoraj codziennie właśnie jeszcze najpierw zwykle z ze w we na do od po o u za przed
+		bez dla ten tę tą
 	`)
 };
 const PREPOSITIONS = wordList(`
@@ -294,17 +319,19 @@ export const FILLERS: Record<string, Set<string>> = {
 	es: wordList('a las la el los en de del al por es son un una euros euro h horas'),
 	fr: wordList('à a le la les l en de du des d au aux c est euros euro h heures heure'),
 	de: wordList('um am im in an der die das den dem ein eine es ist euro uhr h'),
-	it: wordList('a alle all la le il lo i gli in di del della è sono un una euro h ore')
+	it: wordList('a alle all la le il lo i gli in di del della è sono un una euro h ore'),
+	pl: wordList('o w we na do od po z ze za to jest są zł złoty złote złotych euro h godz godzina godzinie')
 };
 /** They say no more about a time that is noted without them, but not the same as each other. */
 export const DAY_PARTS = wordList(`
 	morning afternoon evening night am pm mañana tarde noche matin midi soir nuit
 	morgens vormittags mittags nachmittags abends nachts mattina pomeriggio sera notte
+	rano południe południu południem popołudniu wieczór wieczorem noc nocy
 `);
 /** With these around it, a note says something else. */
 export const TURNS = wordList(`
 	no not nor non ni nicht kein keine pas or o ou oder sino but pero mais aber ma sin without
-	ohne sans senza
+	ohne sans senza nie ani bez albo lub czy ale
 `);
 
 /** Ends of forms that differ in a letter and are not typing mistakes, without accents. */
@@ -325,7 +352,12 @@ const ENDINGS: Record<string, Set<string>> = {
 		este erono ii isti immo iste irono ero erai era eremo erete eranno erei eresti erebbe
 		eremmo ereste erebbero iro irai ira iremo irete iranno irei iresti iremmo ireste
 	`),
-	de: wordList('e st est t et en te test ten tet ete eten er em es ere eren eres')
+	de: wordList('e st est t et en te test ten tet ete eten er em es ere eren eres'),
+	pl: wordList(`
+		a e i y o u em am om ami kami ach ow owi owie ej ego emu ym im ymi imi ych ich
+		esz isz ysz asz emy imy ymy amy ecie icie ycie acie cie jcie aja c l la lo li ly
+		lem lam les las lismy lysmy liscie lyscie lbym labym lbys labys lby laby
+	`)
 };
 
 /** Whether two words are forms of one: "vivimos" and "vivíamos". Both without accents. */
@@ -344,6 +376,7 @@ export function areForms(one: string, other: string, language: string) {
 
 /** Words that are a slip away from each other and both exist. */
 const CONFUSABLE: Record<string, string> = {
+	pl: 'karta krata, karty kraty, kartę kratę, mieszkanie mieszanie',
 	en: [
 		'quite quiet, trail trial, angel angle, diner dinner, later latter, hoping hopping',
 		'staring starring, though through, through thorough, fiend friend, desert dessert',
@@ -394,5 +427,32 @@ const CONFUSED: Record<string, Set<string>> = Object.fromEntries(
 	])
 );
 
+/** What makes another verb of a Polish one, or its other aspect: "robić" and "zrobić". */
+const PREFIX_PL = /^(?:przy|prze|pod|roz|nad|od|ob|wy|za|na|po|do|we|[zsuow])/;
+/** There is a verb with "przy" and one with "prze". In others, such as "przepraszam", it is a slip. */
+const PRZE_PRZY = /^prz[ey](?:j(?:e[cdtz]|a(?:zd|d|c$|l)|[dsm])|chod|sz[el]|nos|ni[eo]s|wi[eo][sz]|woz|pis|prowadz|staw|trzym|bieg)/;
+const VERB_PL = /(?:[aeiouy]c|[ai]?l(?:[aoy]|[ea][ms])?|li)$/;
+
+/**
+ * Whether two Polish verbs are as near to each other as a slip and still say something else: that
+ * something was done or used to be done ("spotkałem", "spotykałem"), or something else altogether
+ * ("opowiadać", "odpowiadać"). Both without accents.
+ */
+function areOtherVerbs(one: string, other: string) {
+	if (one === other) return false;
+	const [short, long] = one.length < other.length ? [one, other] : [other, one];
+	if (/^[zsuow]/.test(long) && long.slice(1) === short) return true;
+	const [a, b] = [one.replace(PREFIX_PL, ''), other.replace(PREFIX_PL, '')];
+	if (a === b && a !== one && b !== other) return !/^prz/.test(one) || PRZE_PRZY.test(one);
+	// "wysłać" and "wysyłać", "zapomniał" and "zapominał"
+	if (!VERB_PL.test(one) || !VERB_PL.test(other)) return false;
+	const at = [...long].findIndex((letter, index) => letter !== short[index]);
+	return (
+		(long[at] === 'y' && long.slice(0, at) + long.slice(at + 1) === short) ||
+		one.replace('mni', 'min') === other.replace('mni', 'min')
+	);
+}
+
 export const areConfused = (one: string, other: string, language: string) =>
-	CONFUSED[language]?.has(`${confusedKey(one, language)} ${confusedKey(other, language)}`) ?? false;
+	(CONFUSED[language]?.has(`${confusedKey(one, language)} ${confusedKey(other, language)}`) ?? false) ||
+	(language === 'pl' && areOtherVerbs(withoutAccents(one), withoutAccents(other)));

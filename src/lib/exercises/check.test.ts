@@ -323,6 +323,14 @@ describe('every kind', () => {
 		expect(more && check(more, 'le habló a Ana', es).result).toBe('right');
 	});
 
+	it('change: another order counts, unless it is all there is to change', () => {
+		const resultOf = (source: string, right: string, answer: string) =>
+			check({ ...change, source, accepted: [right] }, answer, rules('pl')).result;
+		expect(resultOf('Dzisiaj piję kawę.', 'Wczoraj piłem kawę.', 'Piłem kawę wczoraj')).toBe('right');
+		expect(resultOf('Dzisiaj piję kawę.', 'Wczoraj piłem kawę.', 'Piję kawę wczoraj')).toBe('wrong');
+		expect(resultOf('Piłem kawę wczoraj.', 'Wczoraj piłem kawę.', 'Piłem kawę wczoraj')).toBe('wrong');
+	});
+
 	it('build and say', () => {
 		const build: Exercise = {
 			...{ kind: 'build', target, why, meaning: '' },

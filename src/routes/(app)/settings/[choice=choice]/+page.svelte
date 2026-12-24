@@ -11,7 +11,9 @@
 	const { choice, settings } = $derived(data);
 	const languages = $derived(
 		data.languages
-			.filter(({ taught }) => taught || choice === 'native')
+			.filter(
+				({ code, taught }) => choice === 'native' || (taught && code !== settings.nativeLanguage)
+			)
 			.map(({ code, name, greeting, rtl }) => ({
 				value: code,
 				title: greeting,

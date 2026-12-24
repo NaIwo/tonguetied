@@ -98,7 +98,7 @@ describe('a recording', () => {
 		const line = { speaker: 'Ana', voice: 'woman', text: 'A las 9.', spoken: '', meaning: 'x' } as const;
 		expect(unseen([line], 'es', false)).toEqual([{ ...line, text: '', spoken: 'A las 9.', meaning: '' }]);
 		expect(unseen([line], 'es', true)).toEqual([{ ...line, text: '', spoken: '', meaning: '' }]);
-		expect(unseen([line], 'pl', true)[0]?.spoken).toBe('A las 9.');
+		expect(unseen([line], 'pt', true)[0]?.spoken).toBe('A las 9.');
 		// Which would tell how they feel about it.
 		expect(unseen([{ ...line, tone: 'sad' }], 'es', true)[0]).not.toHaveProperty('tone');
 	});

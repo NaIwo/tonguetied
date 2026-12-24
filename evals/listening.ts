@@ -44,6 +44,7 @@ const CASES: Case[] = [
 	{ name: 'story', native: 'pl', learning: 'es', level: 'B2', form: 'story' },
 	{ name: 'tour', native: 'pl', learning: 'es', level: 'A2', form: 'conversation', kind: 'question', about: 'planning a weekend' },
 	{ name: 'office', native: 'pl', learning: 'en', level: 'B1', form: 'conversation', kind: 'question', about: 'a problem at work' },
+	{ name: 'polish', native: 'de', learning: 'pl', level: 'A2', form: 'conversation', about: 'ein Fahrrad kaufen' },
 	{ name: 'dictation', native: 'pl', learning: 'it', level: 'B1', kind: 'dictation' }
 ];
 

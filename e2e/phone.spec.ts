@@ -631,6 +631,47 @@ test('deleting a lesson, a language and the account', async ({ page }) => {
 	await expectComfortable(page);
 });
 
+test('starting over', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/path');
+	await page.getByRole('button', { name: 'I can do this already' }).tap();
+	await expect(page.getByText('1 of 30 topics done')).toBeVisible();
+	await page.goto('/words/own');
+	await page.getByRole('textbox', { name: 'Your own words' }).fill('la manzana = jabłko');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await page.waitForURL((url) => !url.pathname.endsWith('/own'));
+
+	// From where one would look for it.
+	await page.goto('/path');
+	await page.getByLabel('More').tap();
+	await page.getByRole('link', { name: 'Start over' }).tap();
+	await expect(page.getByRole('heading', { name: 'Start over' })).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('link', { name: /^Start the path again/ }).tap();
+	await expect(page.getByText('1 finished topic')).toBeVisible();
+	await expect(page.getByText('1 word and its reviews')).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Start A1 again' }).tap();
+	await page.waitForURL('**/today');
+	await expect(page.getByRole('heading', { name: 'First words' })).toBeVisible();
+
+	await page.goto('/settings');
+	await page.getByRole('link', { name: 'Start over' }).tap();
+	await expect(page.getByText('You are at its first topic already.')).toBeVisible();
+	await page.getByRole('link', { name: /^Start Spanish from zero/ }).tap();
+	await expect(page.getByRole('heading', { name: 'Start Spanish from zero' })).toBeVisible();
+	await expectComfortable(page);
+	const file = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Save 1 word' }).tap();
+	expect((await file).suggestedFilename()).toMatch(/^tonguetied-es-.*\.apkg$/);
+	await page.getByRole('button', { name: 'Delete and start from zero' }).tap();
+	await expect(page.getByRole('heading', { name: 'My level' })).toBeVisible();
+	await page.getByRole('button', { name: 'A1 Beginner' }).tap();
+	await page.waitForURL('**/today');
+	await page.goto('/words');
+	await expect(page.getByRole('heading', { name: 'No words yet' })).toBeVisible();
+});
+
 test('reading a text', async ({ page }) => {
 	await setUp(page);
 	await page.getByRole('link', { name: 'Reading' }).tap();

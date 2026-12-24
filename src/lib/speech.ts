@@ -32,10 +32,8 @@ const TONE_MAX = 30;
 /** A few plain words. It comes from Claude or from an address, and goes to a voice as it is. */
 export const isTone = (text: string) => text.length > 1 && text.length <= TONE_MAX && /^[a-z]+(?: [a-z]+){0,2}$/.test(text);
 
-/** The languages the voices in `voice/` can speak well enough. */
-export const SPOKEN_LANGUAGES = ['en', 'es', 'de', 'fr', 'it'];
-/** Those that ElevenLabs is asked to speak. */
-export const NATURAL_LANGUAGES = [...SPOKEN_LANGUAGES, 'pl'];
+/** What can be read aloud: the voices in `voice/` speak all of them well enough, and so does ElevenLabs. */
+export const SPOKEN_LANGUAGES = ['en', 'es', 'de', 'fr', 'it', 'pl'];
 
 /** How fast it is played, in percent. The voices themselves always speak at the same speed. */
 export const SPEEDS = [60, 80, 100, 120] as const;

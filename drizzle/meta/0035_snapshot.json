@@ -1,5 +1,5 @@
 {
-  "id": "6f7a4437-c732-4d24-8bf8-6d162d4ddc12",
+  "id": "285dd7b8-81b8-40ca-a9b7-13d7870f2a58",
   "prevId": "31d547cc-9c20-4525-b733-f1e1795853f1",
   "version": "7",
   "dialect": "postgresql",
@@ -707,6 +707,12 @@
         "unit": {
           "name": "unit",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "path_begun_at": {
+          "name": "path_begun_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -2150,12 +2156,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
-        },
-        "words": {
-          "name": "words",
-          "type": "real[]",
-          "primaryKey": false,
-          "notNull": false
         },
         "user_id": {
           "name": "user_id",

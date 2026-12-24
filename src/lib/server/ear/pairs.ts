@@ -48,6 +48,18 @@ const PAIRS: Record<string, Pairs[]> = {
 		{ contrast: 'it-double', hardFor: 'de en es fr pl', pairs: [['nonno', 'nono'], ['notte', 'note'], ['sette', 'sete'], ['palla', 'pala'], ['cappello', 'capello']] },
 		{ contrast: 'it-gli', hardFor: 'de en fr pl', pairs: [['gli', 'li'], ['figli', 'fili'], ['tagli', 'tali']] },
 		{ contrast: 'it-gn', hardFor: 'de en', pairs: [['campagna', 'campana'], ['sogno', 'sono'], ['regno', 'reno']] }
+	],
+	pl: [
+		{ contrast: 'pl-ś-sz', hardFor: 'de en es fr it', pairs: [['wieś', 'wiesz'], ['Kasia', 'kasza'], ['prosię', 'proszę'], ['siał', 'szał']] },
+		{ contrast: 'pl-ć-cz', hardFor: 'de en es fr it', pairs: [['grać', 'gracz'], ['biegać', 'biegacz'], ['słuchać', 'słuchacz'], ['bić', 'bicz']] },
+		{ contrast: 'pl-ź-ż', hardFor: 'de en es fr it', pairs: [['buzia', 'burza'], ['duzi', 'duży'], ['ziarna', 'żarna']] },
+		{ contrast: 'pl-y-i', hardFor: 'de en es fr it', pairs: [['być', 'bić'], ['był', 'bił'], ['myła', 'miła'], ['my', 'mi']] },
+		{ contrast: 'pl-ł-l', hardFor: 'de en es fr it', pairs: [['łata', 'lata'], ['łaska', 'laska'], ['płac', 'plac'], ['byłe', 'byle']] },
+		{ contrast: 'pl-ą-o', hardFor: 'de en es fr it', pairs: [['kąt', 'kot'], ['rąk', 'rok'], ['bąk', 'bok'], ['mąka', 'moka']] },
+		{ contrast: 'pl-ń-n', hardFor: 'de en es it', pairs: [['pań', 'pan'], ['stań', 'stan'], ['czyń', 'czyn']] },
+		{ contrast: 'pl-c-s', hardFor: 'es fr', pairs: [['noc', 'nos'], ['piec', 'pies'], ['koc', 'kos']] },
+		{ contrast: 'pl-z-s', hardFor: 'es', pairs: [['koza', 'kosa'], ['złota', 'słota'], ['zwój', 'swój']] },
+		{ contrast: 'pl-s-z', hardFor: 'de', pairs: [['kosa', 'koza'], ['sera', 'zera'], ['kosy', 'kozy']] }
 	]
 };
 
