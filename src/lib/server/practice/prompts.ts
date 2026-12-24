@@ -8,6 +8,12 @@ export type PracticeKind = Exclude<
 	'question' | 'missing' | 'dictation' | 'spot' | 'details' | 'aloud'
 >;
 
+/** For a language with a free word order, see order.ts: what is to be listed instead of other orders. */
+const OTHER_WORDS: Record<string, string> = {
+	pl: `
+- The app knows by itself that the parts of a Polish sentence can change places. So in "right" list other words, never another order. For a whole sentence that is five to eight answers, from what people really say there: "Chciałbym", "Chciałabym", "Poproszę" and "Proszę o" for the same wish, "szczególnego" next to "specjalnego", with and without "jest", "tu" or "ten", and every other combination of these words.`
+};
+
 /** How each kind is written. Only those that are asked for go into the prompt. */
 function kindRules(kind: PracticeKind, mode: AnswerMode, L: string, N: string, E: string) {
 	const typed = mode === 'type';
@@ -60,7 +66,7 @@ export function roundPrompt(learner: Learner, kinds: PracticeKind[], mode: Answe
 - It is for one thing, its target: a form, a word or a phrase. All the rest is easy at ${level}, so that only the target can go wrong.
 - It is a sentence that somebody would really say or write in the situation the round is about, in the standard language of today. It says something: a person, a place, a reason, a time. No sentences that only exist in textbooks, and nothing that needs knowledge about the world.
 - What is written in ${N} is what a native speaker of ${N} would say in that situation, and has the same meaning as the ${L} sentence, word by word where it matters: "this" is not "the".
-- Exactly one answer is right, or you have listed all that are. Before you write it down, read the sentence without the answer, as a native speaker who wants to prove you wrong, and look for another word, form, order or tense that is correct too. If there is one, add what rules it out, such as a time word, or list it. When the learner speaks about themselves and ${L} shows a person's gender, list both forms.
+- Exactly one answer is right, or you have listed all that are. Before you write it down, read the sentence without the answer, as a native speaker who wants to prove you wrong, and look for another word, form, order or tense that is correct too. If there is one, add what rules it out, such as a time word, or list it. When the learner speaks about themselves and ${L} shows a person's gender, list both forms.${(mode === 'type' && OTHER_WORDS[learning.code]) || ''}
 - The exercise does not contain its own answer, and neither does another exercise of the round.
 - "target": what is practised, in at most six words, in ${L}. If it is about telling two forms or words apart, name both: "hablo / habló".
 - "why": the reason, for somebody who got it wrong, in ${E}, at most 20 words. Name what in this sentence decides it, not only the rule: "**ayer** says that it is over, so **habló**, not **habla**." It is true for every answer that is listed as right, and no rule is made up: that **andare** takes **essere** has to be learned, and it is not because it is a verb of movement. No praise.
