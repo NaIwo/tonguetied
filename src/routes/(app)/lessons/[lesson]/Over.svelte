@@ -39,7 +39,7 @@
 				{@render list(rest)}
 			</details>
 		{/if}
-		<p class="muted">You can practise this: it is in Practice, under <a href="/practice/new?about=mistakes">Your mistakes</a>.</p>
+		<a class="link" href="/practice/new?about=mistakes">Practise your mistakes</a>
 	{/if}
 	<div class="keep">
 		{#if wrong.length}

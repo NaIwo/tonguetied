@@ -68,7 +68,9 @@ class Browser {
 			this.setCookie = set;
 			const pairs = [this.cookie, ...response.headers.getSetCookie().map((one) => one.split(';')[0] ?? '')];
 			const all = pairs.join('; ').split('; ').filter(Boolean);
-			this.cookie = [...new Map(all.map((pair) => [pair.split('=')[0], pair])).values()].join('; ');
+			const latest = [...new Map(all.map((pair) => [pair.split('=')[0], pair])).values()];
+			// An empty one has just been deleted.
+			this.cookie = latest.filter((pair) => !pair.endsWith('=')).join('; ');
 		}
 		return {
 			status: response.status,
@@ -1313,7 +1315,7 @@ it('deletes a lesson, a language and an account, each only for its owner', async
 	expect(wrong.status).toBe(400);
 	expect(wrong.html).toContain('This is not your password.');
 	expect((await other.post('/settings/account', { password: PASSWORD })).location).toBe('/');
-	expect(other.cookie).toBe('tonguetied_session=');
+	expect(other.cookie).toBe('');
 	expect((await other.get('/today')).location).toBe('/login');
 
 	expect((await browser.get('/settings/account')).status).toBe(200);

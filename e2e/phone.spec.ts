@@ -129,7 +129,7 @@ test('a whole lesson', async ({ page }) => {
 	// Back is where they came from.
 	await page.getByRole('link', { name: 'Today' }).first().tap();
 	await page.getByRole('link', { name: 'Talk', exact: true }).tap();
-	await expect(page.getByRole('heading', { name: 'Talk' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Talk', exact: true })).toBeVisible();
 	await expectComfortable(page);
 	await page.getByRole('link', { name: 'A lesson' }).tap();
 	await expect(summary).toBeInViewport();
@@ -680,7 +680,7 @@ test('deleting a lesson, a language and the account', async ({ page }) => {
 	await expect(page.getByRole('button', { name: 'Delete for good' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
 	await page.getByRole('button', { name: 'Delete for good' }).tap();
-	await expect(page.getByRole('heading', { name: 'Talk' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Talk', exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Earlier' })).toHaveCount(0);
 
 	await page.goto('/settings/language');
