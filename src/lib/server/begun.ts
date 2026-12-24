@@ -2,7 +2,7 @@
 // and talks, each with how far it is. This is the one way to ask for them. Nothing is left out: what
 // could not be made says so, also when the app was stopped in the middle of it.
 import { and, count, desc, eq, gt, inArray, isNull, max, sql, type SQL } from 'drizzle-orm';
-import { countExercises, FORGOTTEN_AFTER, type Begun, type State } from '../begun.ts';
+import { countExercises, FORGOTTEN_AFTER, NEW_AT_ONCE, type Begun, type State } from '../begun.ts';
 import type { WorkKind } from '../making.ts';
 import { findUnit } from '../path.ts';
 import type { Clock } from './day.ts';
@@ -184,14 +184,18 @@ const find = (learner: Learner, way: Way, ids?: string[]) => {
 	}
 };
 
-const inOrder = (found: Found[], clock: Clock): Begun[] =>
-	found
+function inOrder(found: Found[], clock: Clock): Begun[] {
+	const oldest = clock.startOfDay(-FORGOTTEN_AFTER);
+	const count = new Map<Way, number>();
+	return found
 		.sort((a, b) => b.at - a.at)
-		.map(({ work, ...one }) => ({
-			...one,
-			isNew: Boolean(work && !work.openedAt),
-			when: describeDay(new Date(one.at), clock)
-		}));
+		.map(({ work, ...one }) => {
+			const before = count.get(one.way) ?? 0;
+			const isNew = work !== null && !work.openedAt && work.startedAt > oldest && before < NEW_AT_ONCE;
+			if (isNew) count.set(one.way, before + 1);
+			return { ...one, isNew, when: describeDay(new Date(one.at), clock) };
+		});
+}
 
 const EVERYWHERE: Way[] = ['lesson', 'practice', 'listening', 'reading'];
 
@@ -200,11 +204,14 @@ export const listBegun = async (learner: Learner, clock: Clock, way?: Way) =>
 	inOrder((await Promise.all((way ? [way] : EVERYWHERE).map((one) => find(learner, one)))).flat(), clock);
 
 const FEW = 3;
-/** Of these, as many as a place shows, and how many there are. `?all` in its address asks for all. */
-export const fewOf = (begun: Begun[], { searchParams }: URL) => ({
-	items: searchParams.has('all') ? begun : begun.slice(0, FEW),
-	total: begun.length
-});
+/**
+ * As many of these as a place shows, and how many there are. `?all` in its address asks for all. What is
+ * new stands above, see News.svelte.
+ */
+export function fewOf(begun: Begun[], { searchParams }: URL) {
+	const items = begun.filter(({ isNew }) => !isNew);
+	return { items: searchParams.has('all') ? items : items.slice(0, FEW), total: items.length };
+}
 
 /**
  * What they have asked for and not seen yet: being made, ready, or not made after all. This is asked
@@ -220,8 +227,7 @@ export async function listNews(learner: Learner, clock: Clock): Promise<Begun[]>
 				isNull(works.openedAt),
 				gt(works.startedAt, clock.startOfDay(-FORGOTTEN_AFTER))
 			)
-		)
-		.orderBy(desc(works.startedAt));
+		);
 	const all: [Way, (string | null)[]][] = [
 		['practice', unseen.map(({ roundId }) => roundId)],
 		['listening', unseen.map(({ clipId }) => clipId)],
@@ -239,5 +245,5 @@ export async function listNews(learner: Learner, clock: Clock): Promise<Begun[]>
 		const making = one.work && (await makingOf(one.work.kind, one.id, one.work));
 		return { ...one, state: making ? { is: 'making', ...making } : { is: 'ready' } };
 	});
-	return inOrder(await Promise.all(news), clock);
+	return inOrder(await Promise.all(news), clock).filter(({ isNew }) => isNew);
 }

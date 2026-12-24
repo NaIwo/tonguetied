@@ -1,6 +1,6 @@
 // What the app knows about a person learning a language. Shared by every way of learning.
 import { isDeepStrictEqual } from 'node:util';
-import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, not, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, not, or, sql } from 'drizzle-orm';
 import { alias, type PgColumn } from 'drizzle-orm/pg-core';
 import { INTERESTS_MAX } from '../validation.ts';
 import type { Level } from '../levels.ts';
@@ -261,6 +261,26 @@ export async function listOpenMistakes(
 		.having(sql`min(${age}) < ${FORGOTTEN_AFTER}`)
 		.orderBy(sql`sum(power(0.5, ${age} / ${HALF_LIFE})) desc`, desc(latest(mistakes.id)))
 		.limit(MISTAKES_SHOWN);
+}
+
+/** How many different ones there are, and how many of them they have made since then. */
+export async function countMistakes(courseId: string, since: Date) {
+	const latest = sql`max(uuid_extract_timestamp(${mistakes.id}))`;
+	const age = sql`extract(epoch from now() - uuid_extract_timestamp(${mistakes.id})) / 86400`;
+	const open = db
+		.select({ latest: latest.as('latest') })
+		.from(mistakes)
+		.where(and(eq(mistakes.courseId, courseId), isNull(mistakes.fixedAt), not(isHeldBack())))
+		.groupBy(sql`lower(${mistakes.wrong})`, sql`lower(${mistakes.right})`)
+		.having(sql`min(${age}) < ${FORGOTTEN_AFTER}`)
+		.as('open');
+	const [found] = await db
+		.select({
+			all: count(),
+			lately: sql<number>`count(*) filter (where ${open.latest} >= ${since.toISOString()})`.mapWith(Number)
+		})
+		.from(open);
+	return found ?? { all: 0, lately: 0 };
 }
 
 export const markFixed = async ({ ids }: OpenMistake) => {

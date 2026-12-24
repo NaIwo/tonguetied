@@ -75,7 +75,7 @@
 			<div class="first">
 				{#if open}
 					{const { href, title, lang, detail } = $derived(open)}
-					<Next {title} {lang} {detail}><a class="button wide" {href}>Go on</a></Next>
+					<Next {title} {lang} text={detail}><a class="button wide" {href}>Go on</a></Next>
 				{/if}
 				{#if fresh}
 					{const id = $derived(unit?.id ?? '')}

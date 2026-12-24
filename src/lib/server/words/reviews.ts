@@ -290,7 +290,11 @@ export async function comingDays(courseId: string, { startOfDay }: Clock, days =
 export type PracticeWord = Pick<
 	Word,
 	'term' | 'article' | 'kind' | 'meaning' | 'example' | 'exampleMeaning'
-> & { isInProgress: boolean };
+> & {
+	isInProgress: boolean;
+	/** Saved, and never reviewed yet. */
+	isNew: boolean;
+};
 
 const FOR_PRACTICE = 400;
 /** The words of a course, and whether each is due or being learned. For exercises made of them. */
@@ -300,7 +304,8 @@ export async function wordsForPractice(courseId: string): Promise<PracticeWord[]
 		.select({
 			...{ term: words.term, article: words.article, kind: words.kind, meaning: words.meaning },
 			...{ example: words.example, exampleMeaning: words.exampleMeaning },
-			isInProgress: sql<boolean>`bool_or(${isOpen} and (${cards.interval} < 21 or ${cards.due} <= now()))`
+			isInProgress: sql<boolean>`bool_or(${isOpen} and (${cards.interval} < 21 or ${cards.due} <= now()))`,
+			isNew: sql<boolean>`bool_and(${cards.state} = 'new' and not ${cards.suspended})`
 		})
 		.from(words)
 		.innerJoin(cards, eq(cards.wordId, words.id))

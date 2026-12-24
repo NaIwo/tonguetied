@@ -25,7 +25,7 @@ export type Begun = {
 	/** The unit of the path it is for. */
 	unit: string | null;
 	state: State;
-	/** They have not seen anything of it yet. */
+	/** They have not seen it yet, so it stands above everything else until they have. */
 	isNew: boolean;
 	/** When they last did something with it, in milliseconds. */
 	at: number;
@@ -35,8 +35,9 @@ export type Begun = {
 
 export const countExercises = (count: number) => (count === 1 ? '1 exercise' : `${count} exercises`);
 
-/** Stands for "what I got wrong" in place of a topic. */
+/** Stand for what they got wrong, and for the words they are learning, in place of a topic. */
 export const YOUR_MISTAKES = 'Your mistakes';
+export const YOUR_WORDS = 'Your words';
 
 /** How far it is, or what came of it. */
 export function describeState({ way, state, when }: Pick<Begun, 'way' | 'state' | 'when'>) {
@@ -63,3 +64,5 @@ export function describeState({ way, state, when }: Pick<Begun, 'way' | 'state' 
 
 /** What nobody has come back to for this many days is not on Today any more. It stays in its place. */
 export const FORGOTTEN_AFTER = 14;
+/** More than so many new things of a place would leave no room for the place. */
+export const NEW_AT_ONCE = 2;

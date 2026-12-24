@@ -1,65 +1,149 @@
 <script lang="ts">
-	// What comes next in a place of the app speaks from a bubble, with the button for it.
+	// What to do next in a place: the large card on top of it, with the one button to press.
 	import type { Snippet } from 'svelte';
+	import { page } from '$app/state';
+	import Face from './Face.svelte';
+	import Icon from './Icon.svelte';
 
 	type Props = {
+		/** Where it belongs, above the title: "At the café · step 2 of 4". */
+		kicker?: string;
 		title: string;
+		/** What the title is written in, if it is not the interface. */
 		lang?: string;
-		/** Where they have stopped. */
-		detail?: string;
-		/** Something else is what to press first. */
+		/** A line about it, and what that is written in. */
+		text?: string;
+		textLang?: string;
+		/** What else to know before they begin. */
+		note?: Snippet;
+		/** How long it takes them. */
+		minutes?: number;
+		/** The teacher stands beside it. */
+		hasFace?: boolean;
+		/** Something else is what to press first. Only for `Beginning`. */
 		small?: boolean;
-		/** The button. */
+		/** The button, `wide`. On a wide card it stands beside the rest. */
 		children: Snippet;
 	};
-	let { title, lang, detail, small = false, children }: Props = $props();
+	let {
+		kicker,
+		title,
+		lang,
+		text,
+		textLang,
+		note,
+		minutes,
+		hasFace = false,
+		small = false,
+		children
+	}: Props = $props();
 	const id = $props.id();
 </script>
 
 <section class={{ small }} aria-labelledby={id}>
-	<h2 {id} {lang} dir="auto">{title}</h2>
-	{#if detail}<p class="muted">{detail}</p>{/if}
-	{@render children()}
+	<div class="inside">
+		<div class="about">
+			<div class="said">
+				{#if kicker}<p class="kicker">{kicker}</p>{/if}
+				<h2 {id} {lang} dir="auto">{title}</h2>
+				{#if text}<p lang={textLang} dir="auto">{text}</p>{/if}
+				{#if note}<p class="muted note">{@render note()}</p>{/if}
+				{#if minutes}<p class="time"><Icon name="clock" />about {minutes} min</p>{/if}
+			</div>
+			{#if hasFace}<div class="face"><Face character={page.data.character} /></div>{/if}
+		</div>
+		<div class="do">{@render children()}</div>
+	</div>
 </section>
 
 <style>
 	section {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		align-content: end;
-		gap: 1.1rem;
-		padding: clamp(1.25rem, 5vw, 2.25rem);
-		border-radius: 2.4rem 2.4rem 2.4rem 0.4rem;
+		container-type: inline-size;
+		padding: clamp(1.2rem, 5vw, 1.9rem);
+		border-radius: var(--bubble-large);
 		background: var(--surface);
 	}
 
-	@media (min-width: 64rem) {
-		section:not(.small) {
-			min-height: 13rem;
-		}
+	.inside,
+	.do {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.1rem;
 	}
 
-	h2 {
-		font-size: clamp(1.7rem, 8vw, 2.6rem);
-		line-height: 1.1;
+	.about {
+		display: flex;
+		align-items: start;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	.said {
+		display: grid;
+		gap: 0.4rem;
+		min-width: 0;
 		overflow-wrap: anywhere;
 	}
 
-	p {
-		margin-top: -0.6rem;
+	h2 {
+		font-size: 1.75rem;
+		line-height: 1.15;
+	}
+
+	.kicker,
+	.time {
+		color: var(--muted);
+	}
+
+	.kicker {
+		font-weight: 600;
+		line-height: 1.3;
+	}
+
+	.time {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+
+	.note:empty {
+		display: none;
+	}
+
+	/* High enough for a thumb, and the lines stay where they are. */
+	.note :global(a) {
+		display: inline-block;
+		margin-block: -0.75rem;
+		padding-block: 0.75rem;
+	}
+
+	.face {
+		flex: none;
+		width: 4.4rem;
+	}
+
+	@container (min-width: 40rem) {
+		section:not(.small) .inside {
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: end;
+			gap: 2rem;
+		}
+
+		h2 {
+			font-size: 2.1rem;
+		}
 	}
 
 	.small {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
 		padding-block: 1.1rem;
-		border-radius: var(--bubble-large);
+	}
+
+	.small .inside {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
 	}
 
 	.small h2 {
-		flex: 1 1 9rem;
 		font-size: 1.35rem;
 		line-height: 1.25;
 	}

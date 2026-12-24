@@ -7,6 +7,9 @@ import type { Way } from './server/ways.ts';
 
 /** In milliseconds. */
 const EVERY = 3000;
+/** What they have put aside stays so in this browser. */
+const ASIDE = 'aside';
+const ASIDE_KEPT = 20;
 
 class News {
 	/** What was asked for since the page came. Only in a browser. */
@@ -27,7 +30,8 @@ class News {
 		);
 	}
 	putAside({ id }: Begun) {
-		this.#aside = [...this.#aside, id];
+		this.#aside = [...this.#aside, id].slice(-ASIDE_KEPT);
+		localStorage.setItem(ASIDE, this.#aside.join(' '));
 	}
 
 	/** The page has brought what there is. */
@@ -52,6 +56,10 @@ class News {
 			this.#isAsking = false;
 		}
 	};
+
+	setUp() {
+		this.#aside = localStorage.getItem(ASIDE)?.split(' ') ?? [];
+	}
 
 	/** Asks until it is told to stop. */
 	watch() {

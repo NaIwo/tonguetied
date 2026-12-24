@@ -101,9 +101,13 @@
 	{:else if !data.job}
 		<div class="body">
 			{#if data.failure}
+				<h2 tabindex="-1">{own.length ? 'The rest could not be made' : 'The exercises could not be made'}</h2>
 				<Failure reason={form?.error ?? data.failure}>
 					<Form action="?/again">
 						{#snippet children()}<button class="button">Try again</button>{/snippet}
+					</Form>
+					<Form action="?/delete">
+						{#snippet children()}<button class="button quiet">Delete</button>{/snippet}
 					</Form>
 				</Failure>
 			{:else}

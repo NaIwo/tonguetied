@@ -2,7 +2,6 @@ import { explainedIn, listHardWords, listOpenMistakes, listSkills } from '#lib/s
 import { clockFor } from '#lib/server/day.ts';
 import { canJudge } from '#lib/server/ear/judge.ts';
 import { getPath } from '#lib/server/path.ts';
-import { YOUR_MISTAKES } from '#lib/begun.ts';
 import {
 	barsFor,
 	countCanDos,
@@ -55,7 +54,6 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		mistakes: mistakes
 			.slice(0, MISTAKES)
 			.map(({ ids, wrong, right, why }) => ({ wrong, right, why, times: ids.length })),
-		yourMistakes: YOUR_MISTAKES,
 		weakSpots: skills.filter(({ mastery }) => mastery === 'weak').map(({ name }) => name).slice(0, WEAK_SPOTS),
 		hardToSay: hard.map(({ word }) => word).slice(0, HARD_WORDS)
 	};

@@ -111,7 +111,7 @@
 					</ul>
 					<Form action="/practice?/start">
 						{#snippet children(pending)}
-							<button class="button quiet" name="mistakes" value={data.yourMistakes}>
+							<button class="button quiet" name="of" value="mistakes">
 								{pending ? 'Starting…' : 'Practice your mistakes'}
 							</button>
 						{/snippet}

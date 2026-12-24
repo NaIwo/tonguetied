@@ -13,7 +13,7 @@ import { newRound } from './writer.ts';
 const LANGUAGES = { learning: 'es', native: 'en' };
 const noun = (bare: string, meaning: string, more = {}) => ({
 	...{ term: `la ${bare}`, bare, article: 'la', kind: 'noun' as const, meaning },
-	...{ example: '', exampleMeaning: '', isInProgress: true, ...more }
+	...{ example: '', exampleMeaning: '', isInProgress: true, isNew: false, ...more }
 });
 const table = noun('mesa', 'table', {
 	example: 'El libro está en la mesa.',

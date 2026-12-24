@@ -21,6 +21,10 @@ const isOneWord = (text: string) => /^\p{L}[\p{L}\p{M}]+$/u.test(text);
 const wordCount = (text: string) => text.trim().split(/\s+/).length;
 
 type Known = PracticeWord & { bare: string };
+const isLearning = ({ isInProgress, isNew }: PracticeWord) => isInProgress || isNew;
+/** The words a round about them can have. */
+export const listLearning = async (courseId: string) =>
+	(await wordsForPractice(courseId)).filter(isLearning);
 
 const explain = ({ term, meaning }: Known) => `**${term}**: ${meaning}`;
 
@@ -118,12 +122,14 @@ type Wanted = {
 	length: number;
 	/** Set when the round is about them. */
 	mistakes?: OpenMistake[];
+	/** The round is about their words, so there should be nothing else in it. */
+	isAboutWords?: boolean;
 	recent: Exercise[];
 };
 
 export async function ownExercises(learner: Learner, wanted: Wanted): Promise<Exercise[]> {
-	const { mode, kinds, length, mistakes, recent } = wanted;
-	const max = Math.min(OWN_MAX, Math.floor(length / 2));
+	const { mode, kinds, length, mistakes, isAboutWords = false, recent } = wanted;
+	const max = isAboutWords ? length : Math.min(OWN_MAX, Math.floor(length / 2));
 	const [language, native] = [learner.learning.code, learner.native.code];
 	const had = new Set(recent.map(answerOf));
 
@@ -138,6 +144,7 @@ export async function ownExercises(learner: Learner, wanted: Wanted): Promise<Ex
 		return isOneWord(bare) && isPlain(word.meaning) ? [{ ...word, bare }] : [];
 	});
 	const isRecent = ({ bare }: Known) => recent.some(({ target }) => isSame(target.name, bare, language));
+	if (isAboutWords) return fromWords(known, isRecent, { mode, kinds, length, language, native });
 	const own: Exercise[] = [];
 	// Spelling with tiles is for those who still learn what words look like.
 	const isBeginner = LEVELS.indexOf(learner.level) <= LEVELS.indexOf('A2');
@@ -153,4 +160,23 @@ export async function ownExercises(learner: Learner, wanted: Wanted): Promise<Ex
 		own.push(exercise);
 	}
 	return own;
+}
+
+/**
+ * A whole round of their words: each of them once, and then again in another way. Those they have not
+ * just had come first.
+ */
+function fromWords(
+	known: Known[],
+	isRecent: (word: Known) => boolean,
+	{ mode, kinds, length, language, native }: Pick<Wanted, 'mode' | 'kinds' | 'length'> & Record<'language' | 'native', string>
+) {
+	const learning = shuffled(known.filter(isLearning)).toSorted(
+		(a, b) => Number(isRecent(a)) - Number(isRecent(b))
+	);
+	const ways = learning.map((word) => {
+		const gap = kinds.includes('gap') ? gapFrom(word, known, mode, { learning: language, native }) : null;
+		return [gap, kinds.includes('build') ? lettersFrom(word) : null].filter((one) => one !== null);
+	});
+	return [...ways.flatMap(([one]) => one ?? []), ...ways.flatMap(([, other]) => other ?? [])].slice(0, length);
 }

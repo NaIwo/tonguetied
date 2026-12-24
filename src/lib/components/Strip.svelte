@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Something that is being made, is ready, or could not be made after all.
 	import { page } from '$app/state';
-	import { YOUR_MISTAKES, type Begun } from '#lib/begun.ts';
+	import { YOUR_MISTAKES, YOUR_WORDS, type Begun } from '#lib/begun.ts';
 	import { CLAUDE_SIGNED_OUT } from '#lib/failures.ts';
 	import Face from './Face.svelte';
 	import Form from './Form.svelte';
@@ -23,6 +23,8 @@
 {#snippet what()}
 	{#if one.title === YOUR_MISTAKES}
 		{one.what} from your mistakes
+	{:else if one.title === YOUR_WORDS}
+		{one.what} with your words
 	{:else}
 		{one.what}{#if one.title}: <span lang={one.lang} dir="auto">{one.title}</span>{/if}
 	{/if}
@@ -41,7 +43,6 @@
 	</a>
 {:else if state.is === 'failed'}
 	<div class="strip">
-		{@render face()}
 		<div class="said">
 			<b>{NAMES[one.way]} could not be made.</b>
 			<p class="muted">{state.why.replace(/ Try again\.$/, '')}</p>
@@ -89,7 +90,6 @@
 		display: flex;
 		align-items: center;
 		gap: 0.9rem;
-		max-width: 42rem;
 		padding: 0.9rem 1.1rem;
 		border-radius: var(--bubble);
 		background: var(--raised);

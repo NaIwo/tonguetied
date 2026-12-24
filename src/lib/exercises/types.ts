@@ -1,13 +1,18 @@
 // What an exercise is made of. Claude writes them, check.ts says whether an answer is right.
+import type { IconName } from '../icons.ts';
+
 export const ANSWER_MODES = ['choose', 'type'] as const;
 export type AnswerMode = (typeof ANSWER_MODES)[number];
 export const MODE_NAMES = [
-	['choose', 'Choose'],
-	['type', 'Type']
+	['choose', 'Tap the words'],
+	['type', 'Type them']
 ] as const satisfies [AnswerMode, string][];
 
 /** How long a round can be. */
 export const ROUND_LENGTHS = [5, 8, 12] as const;
+/** Without hurry, and with a look at what was wrong. */
+const MINUTES_EACH = 0.65;
+export const minutesFor = (exercises: number) => Math.max(1, Math.round(exercises * MINUTES_EACH));
 /** For what somebody asks to practise. */
 export const ABOUT_MAX = 200;
 
@@ -216,16 +221,16 @@ export type ExerciseKind = Exercise['kind'];
 
 /** The kinds for practice, in the order they are shown, with the level they start at. */
 export const PRACTICE_KINDS = [
-	{ kind: 'gap', name: 'Fill the gap', from: 'A1' },
-	{ kind: 'build', name: 'Build a sentence', from: 'A1' },
-	{ kind: 'reply', name: 'Reply', from: 'A1' },
-	{ kind: 'fix', name: 'Find the mistake', from: 'A2' },
-	{ kind: 'change', name: 'Change it', from: 'A2' },
-	{ kind: 'say', name: 'In your words', from: 'A2' },
-	{ kind: 'guess', name: 'Guess the word', from: 'A2' },
-	{ kind: 'pair', name: 'Which word', from: 'B1' },
-	{ kind: 'aloud', name: 'Say it', from: 'A1' }
-] as const;
+	{ kind: 'gap', name: 'Fill the gap', about: 'A word is missing', icon: 'gap', from: 'A1' },
+	{ kind: 'build', name: 'Build a sentence', about: 'Put the words in order', icon: 'order', from: 'A1' },
+	{ kind: 'reply', name: 'Answer somebody', about: 'Pick what you would say', icon: 'people', from: 'A1' },
+	{ kind: 'fix', name: 'Find the mistake', about: 'One word is wrong', icon: 'search', from: 'A2' },
+	{ kind: 'change', name: 'Change it', about: 'The same in the past, for example', icon: 'change', from: 'A2' },
+	{ kind: 'say', name: 'In your words', about: 'How would you say it?', icon: 'lessons', from: 'A2' },
+	{ kind: 'guess', name: 'Guess the word', about: 'Three clues', icon: 'question', from: 'A2' },
+	{ kind: 'pair', name: 'Which word', about: 'Two that are nearly the same', icon: 'pair', from: 'B1' },
+	{ kind: 'aloud', name: 'Say it aloud', about: 'Hear what was off', icon: 'microphone', from: 'A1' }
+] as const satisfies { kind: ExerciseKind; name: string; about: string; icon: IconName; from: string }[];
 
 /** The kinds that go with something to listen to. `reply` works there too. */
 export const LISTENING_KINDS = [

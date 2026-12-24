@@ -1,9 +1,16 @@
 <script lang="ts">
-	// What is needed now and then, behind three dots. Holds buttons and links with the class `item`.
+	// What is needed now and then, behind three dots. Holds buttons and links with the class `item`. How
+	// something is set goes behind its name, as `<small>`.
 	import type { Snippet } from 'svelte';
 	import Icon from './Icon.svelte';
 
-	let { label = 'More', children }: { label?: string; children: Snippet } = $props();
+	type Props = {
+		label?: string;
+		/** What it is for: "For everything in Practice". */
+		title?: string;
+		children: Snippet;
+	};
+	let { label = 'More', title, children }: Props = $props();
 
 	let menu = $state<HTMLDetailsElement>();
 	let isOpen = $state(false);
@@ -24,7 +31,10 @@
 
 <details class="menu" bind:this={menu} bind:open={isOpen}>
 	<summary class="round" aria-label={label}><Icon name="more" /></summary>
-	<div class="list">{@render children()}</div>
+	<div class="list">
+		{#if title}<p class="muted">{title}</p>{/if}
+		{@render children()}
+	</div>
 </details>
 
 <style>
@@ -56,9 +66,16 @@
 		box-shadow: var(--shadow);
 	}
 
+	p {
+		padding: 0.55rem 0.9rem 0.35rem;
+		font-size: 0.95rem;
+	}
+
 	.list :global(.item) {
 		display: flex;
 		align-items: center;
+		justify-content: space-between;
+		gap: 0.2rem 1.25rem;
 		width: 100%;
 		min-height: 2.9rem;
 		padding: 0.4rem 0.9rem;
@@ -74,6 +91,12 @@
 		border: 0;
 		background: none;
 		color: var(--text);
+	}
+
+	.list :global(.item > small) {
+		font-size: inherit;
+		font-weight: 500;
+		white-space: nowrap;
 	}
 
 	.list :global(.item:not(.danger):hover) {

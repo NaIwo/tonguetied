@@ -138,7 +138,7 @@
 		const line = 'line' in exercise ? data.lines[exercise.line ?? -1]?.text : '';
 		return {
 			...{ number, isQuestion, text: isQuestion ? exercise.question : line },
-			name: isQuestion ? '' : (NAMES.get(kind) ?? 'Reply')
+			name: isQuestion ? '' : (NAMES.get(kind) ?? 'Answer somebody')
 		};
 	}
 

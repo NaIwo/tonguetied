@@ -433,9 +433,14 @@ summary::-webkit-details-marker {
 }
 
 .tiles .pic {
+	align-self: start;
 	width: auto;
 	height: auto;
 	background: none;
+}
+
+.tiles .named {
+	flex: none;
 }
 
 .tiles .go {

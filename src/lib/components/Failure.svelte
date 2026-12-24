@@ -25,6 +25,11 @@
 		gap: 0.6rem 1.25rem;
 	}
 
+	/* Two buttons stay next to each other. */
+	.failure:has(> :global(form + form)) .error {
+		flex-basis: 100%;
+	}
+
 	/* Nothing else helps before that. */
 	.signed-out > :global(form .button) {
 		background: var(--raised);

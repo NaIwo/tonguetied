@@ -31,12 +31,15 @@
 	}
 
 	const show = (dialog: HTMLDialogElement) => {
+		const address = location.href;
 		// It is there already, but nothing keeps them inside.
 		dialog.removeAttribute('open');
 		dialog.showModal();
 		return () => {
 			isLeaving = true;
 			dialog.close();
+			// Whoever closes it goes on from the row that leads here.
+			[...document.links].find(({ href }) => href === address)?.focus({ preventScroll: true });
 		};
 	};
 </script>
@@ -45,6 +48,10 @@
 <dialog
 	open
 	aria-labelledby={id}
+	oncancel={(event) => {
+		event.preventDefault();
+		leave();
+	}}
 	onclose={leave}
 	onclick={(event) => event.target === event.currentTarget && leave()}
 	{@attach show}

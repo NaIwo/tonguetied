@@ -5,17 +5,20 @@
 		/** Said by screen readers, and shown above unless `hideLabel`. */
 		label: string;
 		hideLabel?: boolean;
-		options: readonly (readonly [value: string, name: string])[];
+		/** `detail` is a second, smaller line. */
+		options: readonly (readonly [value: string, name: string, detail?: string])[];
 		value: string;
+		/** As wide as there is room, for what somebody has to decide now. */
+		wide?: boolean;
 		onpick?: (value: string) => void;
 	};
-	let { name, label, hideLabel = false, options, value, onpick }: Props = $props();
+	let { name, label, hideLabel = false, options, value, wide = false, onpick }: Props = $props();
 </script>
 
 <fieldset>
 	<legend class={{ 'visually-hidden': hideLabel }}>{label}</legend>
-	<div>
-		{#each options as [option, title] (option)}
+	<div class={{ wide }}>
+		{#each options as [option, title, detail] (option)}
 			<label>
 				<input
 					type="radio"
@@ -24,7 +27,7 @@
 					checked={option === value}
 					onchange={() => onpick?.(option)}
 				/>
-				<span class={{ word: !title.includes(' ') }}>{title}</span>
+				<span class={{ word: !title.includes(' ') }}>{title}{#if detail}<small>{detail}</small>{/if}</span>
 			</label>
 		{/each}
 	</div>
@@ -40,6 +43,23 @@
 		padding: 0.2rem;
 		border-radius: 1.6rem;
 		background: var(--raised);
+	}
+
+	.wide {
+		display: grid;
+		border-radius: 1.7rem 1.7rem 1.7rem 0.45rem;
+	}
+
+	.wide span {
+		align-content: center;
+		min-height: 3.1rem;
+		border-radius: 1.45rem 1.45rem 1.45rem 0.3rem;
+		font-size: 1.0625rem;
+	}
+
+	small {
+		color: inherit;
+		font-weight: 500;
 	}
 
 	label {

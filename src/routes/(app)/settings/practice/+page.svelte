@@ -17,19 +17,23 @@
 	<div class="panel">
 		<Form saves saved={form?.saved}>
 			{#snippet children()}
-				<Segments name="mode" label="Answers" options={MODE_NAMES} value={settings.answerMode} />
-				<Segments
-					name="length"
-					label="Exercises in a round"
-					options={ROUND_LENGTHS.map((length) => [String(length), String(length)] as const)}
-					value={String(settings.roundLength)}
-				/>
+				<div id="length">
+					<Segments
+						name="length"
+						label="Exercises at once"
+						options={ROUND_LENGTHS.map((length) => [String(length), String(length)] as const)}
+						value={String(settings.roundLength)}
+					/>
+				</div>
+				<div id="mode">
+					<Segments name="mode" label="Answer by" options={MODE_NAMES} value={settings.answerMode} />
+				</div>
 				<label class="check">
 					<input type="checkbox" name="accents" checked={settings.strictAccents} />
 					A missing accent is a mistake
 				</label>
-				<fieldset>
-					<legend>Kinds</legend>
+				<fieldset id="kinds">
+					<legend>Kinds of exercises</legend>
 					{#each data.kinds as { kind, name } (kind)}
 						<label class="check">
 							<input

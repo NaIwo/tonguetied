@@ -3,8 +3,8 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDb, db, migrate } from '../db.ts';
 import { jobFinished, lastFailure } from '../jobs.ts';
-import { currentLearner, listOpenMistakes, rememberSaid, type Learner } from '../learner.ts';
-import { exercises, hardWords, messages, mistakes, rounds, users } from '../schema.ts';
+import { countMistakes, currentLearner, listOpenMistakes, rememberSaid, type Learner } from '../learner.ts';
+import { cards, exercises, hardWords, messages, mistakes, rounds, users, words, works } from '../schema.ts';
 import { createLesson } from '../teacher/lessons.ts';
 import {
 	createUser,
@@ -16,7 +16,7 @@ import {
 } from '../users.ts';
 import { aloudDue } from './aloud.ts';
 import { roundPrompt, roundRequest } from './prompts.ts';
-import { YOUR_MISTAKES } from '../../begun.ts';
+import { YOUR_MISTAKES, YOUR_WORDS } from '../../begun.ts';
 import { answerExercise, findRound, readRound, roundJob } from './rounds.ts';
 import { beginRound, isWritten, judgeAnswer, kindsFor, newRound, planKinds, startRound } from './writer.ts';
 
@@ -24,6 +24,7 @@ let sam: Learner;
 
 /** Whether somebody listens to them. */
 let listens = false;
+vi.mock('./prompts.ts', { spy: true });
 vi.mock('../ear/judge.ts', () => ({ canJudge: async () => listens }));
 
 beforeAll(migrate);
@@ -147,6 +148,65 @@ it('begins with exercises of its own, and Claude writes fewer', async () => {
 	await jobFinished(roundJob(id));
 	expect(await readRound(round)).toHaveLength(6);
 	expect((await findRound(sam.courseId, id))?.finishedAt).toBeNull();
+});
+
+describe('a round about their words', () => {
+	const TERMS = ['playa', 'cocina', 'mesa', 'silla', 'puerta', 'ventana'];
+	const add = async (terms: string[]) => {
+		for (const term of terms) {
+			const word = { courseId: sam.courseId, term: `la ${term}`, key: term, meaning: `my${term}`, kind: 'noun' as const };
+			const [{ id: wordId } = { id: '' }] = await db.insert(words).values(word).returning({ id: words.id });
+			await db.insert(cards).values({ wordId, direction: 'recognise' });
+		}
+	};
+	const begin = async (length: number) => {
+		const id = (await beginRound(sam, { about: YOUR_WORDS, kind: null, mode: 'choose', length })) ?? '';
+		await jobFinished(roundJob(id));
+		return (await db.select().from(exercises).where(eq(exercises.roundId, id)).orderBy(exercises.number)).map(
+			({ content }) => content.target.name
+		);
+	};
+
+	it('is there at once if there are enough of them, each of them once', async () => {
+		await setModels(sam.userId, 'crash', 'crash');
+		await add(TERMS);
+		const names = await begin(5);
+		expect(new Set(names).size).toBe(5);
+		// Nobody has asked Claude.
+		expect(await db.select().from(works)).toEqual([]);
+		// The one that did not come has its turn next.
+		expect(await begin(5)).toContain(TERMS.find((one) => !names.includes(one)));
+	});
+
+	it('is filled up by Claude if there are only a few', async () => {
+		await add(['playa', 'cocina']);
+		const names = await begin(5);
+		expect(names.slice(0, 2).toSorted()).toEqual(['cocina', 'playa']);
+		expect(names).toHaveLength(5);
+	});
+});
+
+it('fills a round about a few mistakes up with their topic', async () => {
+	await say('soy cansado hoy mismo', 'estoy muy cansado hoy');
+	await write({ about: YOUR_MISTAKES, length: 8 });
+	const request = vi.mocked(roundRequest).mock.results.at(-1)?.value as string;
+	expect(request).toContain('in each of the first 2 exercises. The others are about the unit');
+	expect(request).toContain('which the rest of the round is about');
+	expect(request).toContain('should be "estoy muy cansado hoy"');
+	expect(request).toContain('[Write 8 exercises]');
+	for (const wrong of ['yo es', 'el casa', 'un mesa']) await say(wrong, `${wrong}!`);
+	await write({ about: YOUR_MISTAKES, length: 8 });
+	expect(vi.mocked(roundRequest).mock.results.at(-1)?.value).toContain('to come back to in every exercise');
+});
+
+it('counts a mistake once, however often they have made it', async () => {
+	const long = new Date(Date.now() - 7 * 24 * 60 * 60_000);
+	expect(await countMistakes(sam.courseId, long)).toEqual({ all: 0, lately: 0 });
+	await say('yo es', 'yo soy');
+	await say('Yo es', 'yo soy');
+	await say('el casa', 'la casa');
+	expect(await countMistakes(sam.courseId, long)).toEqual({ all: 2, lately: 2 });
+	expect(await countMistakes(sam.courseId, new Date(Date.now() + 60_000))).toEqual({ all: 2, lately: 0 });
 });
 
 it('has nothing of its own for a topic', async () => {

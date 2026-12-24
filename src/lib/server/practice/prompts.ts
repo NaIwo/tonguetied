@@ -91,8 +91,10 @@ export type RoundRequest = {
 	unit?: string;
 	about?: string;
 	mistakes: { wrong: string; right: string; why: string }[];
-	/** The whole round is about the mistakes. */
-	onlyMistakes?: boolean;
+	/** The round is about the mistakes: so many of the exercises, from the first one on. */
+	forMistakes?: number;
+	/** Every exercise is for one of the words. */
+	onlyWords?: boolean;
 	weak: string[];
 	words: string[];
 	interests: string[];
@@ -102,16 +104,23 @@ export type RoundRequest = {
 const list = (items: string[]) => items.map((item) => `- ${item}`).join('\n');
 
 export function roundRequest(given: RoundRequest) {
-	const { kinds, unit, about, mistakes, onlyMistakes, weak, words, interests, had } = given;
+	const { kinds, unit, about, mistakes, forMistakes = 0, onlyWords, weak, words, interests, had } = given;
+	const isFilledUp = forMistakes > 0 && forMistakes < kinds.length;
+	const howOften = !forMistakes
+		? 'in one exercise each'
+		: isFilledUp
+			? `in each of the first ${forMistakes} exercises. The others are about ${unit ? 'the unit' : 'something else'}`
+			: 'in every exercise';
 	return [
-		unit && `[The unit they are on, which the round is about]\n${unit}`,
+		unit && `[The unit they are on, which the ${isFilledUp ? 'rest of the ' : ''}round is about]\n${unit}`,
 		about && `[What they want to practise]\n${about}`,
 		weak.length && `[What they get wrong]\n${list(weak)}`,
 		mistakes.length &&
-			`[Their mistakes, to come back to ${onlyMistakes ? 'in every exercise' : 'in one exercise each'}, in a new sentence with the same rule]\n${mistakes
+			`[Their mistakes, to come back to ${howOften}. Always in a new sentence with the same rule]\n${mistakes
 				.map(({ wrong, right, why }, index) => `${index + 1}. "${wrong}", should be "${right}". ${why}`)
 				.join('\n')}`,
-		words.length && `[Words they are learning. Use some where they fit]\n${words.join(', ')}`,
+		words.length &&
+			`[Words they are learning. ${onlyWords ? 'Each exercise is for one of these, which is its target. No word comes twice before all have had their turn' : 'Use some where they fit'}]\n${words.join(', ')}`,
 		interests.length &&
 			`[Their interests, as a setting for ${Math.max(1, Math.floor(kinds.length / 4))} of the exercises at most, and only if it fits]\n${list(interests)}`,
 		had.length && `[They have just had these. Write others]\n${list(had)}`,

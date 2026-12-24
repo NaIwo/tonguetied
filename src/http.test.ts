@@ -981,9 +981,13 @@ it('listens to how somebody says something, if they want that', async () => {
 		expect(status).toBe(200);
 		return JSON.parse(html);
 	};
-	const kind = 'value="aloud"';
-	const places = ['/practice', '/settings/practice'];
-	for (const place of places) expect((await ola.get(place)).html).not.toContain(kind);
+	const places = { '/practice': 'kind=aloud', '/settings/practice': 'value="aloud"' };
+	const canSay = async () => {
+		const found = Object.entries(places).map(async ([place, kind]) => (await ola.get(place)).html.includes(kind));
+		return Promise.all(found);
+	};
+	expect(await canSay()).toEqual([false, false]);
+	expect(await ola.get('/practice/new?kind=aloud')).toMatchObject({ status: 303, location: '/practice' });
 	expect(await answered(say('Hola'))).toEqual({ kind: 'unheard', why: 'down' });
 	expect(await ola.post('/practice?/start', { kind: 'aloud' })).toMatchObject({ status: 400 });
 	// What is not there stays as it was when the others are saved.
@@ -991,7 +995,11 @@ it('listens to how somebody says something, if they want that', async () => {
 	expect((await ola.post('/settings/practice', settings)).status).toBe(200);
 
 	await ola.post('/settings/listening?/connectAzure', { azureKey: azureKey(), region: 'westeurope' });
-	for (const place of places) expect((await ola.get(place)).html).toContain(kind);
+	expect(await canSay()).toEqual([true, true]);
+	// There is nothing to type in it, and nothing to wait for.
+	const sheet = await ola.get('/practice/new?kind=aloud');
+	expect(sheet.html).toContain('Start 5 exercises');
+	expect(sheet.html).not.toContain('How do you want to answer?');
 	expect((await ola.get('/progress')).html).not.toContain('Hard to say');
 	expect((await ola.get('/settings/practice')).html).toMatch(/value="aloud"[^>]* checked/);
 
@@ -1046,7 +1054,7 @@ it('listens to how somebody says something, if they want that', async () => {
 	const next = await ola.post('/practice?/start', { kind: 'aloud', mode: 'type' });
 	await ola.post('/settings/listening?/judge', { judge: 'off' });
 	expect(await ola.get(next.location ?? '')).toMatchObject({ status: 303, location: '/practice' });
-	for (const place of places) expect((await ola.get(place)).html).not.toContain(kind);
+	expect(await canSay()).toEqual([false, false]);
 	azure.asked.length = 0;
 	azure.troubles = {};
 });
@@ -1095,7 +1103,31 @@ it('practises', async () => {
 	const start = await browser.get('/practice');
 	expect(start.html).toContain('Fill the gap');
 	expect(start.html).not.toContain('Build a sentence');
-	expect((await browser.post('/practice?/start', { about: 'x'.repeat(300) })).status).toBe(400);
+	// Of mistakes and words there have to be some.
+	expect(start.html.match(/None yet/g)).toHaveLength(2);
+	expect(start.html).not.toMatch(/about=(mistakes|words)/);
+	for (const nothing of ['', '?about=mistakes', '?about=words', '?about=x', '?kind=build'])
+		expect(await browser.get(`/practice/new${nothing}`)).toMatchObject({ status: 303, location: '/practice' });
+	// The question before a round is a page over the place, also without JavaScript.
+	const sheet = await browser.get('/practice/new?about=topic');
+	expect(sheet.html).toMatch(/<dialog[^>]* open[^]*Name a topic or a rule[^]*Make 5 exercises/);
+	expect(sheet.html).toContain('Or just one kind of exercise');
+	const ask = (fields: Record<string, string>) => browser.post('/practice/new?about=topic&/start', { of: 'topic', ...fields });
+	expect(await ask({ about: ' ' })).toMatchObject({ status: 400, html: expect.stringContaining('Name a topic or a rule.') });
+	const tooLong = await ask({ about: 'x'.repeat(300) });
+	expect(tooLong).toMatchObject({ status: 400, html: expect.stringContaining('Use at most 200 characters.') });
+	expect(tooLong.html).toContain('x'.repeat(300));
+	// What they choose there counts for this round and for the next.
+	const short = (await ask({ about: 'the  time', mode: 'choose', length: '8' })).location ?? '';
+	await settles(browser, short, '1 of 8');
+	const { html: settled } = await browser.get('/settings/practice');
+	expect(settled).toMatch(/value="8"[^>]* checked/);
+	expect(settled).toMatch(/value="choose"[^>]* checked/);
+	await ask({ about: 'the time', length: '7' });
+	expect((await browser.get('/settings/practice')).html).toMatch(/value="8"[^>]* checked/);
+	expect((await browser.post(`${short}?/delete`, {})).location).toBe('/practice');
+	expect((await browser.get(short)).status).toBe(404);
+	expect((await browser.post('/settings/practice', settings)).status).toBe(200);
 	const round = (await browser.post('/practice?/start', { mode: 'type' })).location ?? '';
 	expect(round).toMatch(/^\/practice\//);
 	await settles(browser, round, '1 of 5');
@@ -1115,7 +1147,7 @@ it('practises', async () => {
 	const stranger = await setUp();
 	expect((await stranger.get(round)).status).toBe(404);
 	expect((await stranger.get(`${round}/events`)).status).toBe(404);
-	for (const action of ['answer', 'hint', 'dispute', 'again', 'more', 'repeat', 'save'])
+	for (const action of ['answer', 'hint', 'dispute', 'again', 'more', 'repeat', 'save', 'delete'])
 		expect((await stranger.post(`${round}?/${action}`, { number, answer: 'soy' })).status).toBe(404);
 
 	// What comes back does not make the round longer.

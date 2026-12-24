@@ -39,6 +39,7 @@
 	const isWaiting = $derived(
 		news.of().some(({ state, href }) => state.is === 'making' && href !== page.url.pathname)
 	);
+	$effect(() => news.setUp());
 	$effect(() => (isWaiting ? news.watch() : undefined));
 	const ready = $derived(
 		isFullScreen
