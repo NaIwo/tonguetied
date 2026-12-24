@@ -163,6 +163,17 @@ it('says that it could not be written, and tries again', async () => {
 	log.mockRestore();
 });
 
+it('asks once more for the rest when the answer ends too early', async () => {
+	const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	await setModels(sam.userId, 'opus', 'half-a-guide');
+	const guide = await write();
+	expect(guide.parts.map((part) => part.is)).toEqual(['phrases', 'phrases', 'rule', 'talk']);
+	const { shown } = await lookAt();
+	expect(shown.map(({ number }) => number)).toEqual(shown.map((_, index) => index + 1));
+	expect([...new Set(shown.map(({ stage }) => stage))]).toEqual([0, 1, 2, 3]);
+	log.mockRestore();
+});
+
 it('is written ahead for the topic they are on, and not for whoever has gone past it', async () => {
 	await ensureGuide(sam);
 	const guide = await guideNow();

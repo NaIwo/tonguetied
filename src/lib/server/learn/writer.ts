@@ -1,6 +1,7 @@
 // Has Claude write the guided lesson of a unit. It is written ahead for the one they are on, as nobody
 // should have to wait for the very first thing. If they come sooner, they begin while the rest is written.
 import type { AnswerMode } from '../../exercises/types.ts';
+import type { GuidePart } from '../../learn.ts';
 import { findUnit, type Unit } from '../../path.ts';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
 import { currentJob } from '../jobs.ts';
@@ -8,7 +9,7 @@ import { learnerOfCourse, type Learner } from '../learner.ts';
 import { describeUnit } from '../path.ts';
 import { getPracticeSettings } from '../users.ts';
 import { failureOf, findWork, startWork } from '../works.ts';
-import { guidePrompt, guideRequest } from './prompts.ts';
+import { askForRest, guidePrompt, guideRequest } from './prompts.ts';
 import { readGuide } from './script.ts';
 import { addGuide, addParts, emptyGuide, findGuide, guideJob, roundOfGuide, settleGuide, type Guide } from './store.ts';
 import { listTaught } from './taught.ts';
@@ -54,18 +55,31 @@ export const startGuide = (guide: Guide, isAhead = false) =>
 				saved.catch(() => {});
 			};
 			report({ written: 0, of: USUAL });
-			const { text } = await askClaude({
-				user: learner.userId,
-				belongsTo: [learner.courseId],
-				task: 'guide',
-				model: learner.helperModel,
-				effort: 'low',
-				once: true,
-				isAhead,
-				system: guidePrompt(learner),
-				prompt: guideRequest(describeUnit(unit, learner.learning.code), earlier.slice(-EARLIER)),
-				onText: (text) => take(text, false)
-			}).finally(() => saved.catch(() => {}));
+			const ask = async (prompt: string, before: string) =>
+				before +
+				(
+					await askClaude({
+						user: learner.userId,
+						belongsTo: [learner.courseId],
+						task: 'guide',
+						model: learner.helperModel,
+						effort: 'low',
+						once: true,
+						isAhead,
+						system: guidePrompt(learner),
+						prompt,
+						onText: (text) => take(before + text, false)
+					}).finally(() => saved.catch(() => {}))
+				).text;
+			const request = guideRequest(describeUnit(unit, learner.learning.code), earlier.slice(-EARLIER));
+			let text = await ask(request, '');
+			const { stages, unshown } = readGuide(text, asker);
+			const has = (is: GuidePart['is']) => stages.some(({ part }) => part.is === is);
+			// Without its end it is no lesson. The phrases are there already, and they can begin.
+			if (stages.length && !has('talk')) {
+				console.warn(`Learn ${guide.unit}: no talk after ${JSON.stringify(text.slice(-120))}`);
+				text = await ask(askForRest(request, text, { hasRule: has('rule'), unshown }), `${text}\n`);
+			}
 			take(text, true);
 			await saved;
 			// They may have been waiting at the end of what there was.

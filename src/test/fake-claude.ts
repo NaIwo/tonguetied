@@ -294,6 +294,9 @@ function writeGuide() {
 		{ is: 'build', means: 'What is your name?', right: '¿Cómo te llamas?', why: '**te** comes before the verb.' }
 	].map((line) => `${JSON.stringify(line)}\n`);
 	if (options.model === 'no-guide') write(['I would rather not.']);
+	// Ends after the phrases, until it is asked for the rest.
+	else if (options.model === 'half-a-guide')
+		write(prompt.includes('[What is missing]\nThe rule') ? lines.slice(8) : lines.slice(0, 8));
 	// The first two groups are there, and then it takes a while.
 	else write(lines, options.model === 'slow-guide' ? 6 : Infinity);
 }

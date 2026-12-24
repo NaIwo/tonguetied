@@ -59,6 +59,7 @@ const named = ({ text, means }: Example) => `**${text}** ${means}`;
 /** Sees which words have been shown. A name is written with a capital letter and needs no translation. */
 class Shown {
 	#words = new Set<string>();
+	#kept = new Set<string>();
 	#language: string;
 	constructor(language: string, known: string[]) {
 		this.#language = language;
@@ -67,6 +68,13 @@ class Shown {
 	add(...some: string[]) {
 		for (const one of some)
 			for (const word of wordsOf(one.replace(/[*_]+/g, ' '), this.#language)) this.#words.add(word);
+	}
+	/** From here on it can go back. */
+	keep() {
+		this.#kept = new Set(this.#words);
+	}
+	goBack() {
+		this.#words = new Set(this.#kept);
 	}
 	/** The words of a text nobody has seen yet. */
 	missing(text: string) {
@@ -196,8 +204,16 @@ export function readGuide(written: string, { language, mode, name, cans, known }
 
 		talk(from) {
 			const [where, other] = [text(from.where), text(from.with, PHRASE_MAX)];
-			if (!other || !phrases.length || last()?.part.is === 'talk') return;
+			if (!other || !phrases.length) return;
+			// Another one, as nobody could have followed the first.
+			if (last()?.part.is === 'talk') {
+				if (unshown.size <= UNSHOWN_MAX) return;
+				stages.pop();
+				unshown.clear();
+				shown.goBack();
+			}
 			close();
+			shown.keep();
 			shown.add(other);
 			partner = other;
 			const voice = from.voice === 'man' ? 'man' : 'woman';

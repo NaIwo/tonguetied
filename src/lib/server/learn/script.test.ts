@@ -130,6 +130,13 @@ it('says which words of the talk are new, and leaves out one that nobody could f
 	const far = read([HELLO, BYE, NAME, ASK, RULE, TALK, ...LINES, strange]);
 	expect(far.unshown).toEqual(['quiero', 'un', 'café', 'con', 'leche']);
 	expect(far.stages.at(-1)!.part.is).toBe('rule');
+	// Asked for another one, that one is taken. A second one of its own accord is not.
+	const again = [HELLO, BYE, NAME, ASK, RULE, TALK, ...LINES, strange, { ...TALK, with: 'Eva' }, ...LINES];
+	expect(read(again)).toMatchObject({ unshown: [], stages: [{}, {}, { part: { is: 'talk', lines: [{ who: 'Eva' }, {}] } }] });
+	// What was only in the first one still counts as not shown.
+	expect(read([...again, strange]).unshown).toHaveLength(5);
+	const twice = read([HELLO, BYE, NAME, ASK, RULE, TALK, ...LINES, { ...TALK, with: 'Eva' }]);
+	expect(twice.stages.at(-1)!.part).toMatchObject({ is: 'talk', lines: [{ who: 'Luis' }, {}] });
 	// They know it from an earlier topic.
 	expect(read([HELLO, BYE, RULE, TALK, ...LINES, strange], ['Quiero un café con leche.', '¿Cómo te llamas?']).unshown).toEqual([]);
 	// One line is no talk.
