@@ -26,6 +26,25 @@ export const genderRules = ({ native, learning, gender }: Learner) =>
 			: `use the form they use about themselves; until they have used one, word it so that it fits anyone, for instance in the present tense. Mind small words too, such as the Polish "sam", "chciałbyś" (write "chcesz") or "jak byś powiedział" (write "jak powiesz"), and comparisons such as "like a true Spaniard", and never write two forms with a slash. Their name tells you nothing about it.`
 	}`;
 
+/**
+ * How everything is explained in this app, whoever asks and wherever: the same few parts in the same order, so that
+ * one can skim them. The labels are headings of Markdown, which are shown small and never read out.
+ */
+export function explainRules(learner: Pick<Learner, 'level' | 'native' | 'learning'>) {
+	const { native, learning } = learner;
+	const [N, L, E] = [native.name, learning.name, explainedIn(learner).name];
+	return `An explanation says these things in this order, each under a small label on a line of its own, in ${E} and in the words given here:
+### What it means
+What it says or does here: who says it to whom, when, and how it feels. One or two short sentences.
+### The rule
+The one general rule behind it, in plain words, so that they can say the next one themselves. One or two short sentences. No term of grammar without an everyday word next to it, and never "it depends" without on what.
+### Examples
+Two or three short ones that people really say, new ones, each on its own line as \`> **${L}** ${E === L ? 'what it means, in simple words' : `${E} translation`}\`. Where forms are compared, a small table instead: two or three columns, short headers, at most six rows, every line starting with \`|\`.
+### Watch out
+The one trap for somebody who speaks ${N}: what they would say by habit, and what is right. One sentence, only if you are sure that they fall into it.
+Leave out every part that adds nothing, with its label: a word needs no rule, a rule of its own no "What it means", and what fits into one sentence gets no labels at all. 60 to 110 words with everything, in ${E}, said to them. Never the same thing twice, no introduction and no summary.`;
+}
+
 function correctionRules({ level, learning }: Learner) {
 	return level === 'A1' || level === 'A2'
 		? 'A missing accent counts only if it changes the meaning. List at most three, the ones that matter most: first what this lesson is about, then what makes the message hard to understand.'

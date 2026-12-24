@@ -135,6 +135,8 @@
 			{/if}
 		{:else if token.type === 'text'}
 			{@render inline(childrenOf(token).length ? childrenOf(token) : [token])}
+		{:else if token.type === 'heading'}
+			<p class="label">{@render inline(childrenOf(token))}</p>
 		{:else if token.type !== 'space' && token.type !== 'hr'}
 			<p>{@render inline(childrenOf(token).length ? childrenOf(token) : [token])}</p>
 		{/if}
@@ -151,6 +153,18 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0.7rem;
 		overflow-wrap: anywhere;
+	}
+
+	/* The parts of an explanation, to skim. */
+	.label {
+		margin-bottom: -0.45rem;
+		color: var(--muted);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+
+	.label:not(:first-child) {
+		margin-top: 0.35rem;
 	}
 
 	ul,
