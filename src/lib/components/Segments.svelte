@@ -60,6 +60,7 @@
 	small {
 		color: inherit;
 		font-weight: 500;
+		white-space: normal;
 	}
 
 	label {
