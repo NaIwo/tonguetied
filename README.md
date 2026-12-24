@@ -21,13 +21,15 @@ A web app that runs on your own computer or server.
 
 ## What you can do
 
-- **Have lessons.** You write with a teacher about what you like. Mistakes are put right inside your own sentence, with the reason below it.
+- **Have lessons.** You talk with a teacher about a topic, about what you like, or play a scene, such as
+  ordering in a bar. Mistakes are put right inside your own sentence, with the reason below it.
   What you can do and what keeps going wrong shapes the next lessons.
-- **Read.** Have a text written about anything, or bring a PDF, photos of a page or a text of your own.
-  Tap a word for what it means there, save it, or ask about the sentence. Any text can be read to you, a
-  conversation with a voice for everybody.
+- **Read.** Have a text written about anything, or bring a link, a PDF, photos of a page or a text of your own.
+  Tap a word for what it means there, save it, or ask about the sentence. Any text can be read to you, word by
+  word, a conversation with a voice for everybody.
 - **Listen.** Short recordings with questions, missing words and dictation, at your speed.
-- **Talk.** With a key for ElevenLabs you speak with the teacher instead of typing. With one for Azure you
+- **Talk.** With a key for ElevenLabs you speak with the teacher instead of typing, without a tap in
+  between, and can interrupt. With one for Azure you
   can say a word or a sentence and see which sounds were off.
 - **Practise.** Fill gaps, find mistakes, build sentences and answer people. The exercises are made
   from your level, your words and your mistakes.
@@ -38,7 +40,7 @@ A web app that runs on your own computer or server.
 </div>
 
 A path of small topics from A1 to C2 says what could come next. You can leave it at any time, and
-nothing is locked.
+nothing is locked. Start the path again, or a language from zero, in the settings.
 
 Learn English, French, German, Italian, Polish or Spanish, with explanations in any of the others.
 
