@@ -123,7 +123,7 @@ export type Step = {
 	way: Way;
 	openLesson: string | null;
 	steps: Steps;
-	/** Only when it belongs to another unit than what is over: that one, if it is done, and this one. */
+	/** Only when what is over was not for this unit: the one it was for, if that is done, and this one. */
 	turn: { done: string | null; next: string } | null;
 };
 
@@ -139,9 +139,9 @@ export async function nextStep(
 	if (!learner.followPath) return null;
 	const { unit, states } = await getPath(learner);
 	if (!unit) return null;
-	const before = of === unit.id ? null : findUnit(of);
+	const before = findUnit(of);
 	const done = before && states.get(before.id) === 'done' ? before.title : null;
 	const { main, openLesson, steps } = await nextIn(learner.courseId, unit.id, just && [just]);
-	const turn = before && { done, next: unit.title };
+	const turn = of === unit.id ? null : { done, next: unit.title };
 	return { unit: unit.id, way: main, openLesson, steps, turn };
 }

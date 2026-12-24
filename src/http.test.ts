@@ -263,7 +263,7 @@ it('goes along the path, and only as far as somebody wants', async () => {
 		await browser.post(`${lesson}?/finish`, {});
 		const { html } = await browser.get(lesson);
 		// It leads on to the next way of the unit.
-		expect(html).toMatch(/action="\/practice\?\/start"[^]*value="first-words"[^]*Practice<\/button>/);
+		expect(html).toMatch(/action="\/practice\?\/start"[^]*value="first-words"[^]*Step 2: Practise<\/button>/);
 		expect(html).toContain('One more');
 	}, 20_000);
 	const text = (await browser.post('/reading?/start', { unit: 'first-words' })).location ?? '';
@@ -1164,7 +1164,12 @@ it('practises', async () => {
 		if (!number) break;
 		await browser.post(`${round}?/answer`, { number, skip: '1' });
 	}
-	expect((await browser.get(round)).html).toContain('Went wrong');
+	const end = (await browser.get(round)).html;
+	expect(end).toContain('1 of 5 right');
+	// It went wrong a second time, too.
+	expect(end).toMatch(/action="\/lessons\?\/start"[^]*name="about" value="[^"]+"[^]*Talk about this with your teacher/);
+	expect(end).toContain('5 new ones');
+	expect(end).toContain('Step 1: Talk');
 	expect((await browser.post(`${round}?/save`, { term: 'la palabra' })).status).toBe(200);
 	await settles(browser, round, 'saved');
 	expect((await browser.post(`${round}?/repeat`, {})).location).toMatch(/^\/practice\//);

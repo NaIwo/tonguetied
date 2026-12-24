@@ -57,7 +57,7 @@
 	{@attach show}
 >
 	<div class="sheet">
-		<header>
+		<div class="head">
 			<div>
 				{#if kicker}<p class="muted">{kicker}</p>{/if}
 				<!-- svelte-ignore a11y_autofocus -->
@@ -72,7 +72,7 @@
 					leave();
 				}}><Icon name="close" /></a
 			>
-		</header>
+		</div>
 		{@render children()}
 	</div>
 </dialog>
@@ -111,7 +111,7 @@
 		padding: 1.5rem var(--gutter) 0;
 	}
 
-	header {
+	.head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;

@@ -111,30 +111,47 @@
 					</Form>
 				</Failure>
 			{:else}
-				<h2 tabindex="-1">{wrong.length ? 'Done' : 'All correct'}</h2>
-				{#if form?.roundError}<p class="error" role="alert">{form.roundError}</p>{/if}
-				<Onward next={data.next}>
-					<Form action="?/more">
-						{#snippet children(pending)}
-							<button class="button quiet">{pending ? 'Starting…' : 'One more'}</button>
-						{/snippet}
-					</Form>
-					{#if wrong.length}
-						<Form action="?/repeat">
-							{#snippet children()}<button class="button quiet">These again</button>{/snippet}
-						</Form>
-					{/if}
-				</Onward>
+				<h2 class="result" tabindex="-1">
+					{wrong.length ? `${own.length - wrong.length} of ${own.length} right` : 'All correct'}
+				</h2>
 				{#if wrong.length}
 					<section aria-labelledby="wrong-title">
-						<h2 id="wrong-title">Went wrong</h2>
+						<h2 id="wrong-title">What went wrong</h2>
 						<ul class="wrong">
 							{#each wrong as exercise (exercise.number)}
-								<li><Outcome {exercise} languages={data.languages} /></li>
+								{const rule = $derived(data.stuck[exercise.number])}
+								<li>
+									<Outcome {exercise} languages={data.languages} />
+									{#if rule}
+										<Form action="/lessons?/start">
+											{#snippet children(pending)}
+												<input type="hidden" name="about" value={rule} />
+												<button class="link">
+													{pending ? 'Starting…' : 'Talk about this with your teacher'}
+												</button>
+											{/snippet}
+										</Form>
+									{/if}
+								</li>
 							{/each}
 						</ul>
 					</section>
 				{/if}
+				<div class="buttons">
+					{#if wrong.length}
+						<Form action="?/repeat">
+							{#snippet children()}<button class="button quiet">Do these again</button>{/snippet}
+						</Form>
+					{/if}
+					<Form action="?/more">
+						{#snippet children(pending)}
+							<button class="button quiet">
+								{pending ? 'Starting…' : data.more ? `${data.more} new ones` : 'New ones'}
+							</button>
+						{/snippet}
+					</Form>
+				</div>
+				{#if form?.roundError}<p class="error" role="alert">{form.roundError}</p>{/if}
 				{#if data.words.length}
 					<section aria-labelledby="words-title">
 						<h2 id="words-title">Words to save</h2>
@@ -142,6 +159,9 @@
 						{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
 					</section>
 				{/if}
+				<div class="foot">
+					<Onward next={data.next} />
+				</div>
 			{/if}
 		</div>
 	{/if}
@@ -159,6 +179,21 @@
 		gap: 0.8rem;
 	}
 
+	.result {
+		font-size: 2rem;
+	}
+
+	/* Where the button was during the round, however much went wrong. */
+	.foot {
+		position: sticky;
+		z-index: 1;
+		bottom: 0;
+		display: grid;
+		gap: 0.6rem;
+		padding-block: 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+		background: var(--ground);
+	}
+
 	.wrong {
 		border-radius: var(--bubble-large);
 		background: var(--surface);
@@ -170,5 +205,15 @@
 
 	.wrong li + li {
 		border-top: 1px solid var(--separator);
+	}
+
+	.wrong .link {
+		text-align: start;
+	}
+
+	@media (max-width: 63.99rem) {
+		.foot :global(:is(.buttons, form, .button)) {
+			width: 100%;
+		}
 	}
 </style>

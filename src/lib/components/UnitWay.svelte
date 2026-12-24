@@ -14,6 +14,8 @@
 		openLesson?: string | null;
 		/** The way to take next, which has the room to say what happens. */
 		main?: boolean;
+		/** Which step of the topic that is. */
+		step?: number | undefined;
 		/** Not the button to press on this page. */
 		quiet?: boolean;
 		/** A lesson in which they talk instead of writing. */
@@ -26,14 +28,15 @@
 		unit,
 		openLesson = null,
 		main = false,
+		step,
 		quiet = !main,
 		aloud = false,
 		children: own
 	}: Props = $props();
 
 	const WAYS: Record<Way, { name: string; main: string; icon: IconName; action: string }> = {
-		lesson: { name: 'Lesson', main: 'Start the lesson', icon: 'lessons', action: '/lessons?/start' },
-		practice: { name: 'Practice', main: 'Practice', icon: 'practice', action: '/practice?/start' },
+		lesson: { name: 'Talk', main: 'Start the lesson', icon: 'lessons', action: '/lessons?/start' },
+		practice: { name: 'Practise', main: 'Practice', icon: 'practice', action: '/practice?/start' },
 		listening: { name: 'Listen', main: 'Listen', icon: 'listening', action: '/listening?/start' },
 		reading: { name: 'Read', main: 'Read', icon: 'reading', action: '/reading?/start' }
 	};
@@ -57,7 +60,7 @@
 				{#if own}
 					{@render own()}
 				{:else}
-					<Icon name={icon} />{pending && main ? 'Starting…' : main ? names.main : names.name}
+					<Icon name={icon} />{pending && main ? 'Starting…' : step ? `Step ${step}: ${names.name}` : main ? names.main : names.name}
 				{/if}
 			</button>
 		{/snippet}

@@ -232,15 +232,17 @@ it('offers listening until somebody reads on without it', async () => {
 it('leads on from what is over', async () => {
 	const learner = await newLearner('path-leads');
 	const step = { unit: 'first-words', openLesson: null, turn: null };
-	expect(await nextStep(learner)).toMatchObject({ ...step, way: 'lesson' });
-	expect(await nextStep(learner, 'lesson')).toMatchObject({ ...step, way: 'practice' });
-	expect(await nextStep(learner, 'practice')).toMatchObject({ ...step, way: 'lesson' });
+	expect(await nextStep(learner, 'lesson', 'first-words')).toMatchObject({ ...step, way: 'practice' });
+	expect(await nextStep(learner, 'practice', 'first-words')).toMatchObject({ ...step, way: 'lesson' });
+	// After something that was for no unit, they have to be told which one this is.
+	const turn = { done: null, next: 'First words' };
+	expect(await nextStep(learner)).toMatchObject({ ...step, turn, way: 'lesson' });
 	// They are still in the middle of it, but have just done something else.
 	const [lesson] = await db
 		.insert(lessons)
 		.values({ courseId: learner.courseId, unit: 'first-words' })
 		.returning();
-	expect(await nextStep(learner, 'reading')).toMatchObject({ ...step, way: 'lesson', openLesson: lesson!.id });
+	expect(await nextStep(learner, 'reading', 'first-words')).toMatchObject({ ...step, way: 'lesson', openLesson: lesson!.id });
 	expect(await nextStep({ ...learner, followPath: false })).toBeNull();
 
 	// What is over was for a unit that is over, too.
@@ -250,7 +252,6 @@ it('leads on from what is over', async () => {
 		unit: 'about-me',
 		turn: { done: 'First words', next: 'About me' }
 	});
-	expect((await nextStep(learner, 'practice'))?.turn).toBeNull();
 	await setUnitState(learner.courseId, 'numbers', 'skipped');
 	expect((await nextStep(learner, 'practice', 'numbers'))?.turn).toEqual({ done: null, next: 'About me' });
 });

@@ -19,13 +19,15 @@ import {
 	roundJob,
 	settleDispute,
 	titleOf,
-	type Round
+	type Round,
+	type Shown
 } from '#lib/server/practice/rounds.ts';
 import { beginRound, judgeAnswer, startRound } from '#lib/server/practice/writer.ts';
 import { answerOf } from '#lib/server/practice/written.ts';
 import { beQuiet, isQuiet } from '#lib/server/quiet.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
+import { getPracticeSettings } from '#lib/server/users.ts';
 import { nextStep } from '#lib/server/ways.ts';
 import { failureOf, findWork, watchWork } from '#lib/server/works.ts';
 import { findSaved } from '#lib/server/words/store.ts';
@@ -50,6 +52,22 @@ async function numberIn(data: FormData, round: Round) {
 }
 const WORDS_OFFERED = 6;
 
+/** The rules of which an exercise went wrong, and then once more, each by the number of its first. */
+function stuckIn(exercises: Shown[]) {
+	const wrong = exercises.flatMap(({ number, result, isAgain, ...one }) =>
+		result === 'wrong' && 'exercise' in one ? { number, isAgain, exercise: one.exercise } : []
+	);
+	const again = new Set(wrong.filter(({ isAgain }) => isAgain).map(({ exercise }) => answerOf(exercise)));
+	const rules = new Map<string, number>();
+	for (const { number, isAgain, exercise } of wrong) {
+		const { name } = exercise.target;
+		// A word of a card is no rule to talk about.
+		if (isAgain || exercise.fromCard || !name || rules.has(name)) continue;
+		if (again.has(answerOf(exercise))) rules.set(name, number);
+	}
+	return Object.fromEntries([...rules].map(([name, number]) => [number, name]));
+}
+
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const { learner, round } = await requireRound(locals, params.round);
 	// Before the exercises: a job that ends in between would otherwise leave them unseen.
@@ -70,7 +88,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				.flatMap((one) => (one.result && one.exercise.target.word) || [])
 		: [];
 	const offered = [...new Set(words)].slice(0, WORDS_OFFERED);
-	const saved = await findSaved(learner, offered);
+	const [saved, settings] = await Promise.all([findSaved(learner, offered), getPracticeSettings(userId)]);
 	return {
 		id: round.id,
 		title: titleOf(round),
@@ -82,6 +100,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		exercises,
 		isOver,
 		next: isOver ? await nextStep(learner, 'practice', round.unit) : null,
+		stuck: isOver ? stuckIn(exercises) : {},
+		/** How many exercises another round would have. Of what there is to say, nobody knows. */
+		more: round.kind === 'aloud' ? null : settings.roundLength,
 		words: offered.map((term) => ({ term, isSaved: saved.has(term) })),
 		languages: {
 			learning: learning.code,

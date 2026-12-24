@@ -27,7 +27,7 @@
 					checked={option === value}
 					onchange={() => onpick?.(option)}
 				/>
-				<span class={{ word: !title.includes(' ') }}>{title}{#if detail}<small>{detail}</small>{/if}</span>
+				<span class={{ word: !title.includes(' ') }}>{title}{#if detail}<small><i class="visually-hidden">,</i> {detail}</small>{/if}</span>
 			</label>
 		{/each}
 	</div>

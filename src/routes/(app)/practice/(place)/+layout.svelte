@@ -15,7 +15,6 @@
 
 	const { topic, open, mistakes } = $derived(data);
 	const ask = (what: string) => `/practice/new?about=${what}`;
-	const NONE = 'None yet. They come from your talks and exercises.';
 </script>
 
 <svelte:head>
@@ -85,14 +84,16 @@
 						? `${mistakes.lately} from this week`
 						: mistakes.all
 							? `${mistakes.all} from before`
-							: NONE}
+							: 'None yet. They come from your talks and exercises.'}
 					href={mistakes.all ? ask('mistakes') : undefined}
 					first={mistakes.all > 0}
 				/>
 				<Choice
 					icon="words"
 					name="Your words"
-					detail={data.words ? `${data.words} that you are learning` : NONE}
+					detail={data.words
+						? `${data.words} that you are learning`
+						: 'None yet. Save some from a talk, a text or an exercise.'}
 					href={data.words ? ask('words') : undefined}
 				/>
 				<Choice

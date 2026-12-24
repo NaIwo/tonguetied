@@ -413,6 +413,11 @@ summary::-webkit-details-marker {
 	cursor: pointer;
 }
 
+/* There is nothing to press yet. */
+:is(.choices, .tiles) > li > div b {
+	color: var(--muted);
+}
+
 /* The one to begin with. */
 .choices > .first > *,
 :is(.choices, .tiles) > li > :is(a, button):hover {
