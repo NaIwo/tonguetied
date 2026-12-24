@@ -42,7 +42,7 @@
 			{/each}
 		</ul>
 		{#if total > items.length}
-			<a class="link" href="?all" data-sveltekit-noscroll>All {total}</a>
+			<a class="link" href="?all" data-sveltekit-reset="false">All {total}</a>
 		{/if}
 	</section>
 {/if}

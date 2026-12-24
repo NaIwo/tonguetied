@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import Choice from '#lib/components/Choice.svelte';
 	import Form from '#lib/components/Form.svelte';
@@ -21,6 +22,11 @@
 	const langOf = (idea: Idea) => (idea.isOurs ? undefined : data.explainedIn);
 	const ask = (idea: Idea) => `/reading/new?idea=${encodeURIComponent(idea.title)}`;
 	const sent = $derived(page.url.pathname === '/reading' ? page.form : null);
+	/** The section they have asked others for, which are still thought of. A refresh forgets the form. */
+	let asked = $state<string | null>(untrack(() => sent?.awaited ?? null));
+	$effect(() => {
+		if (sent?.awaited !== undefined) asked = sent.awaited;
+	});
 </script>
 
 <svelte:head>
@@ -28,7 +34,7 @@
 </svelte:head>
 
 {#each data.sections as { kind, job, isAwaited } (kind)}
-	<JobWatcher job={isAwaited || sent?.other === kind ? job : null} url="/reading/events?of={kind}" />
+	<JobWatcher job={isAwaited || asked === kind ? job : null} url="/reading/events?of={kind}" />
 {/each}
 
 <Page title="Read" lead="Short texts, written for you. Tap a word to see what it means.">
@@ -101,7 +107,7 @@
 	</div>
 
 	{#each data.sections as { kind, title, about, other, covers, job, isAwaited, hasFailed } (kind)}
-		{const isWaiting = $derived(Boolean(job) && (isAwaited || sent?.other === kind))}
+		{const isWaiting = $derived(Boolean(job) && (isAwaited || asked === kind))}
 		<section class="section" aria-labelledby="{kind}-title">
 			<div class="head">
 				<h2 id="{kind}-title">{title}</h2>
@@ -116,7 +122,8 @@
 					{/snippet}
 				</Form>
 				<p class="muted">{about}</p>
-				{#if hasFailed && sent?.other === kind}<p class="error" role="alert">I cannot think of others now.</p>{/if}
+				{#if sent?.of === kind}<p class="error" role="alert">{sent.error}</p>
+				{:else if hasFailed && !job && asked === kind}<p class="error" role="alert">I cannot think of others now.</p>{/if}
 			</div>
 			<ul class="covers">
 				{#each covers as idea (idea.title)}
@@ -138,7 +145,7 @@
 			<button class="button">{pending ? 'Starting…' : 'Read it'}</button>
 		{/snippet}
 	</Form>
-	{#if sent?.error}<p class="error" role="alert">{sent.error}</p>{/if}
+	{#if sent?.error && !sent.of}<p class="error" role="alert">{sent.error}</p>{/if}
 {/snippet}
 
 <style>

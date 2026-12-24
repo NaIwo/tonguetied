@@ -84,18 +84,19 @@ export async function ensureIdeas(learner: Learner) {
 
 /**
  * Others in place of those that are shown: at once if there are enough, and then the stock is filled up
- * again. Otherwise these stay until there are others. False if they have asked for too much.
+ * again. Otherwise these stay until there are others. Null if they have asked for too much.
  */
-export async function renewIdeas(learner: Learner, kind: Section) {
+export async function renewIdeas(learner: Learner, kind: Section): Promise<'there' | 'awaited' | null> {
 	const { courseId, userId } = learner;
 	const stock = (await getShelves(courseId))[kind] ?? [];
 	const shown = stock.slice(0, SHOWN).map(({ title }) => title);
 	const areThere = stock.length >= 2 * SHOWN;
 	if (areThere) await change(courseId, kind, (now) => without(now, shown));
-	if (currentJob(ideasJob(courseId, kind))) return true;
-	if (!claudeLimit.hit(userId)) return areThere;
+	const what = areThere ? 'there' : 'awaited';
+	if (currentJob(ideasJob(courseId, kind))) return what;
+	if (!claudeLimit.hit(userId)) return areThere ? what : null;
 	startIdeas(learner, kind, shown, areThere ? 'ideas' : ASKED);
-	return true;
+	return what;
 }
 
 function startIdeas(learner: Learner, kind: Section, unwanted: string[] = [], job = 'ideas') {

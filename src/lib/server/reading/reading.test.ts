@@ -405,7 +405,7 @@ it('shows others at once when there are some, and thinks of more', async () => {
 	await ensureIdeas(sam);
 	await allIdeas();
 	const [before, letters] = [await titlesOf(), (await listIdeas(sam)).letter];
-	await renewIdeas(sam, 'story');
+	expect(await renewIdeas(sam, 'story')).toBe('there');
 	expect(await titlesOf()).toEqual(before.slice(4));
 	await allIdeas();
 	expect(await titlesOf()).toHaveLength(12);
@@ -424,11 +424,11 @@ it('keeps the ideas there are when there are no others', async () => {
 	await useHelper('sonnet', 'crash');
 	const story = [{ title: 'A strike at the harbour', drawing: 'boat' as const }];
 	await db.update(courses).set({ textIdeas: { story } }).where(eq(courses.id, sam.courseId));
-	expect(await renewIdeas(sam, 'story')).toBe(true);
+	expect(await renewIdeas(sam, 'story')).toBe('awaited');
 	await allIdeas();
 	expect(await getShelves(sam.courseId)).toEqual({ story });
 	while (claudeLimit.hit(sam.userId));
-	expect(await renewIdeas(sam, 'story')).toBe(false);
+	expect(await renewIdeas(sam, 'story')).toBeNull();
 	expect(await getShelves(sam.courseId)).toEqual({ story });
 });
 

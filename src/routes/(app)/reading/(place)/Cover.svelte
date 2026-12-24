@@ -8,7 +8,7 @@
 </script>
 
 <li>
-	<a {href} data-sveltekit-noscroll>
+	<a {href} data-sveltekit-reset="false">
 		<b {lang} dir="auto">{title}</b>
 		<span class="under"><small>{minutes} min</small><Drawn name={drawing} /></span>
 	</a>

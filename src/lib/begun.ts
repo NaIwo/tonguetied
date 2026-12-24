@@ -60,7 +60,7 @@ export function describeState({ way, state, when, about = [] }: Pick<Begun, 'way
 			return parts(state.of ? `${state.right} of ${state.of} right` : 'Done');
 		case 'begun': {
 			const { done = 0, of = 0, left = 0 } = state;
-			if (way === 'reading') return parts(of > 1 ? `Page ${done} of ${of}` : `Begun ${day}`, about);
+			if (way === 'reading') return parts(of > 1 ? `Page ${done} of ${of}` : `Begun ${day}`, about.length || !(of > 1) ? about : [when]);
 			if (!of) return when;
 			const open = of - done || left;
 			if (way === 'listening') return parts(`${open} ${open === 1 ? 'question' : 'questions'} left`);

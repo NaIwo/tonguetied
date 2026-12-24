@@ -18,8 +18,10 @@ export const actions: Actions = {
 	/** Has other covers put on a shelf. */
 	other: async ({ request, locals }) => {
 		const learner = await requireLearner(locals);
-		const other = field(await readForm(request), 'kind');
-		if (!isSection(other)) return fail(400, { error: 'Pick one from the list.' });
-		return (await renewIdeas(learner, other)) ? { other } : fail(429, { error: TOO_MANY_REQUESTS });
+		const kind = field(await readForm(request), 'kind');
+		if (!isSection(kind)) return fail(400, { error: 'Pick one from the list.' });
+		const others = await renewIdeas(learner, kind);
+		if (!others) return fail(429, { of: kind, error: TOO_MANY_REQUESTS });
+		return { awaited: others === 'awaited' ? kind : null };
 	}
 };
