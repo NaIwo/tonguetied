@@ -37,12 +37,7 @@
 		if (current) on = { unit: data.unit, number: current.number };
 	});
 	/** What there is to look at, if they are not being asked. */
-	const part = $derived.by(() => {
-		if (!guide) return;
-		const { place } = guide;
-		if (place.at === 'question') return guide.looksAgain ? guide.parts[place.part] : undefined;
-		return place.at === 'part' && !current ? guide.parts[place.part] : undefined;
-	});
+	const part = $derived(guide?.place.at === 'question' || !current ? guide?.part : undefined);
 	const isOver = $derived(guide?.place.at === 'end' && !current && !guide.failure);
 	const isWaiting = $derived(guide?.job && guide.place.at === 'wait' && !current);
 
@@ -84,7 +79,7 @@
 
 <Page title={data.title} back={TODAY} centered filled={Boolean(guide && !isWaiting)} small={Boolean(guide)}>
 	{#snippet actions()}
-		{#if guide?.parts.length}
+		{#if guide?.hasParts}
 			<Menu label="This lesson">
 				{#if !isOver}
 					<UnitWay way="lesson" unit={data.unit} looks="item">
@@ -98,7 +93,7 @@
 		{/if}
 	{/snippet}
 
-	{#if guide && guide.parts.length && !isOver}
+	{#if guide?.hasParts && !isOver}
 		<div class="progress" role="progressbar" aria-label="How far you are" aria-valuenow={percent}>
 			<i style:width="{Math.max(4, percent)}%"></i>
 		</div>
@@ -128,7 +123,7 @@
 			look="?look"
 		/>
 	{:else if part}
-		{#key part}
+		{#key 'part' in guide.place && guide.place.part}
 			<div class="body shown"><Part {part} {languages} /></div>
 		{/key}
 		<div class="foot">
@@ -145,14 +140,14 @@
 		</div>
 	{:else if guide.making}
 		<Wait
-			what={guide.parts.length ? 'the next part' : 'your first phrases'}
+			what={guide.hasParts ? 'the next part' : 'your first phrases'}
 			making={guide.making}
 			then=""
 			back={TODAY}
 		/>
 	{:else if guide.failure}
 		<div class="body">
-			<h2 tabindex="-1">{guide.parts.length ? 'The rest could not be written' : 'It could not be written'}</h2>
+			<h2 tabindex="-1">{guide.hasParts ? 'The rest could not be written' : 'It could not be written'}</h2>
 			<Failure reason={form?.error ?? guide.failure}>
 				<Form action="?/write">
 					{#snippet children()}<button class="button">Try again</button>{/snippet}
@@ -165,7 +160,7 @@
 			<Said phrases={data.phrases ?? []} {languages} small />
 			<Form action="?/save">
 				{#snippet children(pending)}
-					<button class="button quiet" disabled={isSaved || pending}>
+					<button class="button quiet save" disabled={isSaved || pending}>
 						<Icon name={isSaved ? 'check' : 'plus'} />{isSaved ? 'In your words' : 'Save as words'}
 					</button>
 				{/snippet}
@@ -221,6 +216,10 @@
 
 	.result {
 		font-size: 2rem;
+	}
+
+	.save {
+		justify-self: start;
 	}
 
 	/* Where the button of a question is, so that the thumb stays there. */

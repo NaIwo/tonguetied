@@ -63,6 +63,8 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
 	const { asked, place } = placeOfGuide(guide, exercises);
 	const isOver = place.at === 'end' && !failure;
 	const phrases = phrasesOf(isOver ? parts : []);
+	/** What has just been shown, once more. */
+	const looksAgain = place.at === 'question' && url.searchParams.has('look');
 	const [saved, done] = await Promise.all([
 		findSaved(learner, phrases.map(({ text }) => text)),
 		isOver ? getDone(courseId, unit.id) : null
@@ -71,13 +73,12 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
 		...about,
 		guide: {
 			...{ job, making, failure, place },
-			/** What they have seen, and what they see now. The rest would only give answers away. */
-			parts: parts.slice(0, seen + 1),
+			/** Whether there is anything of it yet. */
+			hasParts: parts.length > 0,
+			/** What there is to look at now. Anything else would only give answers away. */
+			part: place.at === 'part' || looksAgain ? parts[place.part] : undefined,
 			exercises: exercises.filter(({ stage = 0 }) => stage < seen),
-			share: shareOf(parts.length, seen, asked),
-			isRepeated: guide.finishedAt !== null && !isOver,
-			/** What has just been shown, once more. */
-			looksAgain: place.at === 'question' && url.searchParams.has('look')
+			share: shareOf(parts.length, seen, asked)
 		},
 		phrases: phrases.map((phrase) => ({ ...phrase, isSaved: saved.has(phrase.text) })),
 		isTalkedAbout: Boolean(done?.lesson),
