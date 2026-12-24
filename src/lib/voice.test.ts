@@ -456,3 +456,90 @@ it('goes on by itself as long as it costs nothing, and does not wait for a secon
 	vi.advanceTimersByTime(1000);
 	expect(asked()).toBe('tres');
 });
+
+describe('a reply they cut in on', () => {
+	const REPLY = 'Hola, Marek. ¿Qué tal el día?';
+	const listen = () => {
+		setUp();
+		const tape = new Tape();
+		tape.onend = vi.fn();
+		tape.fill([es('Hola, Marek.'), es('¿Qué tal el día?')], true);
+		tape.from(0);
+		tape.follow();
+		return tape;
+	};
+	/** The line that is on begins, or comes to its end and the next one begins. */
+	const goOn = (tape: Tape, isNext = false) => {
+		if (isNext) FakeAudio.last.end();
+		vi.advanceTimersByTime(1000);
+		tape.follow();
+		FakeAudio.last.begin();
+		tape.follow();
+	};
+	const hearUpTo = (share: number) =>
+		Object.assign(FakeAudio.last, { duration: 2, currentTime: 2 * share });
+
+	it('has begun once there is a sound, and not before', () => {
+		const tape = listen();
+		expect(tape.hasBegun).toBe(false);
+		goOn(tape);
+		expect(tape.hasBegun).toBe(true);
+	});
+
+	it('knows how far they have heard it', () => {
+		const tape = listen();
+		goOn(tape);
+		hearUpTo(0.5);
+		expect(tape.heardOf(REPLY)).toBe('Hola');
+		goOn(tape, true);
+		hearUpTo(0.6);
+		expect(tape.heardOf(REPLY)).toBe('Hola, Marek. ¿Qué tal');
+	});
+
+	it('does not forget what they heard when they go back', () => {
+		const tape = listen();
+		goOn(tape);
+		goOn(tape, true);
+		tape.back();
+		tape.follow();
+		hearUpTo(0.1);
+		expect(tape.current).toBe(0);
+		expect(tape.heardOf(REPLY)).toBe('Hola, Marek');
+	});
+
+	it('was heard as a whole once it has ended, whatever is played again', () => {
+		const tape = listen();
+		goOn(tape);
+		goOn(tape, true);
+		FakeAudio.last.end();
+		tape.follow();
+		expect(tape.onend).toHaveBeenCalledOnce();
+		expect(tape.heardOf(REPLY)).toBeNull();
+		tape.from(0);
+		goOn(tape);
+		hearUpTo(0.1);
+		expect(tape.heardOf(REPLY)).toBeNull();
+	});
+
+	it('is held, and goes on from there', () => {
+		const tape = listen();
+		goOn(tape);
+		tape.hold();
+		expect(tape.state).toBe('paused');
+		tape.resume();
+		FakeAudio.last.begin();
+		expect(tape.state).toBe('playing');
+		tape.resume();
+		expect(tape).toMatchObject({ state: 'playing', at: 0 });
+	});
+
+	it('goes on by itself with what is only written while it is held', () => {
+		setUp();
+		const tape = new Tape();
+		tape.expect();
+		tape.hold();
+		expect(tape.state).toBe('waiting');
+		tape.fill([es('Hola.')], false);
+		expect(asked()).toBe('Hola.');
+	});
+});
