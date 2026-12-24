@@ -16,7 +16,7 @@ import {
 	setModels,
 	setNativeLanguage
 } from '../users.ts';
-import { Glossary, paragraphsOf, type Gloss } from '../../reading.ts';
+import { Glossary, paragraphsOf, SECTIONS, type Gloss } from '../../reading.ts';
 import { saveKey } from '../voice/natural.ts';
 import { addWords, levelsOf } from '../words/store.ts';
 import { importBody, importFiles } from './import.ts';
@@ -33,14 +33,10 @@ import {
 	listTexts,
 	removeNote
 } from './store.ts';
+import { dropIdea, ensureIdeas, getShelves, ideasJob, listIdeas, renewIdeas } from './ideas.ts';
 import {
-	dropIdea,
-	ensureIdeas,
-	renewIdeas,
 	wishBehind,
-	getIdeas,
 	glossJob,
-	ideasJob,
 	lookUp,
 	noteJob,
 	startGlosses,
@@ -375,38 +371,56 @@ it('reads a long PDF without Claude, unless it is a scan', async () => {
 	});
 });
 
-it('has ideas ready until they are used up', async () => {
+const allIdeas = () => Promise.all(SECTIONS.map(({ kind }) => jobFinished(ideasJob(sam.courseId, kind))));
+const titlesOf = async () => (await listIdeas(sam)).story.map(({ title }) => title);
+
+it('fills every section with ideas, and stands ours in until then', async () => {
+	const ours = await listIdeas(sam);
+	for (const { kind } of SECTIONS) expect(ours[kind].filter(({ isOurs }) => isOurs)).toHaveLength(6);
 	await ensureIdeas(sam);
-	await jobFinished(ideasJob(sam.courseId));
-	expect(await getIdeas(sam.courseId)).toEqual(['A cat at the market', 'A lost key']);
+	await allIdeas();
+	const ideas = await listIdeas(sam);
+	for (const { kind } of SECTIONS) expect(ideas[kind].filter(({ isOurs }) => !isOurs)).toHaveLength(8);
+	expect(ideas.letter[0]).toEqual({ title: 'A cat at the market', drawing: 'cat' });
 	await dropIdea(sam.courseId, 'A cat at the market');
-	await dropIdea(sam.courseId, 'Something else');
-	expect(await getIdeas(sam.courseId)).toEqual(['A lost key']);
-	await dropIdea(sam.courseId, 'A lost key');
-	const [course] = await db.select().from(courses).where(eq(courses.id, sam.courseId));
-	expect(course?.textIdeas).toBeNull();
+	expect(await titlesOf()).not.toContain('A cat at the market');
 });
 
-it('thinks of other ideas when asked to', async () => {
+it('does not show a cover of ours again once it has been written', async () => {
+	const [first = ''] = await titlesOf();
+	await write({ about: first, length: 'short', kind: 'story' });
+	expect(await titlesOf()).not.toContain(first);
+});
+
+it('shows others at once when there are some, and thinks of more', async () => {
 	await ensureIdeas(sam);
-	await jobFinished(ideasJob(sam.courseId));
-	await dropIdea(sam.courseId, 'A lost key');
-	await renewIdeas(sam);
-	await renewIdeas(sam);
-	await jobFinished(ideasJob(sam.courseId));
-	expect(await getIdeas(sam.courseId)).toHaveLength(2);
+	await allIdeas();
+	const [before, letters] = [await titlesOf(), (await listIdeas(sam)).letter];
+	await renewIdeas(sam, 'story');
+	expect(await titlesOf()).toEqual(before.slice(4));
+	await allIdeas();
+	expect(await titlesOf()).toHaveLength(12);
+	expect((await listIdeas(sam)).letter).toEqual(letters);
+});
+
+it('takes ideas from before there were sections for none', async () => {
+	await db.update(courses).set({ textIdeas: ['A strike'] as never }).where(eq(courses.id, sam.courseId));
+	expect((await listIdeas(sam)).story).toHaveLength(6);
+	await ensureIdeas(sam);
+	await allIdeas();
+	expect(Object.keys(await getShelves(sam.courseId)).sort()).toEqual(['article', 'letter', 'story']);
 });
 
 it('keeps the ideas there are when there are no others', async () => {
 	await useHelper('sonnet', 'crash');
-	const before = ['A strike at the harbour'];
-	await db.update(courses).set({ textIdeas: before }).where(eq(courses.id, sam.courseId));
-	expect(await renewIdeas(sam)).toBe(true);
-	await jobFinished(ideasJob(sam.courseId));
-	expect(await getIdeas(sam.courseId)).toEqual(before);
+	const story = [{ title: 'A strike at the harbour', drawing: 'boat' as const }];
+	await db.update(courses).set({ textIdeas: { story } }).where(eq(courses.id, sam.courseId));
+	expect(await renewIdeas(sam, 'story')).toBe(true);
+	await allIdeas();
+	expect(await getShelves(sam.courseId)).toEqual({ story });
 	while (claudeLimit.hit(sam.userId));
-	expect(await renewIdeas(sam)).toBe(false);
-	expect(await getIdeas(sam.courseId)).toEqual(before);
+	expect(await renewIdeas(sam, 'story')).toBe(false);
+	expect(await getShelves(sam.courseId)).toEqual({ story });
 });
 
 it('goes on only with what is a story, also one that was made easier', async () => {
@@ -433,21 +447,24 @@ it('goes on with a story, as long as it is there', async () => {
 it('has no ideas for how they were before the settings were changed', async () => {
 	await ensureIdeas(sam);
 	await setLevel(sam.userId, 'es', 'B2');
-	await jobFinished(ideasJob(sam.courseId));
-	expect(await getIdeas(sam.courseId)).toBeNull();
-	sam = (await currentLearner(sam.userId))!;
-	await ensureIdeas(sam);
-	await jobFinished(ideasJob(sam.courseId));
-	expect(await getIdeas(sam.courseId)).toHaveLength(2);
+	await allIdeas();
+	expect(await getShelves(sam.courseId)).toEqual({});
 });
 
 it('does not ask again at once when there are no ideas in the answer', async () => {
 	await useHelper('sonnet', 'no-ideas');
 	await ensureIdeas(sam);
-	await jobFinished(ideasJob(sam.courseId));
-	expect(await getIdeas(sam.courseId)).toBeNull();
+	await allIdeas();
+	expect(await getShelves(sam.courseId)).toEqual({});
 	await ensureIdeas(sam);
-	expect(currentJob(ideasJob(sam.courseId))).toBeNull();
+	expect(currentJob(ideasJob(sam.courseId, 'story'))).toBeNull();
+});
+
+it('leaves it to Claude what a topic becomes, and remembers what it has', async () => {
+	const id = await write({ about: '[letter] a neighbour', length: 'short' });
+	const text = await findText(sam.courseId, id);
+	expect(text?.request).toMatchObject({ kind: 'letter' });
+	expect((await getPage(id, 1))?.body).not.toMatch(/letter\n/);
 });
 
 it('keeps texts away from others', async () => {

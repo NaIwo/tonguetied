@@ -3,8 +3,10 @@
 // could not be made says so, also when the app was stopped in the middle of it.
 import { and, count, desc, eq, gt, inArray, isNull, max, sql, type SQL } from 'drizzle-orm';
 import { countExercises, FORGOTTEN_AFTER, NEW_AT_ONCE, type Begun, type State } from '../begun.ts';
+import type { Level } from '../levels.ts';
 import type { WorkKind } from '../making.ts';
 import { findUnit } from '../path.ts';
+import { KIND_NAMES, minutesFor } from '../reading.ts';
 import type { Clock } from './day.ts';
 import { db } from './db.ts';
 import { currentJob } from './jobs.ts';
@@ -108,16 +110,26 @@ async function findClips({ courseId, ids }: Which, lang: string): Promise<Found[
 	);
 }
 
-async function findTexts({ courseId, ids }: Which, lang: string): Promise<Found[]> {
+/** Words from where they are to the end. Counting what is between them is quick, also in a novel. */
+const wordsLeft = sql<number>`coalesce(sum(length(${textPages.body}) - length(replace(${textPages.body}, ' ', '')) + 1)
+	filter (where ${textPages.number} >= ${texts.position}), 0)`.mapWith(Number);
+
+/** What it is: "Story", or where it is from. */
+function sourceOf({ request, sources }: typeof texts.$inferSelect) {
+	if (!request) return URL.parse(sources[0] ?? '')?.hostname.replace(/^www\./, '') ?? 'Your own';
+	return 'about' in request ? (request.kind ? KIND_NAMES[request.kind] : 'Text') : 'Made easier';
+}
+
+async function findTexts({ courseId, ids }: Which, lang: string, level: Level): Promise<Found[]> {
 	const rows = await db
-		.select({ text: texts, work: works, pages: count(textPages.id) })
+		.select({ text: texts, work: works, pages: count(textPages.id), words: wordsLeft })
 		.from(texts)
 		.leftJoin(textPages, eq(textPages.textId, texts.id))
 		.leftJoin(works, eq(works.textId, texts.id))
 		.where(and(eq(texts.courseId, courseId), ids && inArray(texts.id, ids)))
 		.groupBy(texts.id, works.id);
 	return Promise.all(
-		rows.map(async ({ text, work, pages }) => {
+		rows.map(async ({ text, work, pages, words }) => {
 			const { id, unit, title, request, position, readAt, finishedAt } = text;
 			const about = request && 'about' in request ? request.about : '';
 			const state: State = finishedAt
@@ -129,6 +141,8 @@ async function findTexts({ courseId, ids }: Which, lang: string): Promise<Found[
 				...{ way: 'reading' as const, id, href: `/reading/${id}`, unit, state, work },
 				...{ what: 'A text', title: title || about || findUnit(unit)?.title || '' },
 				lang: title ? lang : undefined,
+				about: [sourceOf(text), `${minutesFor(words, level)} min${position > 1 ? ' left' : ''}`],
+				drawing: request && 'drawing' in request ? request.drawing : undefined,
 				at: +latest(readAt, text.createdAt)
 			};
 		})
@@ -170,7 +184,7 @@ export function describeDay(moment: Date, clock: Clock) {
 }
 
 const find = (learner: Learner, way: Way, ids?: string[]) => {
-	const { courseId, learning } = learner;
+	const { courseId, learning, level } = learner;
 	const which = { courseId, ids };
 	switch (way) {
 		case 'lesson':
@@ -180,7 +194,7 @@ const find = (learner: Learner, way: Way, ids?: string[]) => {
 		case 'listening':
 			return findClips(which, learning.code);
 		case 'reading':
-			return findTexts(which, learning.code);
+			return findTexts(which, learning.code, level);
 	}
 };
 

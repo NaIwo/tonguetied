@@ -141,7 +141,7 @@ it('forgets what was prepared only when the unit changes', async () => {
 	const prepared = {
 		opening: { greeting: 'Hola', ideas: [] },
 		topics: ['Food'],
-		textIdeas: ['A lost key']
+		textIdeas: { story: [{ title: 'A lost key', drawing: 'key' as const }] }
 	};
 	const prepare = () => db.update(courses).set(prepared).where(eq(courses.id, courseId));
 	const left = async () => {

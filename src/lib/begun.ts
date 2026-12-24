@@ -1,4 +1,5 @@
 // What somebody has begun or asked for, in words. See server/begun.ts, which finds it.
+import type { Drawing } from './drawings.ts';
 import type { Making } from './making.ts';
 import type { Way } from './server/ways.ts';
 
@@ -22,6 +23,9 @@ export type Begun = {
 	title: string;
 	/** What the title is written in, if it is not the interface. */
 	lang?: string | undefined;
+	/** Of a text: what kind of one, and how long what is left of it takes. "Story", "2 min left". */
+	about?: string[];
+	drawing?: Drawing | undefined;
 	/** The unit of the path it is for. */
 	unit: string | null;
 	state: State;
@@ -40,21 +44,24 @@ export const YOUR_MISTAKES = 'Your mistakes';
 export const YOUR_WORDS = 'Your words';
 
 /** How far it is, or what came of it. */
-export function describeState({ way, state, when }: Pick<Begun, 'way' | 'state' | 'when'>) {
-	const parts = (what: string) => [what, when].filter(Boolean).join(' · ');
+export function describeState({ way, state, when, about = [] }: Pick<Begun, 'way' | 'state' | 'when' | 'about'>) {
+	const parts = (what: string, then = [when]) => [what, ...then].filter(Boolean).join(' · ');
+	/** "yesterday", "on 20 December". */
+	const day = /^\d/.test(when) ? `on ${when}` : when;
 	switch (state.is) {
 		case 'making':
 			return 'Being written';
 		case 'failed':
 			return parts('Could not be made');
 		case 'ready':
-			return parts('Ready');
+			return about.length ? parts('Ready', about) : parts('Ready');
 		case 'done':
+			if (way === 'reading') return parts(`Read ${day}`, about.slice(0, 1));
 			return parts(state.of ? `${state.right} of ${state.of} right` : 'Done');
 		case 'begun': {
 			const { done = 0, of = 0, left = 0 } = state;
+			if (way === 'reading') return parts(of > 1 ? `Page ${done} of ${of}` : `Begun ${day}`, about);
 			if (!of) return when;
-			if (way === 'reading') return parts(`Page ${done} of ${of}`);
 			const open = of - done || left;
 			if (way === 'listening') return parts(`${open} ${open === 1 ? 'question' : 'questions'} left`);
 			return parts(done < of ? `${done} of ${of} done` : `${left} left`);

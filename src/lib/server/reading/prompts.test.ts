@@ -1,21 +1,22 @@
 import { expect, it } from 'vitest';
-import type { Ease, Kind } from '../../reading.ts';
+import type { Level } from '../../levels.ts';
+import { SECTIONS, type Ease, type Kind } from '../../reading.ts';
 import type { Learner } from '../learner.ts';
-import { ideasPrompt, writerPrompt } from './prompts.ts';
+import { IDEAS, ideasPrompt, takeKind, writerPrompt } from './prompts.ts';
 
 const learner = (interests: string) =>
 	({
 		...{ name: 'Sam', level: 'A1', interests },
 		...{ learning: { code: 'es', name: 'Spanish' }, native: { code: 'en', name: 'English' } }
 	}) as Learner;
-const pagesOf = (prompt: string) => [...prompt.matchAll(/^\d\. (.+)$/gm)].map(([, page]) => page);
+const pagesOf = (prompt: string) => [...prompt.matchAll(/^\d+\. (.+)$/gm)].map(([, page]) => page);
 
-it('asks for ideas of five kinds, and for one about an interest if there are any', () => {
-	for (const interests of ['', 'chess'])
-		for (let run = 0; run < 20; run++) {
-			const pages = pagesOf(ideasPrompt(learner(interests)));
-			expect(new Set(pages).size).toBe(5);
-			expect(pages.some((page) => page?.includes('their interests'))).toBe(Boolean(interests));
+it('asks for as many ideas as there is room for, about an interest if there are any', () => {
+	for (const { kind } of SECTIONS)
+		for (const interests of ['', 'chess']) {
+			const fields = pagesOf(ideasPrompt(learner(interests), kind));
+			expect(new Set(fields).size).toBe(IDEAS);
+			expect(fields.some((field) => /their interests|reader’s interests/.test(field ?? ''))).toBe(Boolean(interests));
 		}
 });
 
@@ -30,10 +31,24 @@ it('puts the subject of a text before the unit, unless it is written for the uni
 it('tells a story in paragraphs, and has lines with names only in a dialogue', () => {
 	const rules = { hasUnit: false, hasWish: false, web: false };
 	const prompt = (kind?: Kind) => writerPrompt(learner(''), { length: 'short', kind }, rules);
-	expect(prompt()).toContain('A story, told as in a book');
 	for (const kind of ['story', 'article'] as const) expect(prompt(kind)).toContain('Never a name and a colon');
 	expect(prompt('dialogue')).toContain('starting with the name and a colon');
 	expect(prompt('letter')).not.toContain('colon');
+});
+
+it('asks for as many words as were promised, more at a higher level', () => {
+	const rules = { hasUnit: false, hasWish: true, web: false };
+	const wordsAt = (level: Level) =>
+		/About (\d+) words/.exec(writerPrompt({ ...learner(''), level }, { length: 'short', ease: 'harder' }, rules))?.[1];
+	expect([wordsAt('A1'), wordsAt('B1')]).toEqual(['120', '220']);
+});
+
+it('has Claude say what it has made of a topic, only if nobody else has', () => {
+	const rules = { hasUnit: false, hasWish: true, web: false };
+	expect(writerPrompt(learner(''), { length: 'short' }, rules)).toContain('one word that says what it is');
+	expect(writerPrompt(learner(''), { length: 'short', kind: 'letter' }, rules)).not.toContain('one word that says');
+	expect(takeKind('Letter\n# Hola')).toEqual({ kind: 'letter', text: '# Hola' });
+	expect(takeKind('# Letter\nHola')).toEqual({ kind: null, text: '# Letter\nHola' });
 });
 
 it('writes at another level when that is asked for', () => {
