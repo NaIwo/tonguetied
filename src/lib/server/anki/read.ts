@@ -67,13 +67,14 @@ function readCollection(collection: CollectionFile): AnkiPackage {
 	const dateOfDay = calendar(number(col.crt), inTables ? configOfTable(collection) : json(col.conf));
 
 	const notes = new Map<string, AnkiNote>();
-	for (const row of collection.table('notes', `${id('id')}, guid, ${id('mid')}, flds`, MAX_NOTES)) {
+	for (const row of collection.table('notes', `${id('id')}, guid, ${id('mid')}, flds, tags`, MAX_NOTES)) {
 		const noteType = String(row.mid);
 		if (!noteTypes.has(noteType)) continue;
 		const fields = String(row.flds)
 			.split('\x1f', FIELDS_MAX)
 			.map((html) => cut(toText(cut(html, HTML_MAX)), TEXT_MAX));
-		notes.set(String(row.id), { guid: nameOf(row.guid), noteType, fields, cards: [] });
+		const tags = clean(cut(String(row.tags), TEXT_MAX)).split(' ').filter(Boolean);
+		notes.set(String(row.id), { guid: nameOf(row.guid), noteType, fields, tags, cards: [] });
 	}
 
 	const reviews = readReviews(collection);

@@ -24,7 +24,25 @@ const REFLEXIVE = new Set(['sich', 'se', 'si', 'się', 'zich', 'sig']);
 const ELIDED: Record<string, RegExp> = { fr: /^l'/, it: /^(l|un)'/ };
 
 /** Without a kind, or with 'other', nobody knows. */
-export type WordKey = { key: string; article: string; kind?: WordKind };
+export type WordKey = {
+	key: string;
+	article: string;
+	kind?: WordKind;
+	/** Other ways to find it: each verb of a pair. */
+	forms?: string[];
+};
+
+/** Polish verbs are learned in pairs: "robić / zrobić", "uczyć się / nauczyć się". */
+const PAIR_PL = /^([\p{L} ]+(?:ć|c)(?: się)?)\s*[/,|–-]\s*([\p{L} ]+(?:ć|c)(?: się)?)$/u;
+
+/** The verbs of a pair, or null. */
+export function pairOf(term: string, language: string) {
+	const [, one = '', other = ''] = (language === 'pl' && PAIR_PL.exec(term.normalize('NFC').trim())) || [];
+	if (!one) return null;
+	// "uczyć / nauczyć się"
+	const isReflexive = / się$/.test(other) && !/ się$/.test(one);
+	return [isReflexive ? `${one.trim()} się` : one.trim(), other.trim()];
+}
 
 export function wordKey(term: string, language: string): WordKey {
 	const articles = BEFORE[language] ?? {};
@@ -41,6 +59,8 @@ export function wordKey(term: string, language: string): WordKey {
 			all.split('/').every((one) => one.trim() in articles) ? '' : all
 		);
 	const text = clean(withoutNotes(written)) || clean(written);
+	const pair = pairOf(withoutNotes(written), language);
+	if (pair) return { key: text, article: '', forms: pair };
 	const elided = ELIDED[language];
 	if (elided?.test(text)) return { key: text.replace(elided, ''), article: '' };
 	const [first = '', ...rest] = text.split(' ');

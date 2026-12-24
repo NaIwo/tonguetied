@@ -17,6 +17,11 @@ it('keeps the nouns of German', () => {
 	expect(wordsToSave(lines, 'de')).toEqual([['Hallo', 'Zug', 'kommt', 'neun', 'Uhr']]);
 });
 
+it('knows the small words of Polish', () => {
+	const lines = [{ speaker: 'Ewa', text: 'Nie, Marku, on już jest w Krakowie. Czy ma pan bilet?' }];
+	expect(wordsToSave(lines, 'pl')).toEqual([['pan', 'bilet']]);
+});
+
 it('only leaves out names where it does not know the small words', () => {
 	const lines = [{ speaker: 'Ana', text: 'Olá, Ana, a mesa é grande.' }];
 	expect(wordsToSave(lines, 'pt')).toEqual([['Olá', 'a', 'mesa', 'é', 'grande']]);

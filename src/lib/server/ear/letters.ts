@@ -61,7 +61,18 @@ const SPELLINGS: Record<string, Steps> = {
 		if (soft) steps.push({ sounds: 1, letters: soft.length });
 		if (/^([^aeiou])\1/.test(rest)) steps.push({ sounds: 1, letters: 2 });
 		return steps;
-	})
+	}),
+	pl: (rest) => {
+		// "siostra": this "i" only makes soft what stands before it, or it is a sound as in "kwiat".
+		const [soft] = /^(?:dz|[bcfghklmnprswz])i(?=[aąeęoóuy])/.exec(rest) ?? [];
+		if (soft) return [soft.length, soft.length - 1].map((letters) => ({ sounds: 1, letters }));
+		if (/^(?:ch|[cs]z|d[źż])/.test(rest)) return [{ sounds: 1, letters: 2 }];
+		// Hardly ever two sounds, but in "marznąć" and "odznaka" they are.
+		if (/^[rd]z/.test(rest)) return [2, 1].map((letters) => ({ sounds: 1, letters }));
+		// "kąt" has an "n" in it.
+		if (/^[ąę]/.test(rest)) return [1, 2].map((sounds) => ({ sounds, letters: 1 }));
+		return [{ sounds: 1, letters: 1 }];
+	}
 };
 
 /** For every sound of a word its letters, or null where that is not certain. */

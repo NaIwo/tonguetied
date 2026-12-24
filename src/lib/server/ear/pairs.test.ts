@@ -13,8 +13,10 @@ it('has different words in every pair, and something for everybody', () => {
 				expect(new Set(words).size).toBe(2);
 				expect(words.join('')).toMatch(/^[\p{L}\p{M}]+$/u);
 			}
-	expect(SPOKEN_LANGUAGES.every((language) => pairsFor(language, 'pl').length > 3)).toBe(true);
-	expect(pairsFor('pl', 'en')).toEqual([]);
+	for (const language of SPOKEN_LANGUAGES)
+		for (const native of ['en', 'pl'].filter((one) => one !== language))
+			expect([language, pairsFor(language, native).length > 3]).toEqual([language, true]);
+	expect(pairsFor('pt', 'en')).toEqual([]);
 	// These two are apart in Italian as well.
 	expect(pairsFor('es', 'it').some(({ contrast }) => contrast === 'es-rr')).toBe(false);
 });

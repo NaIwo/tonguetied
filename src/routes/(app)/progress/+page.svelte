@@ -3,6 +3,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Ideas from '#lib/components/Ideas.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import SayIt from '#lib/components/SayIt.svelte';
 	import { LEVEL_NAMES, LEVELS_OF_WORDS } from '#lib/words.ts';
@@ -21,6 +22,10 @@
 </svelte:head>
 
 <Page title="Progress">
+	{#snippet actions()}
+		<Menu><a class="item" href="/settings/start-over">Start over</a></Menu>
+	{/snippet}
+
 	<div class="columns">
 		{#if hasDone}
 			<section class="panel" aria-label="What you did">

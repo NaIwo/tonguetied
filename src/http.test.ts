@@ -137,9 +137,9 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const lesson = '/lessons/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const clip = '/listening/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/progress', '/settings/path', '/settings/account', '/settings/language/delete'])
+	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/progress', '/settings/path', '/settings/account', '/settings/language/delete', '/settings/start-over', '/settings/start-over/path', '/settings/start-over/zero'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/say', `${lesson}?/putRight`, '/today?/start', '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/ideas', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/meanwhile', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/undo', '/path?/knowAll', '/path?/undoAll', '/path?/next'])
+	for (const action of ['/say', `${lesson}?/putRight`, '/today?/start', '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/settings/start-over/path', '/settings/start-over/zero', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/ideas', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/meanwhile', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/undo', '/path?/knowAll', '/path?/undoAll', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -197,7 +197,20 @@ it('saves settings and refuses wrong ones', async () => {
 	await shows('/claude', 'value="fable"', 'value="haiku"');
 	await shows('/native', 'name="choice" value="pl" aria-pressed="true"');
 	await shows('/language', 'name="choice" value="es" aria-pressed="true"');
+	// Nobody learns what they speak.
+	expect((await browser.get('/settings/language')).html).not.toContain('value="pl"');
 	await shows('/teacher', 'name="style" value="cheeky" aria-pressed="true"');
+});
+
+it('teaches Polish to those who do not speak it', async () => {
+	const { browser } = await signUp();
+	await browser.post('/settings/native', { choice: 'de' });
+	const { html } = await browser.get('/settings/language');
+	expect(html).toContain('name="choice" value="pl"');
+	expect(html).not.toContain('value="de"');
+	expect((await browser.post('/settings/language', { choice: 'pl' })).location).toBe('/settings/level');
+	expect((await browser.post('/settings/level', { choice: 'A1' })).location).toBe('/today');
+	expect((await browser.get('/today')).html).toContain('Say hello and goodbye');
 });
 
 it('lets only the first account connect Claude', async () => {
@@ -1231,6 +1244,52 @@ it('deletes a lesson, a language and an account, each only for its owner', async
 	expect((await other.get('/today')).location).toBe('/login');
 
 	expect((await browser.get('/settings/account')).status).toBe(200);
+});
+
+it('starts the path again, or the whole language from zero', async () => {
+	const browser = await setUp();
+	const page = async (path = '') => (await browser.get(`/settings/start-over${path}`)).html;
+	expect(await page()).toContain('You are at its first topic already.');
+	expect((await browser.get('/settings/start-over/path')).location).toBe('/settings/start-over');
+
+	const lesson = await startLesson(browser);
+	await settles(browser, lesson, 'there');
+	await browser.post('/words/own', { own: 'la manzana = jabłko' });
+	await browser.post('/path?/know', { unit: 'first-words' });
+	expect(await page()).toContain('href="/settings/start-over/path"');
+	const path = await page('/path');
+	for (const text of ['Your place: About me', '1 finished topic', '1 lesson', 'Start A1 again']) expect(path).toContain(text);
+	expect(path).not.toContain('Go back to A1');
+
+	// From a page about another language.
+	await browser.post('/settings/start-over/path', { language: 'fr', level: 'A1' });
+	expect(await page()).toContain('href="/settings/start-over/path"');
+	expect((await browser.post('/settings/start-over/path', { language: 'es', level: 'A1' })).location).toBe('/today');
+	expect(await page()).toContain('You are at its first topic already.');
+	expect((await browser.get(lesson)).status).toBe(200);
+
+	// Once they are further, they can begin with A1 again.
+	await browser.post('/settings/level', { choice: 'B1' });
+	await browser.post('/path?/skip', { unit: 'telling-stories' });
+	expect(await page('/path')).toContain('Go back to A1');
+	await browser.post('/settings/start-over/path', { language: 'es', level: 'A1' });
+	expect((await browser.get('/settings')).html).toContain('A1 Beginner');
+
+	const zero = await page('/zero');
+	for (const text of ['1 lesson', '1 word and its reviews', 'Save 1 word', 'Delete and start from zero']) expect(zero).toContain(text);
+	const file = await browser.download('/words/anki/export', { which: 'whole', progress: 'on' });
+	expect((await browser.post('/settings/start-over/zero', { language: 'es' })).location).toBe('/settings/level');
+	expect((await browser.get('/today')).location).toBe('/settings/level');
+	expect((await browser.post('/settings/level', { choice: 'A1' })).location).toBe('/today');
+	expect((await browser.get('/today')).html).toContain('Say hello and goodbye');
+	expect((await browser.get(lesson)).status).toBe(404);
+	expect((await browser.get('/words')).html).toContain('No words yet');
+	expect(await page('/zero')).not.toContain('Save 1 word');
+	// What they saved is there for them again.
+	expect((await browser.upload('/words/anki?/upload', { file })).status).toBe(200);
+	const deck = 'Tonguetied::Spanish';
+	const fields = { term0: '0', meaning0: '1', example0: '2', exampleMeaning0: '3', note0: '4' };
+	expect((await browser.post('/words/anki?/import', { ...fields, deck, progress: 'on' })).location).toContain('added=1&merged=0');
 });
 
 it('keeps the first account while there are others', async () => {

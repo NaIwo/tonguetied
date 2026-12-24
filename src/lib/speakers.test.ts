@@ -54,6 +54,8 @@ describe('who reads what', () => {
 		expect(cast('it', 'Andrea', 'Giulia')).toEqual(['man', 'woman']);
 		expect(cast('de', 'Andrea', 'Uwe', 'Verkäuferin')).toEqual(['woman', 'man', 'other-woman']);
 		expect(cast('fr', 'Pierre', 'Hélène')).toEqual(['man', 'woman']);
+		expect(cast('pl', 'Kuba', 'Pani Nowak', 'Kierowca')).toEqual(['man', 'woman', 'other-man']);
+		expect(cast('pl', 'Sprzedawczyni', 'Pan Wójcik', 'Kasia')).toEqual(['woman', 'man', 'other-woman']);
 	});
 	it('is another one for everybody whose name says nothing', () => {
 		expect(new Set(cast('es', 'A', 'B')).size).toBe(2);

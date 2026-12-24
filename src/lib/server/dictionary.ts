@@ -153,8 +153,8 @@ const entriesOf = (
 	word: WordDraft,
 	{ from, asked = word.term }: { from?: Origin; asked?: string } = {}
 ): Answered[] => {
-	const { key } = wordKey(word.term, learner.learning.code);
-	const forms = [formIn(learner, word.term), formIn(learner, asked)];
+	const { key, forms: verbs = [] } = wordKey(word.term, learner.learning.code);
+	const forms = [formIn(learner, word.term), formIn(learner, asked), ...verbs];
 	// "essen" is not "das Essen".
 	if (learner.learning.code !== 'de') forms.push(key);
 	return forms.map((form) => ({ question: entryOf(learner, form), answer: word, from }));

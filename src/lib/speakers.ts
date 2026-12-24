@@ -104,12 +104,18 @@ const MEN = new Set(
 	'luca andrea nicola mattia elia borja joshua ezra papa papá uwe arne malte ole pierre philippe antoine guillaume jérôme alexandre étienne baptiste maxime george mike dave steve luke jake pete joe père monsieur homme'.split(' ')
 );
 
+/** Polish men whose names or professions end like those of women, and women whose do not. */
+const MEN_PL = /^(?:pan|kuba|barnaba|kosma|sasza|kolega|tata|mężczyzna|sędzia|poeta)$|(?:[wrd]ca|[iy]sta)$/;
+const WOMEN_PL = /^pani$|yni$/;
+
 /** Going by how names and professions end where the voices speak. Null for "A" and for "2". */
 function isWoman(name: string, language: string) {
 	const words = who(name).split(/[^\p{L}\p{M}'’]+/u).filter((word) => word.length > 1);
 	const [first] = words;
 	if (!first) return null;
 	if (words.some((word) => WOMEN.has(word))) return true;
+	if (language === 'pl' && MEN_PL.test(first)) return false;
+	if (language === 'pl' && WOMEN_PL.test(first)) return true;
 	// "Andrea" is a man in Italy alone.
 	if (MEN.has(first) && !(first === 'andrea' && language !== 'it')) return false;
 	if (first.endsWith('a')) return true;

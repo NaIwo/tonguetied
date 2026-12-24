@@ -23,6 +23,7 @@ import {
 	completeWord,
 	deleteWords,
 	editWord,
+	findSaved,
 	findWord,
 	listDrafts,
 	listKnown,
@@ -97,6 +98,24 @@ describe('adding words', () => {
 			isNew: false
 		});
 		expect(await terms()).toEqual(['el capital', 'la capital', 'la casa']);
+	});
+
+	it('knows a Polish verb by either half of its pair', async () => {
+		await setNativeLanguage(sam.userId, 'en');
+		await setLearningLanguage(sam.userId, 'pl');
+		await setLevel(sam.userId, 'pl', 'A1');
+		const course = (await currentLearner(sam.userId)) as Learner;
+		const [pair] = await addWords(course, [{ term: 'robić / zrobić', meaning: 'to do' }]);
+		const again = await addWords(course, [{ term: 'zrobić' }, { term: 'Robić' }, { term: 'zrobić / robić' }]);
+		expect(again.map((word) => word?.id)).toEqual([pair?.id, pair?.id, pair?.id]);
+		expect(await findSaved(course, ['zrobić', 'robić', 'zarobić'])).toEqual(
+			new Map([['zrobić', pair?.id], ['robić', pair?.id]])
+		);
+		// The other way round, and with both in one go.
+		const [alone, both] = await addWords(course, [{ term: 'kupić' }, { term: 'kupować / kupić' }]);
+		expect(both).toEqual({ id: alone?.id, isNew: false });
+		// Another verb with the same end is another word.
+		expect((await addWords(course, [{ term: 'iść / pójść' }, { term: 'chodzić' }])).map((word) => word?.isNew)).toEqual([true, true]);
 	});
 
 	it('stays correct when the same words are added at the same time', async () => {

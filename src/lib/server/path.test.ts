@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { beforeAll, expect, it } from 'vitest';
 import type { Level } from '../levels.ts';
 import { findUnit, UNITS, unitsOf } from '../path.ts';
+import { listBelongings } from './belongings.ts';
 import { db, migrate } from './db.ts';
 import { currentLearner } from './learner.ts';
 import {
@@ -14,11 +15,12 @@ import {
 	recordEvidence,
 	setFollowPath,
 	setUnitState,
+	startPathAgain,
 	stateOf,
 	type Evidence,
 	type UnitState
 } from './path.ts';
-import { canDos, clips, courses, lessons, messages, rounds, texts, unitStates } from './schema.ts';
+import { asides, canDos, clips, courses, lessons, messages, rounds, texts, unitStates } from './schema.ts';
 import { listOpenLessons } from './teacher/teacher.ts';
 import { finishText } from './reading/store.ts';
 import { getDone, listSteps, mainWay, nextIn, nextStep } from './ways.ts';
@@ -356,6 +358,63 @@ it('never forgets what was shown', async () => {
 	await setUnitState(learner.courseId, 'numbers', 'skipped');
 	await chooseUnit(learner.courseId, findUnit('numbers')!);
 	expect((await getPath(learner)).shown).toEqual([1]);
+});
+
+it('starts again, and keeps what they made', async () => {
+	const learner = await newLearner('path-from-the-start');
+	const { courseId } = learner;
+	expect((await listBelongings(learner)).path).toEqual([]);
+	// They have shown nothing yet, but the topic shows them that they have practised.
+	const { courseId: id, level } = await newLearner('path-first-step');
+	await db.insert(rounds).values({ courseId: id, unit: 'first-words', mode: 'choose', finishedAt: new Date() });
+	expect((await listBelongings({ courseId: id, level })).path).toEqual(['1 finished step']);
+	await startPathAgain(id);
+	expect((await listBelongings({ courseId: id, level })).path).toEqual([]);
+
+	const all = [wrote(0), wrote(1), wrote(2)];
+	await recordEvidence(courseId, all, Date.now() - DAY);
+	await recordEvidence(courseId, all);
+	await setUnitState(courseId, 'about-me', 'skipped');
+	const unit = 'first-words';
+	const [answered, untitled, waiting, asked] = await db
+		.insert(lessons)
+		.values([{ courseId, unit, title: 'At the door' }, { courseId, unit }, { courseId, unit: 'numbers' }, { courseId, unit, title: 'Hello' }])
+		.returning();
+	await db.insert(messages).values([
+		{ lessonId: answered!.id, author: 'learner', text: 'Hola' },
+		{ lessonId: untitled!.id, author: 'learner', text: 'Hola' },
+		{ lessonId: waiting!.id, author: 'teacher', text: 'Hi!' }
+	]);
+	// They have not answered yet, but asked something on the side, and that is theirs.
+	const [greeting] = await db
+		.insert(messages)
+		.values({ lessonId: asked!.id, author: 'teacher', text: 'Hi!' })
+		.returning();
+	await db.insert(asides).values({ lessonId: asked!.id, messageId: greeting!.id, question: 'Why?', answer: 'So.' });
+	await db.insert(rounds).values([
+		{ courseId, unit, mode: 'choose', finishedAt: new Date() },
+		{ courseId, unit, mode: 'choose', about: 'ser', finishedAt: new Date() }
+	]);
+	await db.insert(texts).values({ courseId, unit, title: 'La casa', finishedAt: new Date() });
+	await db.insert(clips).values({ courseId, unit, title: 'El tren' });
+	await db.update(courses).set({ opening: { greeting: 'Hi', ideas: [] } }).where(eq(courses.id, courseId));
+	const before = await listBelongings(learner);
+	expect(before.path).toEqual(['Your place: How it sounds', '1 finished topic', '1 topic left out', '3 things you have shown you can do']);
+	expect(before.things).toEqual(['3 lessons', '1 text', '1 recording']);
+
+	await startPathAgain(courseId);
+	const path = await getPath(learner);
+	expect(path.unit?.id).toBe('first-words');
+	expect([path.states.size, path.progress.size, path.begunIn.size]).toEqual([0, 0, 0]);
+	// Nothing of it counts as done there, so a lesson comes first again.
+	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'lesson', openLesson: null });
+	expect(await listBelongings(learner)).toEqual({ ...before, path: [] });
+	const kept = await db.select().from(lessons).where(eq(lessons.courseId, courseId)).orderBy(lessons.id);
+	expect(kept.map(({ title, unit }) => [title, unit])).toEqual([['At the door', null], ['First words', null], ['Hello', null]]);
+	const theirRounds = await db.select().from(rounds).where(eq(rounds.courseId, courseId)).orderBy(rounds.id);
+	expect(theirRounds.map(({ about, unit }) => [about, unit])).toEqual([['First words', null], ['ser', null]]);
+	const [course] = await db.select().from(courses).where(eq(courses.id, courseId));
+	expect(course).toMatchObject({ level: 'A1', unit: null, opening: null });
 });
 
 it('closes a whole chapter at once, and opens again what was only marked', async () => {

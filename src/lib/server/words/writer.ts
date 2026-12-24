@@ -110,6 +110,7 @@ async function propose(
 		const missing = count - chosen.length;
 		const { text } = await askClaude({
 			user: learner.userId,
+			belongsTo: [learner.courseId],
 			task: 'words',
 			model: learner.helperModel,
 			effort: 'low',
@@ -232,6 +233,7 @@ async function complete(learner: Learner, drafts: Draft[], ask: Asking) {
 	]);
 	const { text } = await askClaude({
 		user: userId,
+		belongsTo: [courseId],
 		task: 'word-details',
 		model: learner.helperModel,
 		effort: 'low',
@@ -320,6 +322,7 @@ export async function ensureTopics(learner: Learner) {
 			const { unit, guidance, text: path } = await pathFor(learner);
 			const { data } = await askClaude({
 				user: userId,
+				belongsTo: [courseId],
 				task: 'word-topics',
 				model: learner.helperModel,
 				effort: 'low',

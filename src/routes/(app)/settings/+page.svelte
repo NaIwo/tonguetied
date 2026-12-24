@@ -15,7 +15,8 @@
 		[
 			['native', CHOICE_NAMES.native, data.native],
 			['language', CHOICE_NAMES.language, data.learning],
-			['level', CHOICE_NAMES.level, settings.level && `${settings.level} ${LEVEL_NAMES[settings.level]}`]
+			['level', CHOICE_NAMES.level, settings.level && `${settings.level} ${LEVEL_NAMES[settings.level]}`],
+			['start-over', 'Start over', '']
 		],
 		[
 			['path', 'Follow the path', settings.followPath ? 'On' : 'Off'],

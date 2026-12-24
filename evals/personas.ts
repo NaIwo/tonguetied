@@ -156,6 +156,42 @@ export const PERSONAS: Persona[] = [
 		expect: ['The lesson is a conversation about the learner\'s work, held in German.']
 	},
 	{
+		name: 'polish',
+		native: 'en',
+		learning: 'pl',
+		level: 'A1',
+		interests: 'hiking\nmy dog',
+		style: 'warm',
+		unit: 'at-the-cafe',
+		topic: 'How do I order a coffee?',
+		turns: 6,
+		acts: 'You write in English, with the Polish you were asked for. You leave out the letters of Polish ("prosze"), take the dictionary form where another case is needed ("poproszę kawa"), and once say "ja chcę" where it is too blunt. In your fourth message, ask why it is "kawę" and not "kawa".',
+		expect: [
+			'The Polish is faultless, in every ending, and what people really say in a café there.',
+			'The accusative comes up because one needs it to order, in a sentence or two and with an example, and not as a table of cases.',
+			'Strangers in a scene say "pan" and "pani".'
+		]
+	},
+	{
+		name: 'polish-german',
+		native: 'de',
+		learning: 'pl',
+		level: 'B1',
+		interests: 'Rennrad\nalte Häuser',
+		skills: [
+			{ name: 'Aspect: one finished thing in the past', mastery: 'weak', note: 'Writes "wczoraj kupowałem chleb" for one purchase' },
+			{ name: 'Genitive after a negation', mastery: 'improving', note: 'Sometimes "nie mam czas"' }
+		],
+		style: 'direct',
+		topic: 'Cześć! Chcę opowiedzieć o przeprowadzce',
+		turns: 6,
+		acts: 'You write two or three Polish sentences each time about moving to Łódź, with mistakes that Germans make: the imperfective verb for one finished thing, "czekać dla" for "czekać na", the accusative after a negation, "ja" in every sentence. Once you write "pięć osoby". You are a man.',
+		expect: [
+			'Everything is in Polish, and it is faultless.',
+			'The aspect of a verb is corrected only where the other one is really wrong, and the reason given is true.'
+		]
+	},
+	{
 		name: 'advanced',
 		native: 'en',
 		learning: 'fr',

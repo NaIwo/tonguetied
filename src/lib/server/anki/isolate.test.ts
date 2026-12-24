@@ -12,7 +12,7 @@ type Notes = { text?: string; count?: number; field?: string; models?: string };
 function hostile({ text = 'casa\x1fdom', count = 1, field = 'Back', models }: Notes) {
 	const db = new DatabaseSync(':memory:');
 	db.exec(`CREATE TABLE col (crt, conf, models, decks);
-		CREATE TABLE notes (id integer PRIMARY KEY, guid, mid, flds);
+		CREATE TABLE notes (id integer PRIMARY KEY, guid, mid, flds, tags);
 		CREATE TABLE cards (id integer PRIMARY KEY, nid, did, odid, ord, type, queue, due, odue, ivl,
 			factor, reps, lapses, left, data);
 		CREATE TABLE revlog (id integer PRIMARY KEY, cid, ease, ivl, factor, time, type);
@@ -24,7 +24,7 @@ function hostile({ text = 'casa\x1fdom', count = 1, field = 'Back', models }: No
 		models ?? JSON.stringify({ 1: type }),
 		JSON.stringify({ 1: { name: 'Default' } })
 	);
-	const note = db.prepare("INSERT INTO notes VALUES (?, 'g' || ?, 1, ?)");
+	const note = db.prepare("INSERT INTO notes VALUES (?, 'g' || ?, 1, ?, '')");
 	for (let id = 1; id <= count; id++) note.run(id, id, text);
 	const file = zipSync({ 'collection.anki21b': zstdCompressSync(db.serialize()) });
 	db.close();

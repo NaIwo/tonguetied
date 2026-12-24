@@ -2,7 +2,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { closeDb, db, migrate } from './db.ts';
-import { sessions, users } from './schema.ts';
+import { languages, sessions, users } from './schema.ts';
 import {
 	createSession,
 	deleteSession,
@@ -146,16 +146,19 @@ it('saves the profile and refuses unknown languages', async () => {
 	});
 });
 
-it('teaches a few popular languages and explains in Polish too', async () => {
+it('teaches a few popular languages, and explains in others too', async () => {
 	const all = await listLanguages();
-	const codes = all.filter(({ taught }) => taught).map(({ code }) => code);
-	expect(codes).toEqual(['en', 'es', 'de', 'fr', 'it']);
-	expect(all.filter(({ taught }) => !taught).map(({ code }) => code)).toEqual(['pl']);
+	expect(all.map(({ code }) => code)).toEqual(['en', 'es', 'de', 'fr', 'it', 'pl']);
+	expect(all.every(({ taught }) => taught)).toBe(true);
 
 	const { id } = await newUser();
-	expect(await setLearningLanguage(id, 'pl')).toBe(false);
-	expect(await setNativeLanguage(id, 'pl')).toBe(true);
+	const spoken = { code: 'xy', name: 'Spoken', greeting: 'Xy!', position: 99, taught: false };
+	await db.insert(languages).values(spoken);
+	expect(await setLearningLanguage(id, 'xy')).toBe(false);
+	expect(await setNativeLanguage(id, 'xy')).toBe(true);
 	expect(await setNativeLanguage(id, 'xx')).toBe(false);
+	await setNativeLanguage(id, 'pl');
+	await db.delete(languages).where(eq(languages.code, 'xy'));
 });
 
 it('keeps a level for every language', async () => {

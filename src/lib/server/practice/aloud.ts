@@ -16,6 +16,7 @@ import {
 	type Learner
 } from '../learner.ts';
 import { isQuiet } from '../quiet.ts';
+import { pairOf } from '../words/keys.ts';
 import { wordsForPractice } from '../words/reviews.ts';
 
 const WORDS_MAX = 12;
@@ -94,7 +95,9 @@ export function planAloud(count: number, material: Material): Aloud[] {
 		...learning.map(({ example, exampleMeaning }) => say(example, exampleMeaning)),
 		...shuffled(corrected).map((text) => say(text))
 	].filter(({ text }) => isSayable(text) && wordCount(text) > 2 && wordCount(text) <= WORDS_MAX);
-	const terms = learning.map(({ term, meaning }) => say(term, meaning)).filter(({ text }) => isSayable(text));
+	const terms = learning
+		.flatMap(({ term, meaning }) => (pairOf(term, language) ?? [term]).map((one) => say(one, meaning)))
+		.filter(({ text }) => isSayable(text));
 
 	const chosen: Aloud[] = [];
 	const add = (some: Aloud[], most = count) => {
