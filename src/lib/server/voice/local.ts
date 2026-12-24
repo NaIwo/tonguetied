@@ -1,7 +1,7 @@
 // Has lines read by the service in `voice/`. It does one at a time, so the order is decided here.
 import type { Spoken } from '../../speech.ts';
 import { describeError } from '../log.ts';
-import { partsOf } from './parts.ts';
+import { toRead } from './parts.ts';
 import type { Kept } from './cache.ts';
 import { asSound } from './sound.ts';
 
@@ -32,7 +32,7 @@ async function synthesise({ text, language, voice = 'woman' }: Spoken): Promise<
 		const response = await fetch(`${service()}/speak`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ text: partsOf(text, language).join('\n'), language, voice }),
+			body: JSON.stringify({ text: toRead(text, language), language, voice }),
 			signal: AbortSignal.timeout(TIMEOUT)
 		});
 		if (response.ok) return { sound: asSound(Buffer.from(await response.arrayBuffer())), words: null };
