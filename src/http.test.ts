@@ -1246,7 +1246,9 @@ it('has something to listen to, with exercises', async () => {
 	expect(transcript).toContain('You missed this one');
 	expect((await browser.post(`${clip}?/save`, { term: '', line: '1' })).status).toBe(400);
 	expect((await browser.post(`${clip}?/save`, { term: 'mesa', line: '1' })).status).toBe(200);
-	expect((await browser.post(`${clip}?/save`, { term: 'hermano' })).status).toBe(200);
+	const saved = await browser.post(`${clip}?done=&/save`, { term: 'hermano' });
+	expect(saved.status).toBe(200);
+	expect(saved.html).toContain('Words to save');
 	expect((await browser.get(`${clip}?done`)).html).toContain('Words to save');
 	expect((await browser.get('/words')).html).toContain('mesa');
 

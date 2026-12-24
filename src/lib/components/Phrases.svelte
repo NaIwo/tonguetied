@@ -10,12 +10,14 @@
 		useLang?: string;
 		/** Where they are from; sent along. */
 		from: Record<string, string>;
+		/** The address of the action, when the page has something else in its address. */
+		action?: string;
 	};
-	let { phrases, lang, useLang, from }: Props = $props();
+	let { phrases, lang, useLang, from, action = '?/save' }: Props = $props();
 	const isList = $derived(phrases.some(({ use }) => use));
 </script>
 
-<Form action="?/save" keepLatest>
+<Form {action} keepLatest>
 	{#snippet children(_pending, choice)}
 		{#each Object.entries(from) as [name, value] (name)}
 			<input type="hidden" {name} {value} />

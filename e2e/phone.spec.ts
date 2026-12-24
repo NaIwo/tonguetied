@@ -1094,7 +1094,7 @@ test('listening to something and answering', async ({ page }) => {
 	await page.getByRole('link', { name: 'Done', exact: true }).tap();
 	await expect(page.getByRole('heading', { name: '4 of 6 right' })).toBeVisible();
 	await page.getByRole('button', { name: 'problema' }).tap();
-	await expect(page.getByRole('button', { name: /problema.*saved/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'problema' })).toHaveClass(/done/);
 	await expectComfortable(page);
 	await page.getByRole('button', { name: 'Another recording' }).tap();
 	await expect(page.getByRole('heading', { name: 'Otra mesa' })).toBeVisible();
@@ -1898,9 +1898,8 @@ test('a whole day', async ({ page }) => {
 	await main.getByRole('button', { name: 'Listen', exact: true }).tap();
 	await main.getByRole('link', { name: 'Go to the questions' }).tap();
 	await skip();
-	await page.getByRole('main').getByRole('link', { name: 'Listen', exact: true }).tap();
-	await page.waitForURL('**/listening');
-	await expect(first).toHaveText('Go on: 1 of 5 done');
+	await today();
+	await expect(main.getByRole('link', { name: /Recording, 1 of 5/ })).toBeVisible();
 	await first.tap();
 	for (const place of [2, 3, 4, 5]) {
 		await expect(main.getByText(`Question ${place} of 5`)).toBeVisible();

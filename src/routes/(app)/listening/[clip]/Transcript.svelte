@@ -16,10 +16,12 @@
 		canPlay: boolean;
 		/** The lines that an answer went wrong about, with where to look at it again. */
 		missed: Map<number, string>;
+		/** The address that saves a word. */
+		save: string;
 		lang: string;
 		native: string;
 	};
-	let { lines, words, tape, canPlay, missed, lang, native }: Props = $props();
+	let { lines, words, tape, canPlay, missed, save, lang, native }: Props = $props();
 
 	const speakers = $derived(lines.map(({ speaker }) => speaker));
 	const isAlone = $derived(new Set(speakers).size < 2);
@@ -62,7 +64,7 @@
 								model={canPlay ? tape.lineAt(index) : undefined}
 							/>
 						</div>
-						<Phrases phrases={words[index] ?? []} {lang} from={{ line: String(index) }} />
+						<Phrases phrases={words[index] ?? []} {lang} from={{ line: String(index) }} action={save} />
 					</div>
 				</details>
 			</div>
