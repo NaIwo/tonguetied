@@ -233,6 +233,9 @@
 				{/if}
 				{#if !hear}<Speak text={right} language={languages.learning} />{/if}
 			</div>
+			{#if checked.parts[0]?.isMoved}
+				<p>The usual order: <span lang={languages.learning}>{checked.parts[0].right}</span></p>
+			{/if}
 			{#each [checked.reason, content.verdict ?? content.why].filter(Boolean) as reason, index (index)}
 				<div lang={languages.explained} dir="auto">
 					<Markdown text={reason} boldLang={languages.learning} />

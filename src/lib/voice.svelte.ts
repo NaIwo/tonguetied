@@ -1,7 +1,7 @@
 // Plays lines one after another. There is one player for the whole app, so that whatever starts
 // stops what played before. The first line has to be played from a tap: phones allow nothing else.
 import type { Voice } from './listening.ts';
-import { addressOf, NATURAL_LANGUAGES, SPOKEN_LANGUAGES, type Spoken } from './speech.ts';
+import { addressOf, SPOKEN_LANGUAGES, type Spoken } from './speech.ts';
 import { writeWav } from './wav.ts';
 
 /** `failed` if neither the voices of the app nor those of the browser could read the line. */
@@ -36,8 +36,6 @@ class Player {
 
 	/** Whether the voices of the app answer, as far as known. */
 	#isUp = $state(false);
-	/** The languages they can speak. */
-	#languages = $state.raw(SPOKEN_LANGUAGES);
 	/** Which voices these are, see `addressOf`. */
 	#tag = '';
 	/** Who reads what nobody in particular says. */
@@ -77,7 +75,6 @@ class Player {
 	setUp({ speed, isUp, isNatural = false, tag = '', narrator = 'woman' }: SetUp) {
 		this.#narrator = narrator;
 		this.#isUp = isUp;
-		this.#languages = isNatural ? NATURAL_LANGUAGES : SPOKEN_LANGUAGES;
 		this.#tag = tag;
 		this.#isPaid = isNatural;
 		// Every form sent brings this again, also while somebody tries out another speed.
@@ -116,7 +113,7 @@ class Player {
 	 */
 	can(language: string, people = 1) {
 		return (
-			(this.#isUp && this.#languages.includes(language)) ||
+			(this.#isUp && SPOKEN_LANGUAGES.includes(language)) ||
 			(people === 1 && this.#own.includes(language))
 		);
 	}
@@ -213,7 +210,7 @@ class Player {
 		const hasStandIn = canStandIn && this.#own.includes(line.language);
 		// What the server knew when the page was loaded may be old.
 		const isWorthIt = !hasStandIn || (this.#isUp && Date.now() > this.#restUntil);
-		if (!line.take && (!this.#languages.includes(line.language) || !isWorthIt))
+		if (!line.take && (!SPOKEN_LANGUAGES.includes(line.language) || !isWorthIt))
 			return hasStandIn ? this.#standIn(line, turn) : this.#fail();
 
 		const audio = (this.#audio ??= new Audio());

@@ -43,7 +43,7 @@ describe('the service', () => {
 
 	it('refuses what it cannot read', async () => {
 		const wrong = [
-			...[{ voice: 'robot' }, { voice: 'constructor' }, { language: 'pl' }, { text: ' ' }, { text: 7 }],
+			...[{ voice: 'robot' }, { voice: 'constructor' }, { language: 'pt' }, { text: ' ' }, { text: 7 }],
 			{ text: 'a'.repeat(1001) }
 		];
 		for (const one of wrong) expect((await ask({ ...hello, ...one })).status).toBe(400);

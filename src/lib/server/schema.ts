@@ -185,6 +185,8 @@ export const courses = pgTable(
 		level: level().notNull(),
 		/** The unit they have picked to go on with. Null for the first open one. */
 		unit: text(),
+		/** When they started the path again. Nothing they said before that counts for it. */
+		pathBegunAt: timestamp({ withTimezone: true }),
 		/** Prepared ahead, so that nobody waits for it. Null once used or out of date. */
 		opening: jsonb().$type<Opening>(),
 		proposal: jsonb().$type<Proposal>(),

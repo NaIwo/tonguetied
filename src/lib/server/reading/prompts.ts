@@ -3,7 +3,7 @@ import { LENGTHS, type Ease, type Kind, type Length, type NoteKind } from '../..
 import { explainedIn, type Learner } from '../learner.ts';
 import type { TextRequest } from '../schema.ts';
 import { toneRules } from '../tones.ts';
-import { genderRules, NO_OWNER, notTheOwner, pick, WEB_RULES } from '../teacher/prompts.ts';
+import { genderRules, listedOf, NO_OWNER, notTheOwner, pick, WEB_RULES } from '../teacher/prompts.ts';
 
 const FORMAT = `# Format
 
@@ -23,7 +23,11 @@ ${toneRules(level)}
 - The text has to be complete without the cues: do not leave out who says something, or how somebody feels, because of them.`;
 
 const IN_PROSE = (language: string) =>
-	`What somebody says stands inside of the paragraphs, in the quotation marks or behind the dashes that books in ${language} have, with who says it where that is not clear. Never a name and a colon, as in a play.`;
+	`What somebody says stands ${
+		language === 'Polish'
+			? 'in a paragraph of its own that begins with a dash, as in every Polish book ("– Poproszę zupę – mówi Tomek.")'
+			: `inside of the paragraphs, in the quotation marks or behind the dashes that books in ${language} have`
+	}, with who says it where that is not clear. Never a name and a colon, as in a play.`;
 const AS_LINES =
 	'Every line somebody says is a paragraph of its own, starting with the name and a colon.';
 
@@ -154,6 +158,7 @@ const TO_EXPLAIN: Record<Level, string> = {
 /** With whether it means that everywhere, which only an answer about a single word tells well. */
 const glossRules = ({ learning, native }: Learner, isSingle = false) => {
 	const [L, N] = [learning.name, native.name];
+	const listed = listedOf(learning.code);
 	return `Write one line for each, with ${isSingle ? 'five' : 'four'} parts and " | " between them:
 
 as it stands in the text | dictionary form | meaning | form${isSingle ? ' | other' : ''}
@@ -162,10 +167,10 @@ as it stands in the text | dictionary form | meaning | form${isSingle ? ' | othe
 - "dictionary form": the way a good ${L} dictionary lists it: a noun in the singular, with its article if the article tells the gender, a verb in its basic form, an adjective in its basic form. If the word is a part of an expression whose other part stands elsewhere in the sentence, the whole expression.${
 		learning.code === 'de'
 			? ' So "rief", with an "an" at the end of the clause, is "anrufen", and that "an" gets no line of its own. Look for such a prefix with every verb.'
-			: ''
+			: listed && ` ${listed}`
 	}
 - "meaning": what the dictionary form means in ${N}, in the sense it has here. One word or a few, in the same form: a verb as a basic form, a noun in the singular. It has to be the sense of this sentence, not the first one in a dictionary. For something people say as it is, such as an apology, what one says in ${N}.
-- "form": which form it is here, in one to four words, all of them ${N} and without abbreviations: of a verb the tense and, instead of the number of the person, the pronoun, he and she with a slash between them; of a noun the plural. No grammatical cases. Empty if it is the dictionary form, if there is nothing to say or if you are not certain.${
+- "form": which form it is here, in one to four words, all of them ${N} and without abbreviations: of a verb the tense and, instead of the number of the person, the pronoun, he and she with a slash between them; of a noun the plural. ${learning.code === 'pl' ? 'Of a noun, an adjective or a pronoun also the case, unless it is the nominative, and of a verb with a partner whether it is the perfective one' : 'No grammatical cases'}. Empty if it is the dictionary form, if there is nothing to say or if you are not certain.${
 		isSingle
 			? `
 - "other": what else the very same letters stand for in everyday texts, at most four words of English and no comments: another meaning that would need another ${N} word, another word, or a form of another word. For the "match" of two teams it is "for lighting a fire". "none" if there is nothing, or only what is rare, technical, regional or a figure of speech.`

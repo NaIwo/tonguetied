@@ -7,11 +7,13 @@ import { db } from '../db.ts';
 import type { Clock } from '../day.ts';
 import { cards, imports, reviews, words } from '../schema.ts';
 import { DIRECTIONS, TERM_MAX, type Direction } from '../../words.ts';
+import { NOTE_TYPE } from './export.ts';
 import { memoryOf } from './schedule.ts';
 import {
 	addWords,
 	chunks,
 	GUID_PREFIX,
+	KNOWN_TAG,
 	makeCards,
 	setKnown,
 	wordsOfNotes,
@@ -188,6 +190,10 @@ type Found = {
 	cards: Map<Direction, AnkiCard>;
 };
 
+/** Without what Anki itself adds. */
+const topicIn = (tags: string[]) =>
+	(tags.find((tag) => ![KNOWN_TAG, 'leech', 'marked'].includes(tag)) ?? '').replaceAll('_', ' ');
+
 function pick({ noteTypes, notes }: AnkiPackage, mappings: Record<string, Mapping>, decks: string[]) {
 	const types = new Map(
 		noteTypes.flatMap((type) => {
@@ -200,7 +206,8 @@ function pick({ noteTypes, notes }: AnkiPackage, mappings: Record<string, Mappin
 	const wanted = new Set(decks);
 	const found: Found[] = [];
 	let skipped = 0;
-	for (const { guid, noteType, fields, cards: all } of notes) {
+	// What was uploaded before this could be read has no tags.
+	for (const { guid, noteType, fields, tags = [], cards: all } of notes) {
 		const type = types.get(noteType);
 		const deck = all[0]?.deck ?? '';
 		if (!type || (wanted.size && !all.some((card) => wanted.has(card.deck)))) continue;
@@ -211,14 +218,19 @@ function pick({ noteTypes, notes }: AnkiPackage, mappings: Record<string, Mappin
 			skipped++;
 			continue;
 		}
+		// Words that came from Anki keep the name of their note.
+		const isOurs = guid.startsWith(GUID_PREFIX) || noteType === String(NOTE_TYPE);
+		const isKnown = tags.includes(KNOWN_TAG) && all.every(({ suspended }) => suspended);
+		const isUnasked = isKnown && all.every(({ state }) => state === 'new');
 		const cards = new Map<Direction, AnkiCard>();
-		for (const card of all) {
+		for (const card of isUnasked ? [] : all) {
 			const direction = type.directions[card.ord];
 			if (!direction) continue;
 			const same = cards.get(direction);
-			if (!same || latest(card) > latest(same)) cards.set(direction, card);
+			if (!same || latest(card) > latest(same))
+				// They only slept because the word is known.
+				cards.set(direction, isKnown ? { ...card, suspended: false } : card);
 		}
-		const isOurs = guid.startsWith(GUID_PREFIX);
 		found.push({
 			guid,
 			deck,
@@ -229,7 +241,9 @@ function pick({ noteTypes, notes }: AnkiPackage, mappings: Record<string, Mappin
 				example: read('example'),
 				exampleMeaning: read('exampleMeaning'),
 				note: read('note'),
-				topic: isOurs ? '' : (deck.split('::').at(-1) ?? ''),
+				topic: isOurs ? topicIn(tags) : (deck.split('::').at(-1) ?? ''),
+				known: isKnown,
+				draft: isOurs && !read('meaning'),
 				ankiGuid: guid,
 				ankiDeck: deck || undefined
 			}

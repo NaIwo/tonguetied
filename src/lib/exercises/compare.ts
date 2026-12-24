@@ -2,6 +2,7 @@
 // a mistake (capitals, punctuation, spaces, contractions), and it tells a slip from a wrong form.
 import type { Segment } from '../corrections.ts';
 import { isSameValue, numberOf, numbersIn, type Value } from './numbers.ts';
+import { canStand } from './order.ts';
 import {
 	alternativesOf,
 	areConfused,
@@ -32,6 +33,8 @@ export type Match = {
 	yours: Segment[];
 	/** The right answer that is nearest to it. */
 	right: string;
+	/** Its words are in another order, which is right too, though not the usual one. */
+	isMoved?: true;
 };
 
 /** A word, or what a part of a contraction or a number stands for, between two places of a text. */
@@ -252,6 +255,26 @@ function checkPronouns(path: Step[]): Step[] {
 	});
 }
 
+/** Lays the same words next to each other when they are in another order that is right too, or null. */
+function inOwnOrder(mine: Text, theirs: Text, given: Comparison): Step[] | null {
+	const { language } = given.rules;
+	const edgesOf = ({ tokens, into }: Text) =>
+		tokens.flatMap((_, at) => into.flat().find((edge) => edge.first === at && edge.last === at && !edge.value) ?? []);
+	const left = edgesOf(theirs);
+	const steps = edgesOf(mine).map((yours): Step => {
+		const fits = left.map((right) => ({ yours, right, fit: fitOf(yours, right, mine, theirs, given) }));
+		const best = fits.toSorted((one, other) => COST[one.fit] - COST[other.fit])[0];
+		if (!best || best.fit === 'wrong') return { yours, fit: yours.spare && !yours.spare.isWrong ? 'same' : 'wrong' };
+		left.splice(left.indexOf(best.right), 1);
+		return best;
+	});
+	// A pronoun that was left out, but not one that was changed for another.
+	if (left.some(({ spare }) => !spare) || (left.length && steps.some(({ right }) => !right))) return null;
+	const right = edgesOf(theirs).filter((edge) => !left.includes(edge));
+	const order = steps.flatMap(({ right }) => right?.key ?? []);
+	return canStand(order, right.map(({ key }) => key), theirs.text, language) ? steps : null;
+}
+
 /** A contraction is shown as a whole, even if only one of its words differs. */
 function widened(path: Step[]) {
 	const differs = path.map(({ fit }) => fit !== 'same');
@@ -304,6 +327,22 @@ function segmentsOf(mine: Text, theirs: Text, path: Step[]): Segment[] {
 	return segments;
 }
 
+/** The same where the words stand in another order, so that each is put right by itself. */
+function wordByWord(mine: Text, theirs: Text, steps: Step[]): Segment[] {
+	const segments: Segment[] = [];
+	let from = 0;
+	for (const { yours, right, fit } of steps) {
+		const [written, meant] = [mine.tokens[yours?.first ?? -1], theirs.tokens[right?.first ?? -1]];
+		if (fit === 'same' || !written || !meant) continue;
+		if (written.start > from) segments.push({ text: mine.text.slice(from, written.start) });
+		// The first word has a capital only because it was the first one.
+		const isLower = meant.start === 0 && written.raw === written.raw.toLowerCase();
+		segments.push({ text: written.raw, right: isLower ? meant.raw.toLowerCase() : meant.raw });
+		from = written.end;
+	}
+	return from < mine.text.length ? [...segments, { text: mine.text.slice(from) }] : segments;
+}
+
 const joined = ({ tokens }: Text) => tokens.map(({ key }) => key).join('');
 const digits = ({ tokens }: Text) => tokens.flatMap(({ key }) => (/^\d+$/.test(key) ? [key] : []));
 const LONG_NUMBER = 6;
@@ -329,6 +368,8 @@ export type Asked = {
 	isNote?: boolean;
 	/** It was put together from what was there, so nothing in it is a typing mistake. */
 	isExact?: boolean;
+	/** Another order of the words is right as well where the language allows it. */
+	canMove?: boolean;
 };
 
 const ANSWER_MAX = 400;
@@ -337,6 +378,10 @@ const SLIPS_PER_WORD = 1 / 4;
 /** What differs is most of it, so putting it right word by word would be a riddle. */
 const isFarOff = (path: Step[]) =>
 	path.length > 2 && path.filter(({ fit }) => fit === 'wrong').length > path.length / 2;
+
+const isGoodEnough = (path: Step[]) =>
+	path.every(({ fit }) => fit !== 'wrong') &&
+	path.filter(({ fit }) => fit === 'typo').length <= Math.max(1, Math.floor(path.length * SLIPS_PER_WORD));
 
 /** What is much longer than any answer is something else, and takes long to compare. */
 const isTooLong = (mine: Text, accepted: Text[]) =>
@@ -391,10 +436,15 @@ export function compare(given: string, accepted: string[], rules: Rules, asked: 
 			: { result: 'close', yours: [{ text: answer, right: spaced }], right: spaced };
 	}
 
-	const typos = path.filter(({ fit }) => fit === 'typo').length;
-	const isClose =
-		path.every(({ fit }) => fit !== 'wrong') &&
-		typos <= Math.max(1, Math.floor(path.length * SLIPS_PER_WORD));
+	const isClose = isGoodEnough(path);
+	if (!isClose && asked.canMove)
+		for (const { meant, theirs } of all) {
+			const steps = inOwnOrder(mine, theirs, comparison);
+			if (!steps || !isGoodEnough(steps)) continue;
+			const isRight = steps.every(({ fit }) => fit === 'same');
+			const yours = wordByWord(mine, theirs, steps);
+			return { result: isRight ? 'right' : 'close', yours, right: meant, isMoved: true };
+		}
 	const isNothingRight = path.every(({ fit }) => fit === 'wrong');
 	if (!isClose && (isNothingRight || isFarOff(path))) return wrong;
 	return { result: isClose ? 'close' : 'wrong', yours: segmentsOf(mine, theirs, path), right: meant };

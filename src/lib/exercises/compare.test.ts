@@ -98,6 +98,20 @@ describe('right, however it is written', () => {
 				['come è', "com'è"],
 				['un po di pane', "un po' di pane"]
 			]
+		],
+		[
+			'pl',
+			[
+				['Mam 3 braci', 'Mam trzech braci.'],
+				['Mam 2 siostry', 'Mam dwie siostry.'],
+				['Ma dwadzieścia jeden lat', 'Ma 21 lat.'],
+				['Kosztuje sześćdziesiąt pięć złotych', 'Kosztuje 65 złotych.'],
+				['Spotkajmy się o ósmej', 'Spotkajmy się o 8.'],
+				['dwudziestego pierwszego maja', '21 maja'],
+				['Trzeciego maja', '3 maja'],
+				['Dzień dobry Panu', 'Dzień dobry panu!'],
+				[nfd('Żółta łódź'), 'Żółta łódź.']
+			]
 		]
 	])('%s', (language, cases) => {
 		for (const [given, right] of cases) {
@@ -123,7 +137,19 @@ describe('close, as nobody can tell', () => {
 		['es', [['Ayer hablo con Ana', 'Ayer habló con Ana.'], ['manana', 'mañana']]],
 		['de', [['Ich gehe zu dem Arzt', 'Ich gehe zum Arzt.'], ['schon', 'schön'], ['schoen', 'schön']]],
 		['fr', [['Il a mange', 'Il a mangé.'], ['l’ete', 'l’été']]],
-		['it', [["un'amico", 'un amico'], ['un amica', 'un’amica'], ["qual'è", 'qual è'], ['perchè', 'perché']]]
+		['it', [["un'amico", 'un amico'], ['un amica', 'un’amica'], ["qual'è", 'qual è'], ['perchè', 'perché']]],
+		[
+			'pl',
+			[
+				['Lubie zolty kolor', 'Lubię żółty kolor.'],
+				['Ide do szkoly', 'Idę do szkoły.'],
+				['z mną', 'ze mną'],
+				['w Wrocławiu', 'we Wrocławiu'],
+				['przypraszam', 'przepraszam'],
+				['restaurcja', 'restauracja'],
+				['polskego', 'polskiego']
+			]
+		]
 	])('%s', (language, cases) => {
 		for (const [given, right] of cases) expect([given, resultOf(language, given, right)]).toEqual([given, 'close']);
 	});
@@ -191,6 +217,30 @@ describe('another form or another word, and no typing mistake', () => {
 				['cammino', 'camino'],
 				['sessanta', 'settanta']
 			]
+		],
+		[
+			'pl',
+			[
+				['Piję kawa', 'Piję kawę.'],
+				['Nie mam czas', 'Nie mam czasu.'],
+				['Robię to jutro', 'Zrobię to jutro.'],
+				['Często spotkałem Anię', 'Często spotykałem Anię.'],
+				['wysłać', 'wysyłać'],
+				['zapomniałem', 'zapominałem'],
+				['opowiadać', 'odpowiadać'],
+				['Przyjechał do Krakowa', 'Przejechał do Krakowa.'],
+				['przechodzić', 'przychodzić'],
+				['Czytacie głośno', 'Czytajcie głośno.'],
+				['Chciałabym kawę', 'Chciałbym kawę.'],
+				['studentami', 'studentkami'],
+				['robiliśmy', 'robiłyśmy'],
+				['nowego', 'nowemu'],
+				['karty', 'kraty'],
+				['dwanaście', 'dwadzieścia'],
+				['piętnaście', 'pięćdziesiąt'],
+				['siedemnaście', 'siedemdziesiąt'],
+				['ósma', 'siódma']
+			]
 		]
 	])('%s', (language, cases) => {
 		for (const [given, right] of cases) {
@@ -230,7 +280,20 @@ describe('pronouns that the verb makes needless', () => {
 				['Él hizo la cena', 'Hizo la cena.']
 			]
 		],
-		['it', [['Lei abita a Roma', 'Abita a Roma.'], ['Oggi lavoro', 'Oggi io lavoro.'], ['Loro vanno', 'Vanno.']]]
+		['it', [['Lei abita a Roma', 'Abita a Roma.'], ['Oggi lavoro', 'Oggi io lavoro.'], ['Loro vanno', 'Vanno.']]],
+		[
+			'pl',
+			[
+				['Ja mieszkam w Krakowie', 'Mieszkam w Krakowie.'],
+				['Mieszkam w Krakowie', 'Ja mieszkam w Krakowie.'],
+				['Dzisiaj my nie pracujemy', 'Dzisiaj nie pracujemy.'],
+				['Ona ma na imię Ewa', 'Ma na imię Ewa.'],
+				['Ja chyba wiem', 'Chyba wiem.'],
+				['On zrobił obiad', 'Zrobił obiad.'],
+				['Ty jesteś zmęczona', 'Jesteś zmęczona.'],
+				['Oni są w domu', 'Są w domu.']
+			]
+		]
 	])('%s: right with and without', (language, cases) => {
 		for (const [given, right] of cases)
 			expect([given, resultOf(language, given, right, SENTENCE)]).toEqual([given, 'right']);
@@ -250,6 +313,17 @@ describe('pronouns that the verb makes needless', () => {
 			]
 		],
 		['it', [['Tu abito a Roma', 'Io abito a Roma.'], ['Io abitate a Roma', 'Abitate a Roma.']]],
+		[
+			'pl',
+			[
+				['Ja mieszkasz tutaj', 'Ty mieszkasz tutaj.'],
+				['Ty mieszkam tutaj', 'Mieszkam tutaj.'],
+				['On zrobiła obiad', 'Zrobiła obiad.'],
+				['My nie macie czasu', 'Nie macie czasu.'],
+				['Ja też', 'Ty też'],
+				['Pan mieszka tutaj', 'Mieszka tutaj.']
+			]
+		],
 		['de', [['wohne in Berlin', 'Ich wohne in Berlin.']]],
 		['fr', [['parle bien', 'Je parle bien.']]]
 	])('%s: but not another one', (language, cases) => {
@@ -297,7 +371,20 @@ describe('notes', () => {
 		],
 		['fr', [['8h30', '8:30'], ['8 h 30', '8h30'], ['20h', '20:00'], ['3 euros 50', '3,50']]],
 		['de', [['um 8.30 Uhr', '8:30'], ['1.000 €', '1000'], ['um acht', 'acht'], ['8', 'acht']]],
-		['it', [['alle 9.15', '9:15'], ['in via Roma', 'via Roma']]]
+		['it', [['alle 9.15', '9:15'], ['in via Roma', 'via Roma']]],
+		[
+			'pl',
+			[
+				['o 8.30', '8:30'],
+				['o ósmej', '8:00'],
+				['o godz. 20', '8:00'],
+				['o ósmej wieczorem', 'ósmej'],
+				['3,50 zł', '3,50'],
+				['3 zł 50', '3,50'],
+				['5 maja', 'piątego maja'],
+				['na dworcu', 'dworcu']
+			]
+		]
 	])('%s: the same thing', (language, cases) => {
 		for (const [given, right] of cases)
 			expect([given, resultOf(language, given, right, NOTE)]).toEqual([given, 'right']);
@@ -321,6 +408,90 @@ describe('notes', () => {
 		['cerca de la estación no', 'la estación']
 	])('%s is not %s', (given, right) => {
 		expect(resultOf('es', given, right, NOTE)).toBe('wrong');
+	});
+});
+
+describe('the same words in another order', () => {
+	const checked = (given: string, right: string | string[], asked: Asked = SENTENCE, language = 'pl') =>
+		compare(given, [right].flat(), { language, strictAccents: false }, { ...asked, canMove: true });
+
+	it.each<Case>([
+		['O piątej miał być pociąg', 'Pociąg miał być o piątej.'],
+		['Pociąg o piątej miał przyjechać', ['Pociąg miał być o piątej.', 'Pociąg miał przyjechać o piątej.']],
+		['Zamiast bonu chcę zwrot pieniędzy', 'Chcę zwrot pieniędzy zamiast bonu.'],
+		['Jego pociąg spóźnił się', 'Jego pociąg się spóźnił.'],
+		['Spóźnił się jego pociąg', 'Jego pociąg się spóźnił.'],
+		['Nową kurtkę kupiłem wczoraj', 'Wczoraj kupiłem nową kurtkę.'],
+		['Ja kupiłam wczoraj nową kurtkę', ['Wczoraj kupiłem nową kurtkę.', 'Wczoraj kupiłam nową kurtkę.']],
+		['Od roku się uczę polskiego', 'Uczę się polskiego od roku.'],
+		['W Krakowie mieszka moja siostra', 'Moja siostra mieszka w Krakowie.'],
+		['Czasu dzisiaj nie mam', 'Nie mam dzisiaj czasu.'],
+		['Czy masz czas dzisiaj', 'Czy masz dzisiaj czas?'],
+		['Marka kocha Anna', 'Anna kocha Marka.'],
+		['Jutro ci to dam', 'Dam ci to jutro.'],
+		['U mnie nic nowego', 'Nic nowego u mnie.']
+	])('%s, for %s', (given, right) => {
+		expect(checked(given, right)).toMatchObject({ result: 'right', yours: [{ text: given }], isMoved: true });
+	});
+
+	it.each<Case>([
+		// Another ending, another word.
+		['O szóstej miał być pociąg', 'Pociąg miał być o piątej.'],
+		['Marek kocha Anna', 'Anna kocha Marka.'],
+		['Dzisiaj nie mam czas', 'Nie mam dzisiaj czasu.'],
+		['Kupowałem wczoraj nową kurtkę', 'Wczoraj kupiłem nową kurtkę.'],
+		['Ty nie miałem czasu wczoraj', 'Nie miałem wczoraj czasu.'],
+		// What belongs together.
+		['Autobus jedzie z Warszawy do Krakowa', 'Autobus jedzie z Krakowa do Warszawy.'],
+		['Herbata jest lepsza niż kawa', 'Kawa jest lepsza niż herbata.'],
+		['Dzisiaj mam nie czasu', 'Nie mam dzisiaj czasu.'],
+		['Pije kawę tylko Ola', 'Ola pije tylko kawę.'],
+		['Nową wczoraj kupiłem kurtkę', 'Wczoraj kupiłem nową kurtkę.'],
+		['Siostra mieszka moja w Krakowie', 'Moja siostra mieszka w Krakowie.'],
+		['Dobry dzień panu', 'Dzień dobry panu.'],
+		// What has its place.
+		['Się spóźnił jego pociąg', 'Jego pociąg się spóźnił.'],
+		['Uczę polskiego od roku się', 'Uczę się polskiego od roku.'],
+		['Jak masz się dzisiaj', 'Jak się dzisiaj masz?'],
+		['Jak nazywasz się', 'Jak się nazywasz?'],
+		['Dzisiaj czy masz czas', 'Czy masz dzisiaj czas?'],
+		['Robisz co po pracy', 'Co robisz po pracy?'],
+		// Two sentences in one.
+		['Chcę iść, ale nie muszę', 'Nie chcę iść, ale muszę.'],
+		['Ola nie lubi mleka, a Tomek lubi', 'Tomek nie lubi mleka, a Ola lubi.']
+	])('but not %s, for %s', (given, right) => {
+		expect(checked(given, right).result).toBe('wrong');
+	});
+
+	it('puts slips right where they stand', () => {
+		expect(checked('O piatej miał być pociag', 'Pociąg miał być o piątej.')).toEqual({
+			result: 'close',
+			yours: [
+				{ text: 'O ' },
+				{ text: 'piatej', right: 'piątej' },
+				{ text: ' miał być ' },
+				{ text: 'pociag', right: 'pociąg' }
+			],
+			right: 'Pociąg miał być o piątej.',
+			isMoved: true
+		});
+	});
+
+	it('takes tiles as they are', () => {
+		const exact = { isExact: true };
+		expect(checked('w domu nigdy nie jem śniadania', 'nigdy nie jem śniadania w domu', exact).result).toBe('right');
+		expect(checked('nigdy nie jem w domu śniadanie', 'nigdy nie jem śniadania w domu', exact).result).toBe('wrong');
+		expect(checked('w nigdy nie jem domu śniadania', 'nigdy nie jem śniadania w domu', exact).result).toBe('wrong');
+	});
+
+	it.each([
+		['en', 'Every day I read', 'I read every day.'],
+		['es', 'Mañana voy al cine', 'Voy al cine mañana.'],
+		['de', 'Heute habe ich Zeit', 'Ich habe heute Zeit.'],
+		['fr', 'Demain je travaille', 'Je travaille demain.'],
+		['it', 'Domani vado al mare', 'Vado al mare domani.']
+	])('stays wrong unless it is listed, in %s', (language, given, right) => {
+		expect(checked(given, right, SENTENCE, language).result).toBe('wrong');
 	});
 });
 

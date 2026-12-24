@@ -1,5 +1,5 @@
 {
-  "id": "9bc24f41-a18a-4ce0-9bce-41191909eba8",
+  "id": "31d547cc-9c20-4525-b733-f1e1795853f1",
   "prevId": "0cd6cb94-9044-4339-bf82-cf9b0461ae16",
   "version": "7",
   "dialect": "postgresql",
@@ -64,9 +64,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "answers_course_id_index": {
           "name": "answers_course_id_index",
@@ -79,9 +79,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "answers_text_id_index": {
           "name": "answers_text_id_index",
@@ -94,9 +94,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "answers_lesson_id_index": {
           "name": "answers_lesson_id_index",
@@ -109,50 +109,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "answers_course_id_courses_id_fk": {
           "name": "answers_course_id_courses_id_fk",
           "tableFrom": "answers",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "answers_text_id_texts_id_fk": {
           "name": "answers_text_id_texts_id_fk",
           "tableFrom": "answers",
-          "tableTo": "texts",
           "columnsFrom": [
             "text_id"
           ],
+          "tableTo": "texts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "answers_lesson_id_lessons_id_fk": {
           "name": "answers_lesson_id_lessons_id_fk",
           "tableFrom": "answers",
-          "tableTo": "lessons",
           "columnsFrom": [
             "lesson_id"
           ],
+          "tableTo": "lessons",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -196,15 +196,15 @@
         "api_keys_user_id_users_id_fk": {
           "name": "api_keys_user_id_users_id_fk",
           "tableFrom": "api_keys",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -290,9 +290,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "asides_message_id_index": {
           "name": "asides_message_id_index",
@@ -305,37 +305,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "asides_lesson_id_lessons_id_fk": {
           "name": "asides_lesson_id_lessons_id_fk",
           "tableFrom": "asides",
-          "tableTo": "lessons",
           "columnsFrom": [
             "lesson_id"
           ],
+          "tableTo": "lessons",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "asides_message_id_messages_id_fk": {
           "name": "asides_message_id_messages_id_fk",
           "tableFrom": "asides",
-          "tableTo": "messages",
           "columnsFrom": [
             "message_id"
           ],
+          "tableTo": "messages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -413,15 +413,15 @@
         "can_dos_course_id_courses_id_fk": {
           "name": "can_dos_course_id_courses_id_fk",
           "tableFrom": "can_dos",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -537,26 +537,26 @@
         "cards_word_id_words_id_fk": {
           "name": "cards_word_id_words_id_fk",
           "tableFrom": "cards",
-          "tableTo": "words",
           "columnsFrom": [
             "word_id"
           ],
+          "tableTo": "words",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "cards_wordId_direction_unique": {
           "name": "cards_wordId_direction_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "word_id",
             "direction"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -648,24 +648,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "clips_course_id_courses_id_fk": {
           "name": "clips_course_id_courses_id_fk",
           "tableFrom": "clips",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -747,39 +747,39 @@
         "courses_user_id_users_id_fk": {
           "name": "courses_user_id_users_id_fk",
           "tableFrom": "courses",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "courses_language_languages_code_fk": {
           "name": "courses_language_languages_code_fk",
           "tableFrom": "courses",
-          "tableTo": "languages",
           "columnsFrom": [
             "language"
           ],
+          "tableTo": "languages",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "courses_userId_language_unique": {
           "name": "courses_userId_language_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "user_id",
             "language"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -853,26 +853,26 @@
         "exercises_round_id_rounds_id_fk": {
           "name": "exercises_round_id_rounds_id_fk",
           "tableFrom": "exercises",
-          "tableTo": "rounds",
           "columnsFrom": [
             "round_id"
           ],
+          "tableTo": "rounds",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "exercises_roundId_number_unique": {
           "name": "exercises_roundId_number_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "round_id",
             "number"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -954,15 +954,15 @@
         "hard_words_course_id_courses_id_fk": {
           "name": "hard_words_course_id_courses_id_fk",
           "tableFrom": "hard_words",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -1020,15 +1020,15 @@
         "imports_course_id_courses_id_fk": {
           "name": "imports_course_id_courses_id_fk",
           "tableFrom": "imports",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1174,24 +1174,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "lessons_course_id_courses_id_fk": {
           "name": "lessons_course_id_courses_id_fk",
           "tableFrom": "lessons",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1270,34 +1270,34 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "messages_lesson_id_lessons_id_fk": {
           "name": "messages_lesson_id_lessons_id_fk",
           "tableFrom": "messages",
-          "tableTo": "lessons",
           "columnsFrom": [
             "lesson_id"
           ],
+          "tableTo": "lessons",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "messages_takeId_unique": {
           "name": "messages_takeId_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "take_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1371,9 +1371,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "mistakes_message_id_index": {
           "name": "mistakes_message_id_index",
@@ -1386,37 +1386,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "mistakes_course_id_courses_id_fk": {
           "name": "mistakes_course_id_courses_id_fk",
           "tableFrom": "mistakes",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mistakes_message_id_messages_id_fk": {
           "name": "mistakes_message_id_messages_id_fk",
           "tableFrom": "mistakes",
-          "tableTo": "messages",
           "columnsFrom": [
             "message_id"
           ],
+          "tableTo": "messages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1476,15 +1476,15 @@
         "natural_voices_user_id_users_id_fk": {
           "name": "natural_voices_user_id_users_id_fk",
           "tableFrom": "natural_voices",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1569,24 +1569,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "notes_page_id_text_pages_id_fk": {
           "name": "notes_page_id_text_pages_id_fk",
           "tableFrom": "notes",
-          "tableTo": "text_pages",
           "columnsFrom": [
             "page_id"
           ],
+          "tableTo": "text_pages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1638,15 +1638,15 @@
         "pronunciation_user_id_users_id_fk": {
           "name": "pronunciation_user_id_users_id_fk",
           "tableFrom": "pronunciation",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1711,15 +1711,15 @@
         "purchases_user_id_users_id_fk": {
           "name": "purchases_user_id_users_id_fk",
           "tableFrom": "purchases",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -1807,35 +1807,35 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "reviews_card_id_cards_id_fk": {
           "name": "reviews_card_id_cards_id_fk",
           "tableFrom": "reviews",
-          "tableTo": "cards",
           "columnsFrom": [
             "card_id"
           ],
+          "tableTo": "cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "reviews_cardId_at_unique": {
           "name": "reviews_cardId_at_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "card_id",
             "at"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1891,13 +1891,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "length": {
-          "name": "length",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 8
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1924,9 +1917,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "rounds_clip_id_index": {
           "name": "rounds_clip_id_index",
@@ -1939,37 +1932,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "rounds_course_id_courses_id_fk": {
           "name": "rounds_course_id_courses_id_fk",
           "tableFrom": "rounds",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "rounds_clip_id_clips_id_fk": {
           "name": "rounds_clip_id_clips_id_fk",
           "tableFrom": "rounds",
-          "tableTo": "clips",
           "columnsFrom": [
             "clip_id"
           ],
+          "tableTo": "clips",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -2020,9 +2013,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "sessions_expires_at_index": {
           "name": "sessions_expires_at_index",
@@ -2035,24 +2028,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "sessions_user_id_users_id_fk": {
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -2110,26 +2103,26 @@
         "skills_course_id_courses_id_fk": {
           "name": "skills_course_id_courses_id_fk",
           "tableFrom": "skills",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "skills_courseId_name_unique": {
           "name": "skills_courseId_name_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "course_id",
             "name"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2184,9 +2177,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "sounds_user_id_index": {
           "name": "sounds_user_id_index",
@@ -2199,24 +2192,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "sounds_user_id_users_id_fk": {
           "name": "sounds_user_id_users_id_fk",
           "tableFrom": "sounds",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -2281,26 +2274,26 @@
         "text_pages_text_id_texts_id_fk": {
           "name": "text_pages_text_id_texts_id_fk",
           "tableFrom": "text_pages",
-          "tableTo": "texts",
           "columnsFrom": [
             "text_id"
           ],
+          "tableTo": "texts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "text_pages_textId_number_unique": {
           "name": "text_pages_textId_number_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "text_id",
             "number"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2389,24 +2382,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "texts_course_id_courses_id_fk": {
           "name": "texts_course_id_courses_id_fk",
           "tableFrom": "texts",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -2451,15 +2444,15 @@
         "unit_states_course_id_courses_id_fk": {
           "name": "unit_states_course_id_courses_id_fk",
           "tableFrom": "unit_states",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -2546,15 +2539,15 @@
         "usage_user_id_users_id_fk": {
           "name": "usage_user_id_users_id_fk",
           "tableFrom": "usage",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -2778,38 +2771,38 @@
         "users_learning_language_languages_code_fk": {
           "name": "users_learning_language_languages_code_fk",
           "tableFrom": "users",
-          "tableTo": "languages",
           "columnsFrom": [
             "learning_language"
           ],
+          "tableTo": "languages",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "users_native_language_languages_code_fk": {
           "name": "users_native_language_languages_code_fk",
           "tableFrom": "users",
-          "tableTo": "languages",
           "columnsFrom": [
             "native_language"
           ],
+          "tableTo": "languages",
           "columnsTo": [
             "code"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "users_usernameKey_unique": {
           "name": "users_usernameKey_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "username_key"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2852,37 +2845,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "word_links_word_id_words_id_fk": {
           "name": "word_links_word_id_words_id_fk",
           "tableFrom": "word_links",
-          "tableTo": "words",
           "columnsFrom": [
             "word_id"
           ],
+          "tableTo": "words",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "word_links_other_id_words_id_fk": {
           "name": "word_links_other_id_words_id_fk",
           "tableFrom": "word_links",
-          "tableTo": "words",
           "columnsFrom": [
             "other_id"
           ],
+          "tableTo": "words",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3070,9 +3063,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "words_text_id_index": {
           "name": "words_text_id_index",
@@ -3085,257 +3078,62 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "words_course_id_courses_id_fk": {
           "name": "words_course_id_courses_id_fk",
           "tableFrom": "words",
-          "tableTo": "courses",
           "columnsFrom": [
             "course_id"
           ],
+          "tableTo": "courses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "words_lesson_id_lessons_id_fk": {
           "name": "words_lesson_id_lessons_id_fk",
           "tableFrom": "words",
-          "tableTo": "lessons",
           "columnsFrom": [
             "lesson_id"
           ],
+          "tableTo": "lessons",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "words_text_id_texts_id_fk": {
           "name": "words_text_id_texts_id_fk",
           "tableFrom": "words",
-          "tableTo": "texts",
           "columnsFrom": [
             "text_id"
           ],
+          "tableTo": "texts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "words_courseId_key_article_unique": {
           "name": "words_courseId_key_article_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "course_id",
             "key",
             "article"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.works": {
-      "name": "works",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "course_id": {
-          "name": "course_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "work_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "round_id": {
-          "name": "round_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "clip_id": {
-          "name": "clip_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "text_id": {
-          "name": "text_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "size": {
-          "name": "size",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failure": {
-          "name": "failure",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "opened_at": {
-          "name": "opened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "works_course_id_index": {
-          "name": "works_course_id_index",
-          "columns": [
-            {
-              "expression": "course_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
           ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "works_kind_ended_at_index": {
-          "name": "works_kind_ended_at_index",
-          "columns": [
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ended_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "works_course_id_courses_id_fk": {
-          "name": "works_course_id_courses_id_fk",
-          "tableFrom": "works",
-          "tableTo": "courses",
-          "columnsFrom": [
-            "course_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "works_round_id_rounds_id_fk": {
-          "name": "works_round_id_rounds_id_fk",
-          "tableFrom": "works",
-          "tableTo": "rounds",
-          "columnsFrom": [
-            "round_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "works_clip_id_clips_id_fk": {
-          "name": "works_clip_id_clips_id_fk",
-          "tableFrom": "works",
-          "tableTo": "clips",
-          "columnsFrom": [
-            "clip_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "works_text_id_texts_id_fk": {
-          "name": "works_text_id_texts_id_fk",
-          "tableFrom": "works",
-          "tableTo": "texts",
-          "columnsFrom": [
-            "text_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "works_roundId_unique": {
-          "name": "works_roundId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "round_id"
-          ]
-        },
-        "works_clipId_unique": {
-          "name": "works_clipId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "clip_id"
-          ]
-        },
-        "works_textId_unique": {
-          "name": "works_textId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "text_id"
-          ]
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3536,23 +3334,13 @@
         "opposite",
         "confusable"
       ]
-    },
-    "public.work_kind": {
-      "name": "work_kind",
-      "schema": "public",
-      "values": [
-        "round",
-        "clip",
-        "text",
-        "copy"
-      ]
     }
   },
   "schemas": {},
+  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

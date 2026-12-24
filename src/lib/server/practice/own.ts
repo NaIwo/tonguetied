@@ -6,6 +6,7 @@ import { isSame, withoutArticle, wordsOf } from '../../exercises/compare.ts';
 import type { AnswerMode, Exercise, ExerciseKind } from '../../exercises/types.ts';
 import { LEVELS } from '../../levels.ts';
 import type { Learner, OpenMistake } from '../learner.ts';
+import { pairOf } from '../words/keys.ts';
 import { wordsForPractice, type PracticeWord } from '../words/reviews.ts';
 import { answerOf } from './written.ts';
 
@@ -140,8 +141,9 @@ export async function ownExercises(learner: Learner, wanted: Wanted): Promise<Ex
 			.slice(0, max);
 
 	const known = (await wordsForPractice(learner.courseId)).flatMap((word): Known[] => {
-		const bare = withoutArticle(word.term, language);
-		return isOneWord(bare) && isPlain(word.meaning) ? [{ ...word, bare }] : [];
+		if (!isPlain(word.meaning)) return [];
+		const one = pairOf(word.term, language) ?? [withoutArticle(word.term, language)];
+		return one.filter(isOneWord).map((bare) => ({ ...word, bare }));
 	});
 	const isRecent = ({ bare }: Known) => recent.some(({ target }) => isSame(target.name, bare, language));
 	if (isAboutWords) return fromWords(known, isRecent, { mode, kinds, length, language, native });

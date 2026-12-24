@@ -17,8 +17,9 @@ export type ReplySoFar = Reply & {
 	isWhole?: boolean;
 };
 
+/** Now and then the model closes one with the tag of the reply. */
 const block = (text: string, tag: string) =>
-	new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)?.[1] ?? null;
+	new RegExp(`<${tag}>([\\s\\S]*?)</(?:${tag}|reply)>`).exec(text)?.[1] ?? null;
 
 const OPEN = '<reply>';
 const CLOSE = '</reply>';
@@ -43,10 +44,10 @@ export function parseReply(written: string, finished = false): Reply {
 
 /** Where a reply that begins at `start` is over. Whoever forgets to close it goes on with the next block. */
 function endOf(written: string, start: number) {
-	const end = written.lastIndexOf(CLOSE);
-	if (end > start) return end;
 	const next = written.slice(start).search(/\n<(?:mistakes|title)>/);
-	return next < 0 ? written.length : start + next;
+	const limit = next < 0 ? written.length : start + next;
+	const end = written.slice(0, limit).lastIndexOf(CLOSE);
+	return end > start ? end : limit;
 }
 
 /** Whether all of the reply is there. */

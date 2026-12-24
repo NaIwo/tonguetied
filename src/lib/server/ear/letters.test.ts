@@ -41,6 +41,14 @@ it('needs no names for what is written as it is said', () => {
 	expect(split('it', 'notte', unnamed(5))).toBe('n o t t e');
 	expect(split('it', 'ciao', unnamed(3))).toBe('ci a o');
 	expect(split('it', 'farmacia', unnamed(8))).toBe('f a r m a c i a');
+	expect(split('pl', 'szczęście', unnamed(6))).toBe('sz cz ę ś ci e');
+	expect(split('pl', 'chodzi', unnamed(4))).toBe('ch o dz i');
+	expect(split('pl', 'dziadek', unnamed(5))).toBe('dzi a d e k');
+	expect(split('pl', 'herbata', unnamed(7))).toBe('h e r b a t a');
+	expect(split('pl', 'kąt', unnamed(4))).toBe('k ą ą t');
+	expect(split('pl', 'kwiat', unnamed(5))).toBe('k w i a t');
+	expect(split('pl', 'kwiat', unnamed(4))).toBe('k wi a t');
+	expect(split('pl', 'morze', unnamed(4))).toBe('m o rz e');
 });
 
 it('says nothing when the sounds do not add up, or about other languages', () => {

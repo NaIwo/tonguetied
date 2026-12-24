@@ -56,6 +56,11 @@ describe('what there is to say', () => {
 		expect(textsOf(plan)).toEqual(['Tengo que irme ya.']);
 	});
 
+	it('says each verb of a Polish pair by itself', () => {
+		const material = { ...nothing, language: 'pl', native: 'xx', words: [word('brać / wziąć')] };
+		expect(textsOf(planAloud(4, material)).toSorted()).toEqual(['brać', 'wziąć']);
+	});
+
 	it('takes something new first, and something they have had rather than nothing', () => {
 		const words = [word('la mesa'), word('la silla')];
 		const material = { ...nothing, native: 'xx', words };
