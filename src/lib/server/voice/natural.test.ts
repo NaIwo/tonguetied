@@ -7,8 +7,10 @@ import { closeDb, db, migrate } from '../db.ts';
 import type { AccountVoice } from '../elevenlabs.ts';
 import { apiKeys, naturalVoices, purchases, sounds, users } from '../schema.ts';
 import { seal } from '../secrets.ts';
+import { answerWith } from './answer.ts';
 import { castFor, narratorOf } from './cast.ts';
 import { costOf, giveBack, reserve, spentThisMonth } from './costs.ts';
+import { Flow } from './flow.ts';
 import { costOfAnHour } from './hearing.ts';
 import {
 	buy,
@@ -44,7 +46,7 @@ beforeEach(async () => {
 	natural.said.length = natural.asked.length = local.heard.length = 0;
 	natural.voices = VOICES;
 	natural.tellsTimes = true;
-	natural.until = Promise.resolve();
+	natural.until = natural.rest = Promise.resolve();
 	log.mockReset().mockImplementation(() => {});
 	await db.delete(sounds);
 });
@@ -388,7 +390,8 @@ describe('when it does not work', () => {
 			read: async () => null,
 			keep: () => Promise.reject(new Error('the disk is full'))
 		});
-		expect(bought?.sound.subarray(10).toString()).toContain('Lucia: perdido');
+		if (!bought || bought instanceof Flow) throw new Error('nothing to hear');
+		expect(bought.sound.subarray(10).toString()).toContain('Lucia: perdido');
 	});
 
 	it('goes on without ElevenLabs, and still has what was paid for', async () => {
@@ -398,6 +401,82 @@ describe('when it does not work', () => {
 		expect(await hear(ola, 'antes')).toBe('Lucia: antes');
 		expect(await hear(ola, 'después')).toBe('woman: después');
 		expect(await problemOf(ola)).toBeNull();
+	});
+});
+
+describe('a line of a conversation', () => {
+	const live = (text: string) => line(text, { isLive: true });
+	/** What a browser gets, and which answer it was. */
+	const ask = (userId: string, text: string, range?: string) => {
+		const request = new Request('http://x', { headers: { 'sec-fetch-site': 'same-origin', ...(range && { range }) } });
+		return answerWith(live(text), { userId, request, isKnown: false, caching: 'private' });
+	};
+	const wordsOf = async (response: Response) => Buffer.from(await response.arrayBuffer()).toString();
+	const areKept = (userId: string, count: number) =>
+		vi.waitFor(async () => expect(await db.$count(sounds, eq(sounds.userId, userId))).toBe(count));
+
+	it('is read by the fast model and heard while it is still being made', async () => {
+		const ola = await somebody(GOOD_KEY);
+		const { promise, resolve } = Promise.withResolvers<void>();
+		natural.rest = promise;
+		const response = await ask(ola, 'Hola', 'bytes=0-');
+		expect(response.status).toBe(200);
+		expect(response.headers.get('content-length')).toBeNull();
+		const reader = response.body!.getReader();
+		expect(Buffer.from((await reader.read()).value!).toString()).toContain('Lucia: Hola');
+		expect(natural.said).toMatchObject([{ text: 'Hola', model: 'eleven_v4_turbo' }]);
+		expect(natural.asked.at(-1)).toMatch(/stream$/);
+		expect(await db.$count(sounds)).toBe(0);
+		resolve();
+		await areKept(ola, 1);
+		// Whatever is not said in a conversation keeps its voice and its times.
+		await hear(ola, 'Hola');
+		expect(natural.said.map(({ model }) => model)).toEqual(['eleven_v4_turbo', 'eleven_v4']);
+		expect(natural.asked.at(-1)).toMatch(/with-timestamps$/);
+	});
+
+	it('is paid for once, however many ask for it, and whenever', async () => {
+		const ola = await somebody(GOOD_KEY);
+		const { promise, resolve } = Promise.withResolvers<void>();
+		natural.rest = promise;
+		const first = await ask(ola, 'Hola');
+		const second = await ask(ola, 'Hola');
+		// Safari wants to know first how long it is, so it gets it once it is whole.
+		const safari = ask(ola, 'Hola', 'bytes=0-1');
+		// Somebody who has left is no reason to throw away what is paid for.
+		await (await ask(ola, 'Hola')).body!.cancel();
+		resolve();
+		expect(await wordsOf(first)).toBe(await wordsOf(second));
+		const { status, headers } = await safari;
+		expect([status, headers.get('content-length')]).toEqual([206, '2']);
+		expect(headers.get('content-range')).toMatch(/^bytes 0-1\/\d{4}$/);
+		await areKept(ola, 1);
+		expect((await ask(ola, 'Hola')).headers.get('content-length')).toMatch(/^\d{4}$/);
+		expect(natural.said).toHaveLength(1);
+		expect(await spentThisMonth(ola)).toBe(costOf({ model: 'eleven_v4_turbo', characters: 4 }));
+	});
+
+	it('is not kept when it breaks off, and then the built-in voice reads it', async () => {
+		const ola = await somebody(GOOD_KEY);
+		const { promise, reject } = Promise.withResolvers<void>();
+		natural.rest = promise;
+		const response = await ask(ola, 'Hola');
+		const whole = ask(ola, 'Hola', 'bytes=0-1');
+		reject(new Error('gone'));
+		await expect(response.arrayBuffer()).rejects.toThrow();
+		expect((await whole).status).toBe(206);
+		expect(await db.$count(sounds, eq(sounds.userId, ola))).toBe(0);
+		expect(await wordsOf(await ask(ola, 'Hola'))).toContain('woman: Hola');
+		expect(natural.said).toHaveLength(1);
+	});
+
+	it('comes from the built-in voice when it cannot be had', async () => {
+		const ola = await somebody(GOOD_KEY);
+		expect(await wordsOf(await ask(ola, 'nothing'))).toContain('woman: nothing');
+		await setNatural(ola, { ...settings, monthLimit: 0 });
+		expect(await wordsOf(await ask(ola, 'Hola'))).toContain('woman: Hola');
+		expect(natural.said).toHaveLength(1);
+		expect(await wordsOf(await ask(await somebody(), 'Hola'))).toContain('woman: Hola');
 	});
 });
 
@@ -447,7 +526,7 @@ describe('the limit', () => {
 	it('knows about what an hour of talking costs', async () => {
 		const natural = { ...(await getNatural(await somebody(GOOD_KEY)))!, problem: null };
 		const costs = (['best', 'cheap', 'off'] as const).map((quality) => costOfAnHour({ ...natural, quality }) / 1_000_000);
-		expect(costs).toEqual([1.6, 0.9, 0.1]);
+		expect(costs).toEqual([0.9, 0.9, 0.2]);
 	});
 });
 

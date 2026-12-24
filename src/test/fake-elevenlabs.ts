@@ -49,6 +49,8 @@ export async function startFakeElevenLabs(port = 0) {
 		tellsTimes: true,
 		/** Nothing is read aloud, written down or told about voices before this is over. */
 		until: Promise.resolve() as Promise<unknown>,
+		/** The second half of a sound comes after this, or never if it fails. */
+		rest: Promise.resolve() as Promise<unknown>,
 		most: 0,
 		url: '',
 		close: () => {
@@ -120,7 +122,14 @@ export async function startFakeElevenLabs(port = 0) {
 		fake.most = Math.max(fake.most, ++atOnce);
 		const [status, body] = await answer(request);
 		atOnce--;
-		if (Buffer.isBuffer(body)) return response.writeHead(status, { 'Content-Type': 'audio/mpeg' }).end(body);
+		if (Buffer.isBuffer(body)) {
+			const half = body.length >> 1;
+			response.writeHead(status, { 'Content-Type': 'audio/mpeg' }).write(body.subarray(0, half));
+			return fake.rest.then(
+				() => response.end(body.subarray(half)),
+				() => response.destroy()
+			);
+		}
 		response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
 	});
 	await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));

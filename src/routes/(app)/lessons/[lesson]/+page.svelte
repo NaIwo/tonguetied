@@ -189,7 +189,9 @@
 	});
 	$effect(() => {
 		if (isQuiet) return;
-		const lines = aloud(written, lang, data.lessonLanguage, tone).filter(({ language }) => player.can(language));
+		const lines = aloud(written, lang, data.lessonLanguage, tone)
+			.filter(({ language }) => player.can(language))
+			.map((line) => ({ ...line, isLive: true }));
 		answer?.fill(isWhole ? lines : lines.slice(0, -1), isWhole);
 	});
 	$effect(() => answer?.follow());

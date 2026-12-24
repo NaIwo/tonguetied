@@ -22,6 +22,8 @@ const SKIP = 250;
 const ALONE = 30 * 60_000;
 /** How loud it still is while somebody may be about to speak. */
 const QUIETER = 0.3;
+/** How many characters are read in a second, more or less, while nobody knows how long a sound will be. */
+const PACE = 14;
 /** How long the voices of the app are left alone after they have not answered. */
 const REST = 60_000;
 
@@ -177,8 +179,13 @@ class Player {
 
 	/** How much of the line that is on has been heard, from 0 to 1. */
 	get share() {
-		const { currentTime = 0, duration = 0 } = this.#audio ?? {};
-		return duration > 0 ? currentTime / duration : 0;
+		const length = this.#length;
+		return length > 0 ? Math.min(1, (this.#audio?.currentTime ?? 0) / length) : 0;
+	}
+	/** How long that line is, in seconds. While it is still coming, only its text can tell. */
+	get #length() {
+		const { duration = 0 } = this.#audio ?? {};
+		return duration === Infinity ? (this.lines[this.index]?.text.length ?? 0) / PACE : duration;
 	}
 	/** Makes room for somebody who may be about to say something. A phone does not let a page do that. */
 	duck(isOn: boolean) {
@@ -243,7 +250,7 @@ class Player {
 		// Whoever stops early has not paid for a line that they never hear.
 		const prepare = () => {
 			if (this.state !== 'playing' || this.isLeftAlone) return;
-			const left = ((audio.duration - audio.currentTime) * 1000) / audio.playbackRate;
+			const left = ((this.#length - audio.currentTime) * 1000) / audio.playbackRate;
 			if (turn === this.#turn && !(this.#isPaid && left > AHEAD)) this.#prepare(index + 1);
 		};
 		audio.ontimeupdate = prepare;
@@ -263,6 +270,8 @@ class Player {
 			if (turn !== this.#turn) return;
 			if (line.take) return this.#fail();
 			this.onanswer();
+			// It broke off while it was still coming. To begin with it once more would not sound better.
+			if (line.isLive && audio.currentTime > 0) return this.#goOn(turn);
 			// The rest can do without what another language explains.
 			if (line.by && !hasStandIn) return this.#goOn(turn);
 			// One voice that cannot be tried out says nothing about the others.
@@ -321,7 +330,7 @@ class Player {
 	/** Only where several people talk does it matter that the voice is a woman's. */
 	#addressOf(spoken: Spoken) {
 		// The built-in voices cannot act, so for them it is the same line.
-		const line = this.#isPaid ? spoken : { ...spoken, tone: undefined };
+		const line = this.#isPaid ? spoken : { ...spoken, tone: undefined, isLive: undefined };
 		const isAnybody = !line.as && (line.voice ?? 'woman') === 'woman' && this.#people === 1;
 		return addressOf(isAnybody ? { ...line, voice: this.#narrator } : line, this.#tag);
 	}

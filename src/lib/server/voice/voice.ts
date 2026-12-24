@@ -5,6 +5,7 @@ import { speakable, SPOKEN_LANGUAGES, type Spoken } from '../../speech.ts';
 import { voiceLimit } from '../limits.ts';
 import { describeError } from '../log.ts';
 import { SoundCache, type Kept } from './cache.ts';
+import { Flow } from './flow.ts';
 import { hasLocalVoice, isInTheMaking, isLocalUp, isWorthAsking, readLater, readNow } from './local.ts';
 import { narratorOf } from './cast.ts';
 import { buy, canHear, getNatural, isLate, learnLanguages, modelOf, offerFor, tagOf } from './natural.ts';
@@ -36,12 +37,25 @@ export type Sound = Kept & {
 	/** This computer reads for ElevenLabs. The next time it may be different. */
 	isStandIn: boolean;
 };
+/** One that is not all there yet. */
+export type Coming = { key: string; flow: Flow };
 
 /**
  * The sound of a line somebody waits for, as an MP3. The text has to be `speakable`. Nothing new is
  * paid for unless `mayBuy`.
  */
 export async function soundOf(userId: string, line: Spoken, mayBuy = true): Promise<Sound | Unheard> {
+	const heard = await listenTo(userId, line, mayBuy);
+	if (typeof heard === 'string' || !('flow' in heard)) return heard;
+	const { key, flow } = heard;
+	return flow.whole.then(
+		(sound) => ({ sound, words: null, key, isStandIn: false }),
+		() => soundOf(userId, line, false)
+	);
+}
+
+/** The same for those who can begin before all of it is there, as some lines are live. */
+export async function listenTo(userId: string, line: Spoken, mayBuy = true): Promise<Sound | Coming | Unheard> {
 	// Before anything else, as this is the order they have tapped in.
 	const tappedAt = performance.now();
 	const offer = await offerFor(userId, line);
@@ -59,6 +73,7 @@ export async function soundOf(userId: string, line: Spoken, mayBuy = true): Prom
 				read: () => sounds.read(offer.key),
 				keep: keeper(offer.key, userId)
 			});
+			if (bought instanceof Flow) return { key: offer.key, flow: bought };
 			if (bought) return { ...bought, key: offer.key, isStandIn: false };
 		}
 	}

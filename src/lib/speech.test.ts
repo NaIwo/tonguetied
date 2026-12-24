@@ -51,6 +51,7 @@ it('has an address for every line', () => {
 	const said = { text: 'Dice: no', language: 'es', tone: 'a little sad' };
 	expect(addressOf(said, 'x')).toBe('/voice/es/woman?text=Dice%3A+no&tone=a+little+sad&v=x');
 	expect(addressOf({ ...said, toneAt: 6 })).toBe('/voice/es/woman?text=Dice%3A+no&tone=a+little+sad&at=6');
+	expect(addressOf({ text: 'a', language: 'fr', isLive: true }, 'x')).toBe('/voice/fr/woman?text=a&live=&v=x');
 });
 
 it('knows a tone from anything else', () => {

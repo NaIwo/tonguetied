@@ -24,7 +24,8 @@ import { isStamp, seal, stampOf, unseal } from '../secrets.ts';
 import type { Kept } from './cache.ts';
 import { castFor } from './cast.ts';
 import { giveBack, reserve } from './costs.ts';
-import { asSound } from './sound.ts';
+import { Flow } from './flow.ts';
+import { asSound, isMp3 } from './sound.ts';
 
 const PROVIDER = 'elevenlabs';
 /** Both can be told the language, without which a lone word is read as if it were English. */
@@ -32,6 +33,8 @@ const MODELS: Record<Exclude<Quality, 'off'>, string> = {
 	best: 'eleven_v4',
 	cheap: 'eleven_v4_turbo'
 };
+/** Its first sound comes ten times as fast, and in a conversation that matters more than anything else. */
+const LIVE = MODELS.cheap;
 /** Others would read "[surprised]" out. */
 const TAKES_TONES = new Set(['eleven_v4', 'eleven_v4_turbo']);
 
@@ -61,6 +64,8 @@ const isLasting = (problem: Problem | null) => problem === 'key' || problem === 
 /** The model to read with, or null if this computer is to read. */
 export const modelOf = ({ key, quality, problem }: Natural) =>
 	key && quality !== 'off' && !isLasting(problem) ? MODELS[quality] : null;
+/** The same for a conversation. */
+export const liveModelOf = (natural: Natural) => modelOf(natural) && LIVE;
 
 /** Whether the voice they have can act, so that it is worth writing down how something is said. */
 export async function takesTones(userId: string) {
@@ -264,6 +269,8 @@ export type Offer = {
 	secret: string;
 	speech: Parameters<typeof speak>[1];
 	purpose: Purpose;
+	/** It is to be heard while it is still being made. */
+	isLive: boolean;
 };
 
 /**
@@ -272,10 +279,10 @@ export type Offer = {
  */
 export async function offerFor(
 	userId: string,
-	{ text: plain, language, voice = 'woman', as, by = language, purpose = 'reading', tone, toneAt }: Spoken
+	{ text: plain, language, voice = 'woman', as, by = language, purpose = 'reading', tone, toneAt, isLive = false }: Spoken
 ): Promise<Offer | 'unknown' | null> {
 	const natural = await getNatural(userId);
-	const model = natural && modelOf(natural);
+	const model = natural && (isLive ? liveModelOf : modelOf)(natural);
 	if (!natural?.key || !model) return null;
 	const cast = natural.casts[by] ?? (await findCast(userId, natural, by));
 	if (!cast && !as) return 'unknown';
@@ -287,10 +294,10 @@ export async function offerFor(
 	const parts = [PROVIDER, userId, model, language, id, text];
 	const key = createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 	const speech = { text, language, voice: id, model };
-	return { userId, key, hadProblem: natural.problem !== null, secret: natural.key, speech, purpose };
+	return { userId, key, hadProblem: natural.problem !== null, secret: natural.key, speech, purpose, isLive };
 }
 
-const buying = new Map<string, Promise<Kept | null>>();
+const buying = new Map<string, Promise<Kept | Flow | null>>();
 /** Nobody waits longer. What was asked for is still kept once it is there, as it has been paid for. */
 const PATIENCE = 12 * SECOND;
 
@@ -301,8 +308,8 @@ const nameOf = ({ userId, key }: Offer) => `${userId}:${key}`;
 /** Whether this computer has just read the line in its place, and goes on doing so for a moment. */
 export const isLate = (offer: Offer) => Boolean(resting.get(nameOf(offer)));
 
-/** Null when it cannot be had now. */
-export async function buy(offer: Offer, { read, keep }: Shelf): Promise<Kept | null> {
+/** Null when it cannot be had now. What is live comes as a flow, unless it is there already. */
+export async function buy(offer: Offer, { read, keep }: Shelf): Promise<Kept | Flow | null> {
 	const { userId } = offer;
 	const name = nameOf(offer);
 	if (isLate(offer)) return null;
@@ -313,10 +320,13 @@ export async function buy(offer: Offer, { read, keep }: Shelf): Promise<Kept | n
 	let purchase = buying.get(name);
 	if (!purchase) {
 		// It may have been bought since they looked, by another tap that was a little earlier.
-		purchase = read()
-			.then((kept) => kept ?? pay(offer, keep))
-			.finally(() => buying.delete(name));
+		const forget = () => buying.delete(name);
+		purchase = read().then<Kept | Flow | null>(
+			(kept) => kept ?? (offer.isLive ? payLive(offer, keep, forget) : pay(offer, keep))
+		);
 		buying.set(name, purchase);
+		// A flow is there for others until it is kept.
+		void purchase.then((bought) => bought instanceof Flow || forget(), forget);
 	}
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<null>((resolve) => {
@@ -366,40 +376,70 @@ export function startsOf(text: string, { characters, starts }: Omit<Timed, 'soun
 	return words.length ? words : null;
 }
 
-async function pay({ userId, key, secret, speech, purpose, hadProblem }: Offer, keep: (kept: Kept) => Promise<unknown>) {
-	const purchase = { purpose, model: speech.model, characters: speech.text.length };
+type Keep = Shelf['keep'];
+
+async function pay(offer: Offer, keep: Keep) {
+	if (!(await canPay(offer))) return null;
 	try {
-		if (!(await reserve(userId, purchase))) {
-			await note(userId, 'limit');
-			return null;
-		}
+		const sound = await read(offer.secret, offer.speech);
+		// It is paid for, so they hear it even if it cannot be kept.
+		await keep(sound).catch(log);
+		await noteSuccess(offer);
+		return sound;
+	} catch (error) {
+		return noteFailure(offer, error);
+	}
+}
+
+/** Pays for something that is heard while it comes. `onend` is called once it is kept. */
+async function payLive(offer: Offer, keep: Keep, onend: () => void) {
+	if (!(await canPay(offer))) return null;
+	try {
+		const flow = await Flow.of(await speak(offer.secret, offer.speech), isMp3);
+		void flow.whole
+			.then(async (sound) => {
+				await keep({ sound: asSound(sound), words: null }).catch(log);
+				await noteSuccess(offer);
+			})
+			.catch((error) => noteFailure(offer, error))
+			.finally(onend);
+		return flow;
+	} catch (error) {
+		return noteFailure(offer, error);
+	}
+}
+
+const purchaseOf = ({ speech, purpose }: Offer) => ({ purpose, model: speech.model, characters: speech.text.length });
+
+async function canPay(offer: Offer) {
+	try {
+		if (await reserve(offer.userId, purchaseOf(offer))) return true;
+		await note(offer.userId, 'limit');
 	} catch (error) {
 		// Better not to buy anything than to lose count.
 		log(error);
+	}
+	return false;
+}
+
+const noteSuccess = async ({ userId, hadProblem }: Offer) =>
+	hadProblem && db.update(naturalVoices).set({ problem: null, isTold: true }).where(eq(naturalVoices.userId, userId));
+
+async function noteFailure(offer: Offer, error: unknown) {
+	const { userId, speech } = offer;
+	log(error);
+	if (!(error instanceof ElevenLabsError)) {
+		// Paid for, and nothing to hear. It would be the same again.
+		resting.set(nameOf(offer), true, 60 * 60 * SECOND);
 		return null;
 	}
-	try {
-		const sound = await read(secret, speech);
-		// It is paid for, so they hear it even if it cannot be kept.
-		await keep(sound).catch(log);
-		if (hadProblem)
-			await db.update(naturalVoices).set({ problem: null, isTold: true }).where(eq(naturalVoices.userId, userId));
-		return sound;
-	} catch (error) {
-		log(error);
-		if (!(error instanceof ElevenLabsError)) {
-			// Paid for, and nothing to hear. It would be the same again.
-			resting.set(`${userId}:${key}`, true, 60 * 60 * SECOND);
-			return null;
-		}
-		const { failure, mayBePaid } = error;
-		const rest = RESTS[failure];
-		if (rest) resting.set(userId, true, rest);
-		if (failure === 'refused') resting.set(`${userId}:${speech.voice}`, true, 10 * 60 * SECOND);
-		const problem = PROBLEM_OF[failure];
-		await Promise.all([!mayBePaid && giveBack(userId, purchase), problem && note(userId, problem)]).catch((error) =>
-			console.error(describeError(error))
-		);
-		return null;
-	}
+	const { failure, mayBePaid } = error;
+	const rest = RESTS[failure];
+	if (rest) resting.set(userId, true, rest);
+	if (failure === 'refused') resting.set(`${userId}:${speech.voice}`, true, 10 * 60 * SECOND);
+	const problem = PROBLEM_OF[failure];
+	await Promise.all([!mayBePaid && giveBack(userId, purchaseOf(offer)), problem && note(userId, problem)]).catch((error) =>
+		console.error(describeError(error))
+	);
+	return null;
 }
