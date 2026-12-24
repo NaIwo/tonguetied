@@ -121,7 +121,7 @@ const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 /** What people do in their first lesson. They have never seen one. */
 const asFirst = (unit: Unit, learner: Learner): Partial<Offer> => ({
 	kicker: 'Your first lesson',
-	title: unit.goal.replace(/\.$/, ''),
+	title: toLearner(unit.can[0] ?? unit.title),
 	text: `Your teacher begins, you answer. If you are stuck, answer in ${learner.native.name}.`
 });
 const asNextTopic = (unit: Unit, finished: Unit): Partial<Offer> => ({

@@ -108,7 +108,7 @@ it('tells somebody new what their first lesson is', async () => {
 	expect({ isNew, missing }).toEqual({ isNew: true, missing: null });
 	expect(offers[0]).toMatchObject({
 		kicker: 'Your first lesson',
-		title: 'Say hello, thank you, and that you did not understand',
+		title: 'Say hello and goodbye',
 		text: 'Your teacher begins, you answer. If you are stuck, answer in Polish.',
 		...{ minutes: 10, button: 'Start the lesson', href: null },
 		form: { action: '/lessons?/start', fields: { unit: 'first-words' } }
