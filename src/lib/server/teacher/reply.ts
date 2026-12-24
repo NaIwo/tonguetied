@@ -27,7 +27,7 @@ const CLOSE = '</reply>';
 /**
  * Reads what the teacher writes: `<title>`, `<mistakes>` and `<tone>`, all optional, and `<reply>`,
  * which comes before the first two when it is read out. Works while it is still being written. Anything
- * around the blocks, such as notes the model makes for itself, is not for the learner.
+ * around the blocks, such as a `<plan>` and other notes the model makes for itself, is not for the learner.
  */
 export function parseReply(written: string, finished = false): Reply {
 	const start = written.indexOf(OPEN);
@@ -42,9 +42,12 @@ export function parseReply(written: string, finished = false): Reply {
 	};
 }
 
-/** Where a reply that begins at `start` is over. Whoever forgets to close it goes on with the next block. */
+/**
+ * Where a reply that begins at `start` is over. Whoever forgets to close it goes on with the next block, and
+ * whoever writes another one is too late, as the first was seen or heard already.
+ */
 function endOf(written: string, start: number) {
-	const next = written.slice(start).search(/\n<(?:mistakes|title)>/);
+	const next = written.slice(start).search(/\n<(?:mistakes|title)>|<\/reply>\n[^<]*\n<reply>/);
 	const limit = next < 0 ? written.length : start + next;
 	const end = written.slice(0, limit).lastIndexOf(CLOSE);
 	return end > start ? end : limit;
@@ -59,7 +62,7 @@ export const isWhole = (written: string) => {
 function replyText(written: string, start: number, finished: boolean) {
 	if (start < 0) {
 		// Better than no answer at all, but only once it is certain that no <reply> will follow.
-		return finished ? written.replace(/<(title|mistakes|tone)>[\s\S]*?<\/\1>/g, '').trim() : '';
+		return finished ? written.replace(/<(title|mistakes|tone|plan)>[\s\S]*?<\/\1>/g, '').trim() : '';
 	}
 	// A cue belongs in front of it, but nobody must see one that is in here after all.
 	const text = written

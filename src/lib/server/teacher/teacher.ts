@@ -53,7 +53,7 @@ import {
 	type Noted
 } from './lessons.ts';
 import { takesTones } from '../voice/natural.ts';
-import { cutOffNote, notesFor, openingPrompt, reviewPrompt, teacherPrompt, toneNote } from './prompts.ts';
+import { atOnceNote, cutOffNote, notesFor, openingPrompt, reviewPrompt, teacherPrompt, toneNote } from './prompts.ts';
 import { isWhole, parseReply, type Reply, type ReplySoFar } from './reply.ts';
 import { saidThemselves } from './shown.ts';
 import { describeTopic, transcript, type Topic } from './topics.ts';
@@ -118,11 +118,12 @@ export async function putRight(
 	const replaced = Promise.withResolvers<boolean>();
 	const before = async () => {
 		const lesson = await getLesson(lessonId);
-		const last = lastSaid(lesson, await listMessages(lessonId));
-		const isLast = last?.id === messageId;
-		if (isLast) await replaceMessage(lessonId, messageId, text);
+		const conversation = await listMessages(lessonId);
+		const isLast = lastSaid(lesson, conversation)?.id === messageId;
+		const before = conversation.slice(0, conversation.findIndex(({ id }) => id === messageId));
+		if (isLast) await replaceMessage(lessonId, messageId, text, placeAfter(lesson, before)?.session);
 		replaced.resolve(isLast);
-		return isLast ? { goesBackIn: lesson.claudeSession, afterwards } : 'nothing';
+		return isLast ? { afterwards } : 'nothing';
 	};
 	if (!startReply(lessonId, { before })) return 'busy';
 	return (await replaced.promise) ? 'done' : 'old';
@@ -201,8 +202,6 @@ const note = ({ small, ...correction }: Reply['corrections'][number], inWriting:
 const PATIENCE = 5000;
 
 type Begun = {
-	/** The session in which something was said that has changed, so that it goes back to before that. */
-	goesBackIn?: string | null;
 	/** What they have heard of the last reply. */
 	heard?: string | null;
 	/** Belongs to it, and gets a moment to end once the reply is there. */
@@ -235,20 +234,34 @@ export async function letFinish(lessonId: string, patience = 10_000) {
 /** Where in its session a reply is, by its id, for as long as somebody may want to go back there. */
 const places = new Memory<{ session: string; at: string }>();
 const KEPT = 60 * 60_000;
+/** Where the lesson goes on after what was said so far, unless its session is from before the app began. */
+function placeAfter(lesson: Lesson, conversation: { id: string; author: string }[]) {
+	const place = places.get(conversation.findLast(({ author }) => author === 'teacher')?.id ?? '');
+	return place && place.session === lesson.claudeSession ? place : null;
+}
 
-/** What Claude is asked in a lesson, whatever they say next. */
-async function requestFor(learner: Learner, lesson: Lesson, topic: string): Promise<Unasked> {
+type Asked = {
+	/** Everything up to the last reply. */
+	earlier: { id: string; author: string }[];
+	topic: string;
+	isSpoken: boolean;
+};
+/** What Claude is asked in a lesson, whatever they say next. Whatever came after the last reply was taken back. */
+async function requestFor(learner: Learner, lesson: Lesson, { earlier, topic, isSpoken }: Asked): Promise<Unasked> {
 	return {
 		user: learner.userId,
 		belongsTo: [lesson.courseId, lesson.id],
 		task: 'lesson',
 		model: learner.teacherModel,
 		effort: 'low',
+		// Whoever waits for a voice would hear nothing in the meantime.
+		thinks: !isSpoken,
 		system: teacherPrompt(learner, await describeLearner(learner), {
 			goal: await describeGoal(learner, lesson),
 			topic
 		}),
 		session: lesson.claudeSession,
+		resumeAt: placeAfter(lesson, earlier)?.at,
 		web: learner.searchesWeb
 	};
 }
@@ -258,7 +271,8 @@ export async function getReady(lessonId: string) {
 	const lesson = await getLesson(lessonId);
 	const learner = await learnerOfCourse(lesson.courseId);
 	const topic = lesson.topic ? await describeTopic(learner, lesson.topic) : '';
-	prepareClaude(await requestFor(learner, lesson, topic));
+	const earlier = await listMessages(lessonId);
+	prepareClaude(await requestFor(learner, lesson, { earlier, topic, isSpoken: true }));
 }
 
 /** Answers whatever the learner has written since the teacher's last message, or begins. */
@@ -310,7 +324,7 @@ async function answer(
 	const notes = notesFor(learner, isSpoken, inWriting, correctsAloud, isSaid);
 	const tones = isSaid && (await takesTones(learner.userId)) && toneNote(learner);
 	const cut = typeof begun.heard === 'string' && cutOffNote(begun.heard);
-	const news = [notes, tones, cut, said || (topic && lesson.topic ? beginningOf(lesson.topic) : BEGIN)].filter(Boolean).join('\n\n');
+	const news = [notes, tones, cut, isSpoken && atOnceNote(Boolean(tones)), said || (topic && lesson.topic ? beginningOf(lesson.topic) : BEGIN)].filter(Boolean).join('\n\n');
 	const read = (written: string, finished?: boolean) => {
 		const { corrections, ...reply } = parseReply(written, finished);
 		return { ...reply, corrections: corrections.map((one) => note(one, correctsInWriting)) };
@@ -322,11 +336,10 @@ async function answer(
 			corrections: corrections.filter(({ isHeld }) => !isHeld)
 		};
 	};
-	const place = begun.goesBackIn ? places.get(earlier.at(-1)?.id ?? '') : undefined;
-	const isBack = place && place.session === begun.goesBackIn;
 	const request = {
-		...(await requestFor(learner, lesson, topic)),
-		...(isBack && { session: place.session, resumeAt: place.at }),
+		...(await requestFor(learner, lesson, { earlier, topic, isSpoken })),
+		// They may only have taken a breath.
+		mayComeAgain: isSaid,
 		prompt: news,
 		signal,
 		onSearch: () => report({ ...show(''), isSearching: true }),
