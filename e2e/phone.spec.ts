@@ -2206,10 +2206,15 @@ async function setUpToTalk(page: Page) {
 	await expect(page.getByText('credits left')).toBeVisible();
 }
 const hush = (page: Page) => page.evaluate(() => localStorage.setItem('hushed', 'yes'));
+/** Somebody begins to hum. That it was quiet before has to be heard first: what always hums is no voice. */
+async function unhush(page: Page) {
+	await page.waitForTimeout(700);
+	await page.evaluate(() => localStorage.removeItem('hushed'));
+}
 /** Says something without touching the phone, and resolves to what the app makes of it. */
 async function sayAloud(page: Page) {
 	const answer = page.waitForResponse('**/say');
-	await page.evaluate(() => localStorage.removeItem('hushed'));
+	await unhush(page);
 	await expect(page.getByText('I’m listening.')).toBeVisible();
 	await page.waitForTimeout(800);
 	await hush(page);
@@ -2249,7 +2254,7 @@ test('a conversation without tapping', async ({ page }) => {
 	// Nothing arrives, and it is not lost.
 	const lesson = page.url();
 	await page.route('**/say', (route) => route.abort());
-	await page.evaluate(() => localStorage.removeItem('hushed'));
+	await unhush(page);
 	await expect(page.getByText('I’m listening.')).toBeVisible();
 	await page.waitForTimeout(800);
 	await hush(page);

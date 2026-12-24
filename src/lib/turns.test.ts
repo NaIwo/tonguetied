@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVELS } from './levels.ts';
-import { GONE, PATIENCE, Turns, type Teacher } from './turns.ts';
+import { beganBefore, GONE, PATIENCE, Turns, type Teacher } from './turns.ts';
 
 /**
  * Sequences of 40 milliseconds each: how loud it was from a to z, and a capital where there was a
@@ -65,6 +65,16 @@ describe('somebody who speaks', () => {
 		// Even beginners are not kept waiting for ever, and nobody is cut off at once.
 		expect(Math.max(...over)).toBeLessThan(6);
 		expect(Math.min(...Object.values(PATIENCE).map(({ pause }) => pause))).toBeGreaterThan(400);
+	});
+
+	it('is heard when they speak from the first moment', () => {
+		for (const said of [THINKING, WEEKEND, YES]) {
+			const { happened } = listen().during('silent', said + quiet(6));
+			expect(kinds(happened)[0]).toBe('begun');
+			expect(kinds(happened).at(-1)).toBe('over');
+			// That long before it is noticed, what they say is kept.
+			expect(Number(happened[0]?.split(' ')[1])).toBeLessThan(beganBefore('silent'));
+		}
 	});
 
 	it('is heard when they speak quietly, or where it is never quiet', () => {
