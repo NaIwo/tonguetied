@@ -120,7 +120,7 @@ export function roundRequest(given: RoundRequest) {
 				.map(({ wrong, right, why }, index) => `${index + 1}. "${wrong}", should be "${right}". ${why}`)
 				.join('\n')}`,
 		words.length &&
-			`[Words they are learning. ${onlyWords ? 'Each exercise is for one of these, which is its target. No word comes twice before all have had their turn' : 'Use some where they fit'}]\n${words.join(', ')}`,
+			`[Words they are learning. ${onlyWords ? 'Each exercise is for one of these, which is its target: the first for the first, and so on, and then from the beginning again in another way' : 'Use some where they fit'}]\n${words.join(', ')}`,
 		interests.length &&
 			`[Their interests, as a setting for ${Math.max(1, Math.floor(kinds.length / 4))} of the exercises at most, and only if it fits]\n${list(interests)}`,
 		had.length && `[They have just had these. Write others]\n${list(had)}`,

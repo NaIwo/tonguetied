@@ -169,8 +169,11 @@ async function prepare(learner: Learner, round: Round) {
 			.filter(({ mastery }) => mastery === 'weak')
 			.slice(0, WEAK_GIVEN)
 			.map(({ name, note }) => `${name}: ${note}`.slice(0, 2 * LINE_MAX)),
-		// Of a few words, they get another exercise for each.
-		words: shuffled(isAboutWords && !newTerms.length ? terms : newTerms).slice(0, WORDS_GIVEN),
+		// When they ask for their words, those the app has used already come again, after the others.
+		words: [
+			...shuffled(newTerms),
+			...(isAboutWords ? shuffled(terms.filter((term) => !newTerms.includes(term))) : [])
+		].slice(0, WORDS_GIVEN),
 		interests: shuffled(learner.interests.split('\n').filter((line) => line.trim()))
 			.slice(0, INTERESTS_GIVEN)
 			.map((line) => line.slice(0, LINE_MAX)),

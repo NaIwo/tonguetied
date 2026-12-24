@@ -10,10 +10,10 @@ import { currentLearner } from '../src/lib/server/learner.ts';
 import { findUnit } from '../src/lib/path.ts';
 import { chooseUnit } from '../src/lib/server/path.ts';
 import { describeExercise } from '../src/lib/server/practice/prompts.ts';
-import { YOUR_MISTAKES } from '../src/lib/begun.ts';
+import { YOUR_MISTAKES, YOUR_WORDS } from '../src/lib/begun.ts';
 import { findRound, roundJob } from '../src/lib/server/practice/rounds.ts';
 import { newRound, startRound } from '../src/lib/server/practice/writer.ts';
-import { exercises, mistakes, users } from '../src/lib/server/schema.ts';
+import { cards, exercises, mistakes, users, words } from '../src/lib/server/schema.ts';
 import {
 	createUser,
 	setInterests,
@@ -37,6 +37,8 @@ type Case = {
 	about?: string;
 	interests?: string;
 	mistakes?: { wrong: string; right: string; why: string }[];
+	/** Terms and meanings. */
+	words?: [string, string][];
 };
 
 const CASES: Case[] = [
@@ -53,6 +55,10 @@ const CASES: Case[] = [
 			{ wrong: 'He ido al cine ayer', right: 'Fui al cine ayer', why: 'With "ayer" Spanish takes the pretérito indefinido.' },
 			{ wrong: 'Me gusta los gatos', right: 'Me gustan los gatos', why: 'The verb agrees with what is liked.' }
 		]
+	},
+	{
+		...{ name: 'words', native: 'pl', learning: 'es', level: 'A2', mode: 'choose', about: YOUR_WORDS },
+		words: [['la cuerda', 'lina'], ['cansado', 'zmęczony'], ['echar de menos', 'tęsknić za']]
 	},
 	{ name: 'guess', native: 'pl', learning: 'es', level: 'A2', mode: 'choose', kind: 'guess' },
 	{ name: 'fix', native: 'pl', learning: 'de', level: 'B1', mode: 'type', kind: 'fix' },
@@ -119,6 +125,10 @@ async function tryOut({ name, native, learning, level, mode, ...given }: Case) {
 		const unit = findUnit(given.unit ?? null);
 		if (unit) await chooseUnit(courseId, unit);
 		for (const mistake of given.mistakes ?? []) await db.insert(mistakes).values({ courseId, ...mistake });
+		for (const [term, meaning] of given.words ?? []) {
+			const [word] = await db.insert(words).values({ courseId, term, key: term, meaning }).returning();
+			await db.insert(cards).values({ wordId: word!.id, direction: 'recognise' });
+		}
 		const id = await newRound(learner, { about: given.about ?? '', kind: given.kind ?? null, mode });
 		const round = await findRound(courseId, id);
 		if (!round) throw new Error('No round');
