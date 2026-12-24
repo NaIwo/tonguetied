@@ -371,8 +371,18 @@ if (schema.includes('"doubt"')) {
 } else if (system.includes('One JSON object') || system.includes('one JSON object')) {
 	writeWords();
 } else if (schema.includes('"ideas"')) {
+	const titles = [
+		...['A cat at the market', 'A lost key', 'The man in the lift', 'Two tickets to Lima'],
+		...['The last bus', 'An empty house', 'Who paid for dinner', 'A dog called Tax']
+	];
 	const ideas =
-		options.model === 'no-ideas' ? ['A story '.repeat(20)] : ['A cat at the market', 'A lost key'];
+		options.model === 'no-ideas'
+			? [{ title: 'A story '.repeat(20), drawing: 'cat' }]
+			: titles.map((title, index) => ({
+					// Others for those who have seen these.
+					title: prompt.includes(title) ? `Not ${title.toLowerCase()}` : title,
+					drawing: index ? 'key' : 'cat'
+				}));
 	print({ type: 'result', is_error: false, result: '', structured_output: { ideas } });
 } else if (system.includes('You write something to read')) {
 	const asked = prompt.includes('[The story so far]\n# ')
@@ -380,7 +390,8 @@ if (schema.includes('"doubt"')) {
 		: prompt.split('[What they want to read]\n')[1]?.split('\n')[0];
 	const long = prompt.includes('[long]') ? Array(12).fill(`\n\n${'Llueve mucho. '.repeat(30)}`) : [];
 	const acted = system.includes('cue in square brackets') ? ['\n\n[sur', 'prised] —¿Otro gato? Aquí ya hay dos —dice Ana.'] : [];
-	write(['# El gato', `\n\nEl gato mira. Ana se dio cuenta.\n\nPide: ${asked}`, ...acted, ...long]);
+	const kind = system.includes('one word that says what it is') ? [asked?.startsWith('[letter]') ? 'letter\n' : 'story\n'] : [];
+	write([...kind, '# El gato', `\n\nEl gato mira. Ana se dio cuenta.\n\nPide: ${asked}`, ...acted, ...long]);
 } else if (system.includes('You rewrite a text')) {
 	write(['# Más fácil\n\n', prompt.includes('El gato mira') ? 'Un gato.' : 'Nada.']);
 } else if (system.includes('You copy the text out')) {

@@ -13,9 +13,11 @@ import { askClaude, trackUsage } from '../src/lib/server/claude.ts';
 import { closeDb, db, migrate } from '../src/lib/server/db.ts';
 import { jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
 import { findUnit } from '../src/lib/path.ts';
+import { SECTIONS } from '../src/lib/reading.ts';
 import { currentLearner, describeLearner, saveSkills, type Learner } from '../src/lib/server/learner.ts';
 import { writeNotes } from '../src/lib/server/meanwhile.ts';
 import { chooseUnit, getPath, pathFor, setFollowPath } from '../src/lib/server/path.ts';
+import { ensureIdeas, getShelves, ideasJob } from '../src/lib/server/reading/ideas.ts';
 import {
 	addNote,
 	addText,
@@ -26,10 +28,7 @@ import {
 	listNotes
 } from '../src/lib/server/reading/store.ts';
 import {
-	ensureIdeas,
-	getIdeas,
 	glossJob,
-	ideasJob,
 	lookUp,
 	noteJob,
 	startGlosses,
@@ -312,7 +311,7 @@ const KINDS: Record<string, Kind> = {
 		}
 	},
 	ideas: {
-		task: 'Five ideas for something to read, of three to seven words each. A tap on one has it written as a text of 100 to 500 words.',
+		task: 'Titles on the covers of texts that could be written, of three to seven words each, on three shelves: made-up stories, true things that are good to know, and made-up letters. A tap on one has it written as a text of two to eight minutes. After each is what is drawn on its cover.',
 		times: 2,
 		criteria: [
 			'In the native language at A1 and A2, in the language being learned from B1 on, without mistakes and easy enough to understand.',
@@ -320,14 +319,18 @@ const KINDS: Record<string, Kind> = {
 			'One sees at once what it is about.',
 			'What is told as real is really true.',
 			'Nothing shows which unit they are on or how little they know.',
-			'They are five kinds of thing and built in different ways, and the two runs differ.',
+			'They are about all kinds of things and built in different ways, and the two runs differ.',
+			'What is drawn goes with the title.',
 			PRIVATE
 		],
 		async write(learner) {
 			await db.update(courses).set({ textIdeas: null }).where(eq(courses.id, learner.courseId));
 			await ensureIdeas(learner);
-			await done(ideasJob(learner.courseId));
-			return { written: list(await getIdeas(learner.courseId)) };
+			await Promise.all(SECTIONS.map(({ kind }) => done(ideasJob(learner.courseId, kind))));
+			const shelves = await getShelves(learner.courseId);
+			const shelf = ({ kind, title }: (typeof SECTIONS)[number]) =>
+				`# ${title}\n${list(shelves[kind]?.map((idea) => `${idea.title} (${idea.drawing})`))}`;
+			return { written: SECTIONS.map(shelf).join('\n\n') };
 		}
 	},
 	notes: {

@@ -31,7 +31,8 @@ import {
 	type HeardSound,
 	type PronunciationProblem
 } from '../pronunciation.ts';
-import { NOTE_KINDS, type Cue, type Gloss, type Ease, type Kind, type Length } from '../reading.ts';
+import { NOTE_KINDS, type Cue, type Gloss, type Ease, type Idea, type Kind, type Length, type Section } from '../reading.ts';
+import type { Drawing } from '../drawings.ts';
 import { TEACHER_STYLES } from '../teacher-styles.ts';
 import { DEFAULT_HELPER_MODEL, DEFAULT_TEACHER_MODEL } from '../validation.ts';
 import { CARD_STATES, DIRECTIONS, LINKS, WORD_KINDS } from '../words.ts';
@@ -171,6 +172,9 @@ export type WordDraft = {
 /** The id tells a page that is out of date from the current one. */
 export type Proposal = { id: string; topic: string; words: WordDraft[] };
 
+/** Those to show first in front. See reading/ideas.ts. */
+export type Shelves = Partial<Record<Section, Idea[]>>;
+
 /** One person learning one language. Everything known about their progress hangs off this. */
 export const courses = pgTable(
 	'courses',
@@ -192,8 +196,8 @@ export const courses = pgTable(
 		proposal: jsonb().$type<Proposal>(),
 		/** Ideas for topics to learn words from. Null when there are none left. */
 		topics: jsonb().$type<string[]>(),
-		/** Ideas for texts to read. Null when there are none left. */
-		textIdeas: jsonb().$type<string[]>(),
+		/** Ideas for texts to read, for each section. Null until there are some. */
+		textIdeas: jsonb().$type<Shelves>(),
 		createdAt: createdAt()
 	},
 	(table) => [unique().on(table.userId, table.language)]
@@ -365,8 +369,11 @@ export type TextRequest =
 	| {
 			about: string;
 			length: Length;
+			/** Left out where Claude is to choose what fits, until it has. */
 			kind?: Kind;
 			ease?: Ease;
+			/** What is on its cover. */
+			drawing?: Drawing;
 			/** The story that it goes on with. */
 			after?: string;
 	  }

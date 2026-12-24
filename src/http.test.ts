@@ -140,9 +140,9 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const lesson = '/lessons/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const clip = '/listening/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/lessons/speak', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/progress', '/settings/path', '/settings/account', '/settings/language/delete', '/settings/start-over', '/settings/start-over/path', '/settings/start-over/zero'])
+	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/lessons/speak', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/new', '/settings/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/progress', '/settings/path', '/settings/account', '/settings/language/delete', '/settings/start-over', '/settings/start-over/path', '/settings/start-over/zero'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/say', `${lesson}?/putRight`, '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', '/lessons?/how', '/lessons?/quiet', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/rename`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/settings/start-over/path', '/settings/start-over/zero', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/ideas', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/meanwhile', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/undo', '/path?/knowAll', '/path?/undoAll', '/path?/next'])
+	for (const action of ['/say', `${lesson}?/putRight`, '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', '/lessons?/how', '/lessons?/quiet', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/rename`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/settings/start-over/path', '/settings/start-over/zero', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/other', '/reading?/marks', '/reading/new?/start', '/settings/reading', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/meanwhile', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/undo', '/path?/knowAll', '/path?/undoAll', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -602,6 +602,37 @@ it('saves words from a lesson and answers on the side', async () => {
 		expect((await stranger.post(`${lesson}?/${action}`, { message })).status).toBe(404);
 });
 
+it('picks something to read without JavaScript, and says how long and how hard', async () => {
+	const browser = await setUp();
+	await settles(browser, '/reading', 'A cat at the market');
+	const { html } = await browser.get('/reading');
+	for (const name of ['Stories', 'Good to know', 'Letters and messages', 'Bring your own text', 'Name a topic'])
+		expect(html).toContain(name);
+	const asked = '/reading/new?idea=A%20cat%20at%20the%20market';
+	expect((await browser.get(asked)).html).toMatch(/Stories[^]*A cat at the market[^]*2 min[^]*120 words[^]*few new words/);
+	const sheet = { idea: 'A cat at the market', kind: 'story', drawing: 'cat', length: 'short', ease: 'easier', remember: 'yes' };
+	const text = (await browser.post(`${asked}&/start`, sheet)).location ?? '';
+	expect(text).toMatch(/^\/reading\/[0-9a-f-]{36}$/);
+	await settles(browser, text, 'El gato');
+	// It has left the shelves, and how long and how hard it was counts for the next ones.
+	expect((await browser.get(asked)).location).toBe('/reading');
+	expect((await browser.get('/reading/new')).html).toMatch(/value="short" checked[^]*value="easier" checked/);
+	expect((await browser.post('/settings/reading', { length: 'long', ease: 'huge' })).status).toBe(400);
+	expect((await browser.post('/settings/reading', { length: 'long', ease: 'usual' })).status).toBe(200);
+	expect((await browser.get('/reading/new')).html).toMatch(/value="long" checked[^]*value="usual" checked/);
+
+	const unnamed = await browser.post('/reading/new?/start', { of: 'topic', about: ' ' });
+	expect(unnamed).toMatchObject({ status: 400 });
+	expect(unnamed.html).toContain('Name a topic.');
+	expect((await browser.get('/reading/new?unit=first-words')).html).toMatch(/First words[^]*name="unit" value="first-words"/);
+	const shelf = async () => (await browser.get('/reading')).html.split('Good to know')[0];
+	const before = await shelf();
+	expect((await browser.post('/reading?/other', { kind: 'story' })).status).toBe(200);
+	expect(await shelf()).not.toBe(before);
+	expect((await browser.post('/reading?/other', { kind: 'poem' })).status).toBe(400);
+	expect((await browser.get('/reading/events?of=poem')).status).toBe(404);
+});
+
 it('reads a text without JavaScript', async () => {
 	const browser = await setUp();
 	expect((await browser.get('/reading')).html).toContain('First words');
@@ -610,7 +641,7 @@ it('reads a text without JavaScript', async () => {
 	expect(written.status).toBe(303);
 	const text = written.location ?? '';
 	await settles(browser, text, 'Words on this page');
-	expect((await browser.get('/reading')).html).toContain('El gato');
+	expect((await browser.get('/reading')).html).toMatch(/Go on reading[^]*El gato[^]*Story · 1 min/);
 	// Nothing is explained before somebody asks for it.
 	expect((await browser.get(text)).html).not.toContain('darse cuenta');
 	expect((await browser.post(`${text}?/words`, { page: '1' })).status).toBe(200);

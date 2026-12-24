@@ -1,4 +1,6 @@
 // Texts to read as the pages see them: words that can be pointed at, and what each of them means.
+import type { Drawing } from './drawings.ts';
+import type { Level } from './levels.ts';
 import type { Voice } from './listening.ts';
 import { sentencesOf } from './sentences.ts';
 import { castOf, saidIn, turnsOf, type Turn } from './speakers.ts';
@@ -13,15 +15,15 @@ export const NOTE_NAMES: Record<Exclude<NoteKind, 'question'>, string> = {
 	rephrase: 'Other ways'
 };
 
-/** How long a text written by Claude is, in words. */
-export const LENGTHS = { short: 100, medium: 220, long: 500 } as const;
+/** How long a text written by Claude is, in minutes. */
+export const LENGTHS = { short: 2, medium: 4, long: 8 } as const;
 export type Length = keyof typeof LENGTHS;
-export const LENGTH_NAMES: Record<Length, string> = {
-	short: 'Short',
-	medium: 'Medium',
-	long: 'Long'
-};
 export const isLength = (value: string): value is Length => Object.hasOwn(LENGTHS, value);
+
+/** How many words somebody reads in a minute, with the time it takes to look at some of them twice. */
+const PACE: Record<Level, number> = { A1: 60, A2: 80, B1: 110, B2: 140, C1: 170, C2: 200 };
+export const wordsFor = (length: Length, level: Level) => LENGTHS[length] * PACE[level];
+export const minutesFor = (words: number, level: Level) => Math.max(1, Math.round(words / PACE[level]));
 
 /** What a text written by Claude is. */
 export const KIND_NAMES = {
@@ -33,10 +35,31 @@ export const KIND_NAMES = {
 export type Kind = keyof typeof KIND_NAMES;
 export const isKind = (value: string): value is Kind => Object.hasOwn(KIND_NAMES, value);
 
-/** How hard it is, next to the level they have. */
-export const EASE_NAMES = { easier: 'Easier', usual: 'Usual', harder: 'Harder' } as const;
-export type Ease = keyof typeof EASE_NAMES;
-export const isEase = (value: string): value is Ease => Object.hasOwn(EASE_NAMES, value);
+/** The shelves that covers stand on. A dialogue is only written when somebody asks for one. */
+export const SECTIONS = [
+	{ kind: 'story', title: 'Stories', other: 'Other stories' },
+	{ kind: 'article', title: 'Good to know', other: 'Other articles' },
+	{ kind: 'letter', title: 'Letters and messages', other: 'Other letters' }
+] as const satisfies { kind: Kind; title: string; other: string }[];
+export type Section = (typeof SECTIONS)[number]['kind'];
+export const isSection = (value: string): value is Section => SECTIONS.some(({ kind }) => kind === value);
+
+/** Something that could be written: what stands on the cover. */
+export type Idea = {
+	title: string;
+	drawing: Drawing;
+	/** Written by us, and so in the language of the interface. */
+	isOurs?: true;
+};
+
+/** How hard it is for somebody of their level, and what that means. */
+export const EASES = [
+	['easier', 'Easy', 'few new words'],
+	['usual', 'Just right', 'some new words'],
+	['harder', 'Hard', 'many new words']
+] as const;
+export type Ease = (typeof EASES)[number][0];
+export const isEase = (value: string): value is Ease => EASES.some(([ease]) => ease === value);
 
 export const ABOUT_MAX = 300;
 export const TITLE_MAX = 120;

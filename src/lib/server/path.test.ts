@@ -168,7 +168,7 @@ it('forgets what was prepared only when the unit changes', async () => {
 	const prepared = {
 		opening: { greeting: 'Hola', ideas: [] },
 		topics: ['Food'],
-		textIdeas: ['A lost key']
+		textIdeas: { story: [{ title: 'A lost key', drawing: 'key' as const }] }
 	};
 	const prepare = () => db.update(courses).set(prepared).where(eq(courses.id, courseId));
 	const left = async () => {
@@ -415,7 +415,9 @@ it('starts again, and keeps what they made', async () => {
 	expect(path.unit?.id).toBe('first-words');
 	expect([path.states.size, path.progress.size, path.begunIn.size]).toEqual([0, 0, 0]);
 	// Nothing of it counts as done there, so a lesson comes first again.
-	expect(await nextIn(courseId, unit)).toMatchObject({ main: 'lesson', openLesson: null });
+	const next = await nextIn(courseId, unit);
+	expect(next.main).toBe('lesson');
+	expect(next.steps.map(({ isDone, href }) => [isDone, href])).toEqual(next.steps.map(() => [false, null]));
 	expect(await listBelongings(learner)).toEqual({ ...before, path: [] });
 	const kept = await db.select().from(lessons).where(eq(lessons.courseId, courseId)).orderBy(lessons.id);
 	expect(kept.map(({ title, unit }) => [title, unit])).toEqual([['At the door', null], ['First words', null], ['Hello', null]]);

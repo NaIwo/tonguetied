@@ -16,11 +16,10 @@ import {
 	type Meaning,
 	type Placed
 } from '../dictionary.ts';
-import { currentJob, hasJustFailed, startJob } from '../jobs.ts';
-import { describeLearner, isCurrent, learnerOfCourse, type Learner } from '../learner.ts';
-import { claudeLimit } from '../limits.ts';
+import { startJob } from '../jobs.ts';
+import { describeLearner, learnerOfCourse, type Learner } from '../learner.ts';
 import { describeUnit } from '../path.ts';
-import { courses, notes, type TextRequest } from '../schema.ts';
+import { notes, texts, type TextRequest } from '../schema.ts';
 import { withoutCues } from '../tones.ts';
 import { takesTones } from '../voice/natural.ts';
 import { startWork } from '../works.ts';
@@ -31,10 +30,10 @@ import {
 	EASIER,
 	easierPrompt,
 	glossPrompt,
-	ideasPrompt,
 	lookUpPrompt,
 	NOTHING,
 	notePrompt,
+	takeKind,
 	writerPrompt
 } from './prompts.ts';
 import {
@@ -51,7 +50,6 @@ import {
 export const textJob = (textId: string) => `text:${textId}`;
 export const glossJob = (pageId: string) => `gloss:${pageId}`;
 export const noteJob = (textId: string) => `note:${textId}`;
-export const ideasJob = (courseId: string) => `ideas:${courseId}`;
 
 /** What the jobs tell the page meanwhile. */
 export type TextSoFar = { title: string; body: string; isSearching?: boolean };
@@ -73,7 +71,7 @@ async function save(textId: string, learner: Learner, written: string, more: Mor
 const reportTo = (report: (progress: TextSoFar) => void) => (text: string) =>
 	report(readWritten(text));
 
-/** In words, as a long one takes longer. */
+/** In minutes, as a long one takes longer. */
 const sizeOf = (request: TextRequest | null) =>
 	request && 'length' in request ? LENGTHS[request.length] : 0;
 
@@ -129,9 +127,12 @@ export const startWriting = ({
 					.join('\n\n'),
 				web,
 				onSearch: () => report({ title: '', body: '', isSearching: true }),
-				onText
+				onText: (text) => onText(request.kind ? text : takeKind(text).text)
 			});
-			await save(id, learner, text, { sources, hasCues });
+			const chosen = request.kind ? { kind: request.kind, text } : takeKind(text);
+			await save(id, learner, chosen.text, { sources, hasCues });
+			if (!request.kind && chosen.kind)
+				await db.update(texts).set({ request: { ...request, kind: chosen.kind } }).where(eq(texts.id, id));
 		},
 		explain
 	);
@@ -343,84 +344,3 @@ export const startNote = (learner: Learner, textId: string, page: TextPage, id: 
 		},
 		explainFailure
 	);
-
-const IDEAS_SCHEMA = {
-	type: 'object',
-	// Choosing from many takes the place of thinking.
-	properties: {
-		candidates: { type: 'array', items: { type: 'string' } },
-		ideas: { type: 'array', items: { type: 'string' } }
-	},
-	required: ['candidates', 'ideas'],
-	additionalProperties: false
-};
-const IDEAS = 5;
-const IDEA_MAX = 100;
-
-export async function getIdeas(courseId: string) {
-	const [course] = await db
-		.select({ ideas: courses.textIdeas })
-		.from(courses)
-		.where(eq(courses.id, courseId));
-	return course?.ideas ?? null;
-}
-
-const setIdeas = (courseId: string, ideas: string[]) =>
-	db
-		.update(courses)
-		.set({ textIdeas: ideas.length ? ideas : null })
-		.where(eq(courses.id, courseId));
-
-export async function dropIdea(courseId: string, idea: string) {
-	const ideas = await getIdeas(courseId);
-	if (ideas?.includes(idea)) await setIdeas(courseId, ideas.filter((one) => one !== idea));
-}
-
-/** Has other ideas thought of. Until then the old ones stay. False if they have asked for too much. */
-export async function renewIdeas(learner: Learner) {
-	if (currentJob(ideasJob(learner.courseId))) return true;
-	if (!claudeLimit.hit(learner.userId)) return false;
-	startIdeas(learner, (await getIdeas(learner.courseId)) ?? []);
-	return true;
-}
-
-/** Prepares ideas for texts, unless there are some. */
-export async function ensureIdeas(learner: Learner) {
-	const { courseId, userId } = learner;
-	const key = ideasJob(courseId);
-	if (currentJob(key) || hasJustFailed(key) || (await getIdeas(courseId))) return;
-	if (claudeLimit.hit(userId)) startIdeas(learner);
-}
-
-function startIdeas(learner: Learner, old: string[] = []) {
-	const { courseId } = learner;
-	startJob(
-		ideasJob(courseId),
-		'ideas',
-		async () => {
-			const { data } = await askClaude({
-				...helper(learner),
-				// They are few and short, and the better model has far better ones.
-				model: learner.teacherModel,
-				thinks: false,
-				task: 'text-ideas',
-				system: ideasPrompt(learner),
-				prompt: [
-					await describeLearner(learner),
-					old.length && `[Titles they did not want; nothing like them]\n${old.join('\n')}`
-				]
-					.filter(Boolean)
-					.join('\n\n'),
-				schema: IDEAS_SCHEMA
-			});
-			const ideas = (data as { ideas: string[] }).ideas
-				.map((idea) => idea.replace(/\s+/g, ' ').trim())
-				.filter((idea) => idea && idea.length <= IDEA_MAX);
-			// As a failure, or the open page would ask again at once, over and over.
-			if (!ideas.length) throw new ClaudeError('failed', 'There were no ideas');
-			// If not, the next visit asks again.
-			if (await isCurrent(learner)) await setIdeas(courseId, [...new Set(ideas)].slice(0, IDEAS));
-		},
-		explainFailure
-	);
-}

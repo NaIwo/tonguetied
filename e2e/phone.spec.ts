@@ -514,7 +514,7 @@ test('a button that waits for something to save', async ({ page }) => {
 
 test('choices next to each other stay on one line', async ({ page }) => {
 	await setUp(page);
-	for (const path of ['/settings/practice', '/settings/words', '/settings/listening', '/reading', '/words/new', '/practice/new?about=topic']) {
+	for (const path of ['/settings/practice', '/settings/words', '/settings/listening', '/settings/reading', '/reading/new', '/words/new', '/practice/new?about=topic']) {
 		await page.goto(path);
 		// Chips are there for more than one line has room for.
 		const lines = await page.locator('fieldset:not(:has(.chips))').evaluateAll((all) =>
@@ -734,12 +734,10 @@ test('starting over', async ({ page }) => {
 test('reading a text', async ({ page }) => {
 	await setUp(page);
 	await page.getByRole('link', { name: 'Read', exact: true }).tap();
-	await expect(page.getByRole('button', { name: 'A lost key' })).toBeVisible();
-	await expectComfortable(page);
-	await page.getByRole('radio', { name: 'Long' }).tap();
-	const about = page.getByLabel('What about?');
+	await page.getByRole('link', { name: 'Name a topic' }).tap();
+	await page.getByRole('radio', { name: '8 min 480 words' }).tap();
+	const about = page.getByLabel('What do you want to read about?');
 	await about.fill('[long] cats');
-	// Sends what was typed and not the first idea.
 	await about.press('Enter');
 	await expect(page.getByRole('heading', { name: 'El gato' })).toBeVisible();
 	const player = page.getByRole('region', { name: 'Player' });
@@ -841,8 +839,64 @@ test('reading a text', async ({ page }) => {
 	await expect(word('mucho')).toBeVisible();
 	await sheet.getByRole('button', { name: 'Close' }).tap();
 	await page.getByRole('main').getByRole('link', { name: 'Read', exact: true }).tap();
-	await expect(page.getByRole('link', { name: 'Go on' })).toBeVisible();
+	const paper = page.getByRole('region', { name: 'El gato' });
+	await expect(paper.getByText('min left')).toBeVisible();
+	await expect(paper.getByRole('link', { name: 'Read on' })).toBeVisible();
 	await expectComfortable(page);
+});
+
+test('something to read on every shelf', async ({ page }) => {
+	await setUp(page);
+	await page.getByRole('link', { name: 'Read', exact: true }).tap();
+	// There are covers from the first moment, while Claude is still thinking of some.
+	for (const [name, other] of [['Stories', 'stories'], ['Good to know', 'articles'], ['Letters and messages', 'letters']] as const) {
+		const shelf = page.getByRole('region', { name });
+		await expect(shelf.getByRole('link')).toHaveCount(4);
+		await expect(shelf.getByRole('button', { name: `Other ${other}` })).toBeVisible();
+	}
+	await expect(page.getByRole('region', { name: 'First words' }).getByText('Your topic · step')).toBeVisible();
+	await expectComfortable(page);
+	await expect(async () => {
+		await page.reload();
+		await expect(page.getByRole('region', { name: 'Stories' }).getByText('A cat at the market')).toBeVisible({ timeout: 500 });
+	}).toPass();
+	const stories = page.getByRole('region', { name: 'Stories' });
+	await stories.getByRole('button', { name: 'Other stories' }).tap();
+	await expect(stories.getByText('Who paid for dinner')).toBeVisible();
+	await expect(stories.getByText('A cat at the market')).toBeHidden();
+	// Those that were there stay until there are others.
+	await stories.getByRole('button', { name: 'Other stories' }).tap();
+	await expect(stories.getByRole('link')).toHaveCount(4);
+	await expect(stories.getByRole('button', { name: 'Other stories' })).toBeVisible();
+
+	const cover = stories.getByRole('link').first();
+	const title = await cover.locator('b').innerText();
+	await cover.tap();
+	await expect(page.getByRole('heading', { name: title })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Write it for me' })).toBeInViewport({ ratio: 1 });
+	await expectComfortable(page);
+	await page.getByRole('radio', { name: '2 min 120 words' }).tap();
+	await page.getByRole('radio', { name: 'Easy few new words' }).tap();
+	await page.getByRole('button', { name: 'Write it for me' }).tap();
+	await expect(page.getByRole('heading', { name: 'El gato' })).toBeVisible();
+	const text = page.url();
+	await expect(async () => {
+		// It is only begun once all of it has been there.
+		await page.goto(text);
+		await page.goto('/reading');
+		const paper = page.getByRole('region', { name: 'El gato' });
+		await expect(paper.getByRole('link', { name: 'Read on' })).toBeVisible({ timeout: 500 });
+	}).toPass();
+	await expect(page.getByText(title, { exact: true })).toBeHidden();
+	// How long it was counts for the next one, and can be changed for all of them.
+	await page.getByLabel('Settings for Read').tap();
+	await expect(page.getByRole('link', { name: 'Length 2 min' })).toBeVisible();
+	await page.getByRole('link', { name: 'Difficulty Easy' }).tap();
+	await page.getByRole('radio', { name: 'Just right some new words' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	await expectComfortable(page);
+	await page.goto('/reading/new');
+	await expect(page.getByRole('radio', { name: 'Just right some new words' })).toBeChecked();
 });
 
 test('a text that is read aloud', async ({ page }) => {
