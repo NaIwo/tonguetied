@@ -94,6 +94,17 @@ describe('what somebody has begun', () => {
 		expect((await listBegun(sam, clock(), 'lesson')).map(({ state }) => state.is)).toEqual(['done']);
 	});
 
+	it('counts the minutes of a talk, without the hours nobody was there', async () => {
+		const { courseId } = sam;
+		const [talk] = await db.insert(lessons).values({ courseId, title: 'Kot' }).returning();
+		for (const [author, minute] of [['teacher', 0], ['learner', 1], ['teacher', 2], ['learner', 600]] as const)
+			await db.insert(messages).values({
+				...{ lessonId: talk!.id, author, text: 'Hola' },
+				createdAt: new Date(Date.UTC(2026, 0, 1, 0, minute))
+			});
+		expect((await listBegun(sam, clock(), 'lesson'))[0]?.state).toEqual({ is: 'begun', minutes: 5 });
+	});
+
 	it('says when, on their calendar', async () => {
 		const id = await round([]);
 		const now = new Date('2026-12-24T12:00:00Z');
