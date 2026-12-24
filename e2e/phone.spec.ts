@@ -797,6 +797,7 @@ test('something to read on every shelf', async ({ page }) => {
 	await expect(page.getByRole('link', { name: 'Length 2 min' })).toBeVisible();
 	await page.getByRole('link', { name: 'Difficulty Easy' }).tap();
 	await page.getByRole('radio', { name: 'Just right some new words' }).tap();
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	await expectComfortable(page);
 	await page.goto('/reading/new');
 	await expect(page.getByRole('radio', { name: 'Just right some new words' })).toBeChecked();
