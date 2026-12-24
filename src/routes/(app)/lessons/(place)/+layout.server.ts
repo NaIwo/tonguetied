@@ -6,6 +6,7 @@ import { fewOf, listBegun } from '#lib/server/begun.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
 import { clockFor } from '#lib/server/day.ts';
 import { explainedIn } from '#lib/server/learner.ts';
+import { taughtIn } from '#lib/server/learn/taught.ts';
 import { unitFor } from '#lib/server/path.ts';
 import { isQuiet } from '#lib/server/quiet.ts';
 import { getGreeting, lastWordsIn } from '#lib/server/teacher/lessons.ts';
@@ -18,6 +19,7 @@ import type { LayoutServerLoad } from './$types';
 import { wantsToWrite } from './how.ts';
 
 const INTERESTS = 3;
+const PHRASES = 5;
 
 /** The place itself, which stays in sight under the sheet for those without a voice, see `speak`. */
 export const load: LayoutServerLoad = async ({ locals, cookies, url, depends, parent }) => {
@@ -36,6 +38,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends, pa
 		listBegun(learner, clock, 'lesson'),
 		getCorrectionSettings(userId)
 	]);
+	const taught = unit && (await taughtIn(courseId, unit.id));
 	const steps =
 		unit && (await listSteps(courseId, [unit.id], await listBegun(learner, clock, 'learn'))).get(unit.id)!.steps;
 	const oldest = clock.startOfDay(-FORGOTTEN_AFTER).getTime();
@@ -60,6 +63,8 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends, pa
 		topic: unit &&
 			steps && {
 				...{ id: unit.id, title: unit.title, goal: unit.goal, of: steps.length },
+				/** What they have been shown of it, as that is what the talk is made of. */
+				phrases: taught?.phrases.slice(0, PHRASES).map(({ text }) => text) ?? [],
 				/** Whether its phrases come first: they are neither behind them nor left out. */
 				learns: steps.some(({ way, isDone, isLeftOut }) => way === 'learn' && !isDone && !isLeftOut),
 				/** Where the phrases are, if there are any yet. */

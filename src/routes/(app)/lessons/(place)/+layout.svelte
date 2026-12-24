@@ -132,10 +132,17 @@
 			</Next>
 		{:else}
 			<Next
-				kicker={topic ? `Guided · step 2 of ${topic.of}` : 'Your teacher begins'}
+				kicker={!topic ? 'Your teacher begins' : topic.isTalkedAbout ? 'Guided' : `Guided · step 2 of ${topic.of}`}
 				title={topic?.title ?? 'A bit of everything'}
-				text={topic?.goal ?? (data.greeting || 'I ask you something, and we go on from there.')}
-				textLang={!topic && data.greeting ? data.explainedIn : undefined}
+				text={topic?.phrases.join(' · ') ||
+					topic?.goal ||
+					data.greeting ||
+					'I ask you something, and we go on from there.'}
+				textLang={topic?.phrases.length
+					? data.learning.code
+					: !topic && data.greeting
+						? data.explainedIn
+						: undefined}
 				minutes={LESSON}
 			>
 				{@render guided(
@@ -144,7 +151,7 @@
 					!topic ? 'Start the lesson' : topic.isTalkedAbout ? 'Start another guided talk' : 'Start the guided talk'
 				)}
 				{#if topic}
-					<a class="button quiet wide" href={topic.learnHref ?? `/learn/${topic.id}`}>The phrases for it</a>
+					<a class="link" href={topic.learnHref ?? `/learn/${topic.id}`}>The phrases for it</a>
 				{/if}
 			</Next>
 		{/if}
