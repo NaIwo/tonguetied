@@ -17,6 +17,7 @@
 	import type { AsideSoFar } from '#lib/server/teacher/asides.ts';
 	import type { ReplySoFar } from '#lib/server/teacher/reply.ts';
 	import { Conversation } from '#lib/conversation.svelte.ts';
+	import { say as saying } from '#lib/say.svelte.ts';
 	import { aloud } from '#lib/speech.ts';
 	import { talk, type Answer, type Unsent } from '#lib/talk.svelte.ts';
 	import { Tape } from '#lib/tape.svelte.ts';
@@ -144,6 +145,20 @@
 		if (!isHeld || (!replying && conversation?.state === 'paused')) return;
 		isHeld = false;
 		untrack(() => void conversation?.open());
+	});
+	/** What they say to find out how it sounds is not for the teacher. */
+	let interrupted: Conversation | null = null;
+	$effect(() => {
+		if (saying.open) {
+			untrack(() => {
+				if (conversation?.state !== 'open') return;
+				interrupted = conversation;
+				conversation.pause();
+			});
+		} else if (interrupted) {
+			if (interrupted === untrack(() => conversation)) void interrupted.open();
+			interrupted = null;
+		}
 	});
 	/** Nothing is said before they can answer, nor while they speak. */
 	const isQuiet = $derived(isFree && (conversation?.state !== 'open' || conversation.isHearing));
