@@ -11,14 +11,15 @@ const RULE = {
 	...{ table: [['Who', 'Form'], ['ja', '**me llamo**'], ['ty', '**te llamas**']], examples: [['Me llamo Ana.', 'Nazywam się Ana.']] },
 	trap: 'Leave out **yo**.'
 };
-const TALK = { is: 'talk', where: 'You meet Luis.', you: 'Marek', with: 'Luis', voice: 'man' };
+const TALK = { is: 'talk', where: 'You meet Luis.', with: 'Luis', voice: 'man' };
 const LINES = [
-	{ is: 'line', who: 'Luis', text: '¡Hola! ¿Cómo te llamas?', means: 'Cześć! Jak masz na imię?' },
-	{ is: 'line', who: 'Marek', text: 'Me llamo Marek.', means: 'Nazywam się Marek.' }
+	{ is: 'line', me: false, text: '¡Hola! ¿Cómo te llamas?', means: 'Cześć! Jak masz na imię?' },
+	{ is: 'line', me: true, text: 'Me llamo Marek.', means: 'Nazywam się Marek.' }
 ];
 
-const read = (objects: object[], known: string[] = ['Marek'], language = 'es') =>
-	readGuide(objects.map((one) => JSON.stringify(one)).join('\n'), { language, mode: 'choose', cans: 2, known });
+const ASKER = { mode: 'choose', name: 'Marek', cans: 2 } as const;
+const read = (objects: object[], known: string[] = [], language = 'es') =>
+	readGuide(objects.map((one) => JSON.stringify(one)).join('\n'), { ...ASKER, language, known });
 const kinds = (exercises: Exercise[]) => exercises.map(({ kind }) => kind);
 const picks = (exercise: Exercise | undefined) => {
 	if (!exercise || !('options' in exercise)) throw new Error('Nothing to pick');
@@ -63,9 +64,11 @@ it('drops every question with something that was not shown', () => {
 		{ is: 'gap', sentence: '¿Cómo te ___?', means: 'Jak masz na imię?', right: 'llamas', wrong: ['llamo'], why: 'You.' },
 		{ is: 'gap', sentence: 'Él se ___ Luis.', means: 'On nazywa się Luis.', right: 'llama', wrong: ['llamas'], why: 'He.' },
 		{ is: 'build', means: 'Nazywam się Ana.', right: 'Me llamo Ana.', why: 'First me.' },
-		{ is: 'build', means: 'Chcę wody.', right: 'Quiero un agua.', why: 'No.' }
+		{ is: 'build', means: 'Chcę wody.', right: 'Quiero un agua.', why: 'No.' },
+		// Nobody can know which of the two comes first.
+		{ is: 'build', means: 'Cześć! Nazywam się Ana.', right: '¡Hola! Me llamo Ana.', why: 'No.' }
 	]);
-	expect(dropped).toBe(4);
+	expect(dropped).toBe(5);
 	// Nothing was asked in between, so the four phrases are one group.
 	expect(stages.map(({ part }) => part.is)).toEqual(['phrases', 'rule']);
 	// What could not be asked for in a situation is asked for its meaning.
@@ -111,7 +114,7 @@ it('ends with a talk, and has them put it together', () => {
 	expect([dropped, unshown]).toEqual([2, []]);
 	expect(talk.part).toEqual({
 		...{ is: 'talk', where: 'You meet Luis.', you: 'Marek', voice: 'man' },
-		lines: LINES.map(({ who, text, means }) => ({ who, text, means }))
+		lines: LINES.map(({ me, text, means }) => ({ who: me ? 'Marek' : 'Luis', text, means }))
 	});
 	expect(talk.exercises).toMatchObject([
 		{ kind: 'reply', situation: 'You meet Luis.', lines: [{ speaker: 'Luis', text: '¡Hola! ¿Cómo te llamas?' }] }
@@ -120,7 +123,7 @@ it('ends with a talk, and has them put it together', () => {
 });
 
 it('says which words of the talk are new, and leaves out one that nobody could follow', () => {
-	const strange = { is: 'line', who: 'Luis', text: 'Quiero un café con leche.', means: 'Chcę kawę z mlekiem.' };
+	const strange = { is: 'line', me: false, text: 'Quiero un café con leche.', means: 'Chcę kawę z mlekiem.' };
 	const near = read([HELLO, BYE, NAME, ASK, RULE, TALK, ...LINES, { ...strange, text: '¡Gracias!' }]);
 	expect(near.unshown).toEqual(['gracias']);
 	expect(near.stages.at(-1)!.part.is).toBe('talk');
@@ -134,11 +137,11 @@ it('says which words of the talk are new, and leaves out one that nobody could f
 });
 
 it('takes a name for what it is, though not in German, where every noun looks like one', () => {
-	const line = { is: 'line', who: 'Marek', text: 'Me llamo Zofia.', means: 'Nazywam się Zofia.' };
+	const line = { is: 'line', me: true, text: 'Me llamo Zofia.', means: 'Nazywam się Zofia.' };
 	expect(read([NAME, ASK, RULE, TALK, line, line]).unshown).toEqual([]);
 	const german = [{ ...HELLO, text: 'Hallo!' }, { ...NAME, text: 'Ich heiße Ana.' }, RULE, TALK];
 	const table = { ...line, text: 'Ich heiße Tisch.' };
-	expect(read([...german, table, table], ['Marek'], 'de').unshown).toEqual(['tisch']);
+	expect(read([...german, table, table], [], 'de').unshown).toEqual(['tisch']);
 });
 
 it('does not ask what two phrases mean that mean the same', () => {
@@ -158,5 +161,5 @@ it('copes with whatever else is written', () => {
 		...[LINES[0]!, TALK, { is: 'next' }, { is: 'ask' }, { is: 'gap' }, { is: 'build' }, HELLO, HELLO, BYE]
 	]);
 	expect(stages).toMatchObject([{ part: { phrases: [{ text: '¡Hola!' }, { text: '¡Adiós!' }] } }]);
-	expect(readGuide('I would rather not.', { language: 'es', mode: 'choose', cans: 2, known: [] }).stages).toEqual([]);
+	expect(readGuide('I would rather not.', { ...ASKER, language: 'es', known: [] }).stages).toEqual([]);
 });

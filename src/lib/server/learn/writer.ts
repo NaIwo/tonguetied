@@ -34,7 +34,7 @@ export const startGuide = (guide: Guide, isAhead = false) =>
 				.flatMap(({ phrases }) => phrases.map(({ text }) => text));
 			const asker = {
 				...{ language: learner.learning.code, mode, cans: unit.can.length },
-				known: [learner.name, ...earlier]
+				...{ name: learner.name, known: earlier }
 			};
 			let written = 0;
 			let saved = Promise.resolve();

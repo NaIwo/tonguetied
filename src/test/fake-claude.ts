@@ -285,11 +285,11 @@ function writeGuide() {
 		},
 		{ is: 'gap', sentence: '¿Cómo te ___?', means: 'What is your name?', right: 'llamas', wrong: ['llamo'], why: '**llamas** is for you.' },
 		{ is: 'build', means: 'My name is Ana.', right: 'Me llamo Ana.', why: '**me** comes first.' },
-		{ is: 'talk', where: 'You meet Luis at a party.', you: 'Marek', with: 'Luis', voice: 'man' },
-		{ is: 'line', who: 'Luis', text: '¡Hola! ¿Cómo te llamas?', means: 'Hello! What is your name?' },
-		{ is: 'line', who: 'Marek', text: 'Me llamo Marek.', means: 'My name is Marek.' },
-		{ is: 'line', who: 'Luis', text: 'Me llamo Luis. ¡Adiós!', means: 'My name is Luis. Goodbye!' },
-		{ is: 'line', who: 'Marek', text: '¡Adiós!', means: 'Goodbye!' },
+		{ is: 'talk', where: 'You meet Luis at a party.', with: 'Luis', voice: 'man' },
+		{ is: 'line', me: false, text: '¡Hola! ¿Cómo te llamas?', means: 'Hello! What is your name?' },
+		{ is: 'line', me: true, text: 'Me llamo Ana.', means: 'My name is Ana.' },
+		{ is: 'line', me: false, text: 'Me llamo Luis. ¡Adiós!', means: 'My name is Luis. Goodbye!' },
+		{ is: 'line', me: true, text: '¡Adiós!', means: 'Goodbye!' },
 		{ is: 'next', line: 2, wrong: ['¿Cómo te llamas?', '¡Adiós!'] },
 		{ is: 'build', means: 'What is your name?', right: '¿Cómo te llamas?', why: '**te** comes before the verb.' }
 	].map((line) => `${JSON.stringify(line)}\n`);

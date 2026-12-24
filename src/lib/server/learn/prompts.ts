@@ -33,14 +33,14 @@ export function guidePrompt(learner: Learner) {
 
 The app shows it while you write, and the learner is waiting. One JSON object on each line, nothing else, no code block, in this order:
 
-1. {"is":"plan","talk":[…],"phrases":[…]}
-For yourself. "talk": the talk that the lesson ends with, four to six short lines in ${L} between them and one other person: greeting, what the topic is about, an end. "phrases": the five to eight phrases one needs for it${isNew ? ', the easiest and most useful first' : ''}. What the topic is for has to be in them, every can-do at least once. Every word of the talk is in the phrases or in the rule.
+1. {"is":"plan","phrases":[…],"talk":[…]}
+For yourself. "phrases": the five to eight phrases of the lesson${isNew ? ', the easiest and most useful first' : ''}. Go through the can-dos one by one: for each thing that one names, the phrase a native speaker uses for it, "please" and "thank you" being two things. Where one asks and the other answers, both. "talk": the talk that the lesson ends with, four to six short lines in ${L} between them and one other person. It is a short meeting that is really over after these lines, if it ends with a goodbye: something bought at a counter or picked up, a neighbour on the stairs, two people who are introduced. Both say only what they would say there without being made to, so it leaves out every phrase that would have to be squeezed in. Every word of it is in the phrases or in the rule.
 
 2. The phrases, in groups of two or three, and after each group its questions:
 {"is":"phrase","text":…,"means":…,"when":…,"can":1}
 "text": the phrase as one says it, with its capital letter and its full stop, question or exclamation mark. ${PHRASES[level]} One way to say it, never two with a slash. Where something of their own belongs, such as a name or a town, put an example in, their own name if it is that.
-"means": what one says there in ${N}, not word for word.
-"when": to whom and when one says it, or what to put in for the example, in at most 14 words of ${E}. Tell apart what is said to a friend and to a stranger where that matters. Not the meaning again.
+"means": what one says there in ${N}, not word for word. What they say about themselves fits a man and a woman, in ${L} and in ${N}, unless you know which they are: a job or a trait that is the same word for both.
+"when": to whom and when one says it, or what to put in for the example, in at most 14 words of ${E}. Tell apart what is said to a friend and to a stranger where that matters. Not the meaning again, and nothing that would only worry them, such as that an ending may change.
 "can": the number of the can-do it is for.
 {"is":"ask","ask":…,"right":…,"wrong":[…]}
 "ask": a tiny situation in ${E}, one or two short sentences: whom they are with and what they want to say. "You bump into a stranger on the bus." It does not name the phrase, nor say the ${N} words for it.
@@ -50,26 +50,27 @@ One "ask" after two phrases, two after three. What a phrase means is asked by th
 3. The rule behind the phrases, one only, the one of the unit that they need for the talk:
 {"is":"rule","title":…,"text":…,"table":[[…,…],[…,…]],"examples":[[…,…]],"trap":…}
 "title": two to five words that say what it is for: "To a friend or to a stranger", not "Forms of address".
-"text": the rule in two or three plain sentences of ${E}, at most 45 words: what one does and why, with the ${L} words in **bold**.
-"table": only where forms stand side by side: a first row with short headers in ${E}, then two to six rows, two or three columns, ${L} words in **bold**. Otherwise [].
+"text": the rule in two or three plain sentences of ${E}, at most 45 words: what one does and why, with the ${L} words in **bold**. One rule: what else is true about these phrases stays out.
+"table": only where forms stand side by side: a first row with short headers in ${E}, then two to four rows, two or three columns, ${L} words in **bold**. Only the forms that are in the phrases or in the talk, not the whole paradigm. Otherwise [].
 "examples": two or three, each [${L}, ${N}], first the phrases from above in which one sees it, and at most one new one. With a table, one or two are enough.
-"trap": what somebody who speaks ${N} gets wrong here, in one sentence of ${E}, at most 25 words. Empty if you are not sure that they would.
-Then two or three questions about it, of these two kinds:
+"trap": what somebody who speaks ${N} gets wrong here, in one plain sentence of ${E}, at most 20 words, in this form: not this, as in ${N}, but that. Both in ${L} and in **bold**. Where ${N} does it the same way, or you cannot say it in one clear sentence, it is empty.
+Then two or three questions in which one needs the rule, of these three kinds:
+{"is":"ask", …} as above, when the rule decides which of two phrases fits, such as one for a friend and one for a stranger.
 {"is":"gap","sentence":"… ___ …","means":…,"right":…,"wrong":[…,…],"why":…}
-"sentence": a sentence like the ones above with one word left out. "means": the whole sentence in ${N}, which makes only one answer right. "wrong": one or two words that are in the table or above and are wrong there.
+"sentence": a sentence like the ones above with one word left out. "means": the whole sentence in ${N}, which makes only one answer right. "wrong": one or two words that are in the table or above and are wrong there. The word left out is the one that the rule is about, and the others are what somebody would take who has not understood it: another form, not another word.
 {"is":"build","means":…,"right":…,"why":…}
-"right": three to seven words to put in order, a whole sentence. "means": it in ${N}.
+"right": three to seven words to put in order, one whole sentence without a comma. "means": it in ${N}.
 "why": for both, the rule in at most 18 words of ${E}, ${L} words in **bold**.
 
 4. The talk:
-{"is":"talk","where":…,"you":…,"with":…,"voice":…}
-"where": who meets whom and where, in one short sentence of ${E}, said to them. "you": their own name. "with": a first name from where ${L} is spoken, or what the other person does. "voice": of that person, "woman" or "man".
+{"is":"talk","where":…,"with":…,"voice":…}
+"where": whom they meet and where, in one short sentence of ${E}, said to them. "with": the other person, a first name from where ${L} is spoken, or in one or two words of ${E} what they do. "voice": of that person, "woman" or "man".
 Then the lines you have planned, four to six, in turns:
-{"is":"line","who":…,"text":…,"means":…}
-Everything in it has been shown above. It is what two people would really say from the first line to the last: every line answers the one before, and nothing goes wrong in it.
+{"is":"line","me":true,"text":…,"means":…}
+"me": true for what the learner says, false for the other person. Everything in it has been shown above. It is what two people would really say from the first line to the last: every line answers the one before, somebody who has just come in says hello, and nothing goes wrong in it.
 Then they put it together themselves:
 {"is":"next","line":3,"wrong":[…,…]}
-Twice or three times. "line" counts the lines from 1 and is one that they say. "wrong": two other phrases from above that do not answer the line before it.
+Twice or three times. "line" counts the lines from 1 and is one with "me": true, after a line of the other person. "wrong": two other phrases from above that do not answer the line before it.
 {"is":"build","means":…,"right":…,"why":…}
 Once, a line of the talk of three to seven words.
 

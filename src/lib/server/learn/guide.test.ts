@@ -50,7 +50,7 @@ function rightFor(asked: Asked) {
 	if (asked.kind === 'question') return RIGHT[asked.question]!;
 	if (asked.kind === 'build') return asked.meaning.includes('Ana') ? 'Me llamo Ana' : 'Cómo te llamas';
 	if (asked.kind !== 'reply') return 'llamas';
-	return asked.lines.length ? 'Me llamo Marek.' : asked.situation.includes('friend') ? '¡Hola!' : 'Me llamo Ana.';
+	return asked.lines.length ? 'Me llamo Ana.' : asked.situation.includes('friend') ? '¡Hola!' : 'Me llamo Ana.';
 }
 /** Does what comes next, and right, unless told otherwise. */
 async function goOn(answer?: string) {
@@ -127,7 +127,7 @@ it('says what they have been shown, and nothing that they have not', async () =>
 	expect(all).toMatchObject({ isOver: true, rule: { title: 'I or you' } });
 	expect(all!.phrases).toHaveLength(4);
 	expect(describeTaught(all!)).toContain('The rule: I or you. The ending says who: me llamo is about you');
-	expect(describeTaught(all!)).toContain('Marek: Me llamo Marek.');
+	expect(describeTaught(all!)).toContain('Sam: Me llamo Ana.');
 
 	// Whoever does it again has still seen it all.
 	await repeatGuide(await guideNow());

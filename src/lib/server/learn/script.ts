@@ -10,9 +10,11 @@ import { readExercise, readObjects } from '../practice/written.ts';
 type Asker = {
 	language: string;
 	mode: AnswerMode;
+	/** What they are called. */
+	name: string;
 	/** How many can-dos the unit has. */
 	cans: number;
-	/** What they know from before, and names. */
+	/** What they know from before. */
 	known: string[];
 };
 /** A part and the questions about it. */
@@ -92,11 +94,13 @@ function askMeaning(phrase: Phrase, all: Phrase[]): Exercise | null {
 
 const targetOf = ({ text, can }: Phrase): Target => ({ name: text, ...(can !== undefined && { can }) });
 
-export function readGuide(written: string, { language, mode, cans, known }: Asker): GuideScript {
+export function readGuide(written: string, { language, mode, name, cans, known }: Asker): GuideScript {
 	const stages: Stage[] = [];
-	const shown = new Shown(language, known);
+	const shown = new Shown(language, [name, ...known]);
 	const phrases: Phrase[] = [];
 	const rules: GuideRule[] = [];
+	/** Whom they talk with. */
+	let partner = '';
 	let dropped = 0;
 	const unshown = new Set<string>();
 	/** Which phrases have been asked for. */
@@ -143,7 +147,8 @@ export function readGuide(written: string, { language, mode, cans, known }: Aske
 			const right = find(text(from.right, PHRASE_MAX));
 			const wrong = texts(from.wrong).flatMap((one) => find(one) ?? []).filter((one) => one !== right);
 			const situation = text(from.ask);
-			if (last()?.part.is !== 'phrases' || !right || !wrong.length || !situation) return void dropped++;
+			const part = last()?.part.is;
+			if (!part || part === 'talk' || !right || !wrong.length || !situation) return void dropped++;
 			asked.add(right);
 			add({
 				...{ kind: 'reply', target: targetOf(right), why: explained(right), situation, lines: [] },
@@ -184,26 +189,28 @@ export function readGuide(written: string, { language, mode, cans, known }: Aske
 
 		build(from) {
 			const right = text(from.right).replaceAll('**', '');
-			if (last()?.part.is === 'phrases' || !shown.has(right)) return void dropped++;
+			// Two sentences are no order to find.
+			if (last()?.part.is === 'phrases' || !shown.has(right) || /[.!?…]\s+\S/.test(right)) return void dropped++;
 			add(readSentence({ ...from, kind: 'build', right, extra: [] }));
 		},
 
 		talk(from) {
-			const [where, you] = [text(from.where), text(from.you, PHRASE_MAX)];
-			if (!you || !phrases.length || last()?.part.is === 'talk') return;
+			const [where, other] = [text(from.where), text(from.with, PHRASE_MAX)];
+			if (!other || !phrases.length || last()?.part.is === 'talk') return;
 			close();
-			shown.add(you, text(from.with, PHRASE_MAX));
+			shown.add(other);
+			partner = other;
 			const voice = from.voice === 'man' ? 'man' : 'woman';
-			stages.push({ part: { is: 'talk', where, you, voice, lines: [] }, exercises: [] });
+			stages.push({ part: { is: 'talk', where, you: name, voice, lines: [] }, exercises: [] });
 		},
 
 		line(from) {
 			const part = last()?.part;
 			const line: GuideLine = {
-				who: text(from.who, PHRASE_MAX),
+				who: from.me === true ? name : partner,
 				...{ text: text(from.text).replaceAll('**', ''), means: text(from.means) }
 			};
-			if (part?.is !== 'talk' || !line.who || !hasWord(line.text) || !line.means) return;
+			if (part?.is !== 'talk' || !hasWord(line.text) || !line.means) return;
 			for (const word of shown.missing(line.text)) unshown.add(word);
 			part.lines.push(line);
 			// From now on it was there to be read, with what it means.
@@ -216,7 +223,7 @@ export function readGuide(written: string, { language, mode, cans, known }: Aske
 			const at = typeof from.line === 'number' ? from.line - 1 : -1;
 			const line = part.lines[at];
 			const wrong = texts(from.wrong).filter((one) => shown.has(one) && !isSame(one, line?.text ?? '', language));
-			if (!line || at < 1 || !isSame(line.who, part.you, language) || !wrong.length) return void dropped++;
+			if (!line || at < 1 || line.who !== part.you || !wrong.length) return void dropped++;
 			const before = part.lines[at - 1]!;
 			const meaningOf = (said: string) =>
 				find(said)?.means ?? part.lines.find((one) => isSame(one.text, said, language))?.means ?? '';
