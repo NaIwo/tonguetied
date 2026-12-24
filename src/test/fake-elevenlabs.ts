@@ -24,6 +24,19 @@ export const VOICES = [
 	voice('River', 'River', 'neutral', 'en')
 ];
 
+/** One of the library. */
+const shared = (id: string, name: string, gender: string, language: string, more = {}) => ({
+	...{ voice_id: `${id}0000000000`, public_owner_id: `owner${id}0000`, name, gender, language },
+	...{ accent: 'standard', descriptive: 'very_calm', category: 'professional', rate: 1, ...more }
+});
+export const LIBRARY = [
+	...['Carmen', 'Elena', 'Ines', 'Julia', 'Olga', 'Paula', 'Rosa'].map((name) => shared(name, name, 'female', 'es')),
+	...['Andres', 'Diego'].map((name) => shared(name, name, 'male', 'es')),
+	shared('Dear', 'Dear', 'female', 'es', { rate: 3 }),
+	shared('Added', 'Added', 'female', 'es', { is_added_by_user: true }),
+	shared('Mary', 'Mary', 'female', 'en')
+];
+
 const ERRORS: Record<string, [status: number, code: string]> = {
 	unknown: [401, 'invalid_api_key'],
 	no_reading: [403, 'insufficient_permissions'],
@@ -39,6 +52,11 @@ export async function startFakeElevenLabs(port = 0) {
 	const fake = {
 		said,
 		voices: VOICES as object[],
+		library: LIBRARY as object[],
+		/** What was put into an account. */
+		added: [] as { owner: string; id: string; name: string }[],
+		/** Requests that brought a key along where there is no need for one. */
+		leaked: [] as string[],
 		/** Every request, in order. */
 		asked: [] as string[],
 		/** Fields of what was given to be written down. */
@@ -60,7 +78,7 @@ export async function startFakeElevenLabs(port = 0) {
 
 	async function answer(request: IncomingMessage): Promise<[number, unknown]> {
 		const key = String(request.headers['xi-api-key'] ?? '');
-		const { pathname } = new URL(request.url ?? '/', 'http://x');
+		const { pathname, searchParams } = new URL(request.url ?? '/', 'http://x');
 		fake.asked.push(`${request.method} ${pathname}`);
 		const body = await buffer(request);
 		const refuse = ([status, code]: [number, string]): [number, unknown] => [
@@ -68,6 +86,12 @@ export async function startFakeElevenLabs(port = 0) {
 			// Repeats the key, as somebody might.
 			{ detail: { type: 'error', code, status: code, message: `Something about ${key}` } }
 		];
+		// Samples are somewhere else in truth, where nobody asks for a key.
+		const [, sample] = /^\/samples\/(\w+)\.mp3$/.exec(pathname) ?? [];
+		if (sample) {
+			if (key) fake.leaked.push(pathname);
+			return sample.startsWith('Olga') ? [200, { not: 'a sound' }] : [200, soundOf(`sample of ${sample.replace(/0+$/, '')}`)];
+		}
 		const trouble = Object.entries(ERRORS).find(([name]) => key.includes(name));
 		if (!key.startsWith('sk_test_') || trouble?.[0] === 'unknown') return refuse([401, 'invalid_api_key']);
 
@@ -75,6 +99,19 @@ export async function startFakeElevenLabs(port = 0) {
 			await fake.until;
 			if (key.includes('no_voices')) return refuse([401, 'missing_permissions']);
 			return [200, { voices: key.includes('empty') ? [] : fake.voices, has_more: false }];
+		}
+		if (pathname === '/v1/shared-voices') {
+			if (key.includes('no_library')) return refuse([401, 'missing_permissions']);
+			// It gives more than was asked for, as nobody should rely on it.
+			const voices = fake.library.map((one) => ({ preview_url: `${fake.url}/samples/${Object(one).voice_id}.mp3`, ...one }));
+			return [200, { voices: searchParams.get('language') === 'pl' ? [] : voices, has_more: false }];
+		}
+		const [, owner = '', shared = ''] = /^\/v1\/voices\/add\/(\w+)\/(\w+)$/.exec(pathname) ?? [];
+		if (owner && request.method === 'POST') {
+			if (key.includes('no_adding')) return refuse([403, 'insufficient_permissions']);
+			if (key.includes('free')) return refuse([403, 'subscription_required']);
+			fake.added.push({ owner, id: shared, name: JSON.parse(body.toString()).new_name });
+			return [200, { voice_id: shared }];
 		}
 		if (pathname === '/v1/user/subscription') {
 			if (key.includes('no_balance')) return refuse([401, 'missing_permissions']);

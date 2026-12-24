@@ -460,10 +460,14 @@ describe('a cast from before the app knew whose language is whose', () => {
 	it('has the right one read words from the first page on, and is asked about once', async () => {
 		const ola = await somebody(GOOD_KEY);
 		await strip(ola);
-		expect(await getVoice(ola, 'es')).toMatchObject({ narrator: 'man' });
-		expect((await getNatural(ola))?.casts.es).toMatchObject({ woman: { language: 'en' }, man: { language: 'es' } });
+		expect(await getVoice(ola, 'es')).toMatchObject({ narrator: 'woman' });
+		// Adam speaks English at home, so somebody else reads in his place.
+		expect((await getNatural(ola))?.casts.es).toEqual({
+			woman: { id: 'Lucia0000000000', name: 'Lucía', language: 'es' },
+			man: { id: 'Pablo0000000000', name: 'Pablo', language: 'es' }
+		});
 		natural.asked.length = 0;
-		expect(await getVoice(ola, 'es')).toMatchObject({ narrator: 'man' });
+		expect(await getVoice(ola, 'es')).toMatchObject({ narrator: 'woman' });
 		expect(natural.asked).toEqual([]);
 	});
 
@@ -480,7 +484,47 @@ describe('a cast from before the app knew whose language is whose', () => {
 		// What comes too late for this page is there for the next one.
 		answer();
 		await vi.waitFor(async () => expect((await getNatural(ola))?.casts.es?.man?.language).toBe('es'));
-		expect(await getVoice(ola, 'es')).toMatchObject({ narrator: 'man' });
+		expect(await getVoice(ola, 'es')).toMatchObject({ narrator: 'woman' });
+	});
+});
+
+describe('a voice with an accent', () => {
+	const RACHEL = { id: 'Rachel0000000000', name: 'Rachel', language: 'en' };
+	const have = (userId: string, cast: object) =>
+		db.update(naturalVoices).set({ casts: { es: cast } }).where(eq(naturalVoices.userId, userId));
+
+	it('reads no longer if nobody has picked it, and one of the language does', async () => {
+		const ola = await somebody(GOOD_KEY);
+		await have(ola, { woman: RACHEL });
+		// Until a page has found somebody else, this computer reads.
+		expect((await getNatural(ola))?.casts.es).toEqual({});
+		expect(await hear(ola, 'Hola')).toBe('woman: Hola');
+		await getVoice(ola, 'es');
+		// Who was read by this computer before still is.
+		expect((await getNatural(ola))?.casts.es).toEqual({ woman: { id: 'Lucia0000000000', name: 'Lucía', language: 'es' } });
+		expect(await hear(ola, 'Hola')).toBe('Lucia: Hola');
+	});
+
+	it('leaves it to this computer when there is nobody else in the account', async () => {
+		const ola = await somebody(GOOD_KEY);
+		natural.voices = VOICES.filter(({ name }) => name === 'Rachel');
+		await saveKey(ola, GOOD_KEY, 'es');
+		await have(ola, { woman: RACHEL });
+		await getVoice(ola, 'es');
+		natural.asked.length = 0;
+		// It is settled then, and not asked about on every page.
+		expect(await getVoice(ola, 'es')).toMatchObject({ narrator: 'woman' });
+		expect(natural.asked).toEqual([]);
+	});
+
+	it('stays with those who have picked it', async () => {
+		const ola = await somebody(GOOD_KEY);
+		await have(ola, { woman: { ...RACHEL, picked: true } });
+		await getVoice(ola, 'es');
+		expect(await hear(ola, 'Hola')).toBe('Rachel: Hola');
+		// Also when they enter the key again.
+		await saveKey(ola, GOOD_KEY, 'es');
+		expect((await getNatural(ola))?.casts.es?.woman).toEqual({ ...RACHEL, picked: true });
 	});
 });
 
@@ -525,8 +569,10 @@ describe('castFor', () => {
 
 	it('keeps what was chosen, as long as it is there', () => {
 		const voices = [voice('a', { language: 'es' }), voice('b')];
-		const chosen = { woman: { id: 'b', name: 'B' }, man: { id: 'gone', name: 'Gone' } };
+		const chosen = { woman: { id: 'b', name: 'B', picked: true as const }, man: { id: 'gone', name: 'Gone' } };
 		expect(ids(voices, 'es', chosen)).toEqual({ woman: 'b', 'other-woman': 'a' });
+		// One with an accent only if they wanted it.
+		expect(ids(voices, 'es', { woman: { id: 'b', name: 'B' } })).toEqual({ woman: 'a' });
 		expect(ids([], 'es')).toEqual({});
 	});
 });

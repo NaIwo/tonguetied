@@ -86,20 +86,40 @@ export type Fetched = {
 
 type How = {
 	/** The language to have it in, if there are several. */
-	language: string;
+	language?: string;
+	accept?: string;
+	/** Never over a connection that others can listen to or change. */
+	isSecret?: boolean;
 	/** Only for tests, whose pages are on this computer. */
 	isTrusted?: (url: URL) => boolean;
 };
 
 /** Gets what is at an address, or throws a LinkError. Brings nothing along that says who asks. */
-export async function fetchLink(link: URL, how: How): Promise<Fetched> {
+export const fetchLink = (link: URL, how: How): Promise<Fetched> => follow(link, how, take);
+
+/** A sample of a voice has seconds, and not an hour. */
+const SOUND_MAX = 3 * 1024 * 1024;
+/** The same for a sound, as whoever plays it here would tell a stranger that they do. */
+export const fetchSound = (link: URL, isTrusted?: How['isTrusted']) =>
+	follow(link, { accept: 'audio/mpeg,audio/*;q=0.9', isSecret: true, isTrusted }, async (response) => {
+		try {
+			if (response.statusCode !== 200) throw refusal(response);
+			const [type = ''] = (response.headers['content-type'] ?? '').toLowerCase().split(';');
+			if (!/^(audio\/|application\/octet-stream$)/.test(type.trim())) throw new LinkError('type', 'no sound');
+			return await unpack(response, SOUND_MAX);
+		} finally {
+			response.destroy();
+		}
+	});
+
+async function follow<T>(link: URL, how: How, read: (response: IncomingMessage, url: URL) => Promise<T>) {
 	const signal = AbortSignal.timeout(PATIENCE);
 	let url = link;
 	for (let step = 0; step <= REDIRECTS_MAX; step++) {
 		const response = await ask(url, how, signal);
 		const { statusCode = 0, headers } = response;
 		const next = statusCode >= 300 && statusCode < 400 && headers.location;
-		if (!next) return await take(response, url);
+		if (!next) return await read(response, url);
 		response.destroy();
 		const target = URL.parse(next, url);
 		if (!target) throw new LinkError('unreachable', 'a redirect to nowhere');
@@ -111,12 +131,13 @@ export async function fetchLink(link: URL, how: How): Promise<Fetched> {
 const unreachable = (error: unknown) =>
 	error instanceof LinkError ? error : new LinkError('unreachable', String(Object(error).code ?? Object(error).name));
 
-function ask(url: URL, { language, isTrusted }: How, signal: AbortSignal) {
+const PAGES = 'text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8';
+function ask(url: URL, { language, isTrusted, accept = PAGES, isSecret }: How, signal: AbortSignal) {
 	const isHttps = url.protocol === 'https:';
 	const isOurs = isTrusted?.(url) ?? false;
 	const host = url.hostname.replace(/^\[|\]$/g, '');
 	// Another port is seldom a page to read. For a number there is nothing to look up.
-	const isFine = (isHttps || url.protocol === 'http:') && !url.port && !url.username && !url.password;
+	const isFine = (isHttps || (url.protocol === 'http:' && !isSecret)) && !url.port && !url.username && !url.password;
 	if (!isOurs && (!isFine || (isIP(host) && !isPublic(host)))) throw new LinkError('address', 'not allowed');
 	return new Promise<IncomingMessage>((resolve, reject) => {
 		const request = (isHttps ? requestHttps : requestHttp)(
@@ -127,8 +148,8 @@ function ask(url: URL, { language, isTrusted }: How, signal: AbortSignal) {
 				signal,
 				headers: {
 					'User-Agent': 'Mozilla/5.0 (compatible; reader)',
-					Accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8',
-					'Accept-Language': `${language},*;q=0.5`,
+					Accept: accept,
+					...(language && { 'Accept-Language': `${language},*;q=0.5` }),
 					'Accept-Encoding': 'gzip, deflate, br'
 				}
 			},
@@ -146,10 +167,13 @@ const TYPES: Record<string, Fetched['type']> = {
 	'application/pdf': 'pdf'
 };
 
+const refusal = ({ statusCode = 0 }: IncomingMessage) =>
+	new LinkError(STATUSES[statusCode] ?? 'unreachable', String(statusCode));
+
 async function take(response: IncomingMessage, url: URL): Promise<Fetched> {
 	try {
 		const { statusCode = 0, headers } = response;
-		if (statusCode !== 200) throw new LinkError(STATUSES[statusCode] ?? 'unreachable', String(statusCode));
+		if (statusCode !== 200) throw refusal(response);
 		const [type = '', ...more] = (headers['content-type'] ?? 'text/html').toLowerCase().split(';');
 		const known = TYPES[type.trim()];
 		if (!known) throw new LinkError('type', 'something else');
@@ -160,7 +184,7 @@ async function take(response: IncomingMessage, url: URL): Promise<Fetched> {
 	}
 }
 
-async function unpack(response: IncomingMessage) {
+async function unpack(response: IncomingMessage, most = PAGE_MAX) {
 	const packing = (response.headers['content-encoding'] ?? 'identity').trim().toLowerCase();
 	let body: Readable = response;
 	if (packing === 'br') body = response.pipe(createBrotliDecompress());
@@ -174,7 +198,7 @@ async function unpack(response: IncomingMessage) {
 		for await (const chunk of body) {
 			size += chunk.length;
 			// Leaving the loop ends the connection.
-			if (size > PAGE_MAX) throw new LinkError('size');
+			if (size > most) throw new LinkError('size');
 			chunks.push(chunk);
 		}
 	} catch (error) {
