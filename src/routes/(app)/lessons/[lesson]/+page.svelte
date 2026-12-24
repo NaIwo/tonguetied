@@ -4,16 +4,14 @@
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Chat from '#lib/components/Chat.svelte';
 	import Failure from '#lib/components/Failure.svelte';
+	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
-	import Icon from '#lib/components/Icon.svelte';
 	import Ideas from '#lib/components/Ideas.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import LearnerMessage from '#lib/components/LearnerMessage.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Menu from '#lib/components/Menu.svelte';
-	import Onward from '#lib/components/Onward.svelte';
 	import Sources from '#lib/components/Sources.svelte';
-	import TalkAbout from '#lib/components/TalkAbout.svelte';
 	import Undelivered from '#lib/components/Undelivered.svelte';
 	import type { AsideSoFar } from '#lib/server/teacher/asides.ts';
 	import type { ReplySoFar } from '#lib/server/teacher/reply.ts';
@@ -24,6 +22,7 @@
 	import type { PageProps } from './$types';
 	import Extras from './Extras.svelte';
 	import Heard from './Heard.svelte';
+	import Over from './Over.svelte';
 	import Selection from './Selection.svelte';
 	import TalkDock from './TalkDock.svelte';
 	import Talking from './Talking.svelte';
@@ -250,7 +249,7 @@
 {#snippet failure()}
 	{#if isTalking && form?.error}<p class="error" role="alert">{form.error}</p>{/if}
 	{#if isUnanswered}
-		<Failure reason={data.failure ?? 'The teacher has not answered yet.'}>
+		<Failure reason={data.failure ?? 'That did not arrive.'}>
 			{#if data.waitsForReply}
 				<Form action="?/retry{isTalking ? '&aloud' : ''}">
 					{#snippet children()}<button class="button">Try again</button>{/snippet}
@@ -276,6 +275,12 @@
 		onwrite={write}
 		{failure}
 	/>
+{/snippet}
+
+{#snippet end(look: string)}
+	<Form action="?/finish">
+		{#snippet children()}<button class={look}>End the lesson</button>{/snippet}
+	</Form>
 {/snippet}
 
 {#snippet own(index: number)}
@@ -327,12 +332,31 @@
 		dock={isTalking ? controls : undefined}
 	>
 		{#snippet actions()}
-			{#if data.canFinish && !job}
-				<Form action="?/finish">
-					{#snippet children()}<button class="button quiet">Finish</button>{/snippet}
-				</Form>
-			{/if}
-			<Menu label="This lesson">
+			<Menu label="This talk">
+				<a class="item" href="/settings/teacher#corrections">
+					How much I correct you <small>{data.corrects}</small>
+				</a>
+				<a class="item" href="/settings/listening#voices">Voices</a>
+				<a class="item" href="/settings/listening#speed">Speed</a>
+				<details open={form?.nameError !== undefined}>
+					<summary class="item">Rename</summary>
+					<div class="rename">
+						<Form action="?/rename">
+							{#snippet children()}
+								<Field
+									name="name"
+									label="New name"
+									hideLabel
+									value={form?.name ?? data.title}
+									error={form?.nameError}
+									autocomplete="off"
+								/>
+								<button class="button quiet">Save</button>
+							{/snippet}
+						</Form>
+					</div>
+				</details>
+				{#if data.canFinish && !job}{@render end('item')}{/if}
 				<details>
 					<summary class="item">Delete</summary>
 					<Form action="?/delete">
@@ -394,6 +418,8 @@
 			{/each}
 		</ol>
 
+		{#if data.canFinish && data.isLong && !job && !isUnanswered}{@render end('button quiet')}{/if}
+
 		{#if replying}
 			{#if live?.text}
 				<!-- Screen readers get the whole reply at once, when it is in the list above. -->
@@ -405,50 +431,15 @@
 			{/if}
 		{/if}
 		{#if data.summary}
-			<section class="panel" aria-labelledby="summary-title" data-message="">
-				<h2 id="summary-title" tabindex="-1" data-next {@attach showSummary}>To remember</h2>
-				<div lang={data.lessonLanguage}><Markdown text={data.summary} boldLang={lang} /></div>
-				{#if data.held.length}
-					<h3>Mistakes</h3>
-					<ul class="mistakes" role="list">
-						{#each data.held as { id, text, corrections } (id)}
-							<li>
-								<LearnerMessage
-									{text}
-									{corrections}
-									{lang}
-									rtl={data.learning.rtl}
-									explainedIn={data.lessonLanguage}
-								/>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-				{#if data.toSave}
-					<Form action="?/saveAll">
-						{#snippet children()}<button class="chip">Save all to words</button>{/snippet}
-					</Form>
-				{/if}
-				<Onward next={data.next}>
-					{#if data.isSpoken && canTalk}
-						<Form action="/lessons?/start&aloud">
-							{#snippet children(pending)}
-								<button class="button quiet" onclick={() => talk.begin()}>
-									<Icon name="microphone" />{pending ? 'Starting…' : 'One more'}
-								</button>
-							{/snippet}
-						</Form>
-					{:else}
-						<TalkAbout kind="lesson" id={data.lessonId}>
-							<Form action="/lessons?/start">
-								{#snippet children(pending)}
-									<button class="button quiet">{pending ? 'Starting…' : 'One more'}</button>
-								{/snippet}
-							</Form>
-						</TalkAbout>
-					{/if}
-				</Onward>
-			</section>
+			<Over
+				summary={data.summary}
+				wrong={data.wrong}
+				toSave={data.toSave}
+				next={data.next}
+				learning={data.learning}
+				explainedIn={data.lessonLanguage}
+				onshow={showSummary}
+			/>
 		{/if}
 		{/if}
 
@@ -478,14 +469,8 @@
 		gap: 0.6rem;
 	}
 
-	section > div,
-	.mistakes {
-		width: 100%;
-	}
-
-	.mistakes {
-		display: grid;
-		gap: 0.75rem;
+	.rename {
+		padding: 0.4rem 0.6rem 0.8rem;
 	}
 
 	.status {

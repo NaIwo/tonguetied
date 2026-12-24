@@ -231,6 +231,11 @@ export async function addTeacherMessage(
 	});
 }
 
+/** In characters. */
+export const NAME_MAX = 60;
+export const renameLesson = (id: string, title: string) =>
+	db.update(lessons).set({ title }).where(eq(lessons.id, id));
+
 /** Nothing new was said since it was reviewed, but now it is over. */
 export const endLesson = (id: string, lastMessage: string) =>
 	db.update(lessons).set({ reviewedUpTo: lastMessage }).where(eq(lessons.id, id));

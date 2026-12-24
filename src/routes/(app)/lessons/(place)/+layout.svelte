@@ -82,7 +82,7 @@
 		</div>
 	</div>
 
-	<div class="first">
+	<div class="begin">
 		{#if open}
 			<Next kicker="You stopped here {open.when}" title={open.title} lang={open.lang}>
 				{#snippet note()}
@@ -199,7 +199,7 @@
 		gap: 0.5rem;
 	}
 
-	.first {
+	.begin {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 2rem;
@@ -229,7 +229,7 @@
 			grid-column: auto;
 		}
 
-		.first {
+		.begin {
 			grid-template-columns: minmax(0, 59fr) minmax(0, 41fr);
 			gap: 2.25rem 1rem;
 		}
@@ -245,6 +245,10 @@
 		.chats {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 			gap: 0.75rem;
+		}
+
+		.chats :global(li > *) {
+			height: 100%;
 		}
 	}
 </style>
