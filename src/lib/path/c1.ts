@@ -406,9 +406,8 @@ export const C1: ChapterDraft[] = [
 					'Can write an essay with a thesis and a line of thought',
 					'Can open without clichés and end on a thought',
 					'Can use a quotation and take it further',
-					'Can read a demanding essay and sum up its argument'
+					'Can sum up the argument of a demanding essay'
 				],
-				understanding: [3],
 				words: 'thesis; turns of thought; conclusions',
 				grammar: {
 					en: 'That … is beyond doubt; admittedly …, yet …; Seen in this light, …; hence, thus; What is at issue is not … but …',
@@ -764,7 +763,7 @@ export const C1: ChapterDraft[] = [
 				words: 'beginnings and endings of words; families of words',
 				grammar: {
 					en: 'out-, over-, under-, mis-; -ee, -hood, -ify; economic / economical; to google, to pocket: nouns as verbs; brunch',
-					es: 're-, des-, sobre-; -dor, -ista, -azo, -ón; enriquecer, aclarar: verbs from adjectives; histórico / historiado',
+					es: 're-, des-, sobre-; -dor, -ista, -azo, -ón; enriquecer, aclarar: verbs from adjectives; caluroso / acalorado',
 					de: 'ver-, zer-, ent-, miss-; hin- and her-; kindlich / kindisch; das Lesen, der Lauf; new compounds: Feierabendlaune',
 					fr: 're-, dé-, mé-; -eur, -age, -ement; rougir, agrandir: verbs from adjectives; an / année, jour / journée; maisonnette; convaincant / convainquant, négligent / négligeant',
 					it: 's-, ri-, dis-; -tore, -aio, -ata; arricchire, ingrandire: verbs from adjectives; fogliame, sudiciume: -ame, -ume',

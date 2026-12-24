@@ -63,10 +63,10 @@ export const B1: ChapterDraft[] = [
 				words: 'feelings; comfort; good and bad news',
 				grammar: {
 					en: 'worried about, proud of, afraid of; It makes me + adjective or verb; so tired that …, such a long day that …; I’m sorry to hear that',
-					es: 'me alegra que, me da pena que + subjuntivo; ponerse triste, contento; ¡cuánto lo siento!',
+					es: 'me alegra que, me da pena que + subjuntivo; subjuntivo: que hable, que tengas, que sea, que vayas; ponerse triste, contento; ¡cuánto lo siento!',
 					de: 'sich freuen über or auf, sich ärgern über; darüber, darauf, dass …; Worüber …?, Worauf …?; stolz auf',
 					fr: 'je suis content que, j’ai peur que + subjonctif; ça me rend triste; je suis désolé pour toi; subjonctif: que je parte, que tu fasses, qu’il soit, qu’il aille',
-					it: 'sono contento che, ho paura che + congiuntivo; mi rende triste; mi dispiace per te; volersi bene',
+					it: 'sono contento che, ho paura che + congiuntivo; congiuntivo: che io parli, che tu venga, che sia, che abbia; mi rende triste; mi dispiace per te; volersi bene',
 					pl: 'cieszyć się z, bać się + genitive; złościć się na, martwić się o + accusative; przykro mi, że …; tak …, że …'
 				}
 			},
@@ -84,7 +84,7 @@ export const B1: ChapterDraft[] = [
 				grammar: {
 					en: 'a kind of, something you use to …; the person who, the place where, the thing which …; What do you call …?; so you mean …',
 					es: 'una especie de, algo para …; la cosa con la que …, el sitio en el que …; ¿cómo se llama …?; o sea que …',
-					de: 'eine Art …, so etwas wie …; etwas, womit man …; der Ort, an dem …; Wie nennt man …?; du meinst also, dass …',
+					de: 'eine Art …, so etwas wie …; irgendein, irgendwo; etwas, womit man …; der Ort, an dem …; Wie nennt man …?; du meinst also, dass …',
 					fr: 'une sorte de, un truc pour …; ce qui, ce que; l’endroit où, la chose avec laquelle …; comment on appelle … ?; tu veux dire que …',
 					it: 'una specie di, una cosa per …; la cosa con cui …, il posto in cui …; come si chiama …?; vuoi dire che …',
 					pl: 'coś w rodzaju + genitive; coś, czym się …; ktoś, kto …; to, co …; jak się nazywa …?; czyli chodzi ci o to, że …'
@@ -176,7 +176,7 @@ export const B1: ChapterDraft[] = [
 				words: 'problems; solutions; what one could do',
 				grammar: {
 					en: 'If I were you, I’d …; You’d better …, you ought to …; suggest + -ing; it’s worth + -ing; What would you do?',
-					es: 'condicional: yo que tú, hablaría …; deberías …; te recomiendo que + subjuntivo; ¿y si …?',
+					es: 'condicional: yo que tú, hablaría …; deberías …; no te preocupes, no lo hagas: no + subjuntivo; te recomiendo que + subjuntivo; ¿y si …?',
 					de: 'an deiner Stelle würde ich …; wäre, hätte, könnte, sollte; Ich rate dir, … zu + verb; Es wäre besser, wenn …',
 					fr: 'conditionnel: à ta place, je parlerais …; tu devrais, tu pourrais; il vaut mieux + verb; il faut que tu + subjonctif',
 					it: 'condizionale: al posto tuo parlerei …; dovresti, potresti; ti consiglio di + verb; sarebbe meglio …',
@@ -229,9 +229,8 @@ export const B1: ChapterDraft[] = [
 			can: [
 				'Can talk a decision over with a friend, for and against',
 				'Can give advice by letter and explain it',
-				'Can understand an advice column and say what they would add'
-			],
-			understanding: [2]
+				'Can say what they would add to an advice column'
+			]
 		}
 	},
 	{
@@ -308,7 +307,7 @@ export const B1: ChapterDraft[] = [
 				understanding: [1],
 				words: 'accidents; fire, police, ambulance; injuries; first aid',
 				grammar: {
-					en: 'There’s been an accident; Stay calm, don’t move him; until, as soon as; He was crossing when …; in case',
+					en: 'There’s been an accident; Stay calm, don’t move him; until, as soon as; He was crossing when …; I’ve hurt myself, she cut herself; in case',
 					es: 'ha habido un accidente; llame, no lo mueva; en cuanto, hasta que as phrases; estaba cruzando cuando …',
 					de: 'Es gab einen Unfall; Rufen Sie …, bewegen Sie ihn nicht; sobald, bis, bevor; Er wollte gerade …, als …',
 					fr: 'il y a eu un accident; appelez, ne le bougez pas; dès que, jusqu’à ce que as a phrase; il venait de …, il allait …, quand …',
@@ -708,7 +707,7 @@ export const B1: ChapterDraft[] = [
 				],
 				words: 'plots and characters; genres; praise and criticism',
 				grammar: {
-					en: 'the present to retell: She meets …; who, which, whose; the best film I’ve ever seen; It’s set in …; a bit too long',
+					en: 'the present to retell: She meets …; who, which, whose; the book, which I loved, …: extra facts between commas; the best film I’ve ever seen; It’s set in …; a bit too long',
 					es: 'el presente to retell; la película trata de …, se trata de una historia …; está ambientada en; la mejor película que he visto; lo que más me gusta es …; cuyo in reading',
 					de: 'das Präsens to retell; Es geht um; der beste Film, den ich je gesehen habe; das Buch, dessen …; spannend, gelungen, enttäuschend',
 					fr: 'le présent to retell; ça se passe à …; le roman dont on parle; ce qui me plaît, c’est …; le meilleur film que j’aie vu as a phrase',
@@ -759,11 +758,10 @@ export const B1: ChapterDraft[] = [
 				title: 'Who did it?',
 				goal: 'Follow a crime story, and say who you suspect.',
 				can: [
-					'Can follow a crime story and say who they suspect',
+					'Can say who they suspect in a crime story, and why',
 					'Can put clues together and explain what must have happened',
 					'Can retell a case in their own words'
 				],
-				understanding: [0],
 				words: 'crimes; witnesses and clues; police; lies and truth',
 				grammar: {
 					en: 'had been stolen, was seen; He must have been …, he can’t have …: first look; before, after, by the time; whoever … as a phrase',
