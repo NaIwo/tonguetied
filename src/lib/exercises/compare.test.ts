@@ -411,6 +411,90 @@ describe('notes', () => {
 	});
 });
 
+describe('the same words in another order', () => {
+	const checked = (given: string, right: string | string[], asked: Asked = SENTENCE, language = 'pl') =>
+		compare(given, [right].flat(), { language, strictAccents: false }, { ...asked, canMove: true });
+
+	it.each<Case>([
+		['O piątej miał być pociąg', 'Pociąg miał być o piątej.'],
+		['Pociąg o piątej miał przyjechać', ['Pociąg miał być o piątej.', 'Pociąg miał przyjechać o piątej.']],
+		['Zamiast bonu chcę zwrot pieniędzy', 'Chcę zwrot pieniędzy zamiast bonu.'],
+		['Jego pociąg spóźnił się', 'Jego pociąg się spóźnił.'],
+		['Spóźnił się jego pociąg', 'Jego pociąg się spóźnił.'],
+		['Nową kurtkę kupiłem wczoraj', 'Wczoraj kupiłem nową kurtkę.'],
+		['Ja kupiłam wczoraj nową kurtkę', ['Wczoraj kupiłem nową kurtkę.', 'Wczoraj kupiłam nową kurtkę.']],
+		['Od roku się uczę polskiego', 'Uczę się polskiego od roku.'],
+		['W Krakowie mieszka moja siostra', 'Moja siostra mieszka w Krakowie.'],
+		['Czasu dzisiaj nie mam', 'Nie mam dzisiaj czasu.'],
+		['Czy masz czas dzisiaj', 'Czy masz dzisiaj czas?'],
+		['Marka kocha Anna', 'Anna kocha Marka.'],
+		['Jutro ci to dam', 'Dam ci to jutro.'],
+		['U mnie nic nowego', 'Nic nowego u mnie.']
+	])('%s, for %s', (given, right) => {
+		expect(checked(given, right)).toMatchObject({ result: 'right', yours: [{ text: given }], isMoved: true });
+	});
+
+	it.each<Case>([
+		// Another ending, another word.
+		['O szóstej miał być pociąg', 'Pociąg miał być o piątej.'],
+		['Marek kocha Anna', 'Anna kocha Marka.'],
+		['Dzisiaj nie mam czas', 'Nie mam dzisiaj czasu.'],
+		['Kupowałem wczoraj nową kurtkę', 'Wczoraj kupiłem nową kurtkę.'],
+		['Ty nie miałem czasu wczoraj', 'Nie miałem wczoraj czasu.'],
+		// What belongs together.
+		['Autobus jedzie z Warszawy do Krakowa', 'Autobus jedzie z Krakowa do Warszawy.'],
+		['Herbata jest lepsza niż kawa', 'Kawa jest lepsza niż herbata.'],
+		['Dzisiaj mam nie czasu', 'Nie mam dzisiaj czasu.'],
+		['Pije kawę tylko Ola', 'Ola pije tylko kawę.'],
+		['Nową wczoraj kupiłem kurtkę', 'Wczoraj kupiłem nową kurtkę.'],
+		['Siostra mieszka moja w Krakowie', 'Moja siostra mieszka w Krakowie.'],
+		['Dobry dzień panu', 'Dzień dobry panu.'],
+		// What has its place.
+		['Się spóźnił jego pociąg', 'Jego pociąg się spóźnił.'],
+		['Uczę polskiego od roku się', 'Uczę się polskiego od roku.'],
+		['Jak masz się dzisiaj', 'Jak się dzisiaj masz?'],
+		['Jak nazywasz się', 'Jak się nazywasz?'],
+		['Dzisiaj czy masz czas', 'Czy masz dzisiaj czas?'],
+		['Robisz co po pracy', 'Co robisz po pracy?'],
+		// Two sentences in one.
+		['Chcę iść, ale nie muszę', 'Nie chcę iść, ale muszę.'],
+		['Ola nie lubi mleka, a Tomek lubi', 'Tomek nie lubi mleka, a Ola lubi.']
+	])('but not %s, for %s', (given, right) => {
+		expect(checked(given, right).result).toBe('wrong');
+	});
+
+	it('puts slips right where they stand', () => {
+		expect(checked('O piatej miał być pociag', 'Pociąg miał być o piątej.')).toEqual({
+			result: 'close',
+			yours: [
+				{ text: 'O ' },
+				{ text: 'piatej', right: 'piątej' },
+				{ text: ' miał być ' },
+				{ text: 'pociag', right: 'pociąg' }
+			],
+			right: 'Pociąg miał być o piątej.',
+			isMoved: true
+		});
+	});
+
+	it('takes tiles as they are', () => {
+		const exact = { isExact: true };
+		expect(checked('w domu nigdy nie jem śniadania', 'nigdy nie jem śniadania w domu', exact).result).toBe('right');
+		expect(checked('nigdy nie jem w domu śniadanie', 'nigdy nie jem śniadania w domu', exact).result).toBe('wrong');
+		expect(checked('w nigdy nie jem domu śniadania', 'nigdy nie jem śniadania w domu', exact).result).toBe('wrong');
+	});
+
+	it.each([
+		['en', 'Every day I read', 'I read every day.'],
+		['es', 'Mañana voy al cine', 'Voy al cine mañana.'],
+		['de', 'Heute habe ich Zeit', 'Ich habe heute Zeit.'],
+		['fr', 'Demain je travaille', 'Je travaille demain.'],
+		['it', 'Domani vado al mare', 'Vado al mare domani.']
+	])('stays wrong unless it is listed, in %s', (language, given, right) => {
+		expect(checked(given, right, SENTENCE, language).result).toBe('wrong');
+	});
+});
+
 it('compares tiles as they are', () => {
 	const exact = { isExact: true };
 	const cases: [string, string, string][] = [
