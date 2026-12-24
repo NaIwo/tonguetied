@@ -172,7 +172,7 @@ export const C2: ChapterDraft[] = [
 					'Can praise or criticise through what they leave out',
 					'Can recognise when politeness means a clear no',
 					'Can turn a sharp remark into a dry one',
-					'Can keep a straight face in words'
+					'Can say something funny in a serious tone'
 				],
 				understanding: [1],
 				words: 'understatement; compliments with a sting; diplomatic no',
@@ -273,6 +273,7 @@ export const C2: ChapterDraft[] = [
 					'Can write a few lines in which the sound matters'
 				],
 				understanding: [2],
+				aloud: [0],
 				words: 'verse; rhyme; image; mood',
 				grammar: {
 					en: 'into the night rode he: order bent for the rhyme; o’er, ne’er; words doing two jobs; what poems leave out',
@@ -323,6 +324,7 @@ export const C2: ChapterDraft[] = [
 					'Can review a performance'
 				],
 				understanding: [0],
+				aloud: [1],
 				words: 'theatre; roles; staging; pauses and gestures',
 				grammar: {
 					en: 'Will you, or won’t you?; Oh, do sit down; Enter Hamlet; half-sentences and silences; wherefore, prithee: to recognise',
@@ -426,7 +428,7 @@ export const C2: ChapterDraft[] = [
 					'Can follow what teenagers and people online write to each other',
 					'Can explain where a new word comes from and who uses it',
 					'Can discuss how a language changes and whether that is bad',
-					'Can sense which slang does not suit them'
+					'Can say which slang does not suit them, and why'
 				],
 				understanding: [0],
 				words: 'youth slang; internet; borrowings; fair and careful language',
@@ -444,12 +446,11 @@ export const C2: ChapterDraft[] = [
 				title: 'Laws, treaties, power',
 				goal: 'Read a law, and say what it means in practice.',
 				can: [
-					'Can read a law or a judgement and say what it means in practice',
+					'Can say what a law or a judgement means in practice',
 					'Can show how one word changes who is obliged to do what',
 					'Can write a clause without a gap',
 					'Can explain why legal language is as it is'
 				],
-				understanding: [0],
 				words: 'laws; judgements; obligations; definitions',
 				grammar: {
 					en: 'shall or may; any person who …; notwithstanding, thereof, hereinafter; null and void; the comma that decides a case',

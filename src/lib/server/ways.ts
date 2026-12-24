@@ -139,9 +139,10 @@ export async function nextStep(
 	if (!learner.followPath) return null;
 	const { unit, states } = await getPath(learner);
 	if (!unit) return null;
-	const before = findUnit(of);
+	const before = of === unit.id ? null : findUnit(of);
 	const done = before && states.get(before.id) === 'done' ? before.title : null;
-	const { main, openLesson, steps } = await nextIn(learner.courseId, unit.id, just && [just]);
+	// Another unit begins with its first step, whatever the last one ended with.
+	const { main, openLesson, steps } = await nextIn(learner.courseId, unit.id, just && !before ? [just] : []);
 	const turn = of === unit.id ? null : { done, next: unit.title };
 	return { unit: unit.id, way: main, openLesson, steps, turn };
 }

@@ -1846,10 +1846,10 @@ test('a whole day', async ({ page }) => {
 	// A recording.
 	await page.waitForURL('**/listening/*');
 	await skip();
-	await page.getByRole('main').getByRole('link', { name: 'Listen', exact: true }).tap();
-	// The exercise says "1 of 5", too.
-	await page.waitForURL('**/listening');
-	await expect(main.getByText('1 of 5')).toBeVisible();
+	// The way back is where they have come from, by way of the round.
+	await main.getByRole('link', { name: 'Today', exact: true }).tap();
+	await page.waitForURL('**/today');
+	await expect(main.getByRole('link', { name: /Recording, 1 of 5/ })).toBeVisible();
 	await expect(first).toHaveText('Go on');
 	await first.tap();
 	for (const place of [2, 3, 4, 5]) {

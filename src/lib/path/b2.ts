@@ -21,7 +21,7 @@ export const B2: ChapterDraft[] = [
 					de: 'zwar …, aber …; da, zumal; nicht nur …, sondern auch; Dafür spricht, dass …',
 					fr: 'bien que, sans que + subjonctif; puisque, d’ailleurs, en revanche; si … que ça',
 					it: 'benché, nonostante, sebbene + congiuntivo; dato che, tuttavia, d’altronde; non solo … ma',
-					pl: 'choć, mimo że, gdyż, natomiast; wprawdzie …, ale …; nie tylko …, lecz także …; przemawia za tym, że …'
+					pl: 'choć, mimo że, gdyż, natomiast; wprawdzie …, ale …; nie tylko …, lecz także …; za tym przemawia to, że …'
 				}
 			},
 			{
@@ -144,8 +144,8 @@ export const B2: ChapterDraft[] = [
 					en: 'If I had known, I would have …; If I’d studied, I’d be …; I wish I had …, I wish you would …, if only; should have, could have, needn’t have',
 					es: 'si lo hubiera sabido, habría …; ojalá hubiera …; tendría que haber …; de haberlo sabido; si hubiera estudiado, ahora tendría …',
 					de: 'Wenn ich das gewusst hätte, wäre ich …; ich hätte … sollen, du hättest … können; fast wäre ich …; Hätte ich doch nur …!',
-					fr: 'si j’avais su, je serais venu; j’aurais dû, tu aurais pu; je regrette de + past infinitive; si seulement j’avais …',
-					it: 'se avessi saputo, sarei venuto; avrei dovuto, avresti potuto; magari avessi …; mi pento di aver …; se avessi studiato, ora sarei medico',
+					fr: 'si j’avais su, je serais venu / venue; j’aurais dû, tu aurais pu; je regrette de + past infinitive; si seulement j’avais …',
+					it: 'se avessi saputo, sarei venuto / venuta; avrei dovuto, avresti potuto; magari avessi …; mi pento di aver …; se avessi studiato, ora sarei medico',
 					pl: 'gdybym wcześniej wiedział / wiedziała, przyszedłbym / przyszłabym; trzeba było + verb; powinienem był / powinnam była; szkoda, że nie …'
 				}
 			},
@@ -582,7 +582,7 @@ export const B2: ChapterDraft[] = [
 				goal: 'Follow a talk, take notes, ask a good question.',
 				can: [
 					'Can follow a lecture on a topic they know a little about',
-					'Can take notes that still make sense a week later',
+					'Can take notes that somebody who missed it can use',
 					'Can sum up a lecture for somebody who was not there',
 					'Can ask a question that takes the talk further'
 				],
