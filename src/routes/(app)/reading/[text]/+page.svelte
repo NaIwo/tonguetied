@@ -13,6 +13,7 @@
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Meanwhile from '#lib/components/Meanwhile.svelte';
 	import Menu from '#lib/components/Menu.svelte';
+	import NewHere from '#lib/components/NewHere.svelte';
 	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Sources from '#lib/components/Sources.svelte';
@@ -497,6 +498,7 @@
 				{/if}
 			</div>
 		{/if}
+		<NewHere items={data.news} learning={lang} native={data.native} />
 		<Passages
 			body={page.body}
 			paragraphs={page.paragraphs}

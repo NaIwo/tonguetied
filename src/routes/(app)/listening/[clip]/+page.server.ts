@@ -14,7 +14,9 @@ import {
 	type Clip
 } from '#lib/server/listening/store.ts';
 import { lengthFor, minutesSaid } from '#lib/server/listening/plan.ts';
-import { askForClip, clipJob, startAgain, unseen } from '#lib/server/listening/writer.ts';
+import { findUnit } from '#lib/path.ts';
+import { knownSoFar } from '#lib/server/path.ts';
+import { askForClip, clipJob, isNewTo, startAgain, unseen } from '#lib/server/listening/writer.ts';
 import { wordsToSave } from '#lib/server/listening/words.ts';
 import { answerExercise, exercisesOf, finishRound, readRound, type Round, type Shown } from '#lib/server/practice/rounds.ts';
 import { judgeAnswer } from '#lib/server/practice/writer.ts';
@@ -93,7 +95,8 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 	/** Whether what is said can be read: when nothing has to be answered by ear any more. */
 	const isOpen = open.every(({ helped }) => helped);
 	const seen = round && !isOpen ? await seenIn(round, exercises) : null;
-	const hidden = seen && unseen(clip.lines, learner.learning.code, (await getVoice(learner.userId)).isUp);
+	const isNew = isNewTo(seen && (await knownSoFar(learner, findUnit(clip.unit))), learner.learning.code);
+	const hidden = seen && unseen(clip.lines, learner.learning.code, (await getVoice(learner.userId)).isUp, isNew);
 	const lines = hidden
 		? clip.lines.map((line, index) => (seen.has(index) ? line : hidden[index]!))
 		: clip.lines;

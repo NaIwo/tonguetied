@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { check } from '../../exercises/check.ts';
 import type { Exercise } from '../../exercises/types.ts';
+import type { Line } from '../../listening.ts';
 import type { Plan } from './plan.ts';
 import { complete, readScript } from './script.ts';
 
@@ -202,6 +203,11 @@ describe('exercises about a script', () => {
 		for (const one of made)
 			if (one.kind === 'missing') expect(one.options.length).toBeGreaterThan(one.gaps.length);
 		expect(complete(script, plan({ question: 3 }))).toEqual([]);
+		// Nobody writes down what they have never been shown.
+		const { lines } = script;
+		const isNew = ({ text }: Line) => text === lines[4]!.text;
+		const known = complete(script, plan({ question: 1, missing: 1, dictation: 1 }), isNew);
+		expect(known.map((one) => 'line' in one && one.line)).toEqual([3]);
 	});
 
 	it('are not more than was asked for', () => {

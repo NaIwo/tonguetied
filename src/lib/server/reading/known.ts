@@ -1,6 +1,7 @@
 // Which words of a page are in the vocabulary. A form counts once it is explained on the page, as only
 // then it is certain which word it is; an expression also when it stands there as it was saved.
 import { Glossary, type Paragraph } from '../../reading.ts';
+import { newIn, type Known } from '../beginner.ts';
 import { wordKey } from '../words/keys.ts';
 import { findSaved, type Course } from '../words/store.ts';
 import type { TextPage } from './store.ts';
@@ -22,6 +23,16 @@ function expressionsIn(body: string, { tokens }: Paragraph, language: string) {
 		}
 	}
 	return found;
+}
+
+/** The words of a page that somebody who has only just begun has never been shown, once each is explained. */
+export function newOn({ body, glosses }: Pick<TextPage, 'body' | 'glosses'>, known: Known | null, language: string) {
+	if (!known?.isNew) return [];
+	const news = newIn(body, known, language);
+	const found = glosses.filter(({ text, asMarked }) => !asMarked && newIn(text, known, language).some((word) => news.includes(word)));
+	return found
+		.filter(({ base }, index) => found.findIndex((one) => one.base === base) === index)
+		.map(({ text, meaning }) => ({ text, means: meaning }));
 }
 
 /** The ids of saved words by where they are on the page, and by the phrases that were asked for. */
