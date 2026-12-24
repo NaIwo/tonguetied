@@ -14,8 +14,9 @@
 </script>
 
 {#if next}
-	{const { turn, href, way, what, minutes } = $derived(next)}
+	{const { turn, href, way, what, minutes, open } = $derived(next)}
 	<p class="muted">
+		{#if open && !turn}<span>Still open in this topic: {open.charAt(0).toLowerCase() + open.slice(1)}</span>{/if}
 		{#if turn?.done}
 			<span><Icon name="check" /><span class="visually-hidden">Done:</span> {turn.done}</span>
 		{/if}

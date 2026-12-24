@@ -97,6 +97,7 @@ it('puts what does not wait first, and says no more than three things', () => {
 	// Three things are a day, unless something does not wait.
 	expect(order({ finished: 3 })).toEqual(['enough']);
 	expect(order({ finished: 3, words: 2 })).toEqual(['words']);
+	expect(order({ finished: 3, begun: [over] })).toEqual(['enough', 'begun']);
 	expect(order({ finished: 3, words: 40, hasReviewed: true })).toEqual(['enough']);
 	expect(order({ finished: 3, begun: [open] })[0]).toBe('begun');
 	// Without Claude nothing new can begin.

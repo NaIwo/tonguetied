@@ -263,6 +263,9 @@ export const saveReview = (
 		await tx.update(courses).set({ opening: null }).where(eq(courses.id, courseId));
 	});
 
+/** After so many answers, a talk could end at any time. */
+export const LONG_TALK = 6;
+
 /** Whether what this message shows is in the records. */
 export const isOver = ({ reviewedUpTo }: Pick<Lesson, 'reviewedUpTo'>, { id }: Pick<Message, 'id'>) =>
 	reviewedUpTo !== null && id <= reviewedUpTo;

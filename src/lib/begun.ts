@@ -43,11 +43,13 @@ export const countExercises = (count: number) => (count === 1 ? '1 exercise' : `
 export const YOUR_MISTAKES = 'Your mistakes';
 export const YOUR_WORDS = 'Your words';
 
+/** "yesterday", "on 20 December". */
+export const onDay = (when: string) => (/^\d/.test(when) ? `on ${when}` : when);
+
 /** How far it is, or what came of it. */
 export function describeState({ way, state, when, about = [] }: Pick<Begun, 'way' | 'state' | 'when' | 'about'>) {
 	const parts = (what: string, then = [when]) => [what, ...then].filter(Boolean).join(' · ');
-	/** "yesterday", "on 20 December". */
-	const day = /^\d/.test(when) ? `on ${when}` : when;
+	const day = onDay(when);
 	if ('minutes' in state && state.minutes) return `${when} · ${state.minutes} min`;
 	switch (state.is) {
 		case 'making':

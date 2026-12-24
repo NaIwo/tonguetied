@@ -1,7 +1,7 @@
 // The ways into a unit of the path: what somebody has done in it, and what to do next, there and on a day.
-import { and, eq, exists, inArray, isNotNull, isNull, max } from 'drizzle-orm';
+import { and, eq, exists, gt, inArray, isNotNull, isNull, max, notExists, or, sql } from 'drizzle-orm';
 import { waitingFor, type Begun } from '../begun.ts';
-import { findUnit } from '../path.ts';
+import { findUnit, toLearner } from '../path.ts';
 import { listBegun } from './begun.ts';
 import { clockIn } from './day.ts';
 import { db } from './db.ts';
@@ -9,6 +9,7 @@ import type { Learner } from './learner.ts';
 import { getPath } from './path.ts';
 import { clips, lessons, messages, rounds, texts } from './schema.ts';
 import { sizeOf } from './sizes.ts';
+import { LONG_TALK } from './teacher/lessons.ts';
 import { listOpenLessons } from './teacher/teacher.ts';
 
 /** In the order in which they build on each other. */
@@ -41,11 +42,20 @@ async function listDone(courseId: string, units: string[]): Promise<Map<string, 
 		.select({ id: messages.id })
 		.from(messages)
 		.where(and(eq(messages.lessonId, lessons.id), eq(messages.author, 'learner')));
+	const unread = db
+		.select({ id: messages.id })
+		.from(messages)
+		.where(and(eq(messages.lessonId, lessons.id), gt(messages.id, lessons.reviewedUpTo)));
+	/** They have ended it, or said enough before they left. A hello alone is no lesson. */
+	const isTaken = or(
+		and(isNotNull(lessons.reviewedUpTo), notExists(unread), exists(answers)),
+		sql`(select count(*) from (${answers}) as said) >= ${LONG_TALK}`
+	);
 	const [lesson, practice, listening, reading] = await Promise.all([
 		db
 			.select({ unit: lessons.unit, at: max(lessons.createdAt) })
 			.from(lessons)
-			.where(and(eq(lessons.courseId, courseId), inArray(lessons.unit, units), exists(answers)))
+			.where(and(eq(lessons.courseId, courseId), inArray(lessons.unit, units), isTaken))
 			.groupBy(lessons.unit),
 		db
 			.select({ unit: rounds.unit, at: max(rounds.finishedAt) })
@@ -156,6 +166,8 @@ export type Step = {
 	what: string;
 	minutes: number;
 	steps: Steps;
+	/** What they have not shown yet, once all steps are behind them. */
+	open: string | null;
 	/** Only when what is over was not for this unit: the one it was for, if that is done, and this one. */
 	turn: { done: string | null; next: string } | null;
 };
@@ -170,7 +182,7 @@ export async function nextStep(
 	of: string | null = null
 ): Promise<Step | null> {
 	if (!learner.followPath) return null;
-	const { unit, states } = await getPath(learner);
+	const { unit, states, shown } = await getPath(learner);
 	if (!unit) return null;
 	const before = of === unit.id ? null : findUnit(of);
 	const done = before && states.get(before.id) === 'done' ? before.title : null;
@@ -180,7 +192,9 @@ export async function nextStep(
 	const { main, steps } = await nextIn(learner.courseId, unit.id, { last, begun });
 	const turn = of === unit.id ? null : { done, next: unit.title };
 	const href = steps.find(({ way }) => way === main)?.href ?? null;
-	return { unit: unit.id, way: main, href, ...(await sizeOf(learner, main)), steps, turn };
+	const isOver = steps.every(({ isDone }) => isDone);
+	const open = (isOver && unit.can.map(toLearner).find((_, index) => !shown.includes(index))) || null;
+	return { unit: unit.id, way: main, href, ...(await sizeOf(learner, main)), steps, open, turn };
 }
 
 /** Fewer words than this are no reason to begin with them. */
@@ -228,7 +242,8 @@ export function firstOf<One extends { isOver: boolean }>(day: Day<One>): First<O
 	const rest = day.words && day.hasReviewed ? [{ is: 'words' } as const] : [];
 	const goOn = (isOver: boolean) =>
 		day.begun.filter((one) => one.isOver === isOver).map((one) => ({ is: 'begun', one }) as const);
-	if (day.finished >= A_DAY && !goOn(false).length) return words.length ? words : [{ is: 'enough' }];
+	if (day.finished >= A_DAY && !goOn(false).length)
+		return words.length ? words : [{ is: 'enough' } as const, ...goOn(true)].slice(0, AT_MOST);
 	const [next, ...later] = [
 		...(day.isLevelOver ? [{ is: 'level' } as const] : []),
 		...day.steps.map((way) => ({ is: 'step', way }) as const)

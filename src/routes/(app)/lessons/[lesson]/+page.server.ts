@@ -13,15 +13,7 @@ import {
 	removeAside,
 	startAside
 } from '#lib/server/teacher/asides.ts';
-import {
-	findLesson,
-	isEnded,
-	lastSaid,
-	listMessages,
-	NAME_MAX,
-	renameLesson,
-	titleOf
-} from '#lib/server/teacher/lessons.ts';
+import { findLesson, isEnded, lastSaid, listMessages, LONG_TALK, NAME_MAX, renameLesson, titleOf } from '#lib/server/teacher/lessons.ts';
 import {
 	lessonJob,
 	letFinish,
@@ -39,9 +31,6 @@ import { saveFound } from '#lib/server/words/writer.ts';
 import { field, MESSAGE_MAX, textError } from '#lib/validation.ts';
 import { TERM_MAX, TEXT_MAX } from '#lib/words.ts';
 import type { Actions, PageServerLoad } from './$types';
-
-/** So many messages of theirs. A scene has come to its end by then. */
-const LONG = 6;
 
 async function requireLesson(locals: App.Locals, id: string) {
 	const lesson = await findLesson(requireUser(locals).id, id);
@@ -83,7 +72,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		askingFailed: lastFailure(asideJob(lesson.id)),
 		canFinish: !hasEnded && messages.some(({ author }) => author === 'learner'),
 		/** They have said enough for the teacher to come to an end. */
-		isLong: messages.filter(({ author }) => author === 'learner').length >= LONG,
+		isLong: messages.filter(({ author }) => author === 'learner').length >= LONG_TALK,
 		waitsForReply: messages.at(-1)?.author !== 'teacher',
 		/** What else they could begin with, as long as they have not. */
 		ideas: messages.some(({ author }) => author === 'learner') ? [] : lesson.ideas,

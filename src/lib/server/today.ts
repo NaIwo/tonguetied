@@ -1,7 +1,7 @@
 // What Today says: what to do now, what comes after it, and where they are on the path. What goes first
 // is decided in ways.ts; here it gets its words and its time.
 import type { Cookies } from '@sveltejs/kit';
-import { describeState, type Begun } from '../begun.ts';
+import { describeState, onDay, type Begun } from '../begun.ts';
 import { minutesFor } from '../exercises/types.ts';
 import type { IconName } from '../icons.ts';
 import { CHECKPOINTS, nextLevel } from '../levels.ts';
@@ -98,7 +98,7 @@ async function offerBegun(one: Begun, learner: Learner): Promise<Offer> {
 	const isTalk = way === 'lesson';
 	return {
 		...{ icon: STEPS[way].icon, href, title: title || what, lang, button: STEPS[way].goOn },
-		kicker: when === 'today' ? 'You are in the middle of this' : `You stopped here ${when === 'yesterday' ? when : `on ${when}`}`,
+		kicker: when === 'today' ? 'You are in the middle of this' : `You stopped here ${onDay(when)}`,
 		text: isTalk ? await questionIn(id) : describeState({ way, state, when: '' }),
 		...(isTalk && { textLang: explainedIn(learner).code }),
 		detail: [NOUNS[way], describeState(one)].join(' · '),
@@ -255,7 +255,8 @@ export async function getToday(learner: Learner, cookies: Cookies, clock: Clock 
 				case 'enough': {
 					const [way = 'lesson'] = day.steps;
 					const { href, form, title, isTalk, icon } = await step(way);
-					const text = isLevelOver ? '' : `The next step is waiting: ${lower(title)}.`;
+					const done = before ? `${before.title}: you can do it all. ` : '';
+					const text = isLevelOver ? '' : `${done}The next step is waiting: ${lower(title)}.`;
 					return { icon, href, form, isTalk, text, title: 'That was today.', button: 'Go on anyway', isQuiet: true };
 				}
 			}

@@ -224,7 +224,14 @@ it('knows what has been done in a unit', async () => {
 	await finishText(text!.id);
 	const done = await getDone(courseId, unit);
 	expect(done).toMatchObject({ practice: null, listening: at, reading: expect.any(Date) });
-	expect(done.lesson).toEqual(expect.any(Date));
+	// A hello alone is no lesson, until they end it or have said more.
+	expect(done.lesson).toBeNull();
+	const [talk] = await db.insert(lessons).values({ courseId, unit: 'about-me' }).returning();
+	for (let index = 0; index < 5; index++) await say(talk!.id);
+	expect((await getDone(courseId, 'about-me')).lesson).toBeNull();
+	await say(talk!.id);
+	expect((await getDone(courseId, 'about-me')).lesson).toEqual(expect.any(Date));
+	await db.delete(lessons).where(eq(lessons.id, talk!.id));
 	const steps = (isTalked: boolean) => [
 		{ way: 'lesson', isDone: isTalked, href: isTalked ? null : `/lessons/${lesson!.id}` },
 		{ way: 'practice', isDone: false, href: null },

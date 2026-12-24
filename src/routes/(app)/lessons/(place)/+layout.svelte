@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { onDay } from '#lib/begun.ts';
 	import Choice from '#lib/components/Choice.svelte';
 	import Face from '#lib/components/Face.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -84,7 +85,7 @@
 
 	<div class="begin">
 		{#if open}
-			<Next kicker="You stopped here {open.when}" title={open.title} lang={open.lang}>
+			<Next kicker="You stopped here {onDay(open.when)}" title={open.title} lang={open.lang}>
 				{#snippet note()}
 					{#if open.waits}<span class="spoken" dir="auto">«{open.waits}»</span>{/if}
 				{/snippet}

@@ -31,3 +31,10 @@ it('comes back from a word to what it was looked up in', () => {
 	expect(walk('/today', '/lessons/1', WORD, '/lessons/1')).toBe('/today');
 	expect(walk('/words', WORD, WORD.replace('0198', '0199'), WORD)).toBe('/words');
 });
+
+it('does not go back to the first questions', () => {
+	expect(walk('/settings/native', '/settings/language', '/settings/level', '/lessons/1')).toBeUndefined();
+	expect(walk('/settings/level', '/lessons/1', WORD)).toBe('/lessons/1');
+	// In the settings they are pages like any other.
+	expect(walk('/settings', '/settings/level')).toBe('/settings');
+});
