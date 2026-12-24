@@ -55,6 +55,10 @@ when it starts.
   next, for Today and for the end of everything (`nextStep`, `Onward.svelte`). A talk only counts once it is ended
   or long enough. Prompts that have ideas take `pathFor`, which is empty for people who do not follow the path.
   Nothing is ever locked, and no level changes by itself.
+- `knownSoFar` there says what a beginner has had: the topics behind them and the one they are on, with the phrases
+  of each (`path/words.ts`, for the first two chapters in every language). `server/beginner.ts` makes rules of it
+  for whoever writes: nothing beyond that, natural before simple. Lengths follow it in code, never only in a prompt.
+  It is null after A1 and for people who do not follow the path.
 - `/settings/start-over` begins the path again (`startPathAgain`), or a language from zero (`startFromZero`).
   `belongings.ts` says before that what would go. `server/progress.ts` counts for `/progress`, and only what is sure.
 - `clean-up.ts` drops what nobody can use any more, at the start and once a day; `delete.ts` is for what
@@ -75,6 +79,7 @@ when it starts.
   paragraphs and pages, `glosses.ts` finds the explained words in them, `writer.ts` has all the jobs.
   What the browser needs too is in `src/lib/reading.ts`; places in a text are offsets in the page's body.
   `known.ts` finds the learner's words on a page: the better one is known, the less it stands out.
+- The first texts are looked over once more before anybody sees them (`second-look.ts`), and all their words are explained.
 - The shelves of Read have covers from `reading/ideas.ts`, and ours (`covers.ts`, `drawings.ts`) while there are none.
   `reading/start.ts` has a text written, wherever that is asked for; `usual.ts` remembers how long and how hard.
   `server/web/` is the only way to open a page from a link that people paste: only public addresses, each
@@ -109,6 +114,9 @@ when it starts.
   ElevenLabs. Whatever costs something goes through `reserve` in `costs.ts` first, is only bought when
   somebody asks for it, never twice and never again by itself. `cast.ts` picks voices from the account;
   never write down ids of voices or models elsewhere. The settings are `/settings/listening`.
+- Nobody reads with the accent of another language unless it was `picked` by hand; for a role without a voice this
+  computer reads. `voice/library.ts` offers a few of the ElevenLabs library: only what somebody was shown can be heard
+  (through `fetchSound` of `server/web/`, without the key) or added, and only by a tap.
 - `server/secrets.ts` encrypts what people entrust to us; the key for it is not in the database. A secret
   never goes to the browser, into an address or a log, and one that cannot be read counts as not there.
 - `server/ear/judge.ts` decides who listens to how somebody says something, and is the only way in: nobody
@@ -136,6 +144,7 @@ when it starts.
   missing exercises from the script. Keep what is asked for before the first line simple: Claude would
   think for a minute first. What is said goes to the browser only once it may be read; until then lines are
   heard by number.
+  The first ones are two people with a few lines, written by the better model, with fewer and easier questions.
 - `web: true` in a request to `claude.ts` lets Claude search the web and nothing else, never open pages, as that
   would reach the owner's network. `WEB_RULES` says when; `sources.ts` picks the links from what was found.
 - `server/answers.ts` keeps what Claude has answered, so that the same is not asked twice: `askOnce` for a
@@ -165,6 +174,7 @@ when it starts.
   and texts, `practice.ts` and `listening.ts` judge exercises, `scenes.ts` plays scenes and `tones.ts` shows how
   voices are told to speak. `ear.ts` has Azure hear recordings of words said well and badly. Run the one that
   fits after changing a prompt.
+  `short.ts` and `listening.ts` also count the words that a beginner has never had; `--cases=` picks whom to try.
 - Tests use `src/test/fake-claude.ts` in place of Claude Code and `src/test/fake-voice.ts` and
   `fake-elevenlabs.ts` in place of the voices. `fake-azure.ts` listens in place of Azure. Never call the
   real ones in a test.
