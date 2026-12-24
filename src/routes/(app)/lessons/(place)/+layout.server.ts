@@ -12,7 +12,7 @@ import { getGreeting, lastWordsIn } from '#lib/server/teacher/lessons.ts';
 import { ensureOpening } from '#lib/server/teacher/teacher.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getCorrectionSettings } from '#lib/server/users.ts';
-import { listSteps } from '#lib/server/ways.ts';
+import { ensureGuide, listSteps } from '#lib/server/ways.ts';
 import { TEACHER_STYLE_NAMES } from '#lib/teacher-styles.ts';
 import type { LayoutServerLoad } from './$types';
 import { wantsToWrite } from './how.ts';
@@ -25,7 +25,10 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends, pa
 	const learner = await requireLearner(locals);
 	const { courseId, level, learning, userId } = learner;
 	// So that the first lesson can begin at once.
-	if ((await getConnection()).state === 'connected') await ensureOpening(learner);
+	if ((await getConnection()).state === 'connected') {
+		await ensureGuide(learner);
+		await ensureOpening(learner);
+	}
 	const clock = clockFor(cookies);
 	const [{ voice }, unit, begun, corrections] = await Promise.all([
 		parent(),
@@ -33,7 +36,8 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends, pa
 		listBegun(learner, clock, 'lesson'),
 		getCorrectionSettings(userId)
 	]);
-	const steps = unit && (await listSteps(courseId, [unit.id])).get(unit.id)!.steps;
+	const steps =
+		unit && (await listSteps(courseId, [unit.id], await listBegun(learner, clock, 'learn'))).get(unit.id)!.steps;
 	const oldest = clock.startOfDay(-FORGOTTEN_AFTER).getTime();
 	const last = begun.find(({ state, at }) => state.is === 'begun' && at > oldest);
 	const greeting = unit || last ? '' : await getGreeting(courseId, null);
@@ -56,6 +60,10 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends, pa
 		topic: unit &&
 			steps && {
 				...{ id: unit.id, title: unit.title, goal: unit.goal, of: steps.length },
+				/** Whether its phrases come first: they are neither behind them nor left out. */
+				learns: steps.some(({ way, isDone, isLeftOut }) => way === 'learn' && !isDone && !isLeftOut),
+				/** Where the phrases are, if there are any yet. */
+				learnHref: steps.find(({ way }) => way === 'learn')?.href ?? null,
 				isTalkedAbout: Boolean(steps.find(({ way }) => way === 'lesson')?.isDone)
 			},
 		/** For those who are on no topic. */

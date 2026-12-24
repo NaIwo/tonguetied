@@ -5,12 +5,14 @@
 	import Face from '#lib/components/Face.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Kept from '#lib/components/Kept.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Next from '#lib/components/Next.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import { ABOUT_MAX } from '#lib/exercises/types.ts';
 	import { CHATS, type Chat, type Scene } from '#lib/scenes.ts';
+	import { STEPS } from '#lib/steps.ts';
 	import { talk } from '#lib/talk.svelte.ts';
 	import type { LayoutProps } from './$types';
 	import How from './How.svelte';
@@ -25,7 +27,7 @@
 	const failed = $derived(page.url.pathname === '/lessons' ? page.form : null);
 	const more = $derived(data.more.length > 0);
 
-	const details: Record<Chat, string> = $derived({
+	const details: Record<Exclude<Chat, 'any'>, string> = $derived({
 		day: 'Easy questions, one at a time',
 		likes: data.interests || 'You say what it is',
 		question: data.asked
@@ -44,6 +46,15 @@
 					<Choice {icon} name={title} detail={who} field="topic" value="scene:{id}" {onpress} />
 				{/each}
 			</ul>
+		{/snippet}
+	</Form>
+{/snippet}
+
+{#snippet guided(unit: string | null, looks: string, name: string)}
+	<Form action={begin}>
+		{#snippet children(pending)}
+			{#if unit}<input type="hidden" name="unit" value={unit} />{/if}
+			<button class={looks} onclick={onpress}>{pending ? 'Starting…' : name}</button>
 		{/snippet}
 	</Form>
 {/snippet}
@@ -101,34 +112,55 @@
 					</Form>
 				{/if}
 			</Next>
+		{:else if topic?.learns}
+			<Next
+				kicker="Guided · {topic.title}"
+				title={STEPS.learn.title}
+				text="A few phrases and one rule first. Then you talk with me, using just those."
+			>
+				{#if topic.learnHref}
+					<a class="button wide" href={topic.learnHref}>{STEPS.learn.goOn}</a>
+				{:else}
+					<Form action={STEPS.learn.action}>
+						{#snippet children(pending)}
+							<input type="hidden" name="unit" value={topic.id} />
+							<button class="button wide">{pending ? 'Starting…' : STEPS.learn.start}</button>
+						{/snippet}
+					</Form>
+				{/if}
+				{@render guided(topic.id, 'button quiet wide', 'Talk right away')}
+			</Next>
 		{:else}
 			<Next
-				kicker={topic ? `Your topic · step 1 of ${topic.of}` : 'Your teacher begins'}
+				kicker={topic ? `Guided · step 2 of ${topic.of}` : 'Your teacher begins'}
 				title={topic?.title ?? 'A bit of everything'}
 				text={topic?.goal ?? (data.greeting || 'I ask you something, and we go on from there.')}
 				textLang={!topic && data.greeting ? data.explainedIn : undefined}
 				minutes={LESSON}
 			>
-				<Form action={begin}>
-					{#snippet children(pending)}
-						{#if topic}<input type="hidden" name="unit" value={topic.id} />{/if}
-						<button class="button wide" onclick={onpress}>
-							{pending ? 'Starting…' : topic?.isTalkedAbout ? 'Start another lesson' : 'Start the lesson'}
-						</button>
-					{/snippet}
-				</Form>
+				{@render guided(
+					topic?.id ?? null,
+					'button wide',
+					!topic ? 'Start the lesson' : topic.isTalkedAbout ? 'Start another guided talk' : 'Start the guided talk'
+				)}
+				{#if topic}
+					<a class="button quiet wide" href={topic.learnHref ?? `/learn/${topic.id}`}>The phrases for it</a>
+				{/if}
 			</Next>
 		{/if}
 
-		<div class="panel own">
+		<section class="panel free" aria-labelledby="free-title">
+			<h2 id="free-title">Just talk</h2>
+			<p class="muted">No lesson and no plan, about anything you like.</p>
 			<Form action={begin}>
 				{#snippet children(pending)}
 					<Field
 						name="about"
-						label="Or say what you want to talk about"
-						placeholder="I want to send back a cold soup"
+						label="About (or leave it to me)"
+						placeholder="My new bike"
 						maxlength={ABOUT_MAX}
 						autocomplete="off"
+						required={false}
 						value={failed?.about ?? ''}
 						error={failed?.aboutError}
 					/>
@@ -136,7 +168,21 @@
 					<button class="button quiet wide" onclick={onpress}>{pending ? 'Starting…' : 'Start talking'}</button>
 				{/snippet}
 			</Form>
-		</div>
+			<Form action={begin}>
+				{#snippet children()}
+					<ul class="chips" aria-label="Or about">
+						{#each Object.entries(details) as [id, detail] (id)}
+							{const { icon, title } = $derived(CHATS[id as Chat])}
+							<li>
+								<button class="chip" name="topic" value="chat:{id}" title={detail} onclick={onpress}>
+									<Icon name={icon} />{id === 'question' ? `A question about ${data.learning.name}` : title}
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/snippet}
+			</Form>
+		</section>
 
 		<section class="section scenes" aria-labelledby="scenes-title">
 			<h2 id="scenes-title">Play a scene</h2>
@@ -151,26 +197,6 @@
 			</a>
 		</section>
 	</div>
-
-	<section class="section" aria-labelledby="chats-title">
-		<h2 id="chats-title">Just talk</h2>
-		<Form action={begin}>
-			{#snippet children()}
-				<ul class="choices chats">
-					{#each Object.entries(CHATS) as [id, { icon, title }] (id)}
-						<Choice
-							{icon}
-							name={id === 'question' ? `A question about ${data.learning.name}` : title}
-							detail={details[id as Chat]}
-							field="topic"
-							value="chat:{id}"
-							{onpress}
-						/>
-					{/each}
-				</ul>
-			{/snippet}
-		</Form>
-	</section>
 
 	<Kept {...data.earlier} icon="lessons" />
 </Page>
@@ -206,9 +232,8 @@
 		gap: 2rem;
 	}
 
-	/* What we have to offer comes before what they have to think of. */
-	.own {
-		order: 1;
+	.free h2 {
+		font-size: 1.45rem;
 	}
 
 	h3 {
@@ -235,21 +260,8 @@
 			gap: 2.25rem 1rem;
 		}
 
-		.own {
-			order: 0;
-		}
-
 		.scenes {
 			grid-column: 1 / -1;
-		}
-
-		.chats {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-			gap: 0.75rem;
-		}
-
-		.chats :global(li > *) {
-			height: 100%;
 		}
 	}
 </style>

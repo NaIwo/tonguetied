@@ -99,6 +99,7 @@ export function scenesAround(level: Level) {
 
 /** Talks without a part to play. */
 export const CHATS = {
+	any: { icon: 'lessons', title: 'Whatever comes up' },
 	day: { icon: 'sun', title: 'Your day' },
 	likes: { icon: 'heart', title: 'Something you like' },
 	question: { icon: 'question', title: 'A question about the language' }

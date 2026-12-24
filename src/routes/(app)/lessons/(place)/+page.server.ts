@@ -30,7 +30,8 @@ export const actions: Actions = {
 		const asked = field(data, 'unit');
 		const idea = field(data, 'idea');
 		const about = asked ? '' : (idea || field(data, 'about')).replace(/\s+/g, ' ').trim();
-		if (!about && !asked && data.has('about')) return fail(400, { about, aboutError: 'Write a few words first.' });
+		// They just want to talk, whatever about.
+		if (!about && !asked && data.has('about')) open(await talkAbout(learner, { kind: 'chat', id: 'any' }, isAloud));
 		if (!about) open(await beginLesson(learner, await unitFor(learner, asked), isAloud));
 		if ([...about].length > ABOUT_MAX)
 			return fail(400, { about, aboutError: `Use at most ${ABOUT_MAX} characters.` });
