@@ -17,13 +17,15 @@
 		value?: string;
 		/** The one to begin with, which stands out in rows. */
 		first?: boolean;
+		/** For what has to happen right in the tap. */
+		onpress?: (() => void) | undefined;
 	};
-	let { icon, name, detail, lang, href, field, value, first = false }: Props = $props();
+	let { icon, name, detail, lang, href, field, value, first = false, onpress }: Props = $props();
 	const kind = $derived(href ? 'a' : value === undefined ? 'div' : 'button');
 </script>
 
 <li class={{ first }}>
-	<svelte:element this={kind} {href} {...kind === 'button' && { name: field, value }}>
+	<svelte:element this={kind} {href} onclick={onpress} {...kind === 'button' && { name: field, value }}>
 		<span class="pic"><Icon name={icon} /></span>
 		<span class="named">
 			<b>{name}</b>
