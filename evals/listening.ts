@@ -6,12 +6,12 @@ import { eq } from 'drizzle-orm';
 import { shuffled } from '../src/lib/exercises/ask.ts';
 import type { Exercise } from '../src/lib/exercises/types.ts';
 import type { Level } from '../src/lib/levels.ts';
-import type { ClipForm, ClipKind, Line } from '../src/lib/listening.ts';
+import type { ClipForm, ClipKind, ClipLength, Line } from '../src/lib/listening.ts';
 import { askClaude, trackUsage } from '../src/lib/server/claude.ts';
 import { closeDb, db, migrate } from '../src/lib/server/db.ts';
 import { followJob, jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
 import { currentLearner } from '../src/lib/server/learner.ts';
-import { planFor } from '../src/lib/server/listening/plan.ts';
+import { countOf, planFor } from '../src/lib/server/listening/plan.ts';
 import { findClip, roundOf } from '../src/lib/server/listening/store.ts';
 import { askForClip, clipJob } from '../src/lib/server/listening/writer.ts';
 import { exercises, users } from '../src/lib/server/schema.ts';
@@ -30,6 +30,7 @@ type Case = {
 	level: Level;
 	form?: ClipForm;
 	kind?: ClipKind;
+	minutes?: ClipLength;
 	unit?: string;
 	about?: string;
 	interests?: string;
@@ -38,6 +39,7 @@ type Case = {
 const CASES: Case[] = [
 	{ name: 'new', native: 'pl', learning: 'es', level: 'A1', unit: 'about-me', interests: 'climbing\ncats' },
 	{ name: 'cafe', native: 'pl', learning: 'es', level: 'A1', form: 'conversation', unit: 'at-the-cafe' },
+	{ name: 'long', native: 'pl', learning: 'es', level: 'A1', form: 'conversation', unit: 'at-the-cafe', minutes: 4 },
 	{ name: 'station', native: 'en', learning: 'de', level: 'A2', form: 'announcement', about: 'a delayed train' },
 	{ name: 'message', native: 'en', learning: 'fr', level: 'B1', form: 'message', kind: 'details', about: 'moving house' },
 	{ name: 'interview', native: 'pl', learning: 'en', level: 'B2', form: 'interview', about: 'working at night' },
@@ -90,7 +92,7 @@ function describe(exercise: Exercise, lines: Line[]) {
 		.join(' | ');
 	switch (exercise.kind) {
 		case 'question':
-			return `question, ${at}: ${exercise.question}\n   ${listed}`;
+			return `question, ${at}, part ${exercise.part?.map((line) => line + 1).join('-')}: ${exercise.question}\n   ${listed}`;
 		case 'reply':
 			return `reply to ${at}: ${exercise.situation}\n   ${listed}\n   ${exercise.why}`;
 		case 'missing': {
@@ -173,9 +175,9 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 		await setInterests(user.id, given.interests ?? '');
 		const learner = await currentLearner(user.id);
 		if (!learner) throw new Error('No learner');
-		const { form = null, kind = null, unit = null, about = '' } = given;
+		const { form = null, kind = null, unit = null, about = '', minutes } = given;
 		const begun = Date.now();
-		const id = await askForClip(learner, { form, kind, unit, about });
+		const id = await askForClip(learner, { form, kind, unit, about, minutes });
 		const waited = await firstLine(id);
 		await jobFinished(clipJob(id));
 		const took = Math.round((Date.now() - begun) / 1000);
@@ -196,8 +198,8 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 			? { script: '', problems: [] }
 			: await judge(name, facts, lines, asked);
 		const [settings] = await db.select().from(users).where(eq(users.id, user.id));
-		const plan = planFor(level, kind, settings!);
-		const wanted = Object.values(plan.exercises).reduce((sum, number) => sum + number, 0);
+		const plan = planFor(level, kind, settings!, minutes);
+		const wanted = countOf(plan);
 		const words = lines.reduce((sum, { text }) => sum + text.split(' ').length, 0);
 		const unread = lines.filter(({ text, spoken }) => /\p{N}/u.test(text) && !spoken).length;
 		console.log(

@@ -474,10 +474,11 @@ test('what is written or opened before the scripts are there', async ({ page }) 
 	await expect(page.getByRole('button', { name: 'Save' })).not.toHaveClass(/quiet/);
 	await expect(field).toHaveValue('7');
 	const start = await openSlowly(page, '/listening');
-	await press(page.getByText('Form and exercises'));
+	const menu = page.getByLabel('Settings for Listen');
+	await press(menu);
 	start();
 	await page.waitForLoadState('networkidle');
-	await expect(page.getByText('Form and exercises').locator('..')).toHaveAttribute('open');
+	await expect(menu.locator('..')).toHaveAttribute('open');
 });
 
 test('what is saved is said beside the choices, never on them', async ({ page }) => {
@@ -514,7 +515,7 @@ test('a button that waits for something to save', async ({ page }) => {
 
 test('choices next to each other stay on one line', async ({ page }) => {
 	await setUp(page);
-	for (const path of ['/settings/practice', '/settings/words', '/settings/listening', '/settings/reading', '/reading/new', '/words/new', '/practice/new?about=topic']) {
+	for (const path of ['/settings/practice', '/settings/words', '/settings/listening', '/settings/reading', '/reading/new', '/words/new', '/practice/new?about=topic', '/listening/new?form=story']) {
 		await page.goto(path);
 		// Chips are there for more than one line has room for.
 		const lines = await page.locator('fieldset:not(:has(.chips))').evaluateAll((all) =>
@@ -1207,11 +1208,16 @@ async function selectWord(page: Page) {
 	return bar;
 }
 
+/** From the card on top to the first question, without waiting for the end of the recording. */
 async function startListening(page: Page) {
 	await page.goto('/listening');
 	await expectComfortable(page);
-	await page.getByRole('button', { name: 'Start', exact: true }).first().tap();
+	const listen = page.getByRole('main').getByRole('button', { name: 'Listen', exact: true });
+	await listen.tap();
+	await page.waitForURL(/\/listening\/[\da-f-]{36}$/);
 	await expect(page.getByRole('heading', { name: 'Una mesa' })).toBeVisible();
+	await listen.tap();
+	await page.getByRole('link', { name: 'Go to the questions' }).tap();
 	await expect(page.getByText('What does Ana want?')).toBeVisible();
 }
 
@@ -1269,16 +1275,6 @@ test('listening to something and answering', async ({ page }) => {
 		await expectComfortable(page);
 	};
 
-	// The player does not lie over the button, also before anything is picked.
-	const check = page.getByRole('button', { name: 'Check', exact: true });
-	const player = page.getByRole('region', { name: 'Player' });
-	await expect
-		.poll(async () => {
-			const [button, bar] = await Promise.all([check.boundingBox(), player.boundingBox()]);
-			return button && bar ? bar.y - button.y - button.height : -1;
-		})
-		.toBeGreaterThanOrEqual(0);
-
 	await page.getByRole('radio', { name: 'A table' }).tap();
 	await go('Check');
 	await isAnswered('Right');
@@ -1312,15 +1308,73 @@ test('listening to something and answering', async ({ page }) => {
 	await isAnswered('Right');
 	await goOn(page);
 	await go('I don’t know');
-	await expect(next).toHaveText('Done');
+	await expect(next).toHaveText('Read along');
 	await goOn(page);
-	await expect(page.getByRole('heading', { name: 'Went wrong' })).toBeVisible();
+	await expect(page.getByText('4 of 6 right.')).toBeVisible();
 	await expect(page.getByText('Restaurante Sol, buenas tardes.')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'You missed this one' })).toHaveCount(2);
 	await page.getByLabel('Meaning and words').first().tap();
 	await expect(page.getByText('meaning of line 1')).toBeVisible();
 	await expectComfortable(page);
-	await page.getByRole('button', { name: 'One more' }).tap();
+	await page.getByRole('link', { name: 'Done', exact: true }).tap();
+	await expect(page.getByRole('heading', { name: '4 of 6 right' })).toBeVisible();
+	await page.getByRole('button', { name: 'problema' }).tap();
+	await expect(page.getByRole('button', { name: /problema.*saved/ })).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Another recording' }).tap();
 	await expect(page.getByRole('heading', { name: 'Otra mesa' })).toBeVisible();
+});
+
+test('a recording leads from one step to the next', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/listening');
+	await page.getByRole('link', { name: /^A story/ }).tap();
+	const sheet = page.getByRole('dialog', { name: 'A story' });
+	await expectComfortable(page);
+	await sheet.getByRole('radio', { name: '2 min' }).check();
+	await sheet.getByRole('button', { name: 'Make it' }).tap();
+	const line = Buffer.from(writeWav(new Float32Array(0.2 * RATE)));
+	await page.route('**/sound/*', (route) => route.fulfill({ body: line, contentType: 'audio/wav' }));
+	const now = page.getByRole('list', { name: 'Steps' }).locator('[aria-current]');
+	await expect(now).toHaveText(/Listen/);
+	await expect(page.getByText('Just listen. The questions come after it.')).toBeVisible();
+	await expectComfortable(page);
+	await page.getByRole('button', { name: 'Listen', exact: true }).tap();
+	await expect(page.getByRole('heading', { name: 'Just listen' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Pause' })).toBeInViewport({ ratio: 1 });
+	await expectComfortable(page);
+	// Nobody has to press anything at the end.
+	await expect(page.getByText('Now the questions.')).toBeVisible();
+	await expect(now).toHaveText(/Questions/);
+	const player = page.getByRole('region', { name: 'Player' });
+	await expect(player).toHaveCount(0);
+
+	// Only what the question is about: the first three lines.
+	const heard = new Set<string>();
+	page.on('request', (request) => {
+		const [, number] = /\/sound\/(\d+)$/.exec(request.url()) ?? [];
+		if (number) heard.add(number);
+	});
+	const part = page.getByRole('button', { name: 'Hear that part again' });
+	await part.tap();
+	await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+	await expect(part).toBeVisible();
+	expect([...heard].filter((number) => Number(number) > 2)).toEqual([]);
+
+	// Later they go on where they have stopped.
+	const here = page.url().replace(/\?.*/, '');
+	await page.goto(here);
+	await expect(page.getByText('You had heard it once.')).toBeVisible();
+	await page.getByRole('link', { name: 'Hear it again' }).tap();
+	await expect(page.getByRole('heading', { name: 'Just listen' })).toBeVisible();
+	await expect(page.getByText('Question 1 of')).toBeVisible();
+
+	// Without the sound there is the text, and then it plays by itself.
+	await page.getByLabel('This recording').tap();
+	await page.getByRole('button', { name: 'Read it instead' }).tap();
+	await expect(now).toHaveText(/Read along/);
+	await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible();
+	await expectComfortable(page);
 });
 
 test('listening and tapping the answers', async ({ page }) => {
@@ -1418,19 +1472,16 @@ test('an answer while a recording plays', async ({ page }) => {
 		await new Promise((resolve) => setTimeout(resolve, 1800));
 		await route.fulfill({ response });
 	});
-	const player = page.getByRole('region', { name: 'Player' });
-	const play = player.getByRole('button', { name: 'Play' });
-	await play.tap();
+	await page.getByRole('button', { name: 'Hear that part again' }).tap();
 	// The first line is over, and the news about it are on their way.
 	await page.waitForRequest(/__data\.json/);
 	await page.getByRole('button', { name: 'I don’t know' }).tap();
 	await expect(page.locator('a[data-main]')).toBeVisible();
-	await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible();
 	await page.unroute(/__data\.json/);
 	await page.waitForTimeout(400);
 	await goOn(page);
 	for (const delay of [0, 150]) {
-		if (await play.isVisible()) await play.tap();
+		await page.getByRole('button', { name: 'Hear the line' }).tap();
 		await answerAndGoOn(page, delay);
 	}
 });
@@ -1539,14 +1590,17 @@ test('leaving while something is being made', async ({ page }) => {
 
 test('listening while the rest is written', async ({ page }) => {
 	await setUp(page);
-	await askFor(page, '/listening', 'slowly');
-	const player = page.getByRole('region', { name: 'Player' });
-	await expect(player.getByText('1 / 3…')).toBeVisible();
+	await page.goto('/listening');
+	await page.getByRole('link', { name: /^You name it/ }).tap();
+	const sheet = page.getByRole('dialog', { name: 'You name it' });
+	await sheet.getByRole('textbox').fill('slowly');
+	await sheet.getByRole('button', { name: 'Make it' }).tap();
 	// The address of a line does not tell what it says.
 	const sound = page.waitForResponse((response) => /\/sound\/\d+$/.test(response.url()));
-	await player.getByRole('button', { name: 'Play' }).tap();
+	await page.getByRole('button', { name: 'Listen', exact: true }).tap();
 	expect((await sound).ok()).toBe(true);
-	await expect(page.getByText('The exercises come in a moment.')).toBeVisible();
+	await page.getByRole('link', { name: 'Go to the questions' }).tap();
+	await expect(page.getByText('The questions are nearly there.')).toBeVisible();
 	await expectComfortable(page);
 	await expect(page.getByText('What does Ana want?')).toBeVisible();
 });
@@ -2074,6 +2128,8 @@ test('a whole day', async ({ page }) => {
 
 	// A recording.
 	await page.waitForURL('**/listening/*');
+	await main.getByRole('button', { name: 'Listen', exact: true }).tap();
+	await main.getByRole('link', { name: 'Go to the questions' }).tap();
 	await skip();
 	// The way back is where they have come from, by way of the round.
 	await main.getByRole('link', { name: 'Today', exact: true }).tap();
@@ -2081,10 +2137,12 @@ test('a whole day', async ({ page }) => {
 	await expect(first).toHaveText('Go on listening');
 	await first.tap();
 	for (const place of [2, 3, 4, 5]) {
-		await expect(main.getByText(`${place} of 5`)).toBeVisible();
+		await expect(main.getByText(`Question ${place} of 5`)).toBeVisible();
 		await skip();
 	}
-	await expect(heading('Done')).toBeVisible();
+	await expect(heading('Once more, with the text')).toBeVisible();
+	await main.getByRole('link', { name: 'Done', exact: true }).tap();
+	await expect(heading('0 of 5 right')).toBeVisible();
 	await leadsTo('Step 4: Read');
 	await expect(first).toBeInViewport({ ratio: 1 });
 	await first.tap();

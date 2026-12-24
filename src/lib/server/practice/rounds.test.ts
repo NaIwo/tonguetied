@@ -22,7 +22,6 @@ import {
 	repeatRound,
 	settleDispute,
 	titleOf,
-	unfinishedRound,
 	type NewRound,
 	type Round
 } from './rounds.ts';
@@ -135,22 +134,6 @@ describe('a round', () => {
 		const { courseId } = (await currentLearner(eve!.id))!;
 		expect(await findRound(courseId, round.id)).toBeNull();
 		expect(await findRound(sam.courseId, 'x')).toBeNull();
-	});
-
-	it('can be gone on with, until there is a newer one', async () => {
-		expect(await unfinishedRound(sam.courseId)).toBeNull();
-		const round = await newRound([gap('soy'), gap('soy')]);
-		await answerExercise(round, 1, 'soy');
-		expect(await unfinishedRound(sam.courseId)).toEqual({
-			...{ id: round.id, title: 'About me', done: 1, total: 2 },
-			...{ unit: 'about-me', kind: null, usedAt: expect.any(Date) }
-		});
-		// What comes back at the end is not one more.
-		await answerExercise(round, 2, 'es');
-		expect(await unfinishedRound(sam.courseId)).toMatchObject({ done: 2, total: 2 });
-		const other = await newRound([gap('soy')]);
-		await answerExercise(other, 1, 'soy');
-		expect(await unfinishedRound(sam.courseId)).toBeNull();
 	});
 
 	it('can be done again with what went wrong', async () => {

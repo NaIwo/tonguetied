@@ -20,8 +20,6 @@
 		minutes?: number;
 		/** The teacher stands beside it. */
 		hasFace?: boolean;
-		/** Something else is what to press first. Only for `Beginning`. */
-		small?: boolean;
 		/** The button, `wide`. On a wide card it stands beside the rest. */
 		children?: Snippet | undefined;
 	};
@@ -34,13 +32,12 @@
 		note,
 		minutes,
 		hasFace = false,
-		small = false,
 		children
 	}: Props = $props();
 	const id = $props.id();
 </script>
 
-<section class={{ small }} aria-labelledby={id}>
+<section aria-labelledby={id}>
 	<div class="inside">
 		<div class="about">
 			<div class="said">
@@ -123,7 +120,7 @@
 	}
 
 	@container (min-width: 40rem) {
-		section:not(.small) .inside {
+		.inside {
 			grid-template-columns: minmax(0, 1fr) auto;
 			align-items: end;
 			gap: 2rem;
@@ -132,19 +129,5 @@
 		h2 {
 			font-size: 2.1rem;
 		}
-	}
-
-	.small {
-		padding-block: 1.1rem;
-	}
-
-	.small .inside {
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: center;
-	}
-
-	.small h2 {
-		font-size: 1.35rem;
-		line-height: 1.25;
 	}
 </style>

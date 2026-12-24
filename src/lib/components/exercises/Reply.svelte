@@ -3,6 +3,9 @@
 	import Options from './Options.svelte';
 
 	let { asked, done, languages, hear }: KindProps<'reply'> = $props();
+
+	/** What fits depends on more than what was said last. */
+	const BEFORE = 2;
 </script>
 
 <div class="text">
@@ -10,7 +13,7 @@
 	{#each asked.lines as { speaker, text }, index (index)}
 		<p class="line" lang={languages.learning} dir="auto"><b>{speaker}</b> {text}</p>
 	{/each}
-	{#if asked.line !== undefined}{@render hear?.(asked.line, done ? 'text' : 'button')}{/if}
+	{#if done && asked.line !== undefined}{@render hear?.(asked.line, 'text')}{/if}
 </div>
 <Options
 	options={asked.options}
@@ -18,6 +21,7 @@
 	lang={languages.learning}
 	done={picked(done)}
 />
+{#if !done && asked.line !== undefined}{@render hear?.([Math.max(0, asked.line - BEFORE), asked.line])}{/if}
 
 <style>
 	.line {

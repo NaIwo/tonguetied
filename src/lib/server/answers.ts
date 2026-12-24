@@ -4,7 +4,7 @@
 // such as lessons, ideas and exercises, never comes from here. Nobody gets an answer that somebody else
 // has asked for: it would come at once, and so tell them what others ask.
 import { createHash } from 'node:crypto';
-import { and, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { askClaude, type ClaudeAnswer, type ClaudeRequest } from './claude.ts';
 import { db } from './db.ts';
 import { describeError } from './log.ts';

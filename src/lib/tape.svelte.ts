@@ -10,8 +10,10 @@ const JUST_STARTED = 1500;
 export class Tape {
 	/** Always the same array, as the player looks into it for the next line. */
 	#lines: Spoken[] = [];
-	/** The one line that is heard on its own. */
-	#single: Spoken[] = [];
+	/** The lines that are heard on their own: mostly one. */
+	#some: Spoken[] = [];
+	/** Which of all lines is the first of them. */
+	#from = $state(0);
 	#startedAt = 0;
 	#isComplete = false;
 	/** Whether the whole of it was playing a moment ago. */
@@ -31,7 +33,7 @@ export class Tape {
 	#isStandIn = $state(false);
 
 	readonly #isWhole = $derived(player.lines === this.#lines);
-	readonly #isOurs = $derived(this.#isWhole || (player.lines.length > 0 && player.lines === this.#single));
+	readonly #isOurs = $derived(this.#isWhole || (player.lines.length > 0 && player.lines === this.#some));
 	readonly state = $derived(this.#isAhead ? 'waiting' : this.#isOurs ? player.state : 'idle');
 	readonly isOn = $derived(this.state === 'playing' || this.state === 'waiting');
 	/** Something of it was heard already. */
@@ -84,6 +86,8 @@ export class Tape {
 			this.#reached = Math.max(this.#reached, this.at);
 			if (player.state === 'playing') this.hasBegun = true;
 			this.#wasOn = true;
+		} else if (this.#isOurs && player.index >= 0) {
+			this.at = this.#from + player.index;
 		} else if (this.#wasOn && player.lines.length) {
 			// Something else is heard now.
 			this.#wasOn = false;
@@ -150,15 +154,15 @@ export class Tape {
 	forward() {
 		if (this.at + 1 < this.length) this.#play(this.at + 1, true);
 	}
-	/** Plays one line and stops. */
-	hear(index: number) {
-		const line = this.#lines[index];
-		if (!line) return;
-		if (this.isHearing(index)) return player.stop();
+	/** Plays one line, or those from it to another one, and stops. While they are on, it stops them. */
+	hear(from: number, to = from) {
+		if (this.isHearing(from, to)) return player.stop();
+		const lines = this.#lines.slice(from, to + 1);
+		if (!lines.length) return;
 		this.#isAhead = this.#wasOn = false;
-		this.at = index;
-		this.#single = [line];
-		player.play(this.#single);
+		this.at = this.#from = from;
+		this.#some = lines;
+		player.play(this.#some);
 	}
 	/** The beginning of the reply that is read out, as far as it was heard. Null if that is all of it. */
 	heardOf(text: string) {
@@ -170,9 +174,9 @@ export class Tape {
 	lineAt(index: number) {
 		return this.#lines[index];
 	}
-	/** Whether this line is being heard on its own. */
-	isHearing(index: number) {
-		return this.isOn && !this.#isWhole && this.at === index;
+	/** Whether just these lines are being heard. */
+	isHearing(from: number, to = from) {
+		return this.isOn && !this.#isWhole && this.#from === from && player.lines.length === to - from + 1;
 	}
 
 	/** One step slower, and from the slowest back to the speed they like best. */

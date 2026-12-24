@@ -1,22 +1,30 @@
 <script lang="ts">
-	// Plays one line, in an exercise about it.
+	// Plays what an exercise is about and nothing else: a line, or a part of the recording.
 	import Icon from '#lib/components/Icon.svelte';
+	import type { Part } from '#lib/exercises/types.ts';
 	import type { Line } from '#lib/listening.ts';
 	import type { Tape } from '#lib/tape.svelte.ts';
 
 	type Props = {
 		tape: Tape;
-		index: number;
+		/** A line, some of them, or null for all. */
+		lines: number | Part | null;
+		/** What is said there, when they may know. */
 		line: Line | undefined;
 		look: 'button' | 'icon' | 'text' | 'meaning';
 		canPlay: boolean;
 		lang: string;
 		native: string;
+		/** The sounds of all lines, for those without a script. */
+		sounds: string[];
 	};
-	let { tape, index, line, look, canPlay, lang, native }: Props = $props();
+	let { tape, lines, line, look, canPlay, lang, native, sounds }: Props = $props();
 
-	const isOn = $derived(tape.isHearing(index));
-	const icon = $derived(isOn ? 'stop' : 'speak');
+	const isLine = $derived(typeof lines === 'number');
+	const [from, to] = $derived(
+		typeof lines === 'number' ? [lines, lines] : (lines ?? [0, sounds.length - 1])
+	);
+	const isOn = $derived(tape.isHearing(from, to));
 </script>
 
 {#if look === 'text' || look === 'meaning'}
@@ -32,26 +40,38 @@
 {/if}
 
 {#snippet button()}
-	<!-- Without a script it is one of the players at the end of the page. -->
-	{#if look !== 'icon'}<noscript><p class="muted">Line {index + 1}</p></noscript>{/if}
-	{#if canPlay}
+	<noscript>
+		{#each sounds.slice(from, to + 1) as sound (sound)}<audio controls preload="none" src={sound}></audio>{/each}
+	</noscript>
+	{#if canPlay && look === 'button'}
 		<button
 			type="button"
-			class={look === 'button' ? 'button main' : 'round'}
-			aria-label={isOn ? 'Stop the line' : 'Play the line'}
-			onclick={() => tape.hear(index)}
+			class={['button', isLine ? 'main' : 'quiet']}
+			onclick={() => tape.hear(from, to)}
 		>
-			<Icon name={icon} />
-			{#if look === 'button'}The line{/if}
+			<Icon name={isOn ? 'stop' : 'speak'} />
+			{isOn ? 'Stop' : isLine ? 'Hear the line' : 'Hear that part again'}
+		</button>
+	{:else if canPlay}
+		<button
+			type="button"
+			class="round"
+			aria-label={isOn ? 'Stop the line' : 'Play the line'}
+			onclick={() => tape.hear(from, to)}
+		>
+			<Icon name={isOn ? 'stop' : 'speak'} />
 		</button>
 	{/if}
 {/snippet}
 
 <style>
+	.button {
+		justify-self: start;
+		min-height: 3.25rem;
+	}
+
 	/* What the exercise is about, so it comes before everything else. */
 	.main {
-		justify-self: start;
-		min-height: 3.5rem;
 		padding-inline: 1.6rem;
 		background: var(--text);
 		color: var(--ground);
@@ -76,5 +96,9 @@
 
 	.said {
 		font-weight: 550;
+	}
+
+	audio {
+		width: 100%;
 	}
 </style>

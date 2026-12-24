@@ -36,7 +36,6 @@ import {
 	findLesson,
 	getLesson,
 	dropIdea,
-	getGreeting,
 	getOpening,
 	isEnded,
 	listMessages,
@@ -45,7 +44,6 @@ import {
 	titleOf
 } from './lessons.ts';
 import {
-	answerGreeting,
 	beginLesson,
 	ensureOpening,
 	lessonJob,
@@ -313,31 +311,6 @@ it('leaves the greeting for the unit when a lesson is about something else', asy
 	expect(await getOpening(learner.courseId)).not.toBeNull();
 	await dropIdea(learner.courseId, 'Food');
 	expect((await getOpening(learner.courseId))?.ideas).not.toContain('Food');
-});
-
-it('begins the lesson of the unit with an answer to the greeting', async () => {
-	const learner = await newLearner();
-	const { courseId } = learner;
-	await setFollowPath(learner.userId, true);
-	await greet(learner);
-	const greeting = await getGreeting(courseId, 'first-words');
-	expect(greeting).toBeTruthy();
-	const id = await answerGreeting({ ...learner, followPath: true }, 'Hola');
-	await jobFinished(lessonJob(id));
-	expect(await getLesson(id)).toMatchObject({ unit: 'first-words' });
-	expect((await listMessages(id)).slice(0, 2).map(({ text }) => text)).toEqual([greeting, 'Hola']);
-	expect(await getGreeting(courseId, 'first-words')).toBeNull();
-	// There is one lesson of a unit at a time.
-	expect(await answerGreeting({ ...learner, followPath: true }, 'Buenas')).toBe(id);
-	await jobFinished(lessonJob(id));
-
-	// One that waits already is the one they answer.
-	await setUnitState(courseId, 'first-words', 'claimed');
-	const waiting = await beginLesson({ ...learner, followPath: true }, findUnit('about-me'));
-	await jobFinished(lessonJob(waiting));
-	expect(await getGreeting(courseId, 'about-me')).toBe((await listMessages(waiting))[0]?.text);
-	expect(await answerGreeting({ ...learner, followPath: true }, 'Soy Sam')).toBe(waiting);
-	await jobFinished(lessonJob(waiting));
 });
 
 it('uses an opening once', async () => {

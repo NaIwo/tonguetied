@@ -13,6 +13,7 @@ import type {
 	Guess,
 	Missing,
 	Pair,
+	Part,
 	Question,
 	Reply,
 	Say,
@@ -30,11 +31,11 @@ export type Asked =
 	| Shown<Say, 'meaning' | 'situation' | 'use' | 'tiles'>
 	| Shown<Guess, 'clues' | 'options'>
 	| (Shown<Pair, 'words'> & { sentences: string[] })
-	| (Shown<Question, 'question'> & { options: string[] })
+	| (Shown<Question, 'question'> & { options: string[]; part: Part | null })
 	| (Shown<Dictation, 'line'> & { tiles: string[] })
 	| Shown<Missing, 'line' | 'words' | 'gaps' | 'options'>
 	| Shown<Spot, 'line' | 'words'>
-	| (Shown<Details, never> & { fields: string[] })
+	| (Shown<Details, never> & { fields: string[]; part: Part })
 	| Shown<Aloud, 'text' | 'meaning' | 'isPair'>;
 
 export function hideAnswer(exercise: Exercise, mode: AnswerMode): Asked {
@@ -73,8 +74,10 @@ export function hideAnswer(exercise: Exercise, mode: AnswerMode): Asked {
 			const { kind, words, sentences } = exercise;
 			return { kind, words, sentences: texts(sentences) };
 		}
-		case 'question':
-			return { kind: 'question', question: exercise.question, options: texts(exercise.options) };
+		case 'question': {
+			const { kind, question, options, part = null } = exercise;
+			return { kind, question, options: texts(options), part };
+		}
 		case 'dictation': {
 			const { kind, line, tiles = [] } = exercise;
 			return { kind, line, tiles: mode === 'choose' ? tiles : [] };
@@ -86,8 +89,11 @@ export function hideAnswer(exercise: Exercise, mode: AnswerMode): Asked {
 		}
 		case 'spot':
 			return { kind: 'spot', line: exercise.line, words: exercise.words };
-		case 'details':
-			return { kind: 'details', fields: exercise.fields.map(({ label }) => label) };
+		case 'details': {
+			const { kind, fields } = exercise;
+			const lines = fields.map(({ line }) => line);
+			return { kind, fields: fields.map(({ label }) => label), part: [Math.min(...lines), Math.max(...lines)] };
+		}
 		case 'aloud': {
 			const { kind, text, meaning, isPair } = exercise;
 			return { kind, text, meaning, isPair };

@@ -1,6 +1,7 @@
 // Has Claude write something to listen to and the exercises about it, in one go. Like in teacher.ts,
 // it runs as a job; the page plays the first lines while the others are being written.
-import type { ClipKind, Line } from '../../listening.ts';
+import type { ClipKind, ClipLength, Line } from '../../listening.ts';
+import type { Level } from '../../levels.ts';
 import { findUnit } from '../../path.ts';
 import { SPOKEN_LANGUAGES, type Spoken } from '../../speech.ts';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
@@ -12,16 +13,18 @@ import { getPracticeSettings } from '../users.ts';
 import { takesTones } from '../voice/natural.ts';
 import { getVoice, prepareSounds } from '../voice/voice.ts';
 import { wordsInProgress } from '../words/reviews.ts';
-import { startWork } from '../works.ts';
-import { planFor } from './plan.ts';
+import { findWork, startWork } from '../works.ts';
+import { lengthFor, planFor } from './plan.ts';
 import { clipPrompt, clipRequest } from './prompts.ts';
 import { complete, readScript, type Script } from './script.ts';
-import { addClip, clipsBefore, fillClip, findClip, roundOf, sameTopic, type Clip } from './store.ts';
+import { addClip, clipsBefore, fillClip, findClip, lastLength, roundOf, sameTopic, type Clip } from './store.ts';
 
 export const clipJob = (clipId: string) => `clip:${clipId}`;
 
 /** What can be heard already. */
-export type ClipSoFar = Pick<Script, 'title' | 'situation' | 'lines'> & { isSearching?: boolean };
+export type ClipSoFar = Pick<Script, 'title' | 'situation' | 'form' | 'lines' | 'isTold'> & {
+	isSearching?: boolean;
+};
 
 /** The lines of those that are being written, which only the voices get to know. */
 const unfinished = new Map<string, Line[]>();
@@ -56,7 +59,7 @@ export const spokenOf = ({ text, spoken, voice, tone }: Line, language: string):
 });
 
 /** What to ask Claude for. */
-async function describe(clip: Clip) {
+async function describe(clip: Clip, minutes: ClipLength) {
 	const { courseId, about, form } = clip;
 	const learner = await learnerOfCourse(courseId);
 	const unit = findUnit(clip.unit);
@@ -70,7 +73,7 @@ async function describe(clip: Clip) {
 	]);
 	const kind = round ? (round.kind as Exclude<ClipKind, 'none'> | null) : 'none';
 	const isAnywhere = !about && Math.random() < INTERESTS;
-	const plan = planFor(learner.level, kind, settings);
+	const plan = planFor(learner.level, kind, settings, minutes);
 	const request = clipRequest({
 		...{ about, form, before, plan },
 
@@ -85,8 +88,8 @@ async function describe(clip: Clip) {
 	return { learner, round, request, asker, plan };
 }
 
-async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
-	const { learner, round, request, asker, plan } = await describe(clip);
+async function writeClip(clip: Clip, minutes: ClipLength, report: (progress: ClipSoFar) => void) {
+	const { learner, round, request, asker, plan } = await describe(clip, minutes);
 	const { isUp } = await getVoice(learner.userId);
 	let prepared = 0;
 	let reported = '';
@@ -105,20 +108,20 @@ async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
 		onSearch: () => {
 			prepared = 0;
 			reported = '';
-			report({ title: '', situation: '', lines: [], isSearching: true });
+			report({ title: '', situation: '', form: null, lines: [], isTold: false, isSearching: true });
 		},
 		onText: (written) => {
 			const finished = written.slice(0, written.lastIndexOf('\n') + 1);
-			const { title, situation, lines } = readScript(finished, asker);
+			const { title, situation, form, lines, isTold } = readScript(finished, asker);
 			// The title and the situation come first, and there is a while to wait for the rest.
-			const news = `${title} ${situation} ${lines.length}`;
+			const news = `${title} ${situation} ${lines.length} ${isTold}`;
 			if (news === reported) return;
 			reported = news;
 			const more = lines.slice(prepared).map((line) => spokenOf(line, learner.learning.code));
 			prepareSounds(learner.userId, more).catch((error) => console.error(describeError(error)));
 			prepared = lines.length;
 			unfinished.set(clip.id, lines);
-			report({ title, situation, lines: unseen(lines, learner.learning.code, isUp) });
+			report({ title, situation, form, lines: unseen(lines, learner.learning.code, isUp), isTold });
 		}
 	});
 	const script = readScript(text, asker);
@@ -128,18 +131,28 @@ async function writeClip(clip: Clip, report: (progress: ClipSoFar) => void) {
 }
 
 /** Writes a clip that has been asked for. */
-export const startClip = (clip: Clip) =>
+const startClip = (clip: Clip, minutes: ClipLength) =>
 	startWork<ClipSoFar>(
-		{ kind: 'clip', id: clip.id, courseId: clip.courseId },
-		(report) => writeClip(clip, report).finally(() => unfinished.delete(clip.id)),
+		{ kind: 'clip', id: clip.id, courseId: clip.courseId, size: minutes },
+		(report) => writeClip(clip, minutes, report).finally(() => unfinished.delete(clip.id)),
 		explainFailure
 	);
 
-/** Adds a clip, with a round for its exercises unless they only want to listen, and starts on it. */
+/** Tries again, as long as it was to be. */
+export async function startAgain(clip: Clip, level: Level) {
+	startClip(clip, lengthFor(level, (await findWork('clip', clip.id))?.size ?? 0));
+}
+
+type Asked = Parameters<typeof addClip>[1] & { kind?: ClipKind | null; minutes?: ClipLength | undefined };
+/**
+ * Adds a clip, with a round for its exercises unless they only want to listen, and starts on it.
+ * Without `minutes` it is as long as the last one.
+ */
 export async function askForClip(
-	{ courseId, userId }: { courseId: string; userId: string },
-	{ kind, ...wish }: Parameters<typeof addClip>[1] & { kind: ClipKind | null }
+	{ courseId, userId, level }: { courseId: string; userId: string; level: Level },
+	{ kind = null, minutes, ...wish }: Asked
 ) {
+	const length = minutes ?? lengthFor(level, await lastLength(courseId));
 	const id = await addClip(courseId, wish);
 	if (kind !== 'none') {
 		const { answerMode: mode } = await getPracticeSettings(userId);
@@ -147,6 +160,6 @@ export async function askForClip(
 		await createRound(courseId, { clipId: id, kind, about, unit, mode });
 	}
 	const clip = await findClip(courseId, id);
-	if (clip) startClip(clip);
+	if (clip) startClip(clip, length);
 	return id;
 }

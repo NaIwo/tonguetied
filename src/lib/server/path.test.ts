@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeAll, expect, it } from 'vitest';
 import type { Level } from '../levels.ts';
 import { findUnit, UNITS, unitsOf } from '../path.ts';

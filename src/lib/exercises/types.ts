@@ -16,6 +16,9 @@ export const minutesFor = (exercises: number) => Math.max(1, Math.round(exercise
 /** For what somebody asks to practise. */
 export const ABOUT_MAX = 200;
 
+/** Some lines of a recording: the places of the first and of the last one. */
+export type Part = [from: number, to: number];
+
 /** close: right but for a typo or an accent, which counts as right and is shown. */
 export const RESULTS = ['right', 'close', 'wrong'] as const;
 export type Result = (typeof RESULTS)[number];
@@ -151,6 +154,8 @@ export type Question = Base & {
 	options: Option[];
 	/** The place of the line that has the answer. */
 	line: number;
+	/** What to hear again for it. Not known of old ones, or when Claude has not said. */
+	part?: Part;
 };
 
 /** A line to write down as it is heard. */

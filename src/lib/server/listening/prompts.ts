@@ -63,12 +63,13 @@ ${hasTones ? `${toneRules(level)}
 
 ` : ''}3. The exercises, in the order in which they are asked for. "line" is the "n" of the line that has the answer. "can" is the number of the can-do of the unit it shows; leave it out if there is no unit or none fits.
 
-{"three":[…,…,…],"why":[…,…,…],"ask":[[question,1,line],[question,3,line]],"can":1}
+{"three":[…,…,…],"why":[…,…,…],"ask":[[question,1,line],[question,3,line]],"part":[from,to],"can":1}
 Three things from the recording and questions about them. The app picks one of the questions and offers all three as answers. An example about another recording, in English; yours are all in ${E}, also the questions:
-{"three":["at 9:00","at 10:30","at 12:00"],"why":["The dentist opens then","The old plan","They meet then"],"ask":[["When do they meet?",3,8],["When did Pablo want to come at first?",2,3]]}
+{"three":["at 9:00","at 10:30","at 12:00"],"why":["The dentist opens then","The old plan","They meet then"],"ask":[["When do they meet?",3,8],["When did Pablo want to come at first?",2,3]],"part":[2,8]}
 "three": in ${E}, one kind of thing only, so that the same question word fits all of them: three times, or three places, three people, three things to buy, three reasons, three plans, three feelings. After "How long" come three lengths of time and no hour. Built alike, equally long, at most seven words. Somebody says each of them in the recording: where only two come up, take another subject. Each subject only once.
 "why": for each of the three what is true of it in the recording, never that it is not mentioned, in at most eight ${E} words.
 "ask": two or three questions in ${E}${isBeginner(learner) ? '' : ', in simpler words than were used'}, each with another one of the three as its only right answer, then the place of that answer in "three", then the "n" of the line that tells it. What was dropped, or what somebody else does, is as good a question as what they settle on.
+"part": the "n" of the first and of the last line in which the three come up. Whoever does not know hears these lines again.
 - The first three are about the whole: three wishes, plans or outcomes that are weighed up.
 - The test of a question: somebody who has not listened finds all three answers equally likely. So it does not describe the answer, "Where can people get help?" with an information desk, nor say what was decided or went wrong, and it gives away nothing that another one asks. "What does Pablo do on Saturday morning?" and not "Why can't Pablo come to the beach?".
 - ${

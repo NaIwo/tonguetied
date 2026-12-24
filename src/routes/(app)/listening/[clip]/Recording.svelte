@@ -1,39 +1,49 @@
 <script lang="ts">
+	// A recording in three steps, always in this order: they listen, they answer without the sound, and
+	// they hear it once more with the text.
 	import { onMount, untrack } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Dock from '#lib/components/Dock.svelte';
 	import Exercise from '#lib/components/exercises/Exercise.svelte';
-	import { isWritten } from '#lib/components/exercises/fields.ts';
+	import Face from '#lib/components/Face.svelte';
 	import Failure from '#lib/components/Failure.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import JobWatcher from '#lib/components/JobWatcher.svelte';
 	import Meanwhile from '#lib/components/Meanwhile.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Onward from '#lib/components/Onward.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import Phrases from '#lib/components/Phrases.svelte';
+	import Progress from '#lib/components/Progress.svelte';
 	import Sources from '#lib/components/Sources.svelte';
 	import TalkAbout from '#lib/components/TalkAbout.svelte';
-	import { LISTENING_KINDS, type Result } from '#lib/exercises/types.ts';
+	import Wait from '#lib/components/Wait.svelte';
+	import type { Part } from '#lib/exercises/types.ts';
+	import { FORMS } from '#lib/listening.ts';
 	import type { ClipSoFar } from '#lib/server/listening/writer.ts';
-	import { addressOf, type Spoken } from '#lib/speech.ts';
+	import { addressOf, speedName, type Spoken } from '#lib/speech.ts';
 	import { Tape } from '#lib/tape.svelte.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { ActionData, PageData } from './$types';
 	import Hear from './Hear.svelte';
-	import Wait from '#lib/components/Wait.svelte';
+	import Listening from './Listening.svelte';
+	import Steps from './Steps.svelte';
 	import Transcript from './Transcript.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	const here = $derived(`/listening/${data.id}`);
 	const { learning: lang, native, explained } = $derived(data.languages);
+	const { step } = $derived(data);
 
 	/** What is written so far. */
 	let live = $state.raw<ClipSoFar | null>(null);
 	const clip = $derived(data.lines.length || !live ? data : live);
 	const { lines } = $derived(clip);
+	/** Nothing more will be said, even if the questions are not there yet. */
+	const isTold = $derived(data.lines.length > 0 || Boolean(live?.isTold));
 
 	const tape = new Tape();
 	const spoken = $derived(
@@ -43,24 +53,24 @@
 		}))
 	);
 	$effect(() => {
-		const [written, isComplete] = [spoken, data.lines.length > 0];
+		const [written, isComplete] = [spoken, isTold];
 		untrack(() => tape.fill(written, isComplete));
 	});
 	$effect(() => tape.follow());
 
 	const speakers = $derived(lines.map(({ speaker }) => speaker));
-	const names = $derived([...new Set(speakers)]);
 	const canPlay = $derived(player.can(lang, new Set(lines.map(({ voice }) => voice)).size));
 	const canStandIn = $derived(!canPlay && player.can(lang));
 	let isStandIn = $state(false);
 	/** Remembers that the browser may read a conversation, too. */
 	const STAND_IN = 'one-voice';
 	$effect(() => {
-		if (canStandIn && !isStandIn && localStorage.getItem(STAND_IN)) untrack(standIn);
+		if (canStandIn && !isStandIn && localStorage.getItem(STAND_IN)) untrack(() => standIn(false));
 	});
-	function standIn() {
+	function standIn(begins: boolean) {
 		isStandIn = true;
-		tape.useStandIn();
+		tape.useStandIn(false);
+		if (begins) begin();
 	}
 	const isHeard = $derived(canPlay || isStandIn);
 	/** The browser takes a moment to say which voices it has. */
@@ -69,16 +79,30 @@
 		const timer = setTimeout(() => (isSure = true), 800);
 		return () => clearTimeout(timer);
 	});
-
 	/** Nobody can answer by ear what they cannot hear. */
 	const isSilent = $derived(lines.length > 0 && isSure && !isHeard);
 
-	const hasDock = $derived(lines.length > 0 && (isHeard || !isSure));
-
 	const open = $derived(data.exercises.filter(({ result }) => !result));
-	const wrong = $derived(
-		data.exercises.flatMap((one) => (one.result === 'wrong' ? [describe(one)] : []))
+	const answered = $derived(data.exercises.filter(({ result }) => result));
+	const right = $derived(answered.filter(({ result }) => result !== 'wrong').length);
+	const isFinished = $derived(answered.length > 0 && !open.length);
+	/** The lines that answers went wrong about. */
+	const missed = $derived(
+		new Map(
+			data.exercises.flatMap((one) => {
+				if (one.result !== 'wrong') return [];
+				const { number, exercise } = one;
+				const places =
+					exercise.kind === 'details'
+						? exercise.fields.map(({ line }) => line)
+						: 'line' in exercise && exercise.line !== undefined
+							? [exercise.line]
+							: [];
+				return places.map((place) => [place, `?n=${number}`] as const);
+			})
+		)
 	);
+
 	/** Once it is answered another one is next, but it stays until they go on. */
 	let kept = { search: '', number: 0 };
 	const number = $derived.by(() => {
@@ -88,59 +112,83 @@
 		return kept.number;
 	});
 	const exercise = $derived(
-		data.wantsTranscript && data.isOpen
-			? null
-			: (data.exercises.find((one) => one.number === number) ?? null)
+		step === 'questions' ? (data.exercises.find((one) => one.number === number) ?? null) : null
 	);
 	const next = $derived.by(() => {
-		const left = open.filter(({ number }) => number !== exercise?.number);
-		const following = left.find(({ number }) => number > (exercise?.number ?? 0)) ?? left[0];
+		const after = (one: { number: number }) => one.number > (exercise?.number ?? 0);
+		const left = open.filter((one) => one !== exercise);
+		const isLooking = !left.length && form?.number !== exercise?.number;
+		const following = left.find(after) ?? left[0] ?? (isLooking ? answered.find(after) : undefined);
 		return following
 			? { href: `${here}?n=${following.number}`, name: 'Next' }
-			: { href: `${here}?transcript`, name: 'Done' };
-	});
-	const isFinished = $derived(data.exercises.length > 0 && !open.length);
-
-	/** Whoever has done the last one with the keyboard is told how it went. */
-	let ending = $state<HTMLElement>();
-	afterNavigate(({ from }) => {
-		if (from?.url.pathname === here) ending?.focus({ preventScroll: true });
+			: { href: `${here}?transcript`, name: 'Read along' };
 	});
 
-	/** Whether the exercise is about a single line, which is what they play then. */
-	const isAboutLine = $derived.by(() => {
-		const about = exercise?.result ? exercise.exercise : exercise?.asked;
-		if (!about || about.kind === 'question') return false;
-		return 'line' in about && about.line !== undefined;
-	});
-	const low = new MediaQuery('(max-height: 36rem)', false);
-	const isThin = $derived(isAboutLine || (exercise !== null && low.current));
+	const questions = $derived({ href: `?n=${open[0]?.number ?? 1}`, name: 'Go to the questions' });
+	const reading = { href: '?transcript', name: 'Go to the text' };
+	const steps = $derived([
+		{
+			...{ name: 'Listen', href: '?listen', isNow: step === 'listen' },
+			...{ isOver: data.hasHeard || step !== 'listen', canGo: true }
+		},
+		...(data.hasQuestions
+			? [
+					{
+						...{ name: 'Questions', href: questions.href, isNow: step === 'questions' },
+						...{ isOver: isFinished, canGo: data.hasHeard || data.isOpen }
+					}
+				]
+			: []),
+		{
+			...{ name: 'Read along', href: reading.href, isNow: step === 'read' },
+			...{ isOver: step === 'done', canGo: data.lines.length > 0 && data.isOpen }
+		}
+	]);
 
-	/** Not over at once, or the button they leave the field for would move away under the finger. */
-	const STILL_TYPING = 400;
-	let isTyping = $state(false);
-	let typing: ReturnType<typeof setTimeout> | undefined;
-	function onfocusin({ target }: FocusEvent) {
-		clearTimeout(typing);
-		if (isWritten(target)) isTyping = true;
-		else onfocusout();
+	/** They have begun to listen, and it is on the page how that goes. */
+	let isBegun = $state(false);
+	let isOver = $state(false);
+	/** From a tap, or phones would not play it. */
+	function begin() {
+		isBegun = true;
+		isOver = false;
+		tape.from(0);
 	}
-	function onfocusout() {
-		clearTimeout(typing);
-		typing = setTimeout(() => (isTyping = false), STILL_TYPING);
-	}
-
-	const NAMES = new Map<string, string>(LISTENING_KINDS.map(({ kind, name }) => [kind, name]));
-	/** What an exercise that went wrong was about: its kind, and the line or the question. */
-	function describe({ number, exercise }: Extract<(typeof data.exercises)[number], { result: Result }>) {
-		const { kind } = exercise;
-		const isQuestion = kind === 'question';
-		const line = 'line' in exercise ? data.lines[exercise.line ?? -1]?.text : '';
-		return {
-			...{ number, isQuestion, text: isQuestion ? exercise.question : line },
-			name: isQuestion ? '' : (NAMES.get(kind) ?? 'Answer somebody')
+	/** Long enough to read what comes now. */
+	const MOMENT = 1200;
+	let going: ReturnType<typeof setTimeout> | undefined;
+	tape.onend = () => {
+		if (step !== 'listen') return;
+		isOver = true;
+		going = setTimeout(() => goto(data.hasQuestions ? questions.href : reading.href), MOMENT);
+	};
+	/** Nothing plays on in the next step or under the next question. */
+	$effect(() => {
+		void [step, exercise?.number];
+		return () => {
+			clearTimeout(going);
+			tape.stop();
+			isBegun = isOver = false;
 		};
-	}
+	});
+	/** Whoever comes from another step does not have to press anything to hear it. */
+	afterNavigate(({ from, type }) => {
+		if (type === 'enter' || from?.url.pathname !== here) return;
+		if (type !== 'popstate' && isHeard && lines.length) {
+			if (step === 'listen') begin();
+			else if (step === 'read' && !data.isQuiet) tape.from(0);
+		}
+		if (!document.activeElement?.closest('main'))
+			document.querySelector<HTMLElement>('main h2[tabindex]')?.focus({ preventScroll: true });
+	});
+
+	/** For the end: what has been missed first. */
+	const MOST_WORDS = 8;
+	const words = $derived.by(() => {
+		const places = [...data.words.keys()].sort((a, b) => Number(missed.has(b)) - Number(missed.has(a)));
+		const all = places.flatMap((place) => data.words[place] ?? []);
+		return [...new Map(all.map((one) => [one.term, one])).values()].slice(0, MOST_WORDS);
+	});
 
 	/** The rest of the address stays, or SvelteKit would take the answer for a new page and scroll up. */
 	const to = (action: string) => {
@@ -164,280 +212,279 @@
 	onprogress={(progress: ClipSoFar | null) => (live = progress ?? live)}
 />
 
-{#snippet hear(line: number, look: 'button' | 'icon' | 'text' | 'meaning' = 'button')}
-	<Hear {tape} index={line} line={data.lines[line]} {look} canPlay={isHeard} {lang} {native} />
+{#snippet hear(about: number | Part | null, look: 'button' | 'icon' | 'text' | 'meaning' = 'button')}
+	<Hear
+		{tape}
+		lines={about}
+		line={typeof about === 'number' ? data.lines[about] : undefined}
+		{look}
+		canPlay={isHeard}
+		{lang}
+		{native}
+		sounds={spoken.map((one) => addressOf(one))}
+	/>
 {/snippet}
 
-{#snippet transcript()}
-	<Transcript {lines} words={data.words} {tape} canPlay={isHeard} {lang} {native} />
+<!-- Without a script there is nothing to play them one after the other. -->
+{#snippet sounds()}
+	<noscript>
+		<ol class="sounds" aria-label="Lines">
+			{#each spoken as line, index (index)}
+				<li>
+					<span>{index + 1}</span>
+					<audio controls preload="none" src={addressOf(line)}></audio>
+				</li>
+			{/each}
+		</ol>
+	</noscript>
 {/snippet}
 
-<div class={{ clip: true, docked: hasDock, thin: isThin, typing: isTyping }} {onfocusin} {onfocusout}>
-	<Page
-		title={clip.title || (data.writing ? 'New recording' : 'Not finished')}
-		titleLang={clip.title ? lang : undefined}
-		back={{ href: '/listening', name: 'Listen' }}
-		centered
-		filled
-		small={exercise !== null}
-	>
-		{#snippet actions()}
-			{#if data.lines.length || data.writing}
-				{#if exercise && data.exercises.length > 1}
-					<span class="muted">{exercise.number} of {data.exercises.length}</span>
-				{/if}
-				<Menu label="This recording">
-					{#if exercise}
-						{#if data.isOpen}
-							<a class="item" href="{here}?transcript">Transcript</a>
-						{:else}
-							<Form action="?/transcript">
-								{#snippet children()}<button class="item">Show the transcript</button>{/snippet}
-							</Form>
-						{/if}
-					{/if}
-					<details>
-						<summary class="item">Delete</summary>
-						<Form action="?/delete">
-							{#snippet children()}<button class="item danger">Delete for good</button>{/snippet}
-						</Form>
-					</details>
-				</Menu>
-			{/if}
-		{/snippet}
+{#snippet readInstead(looks: string)}
+	{#if data.isOpen}
+		<a class={looks} href={reading.href}>Read it instead</a>
+	{:else}
+		<Form action="?/transcript">
+			{#snippet children()}<button class={looks}>Read it instead</button>{/snippet}
+		</Form>
+	{/if}
+{/snippet}
 
-		{#if isSilent}
-			<div class="panel">
-				{#if canStandIn}
-					<p>There is no voice for a conversation here.</p>
-				{:else}
-					<p>There is no voice for {data.learning.name} here.</p>
-				{/if}
-				<div class="buttons">
-					{#if canStandIn}
-						<button
-							type="button"
-							class={['button', { quiet: isFinished }]}
-							onclick={() => {
-								localStorage.setItem(STAND_IN, 'yes');
-								standIn();
-							}}>Use the browser’s voice</button
-						>
-					{/if}
-					{#if exercise && data.isOpen}
-						<a class={['button', { quiet: canStandIn }]} href="{here}?transcript">Read it instead</a>
-					{:else if exercise}
-						<Form action="?/transcript">
-							{#snippet children()}
-								<button class={['button', { quiet: canStandIn }]}>Read it instead</button>
-							{/snippet}
-						</Form>
-					{/if}
-				</div>
-			</div>
-		{/if}
-
-		{#if !lines.length && !data.writing}
-			<Failure reason={form?.error ?? data.failure ?? ''}>
-				<Form action="?/again">
-					{#snippet children()}<button class="button">Try again</button>{/snippet}
-				</Form>
-				<Form action="?/delete">
-					{#snippet children()}<button class="button quiet">Delete</button>{/snippet}
-				</Form>
-			</Failure>
-		{:else if exercise}
-			{#if exercise.number === 1 && !exercise.result && clip.situation}
-				<p class="muted" lang={explained} dir="auto">{clip.situation}</p>
-			{/if}
-			<Exercise
-				{exercise}
-				mode={data.mode}
-				languages={data.languages}
-				error={form?.answerError}
-				{next}
-				{hear}
-				{to}
-			/>
+{#snippet silence()}
+	<div class="panel">
+		{#if canStandIn}
+			<p>There is only the voice of your browser, so everybody sounds the same.</p>
+		{:else if data.voice.isUp}
+			<p>There is no voice for {data.learning.name} here.</p>
 		{:else}
-			{#if clip.situation || data.about}
-				<p class="muted" lang={clip.situation ? explained : undefined} dir="auto">
-					{clip.situation || data.about}
-				</p>
+			<p>There is no voice at the moment.</p>
+			{#if data.isOwner}
+				<p class="muted">Start it on the computer the app runs on: <code>docker compose up -d voice</code></p>
 			{/if}
-			{#if data.making && !lines.length}
+		{/if}
+		<div class="buttons">
+			{#if canStandIn}
+				<button
+					type="button"
+					class="button"
+					onclick={() => {
+						localStorage.setItem(STAND_IN, 'yes');
+						standIn(step === 'listen');
+					}}>Use it</button
+				>
+			{/if}
+			{#if data.lines.length}{@render readInstead(canStandIn ? 'button quiet' : 'button')}{/if}
+		</div>
+	</div>
+{/snippet}
+
+<Page
+	title={clip.title || (data.writing ? 'New recording' : 'Not finished')}
+	titleLang={clip.title ? lang : undefined}
+	back={{ href: '/listening', name: 'Listen' }}
+	centered
+	filled={step !== 'done'}
+	small
+>
+	{#snippet actions()}
+		{#if data.lines.length || data.writing}
+			<Menu label="This recording">
+				<a class="item" href="/settings/listening#speed">Speed <small>{speedName(data.voice.speed)}</small></a>
+				{#if data.lines.length && !data.isOpen}{@render readInstead('item')}{/if}
+				<details>
+					<summary class="item">Delete</summary>
+					<Form action="?/delete">
+						{#snippet children()}<button class="item danger">Delete for good</button>{/snippet}
+					</Form>
+				</details>
+			</Menu>
+		{/if}
+	{/snippet}
+
+	{#if !lines.length && !data.writing}
+		<Failure reason={form?.error ?? data.failure ?? ''}>
+			<Form action="?/again">
+				{#snippet children()}<button class="button">Try again</button>{/snippet}
+			</Form>
+			<Form action="?/delete">
+				{#snippet children()}<button class="button quiet">Delete</button>{/snippet}
+			</Form>
+		</Failure>
+	{:else}
+		{#if clip.title}<Steps {steps} />{/if}
+
+		{#if !clip.title}
+			{#if data.making}
 				<Wait what="a recording" making={data.making} back={{ href: '/listening', name: 'Listen' }} />
 			{/if}
-			<Meanwhile waiting={Boolean(data.writing) && !lines.length} />
-			{#if data.writing || !data.exercises.length}
-				{#if names.length}
-					<ul class="people" aria-hidden="true">
-						{#each names as name (name)}
-							<li class={{ talks: tape.current >= 0 && speakers[tape.current] === name }}>{name}</li>
-						{/each}
-					</ul>
-					{#if data.writing && data.wantsExercises}
-						<p class="muted later">The exercises come in a moment.</p>
-					{/if}
-				{/if}
-			{/if}
-
-			{#if data.lines.length}
-				{#if isFinished}
-					<h2 tabindex="-1" bind:this={ending}>{wrong.length ? 'Done' : 'All correct'}</h2>
-				{/if}
-				{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
-				{#if form?.clipError}<p class="error" role="alert">{form.clipError}</p>{/if}
-				{#snippet another()}
-					<Form action="?/another">
-						{#snippet children(pending)}
-							<button class="button quiet">{pending ? 'Starting…' : 'One more'}</button>
-						{/snippet}
-					</Form>
-				{/snippet}
-				{#if open.length && !isSilent}
-					<div class="buttons">
-						<a class="button" href="{here}?n={open[0]?.number}">Exercises</a>
-						{@render another()}
-					</div>
-				{:else}
-					<Onward next={data.next}><TalkAbout kind="recording" id={data.id} />{@render another()}</Onward>
-				{/if}
-				{#if wrong.length && isFinished}
-					<section aria-labelledby="wrong-title">
-						<h2 id="wrong-title">Went wrong</h2>
-						<ul class="rows">
-							{#each wrong as { number, isQuestion, text, name } (number)}
-								<li>
-									<a class="about" href="{here}?n={number}">
-										{#if text}
-											<span lang={isQuestion ? explained : lang} dir="auto">{text}</span>
-										{/if}
-										{#if name}<small>{name}</small>{/if}
-									</a>
-								</li>
-							{/each}
-						</ul>
-					</section>
-				{/if}
-				{#if data.exercises.length && data.isOpen}
-					<section aria-labelledby="transcript-title">
-						<h2 id="transcript-title">Transcript</h2>
-						{@render transcript()}
-					</section>
-				{:else if data.isOpen}
-					<details class="hidden-text">
-						<summary class="button quiet">Transcript</summary>
-						{@render transcript()}
-					</details>
-				{/if}
-				<Sources sources={data.sources} />
-			{/if}
-		{/if}
-
-		{#if data.lines.length}
-			<noscript>
-				<ol class="sounds" aria-label="Lines">
-					{#each spoken as line, index (index)}
-						<li>
-							<span>{index + 1}</span>
-							<audio controls preload="none" src={addressOf(line)}></audio>
-						</li>
-					{/each}
-				</ol>
-			</noscript>
-		{/if}
-		{#if hasDock}
-			<Dock
+		{:else if step === 'listen' && isBegun}
+			<Listening
 				{tape}
 				title={clip.title}
 				{speakers}
-				isGrowing={Boolean(data.writing)}
+				isComplete={isTold}
 				usual={data.voice.speed}
-				beside={isAboutLine ? 'line' : exercise ? 'whole' : 'nothing'}
-				quiet={exercise !== null || isFinished}
-				{isThin}
+				then={data.hasQuestions ? 'Now the questions.' : 'Now with the text.'}
+				{isOver}
+				next={data.hasQuestions ? questions : reading}
 			/>
+		{:else if step === 'listen'}
+			<div class="middle">
+				<p class="muted">{clip.form ? `${FORMS[clip.form].name} · ` : ''}about {data.length} min</p>
+				<h2 lang={clip.situation ? explained : lang} dir="auto">{clip.situation || clip.title}</h2>
+				{#if isSilent}
+					{@render silence()}
+				{:else}
+					<p>Just listen. {data.hasQuestions ? 'The questions come' : 'The text comes'} after it.</p>
+				{/if}
+				{@render sounds()}
+			</div>
+			<div class="foot">
+				{#if !lines.length && data.making}
+					<Progress making={data.making} then="You can leave this page, I will tell you." />
+				{:else if !isSilent}
+					<button type="button" class="button wide scripted" onclick={begin}><Icon name="play" />Listen</button>
+					{#if data.isQuiet && data.lines.length}
+						<p class="muted">This needs sound.</p>
+						{@render readInstead('link')}
+					{/if}
+				{/if}
+				<noscript>
+					<a class="button wide" href={data.hasQuestions ? questions.href : reading.href}>
+						{data.hasQuestions ? questions.name : reading.name}
+					</a>
+				</noscript>
+			</div>
+		{:else if step === 'questions' && !exercise}
+			<div class="middle nearly" role="status">
+				<div class="face"><Face character={page.data.character} thinking /></div>
+				<h2 tabindex="-1">The questions are nearly there.</h2>
+				<a class="button quiet" href="?listen">Hear it once more</a>
+			</div>
+		{:else if exercise}
+			{#if isSilent && !data.isOpen}{@render silence()}{/if}
+			<div class="ask">
+				{#if data.isBack && !exercise.result}
+					<p class="muted">You had heard it once. <a href="?listen">Hear it again</a></p>
+				{/if}
+				<p class="muted count">Question {exercise.number} of {data.exercises.length}</p>
+				<Exercise
+					{exercise}
+					mode={data.mode}
+					languages={data.languages}
+					title="Question"
+					error={form?.answerError}
+					{next}
+					{hear}
+					{to}
+				/>
+			</div>
+		{:else if step === 'read'}
+			<div>
+				<h2 tabindex="-1">Once more, with the text</h2>
+				<p class="muted">
+					{isFinished ? `${right} of ${answered.length} right. ` : ''}{isHeard ? 'Tap a line to hear it. ' : ''}What
+					it means is behind the dots.
+				</p>
+			</div>
+			{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
+			<Transcript {lines} words={data.words} {tape} canPlay={isHeard} {missed} {lang} {native} />
+			{@render sounds()}
+			<Sources sources={data.sources} />
+			{#if isHeard || !isSure}
+				<Dock {tape} title={clip.title} {speakers} usual={data.voice.speed} quiet>
+					{#snippet after()}<a class="link done" href="?done">Done</a>{/snippet}
+				</Dock>
+			{:else}
+				<div class="foot"><a class="button wide" href="?done">Done</a></div>
+			{/if}
+		{:else}
+			<div class="end">
+				<h2 tabindex="-1">
+					{isFinished ? (right === answered.length ? 'All correct' : `${right} of ${answered.length} right`) : 'Done'}
+				</h2>
+				{#if words.length}
+					<section class="section" aria-labelledby="words-title">
+						<h2 id="words-title">Words to save</h2>
+						<Phrases phrases={words} {lang} from={{}} />
+						{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
+					</section>
+				{/if}
+				{#if form?.clipError}<p class="error" role="alert">{form.clipError}</p>{/if}
+				<Onward next={data.next}>
+					<Form action="?/another">
+						{#snippet children(pending)}
+							<button class="button quiet">{pending ? 'Starting…' : 'Another recording'}</button>
+						{/snippet}
+					</Form>
+					<TalkAbout kind="recording" id={data.id} />
+				</Onward>
+			</div>
 		{/if}
-	</Page>
-</div>
+		<Meanwhile waiting={Boolean(data.writing) && !lines.length} />
+	{/if}
+</Page>
 
 <style>
-	/* What the player takes at the bottom. */
-	.docked {
-		--dock: calc(5.9rem + env(safe-area-inset-bottom));
+	h2 {
+		font-size: 1.75rem;
+		line-height: 1.15;
 	}
 
-	.docked.thin {
-		--dock: calc(4.2rem + env(safe-area-inset-bottom));
-	}
-
-	/* An open keyboard leaves no room for it. */
-	@media (max-height: 36rem) {
-		.typing :global(.dock) {
-			position: static;
-		}
-	}
-
-	/* The end of a page without exercises. */
-	.clip :global(main > :nth-last-child(2):not(.exercise, aside)) {
-		margin-bottom: 1.5rem;
-	}
-
-	section {
+	.middle {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 0.8rem;
-	}
-
-	/* Who is talking. */
-	.people {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		align-items: start;
 		gap: 1rem;
-		padding-block: clamp(1rem, 8svh, 5rem);
-	}
-
-	.people li {
-		display: grid;
-		grid-auto-flow: column;
-		place-content: center;
-		gap: 0.4rem;
-		min-width: min(8.5rem, 34vw);
-		min-height: min(8.5rem, 34vw);
-		padding: 1rem;
-		border-radius: 2.6rem 2.6rem 2.6rem 0.4rem;
-		background: var(--surface);
-		color: var(--muted);
-		font: 700 1.4rem / 1.2 var(--display);
+		margin-block: auto;
 		overflow-wrap: anywhere;
-		transition: background 0.2s;
 	}
 
-	.people li:nth-child(2) {
-		margin-top: 3rem;
-		border-radius: 2.6rem 2.6rem 0.4rem;
+	.middle h2 {
+		font-size: clamp(1.9rem, 8vw, 2.4rem);
+		text-wrap: balance;
 	}
 
-	.people .talks {
-		background: var(--text);
-		color: var(--ground);
+	.nearly {
+		justify-items: start;
 	}
 
-	.later {
-		text-align: center;
+	.nearly h2 {
+		font-size: 1.75rem;
 	}
 
-	.rows .about {
+	.face {
+		width: 5.25rem;
+	}
+
+	.foot {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		justify-items: center;
+		gap: 0.5rem;
+		padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+	}
+
+	/* It goes on below them with the question, without a gap. */
+	.ask {
+		display: flex;
+		flex: 1;
 		flex-direction: column;
-		align-items: start;
-		gap: 0.1rem;
+		gap: 0.75rem;
 	}
 
-	.hidden-text[open] > summary {
-		margin-bottom: 1rem;
+	.end {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.75rem;
+		padding-block: 0.75rem 2rem;
+	}
+
+	.count {
+		font-weight: 600;
+	}
+
+	.done {
+		color: var(--text);
+		font-weight: 600;
 	}
 
 	.sounds {
@@ -454,5 +501,11 @@
 	audio {
 		flex: 1;
 		min-width: 0;
+	}
+
+	@media (scripting: none) {
+		.scripted {
+			display: none;
+		}
 	}
 </style>

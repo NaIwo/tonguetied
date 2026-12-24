@@ -1,7 +1,7 @@
 // Everything somebody has begun or asked for, whatever place it belongs to: rounds, recordings, texts
 // and talks, each with how far it is. This is the one way to ask for them. Nothing is left out: what
 // could not be made says so, also when the app was stopped in the middle of it.
-import { and, count, desc, eq, gt, inArray, isNull, max, sql, type SQL } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, isNull, max, sql } from 'drizzle-orm';
 import { countExercises, FORGOTTEN_AFTER, NEW_AT_ONCE, type Begun, type State } from '../begun.ts';
 import type { Level } from '../levels.ts';
 import type { WorkKind } from '../making.ts';

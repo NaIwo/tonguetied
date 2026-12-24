@@ -4,7 +4,7 @@ import type { Exercise } from '../../exercises/types.ts';
 import type { ClipForm } from '../../listening.ts';
 import { db } from '../db.ts';
 import { finishRound, type Round } from '../practice/rounds.ts';
-import { clips, exercises, rounds } from '../schema.ts';
+import { clips, exercises, rounds, works } from '../schema.ts';
 import { isId } from '../words/store.ts';
 import type { Script } from './script.ts';
 
@@ -25,10 +25,6 @@ export const listClips = (courseId: string) =>
 		.where(eq(clips.courseId, courseId))
 		.groupBy(clips.id)
 		.orderBy(desc(clips.id));
-
-/** The latest of these, while there is something left to do in it. */
-export const unfinishedClip = (clips: Awaited<ReturnType<typeof listClips>>) =>
-	clips.slice(0, 1).find(({ title, answered, total }) => title && answered < total) ?? null;
 
 export async function findClip(courseId: string, id: string): Promise<Clip | null> {
 	if (!isId(id)) return null;
@@ -75,6 +71,17 @@ export const fillClip = (
 		if (rows.length) await tx.insert(exercises).values(rows);
 		else await tx.update(rounds).set({ finishedAt: new Date() }).where(eq(rounds.id, round.id));
 	});
+
+/** How long the last one was to be that they have asked for, in minutes. 0 when nobody knows. */
+export async function lastLength(courseId: string) {
+	const [last] = await db
+		.select({ size: works.size })
+		.from(works)
+		.where(and(eq(works.courseId, courseId), eq(works.kind, 'clip')))
+		.orderBy(desc(works.startedAt))
+		.limit(1);
+	return last?.size ?? 0;
+}
 
 export async function deleteClip(courseId: string, id: string) {
 	if (isId(id)) await db.delete(clips).where(and(eq(clips.id, id), eq(clips.courseId, courseId)));

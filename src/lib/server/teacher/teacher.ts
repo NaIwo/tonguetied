@@ -23,14 +23,13 @@ import {
 	isStillOn,
 	listCanDos,
 	pathFor,
-	recordEvidence,
-	unitFor
+	recordEvidence
 } from '../path.ts';
 import { claudeLimit } from '../limits.ts';
 import { describeError } from '../log.ts';
 import { Memory } from '../memory.ts';
 import type { Opening } from '../schema.ts';
-import { getCorrectionSettings, type CorrectionSettings } from '../users.ts';
+import { getCorrectionSettings } from '../users.ts';
 import {
 	addLearnerMessage,
 	addTeacherMessage,
@@ -97,27 +96,6 @@ export async function sendMessage(lessonId: string, text: string, said?: Said) {
 	if (started) await saved.promise;
 	return started;
 }
-
-/** The lesson of a unit they are in the middle of. There is one at a time. */
-export const findOpenLesson = async (courseId: string, unit: string) =>
-	(await listOpenLessons(courseId)).find((one) => one.unit === unit && one.isAnswered) ?? null;
-
-/**
- * Starts the lesson of the unit they are on, or a free one for those who are on none, with their
- * answer to the greeting. If they have begun it on another page, it goes on.
- */
-export const answerGreeting = (learner: Learner, text: string) =>
-	onlyOnce(`answer ${learner.courseId} ${text}`, async () => {
-		const { courseId } = learner;
-		const unit = await unitFor(learner);
-		const open = unit && (await findOpenLesson(courseId, unit.id));
-		const { id } = open ?? (await createLesson(courseId, unit?.id));
-		if (await sendMessage(id, text)) return id;
-		// Another answer has come at the same moment, and this one must not be lost.
-		const other = await createLesson(courseId, null, false);
-		await sendMessage(other.id, text);
-		return other.id;
-	});
 
 /** Starts a lesson about something else, so that the greeting is still there for later. */
 export const startLesson = (courseId: string, text: string, said?: Said) =>

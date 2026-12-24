@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { closeDb, db, migrate } from '../db.ts';
 import { jobFinished } from '../jobs.ts';
 import { currentLearner, rememberSaid, trustWords, type Learner } from '../learner.ts';
-import { answers, usage, users } from '../schema.ts';
+import { answers, users } from '../schema.ts';
 import { createUser, setLearningLanguage, setLevel, setModels, setNativeLanguage } from '../users.ts';
 import { trackUsage } from '../claude.ts';
 import { explained } from './explain.ts';

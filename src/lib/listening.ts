@@ -1,14 +1,21 @@
-import type { LISTENING_KINDS } from './exercises/types.ts';
+import { minutesFor, type LISTENING_KINDS } from './exercises/types.ts';
+import type { IconName } from './icons.ts';
 
 export const CLIP_FORMS = ['conversation', 'message', 'announcement', 'story', 'interview'] as const;
 export type ClipForm = (typeof CLIP_FORMS)[number];
-export const FORM_NAMES: Record<ClipForm, string> = {
-	conversation: 'Conversation',
-	message: 'Voice message',
-	announcement: 'Announcement',
-	story: 'Story',
-	interview: 'Interview'
+export const FORMS: Record<ClipForm, { name: string; about: string; icon: IconName }> = {
+	conversation: { name: 'Two people talking', about: 'At a shop, at work, at home', icon: 'people' },
+	message: { name: 'A voice message', about: 'From a friend or an office', icon: 'microphone' },
+	announcement: { name: 'An announcement', about: 'At a station, in a shop', icon: 'megaphone' },
+	story: { name: 'A story', about: 'Somebody tells what happened', icon: 'reading' },
+	interview: { name: 'An interview', about: 'About a job, a place, a hobby', icon: 'question' }
 };
+
+/** How long a recording can be, in minutes. */
+export const CLIP_LENGTHS = [1, 2, 4] as const;
+export type ClipLength = (typeof CLIP_LENGTHS)[number];
+/** How long it takes them altogether: it is heard twice, and so many questions come in between. */
+export const minutesWith = (length: number, questions: number) => 2 * length + minutesFor(questions);
 
 /** One kind of exercises for a whole recording, or none at all. */
 export type ClipKind = (typeof LISTENING_KINDS)[number]['kind'] | 'none';

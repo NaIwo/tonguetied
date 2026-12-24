@@ -225,6 +225,7 @@ function writeClip() {
 			three: ['A table', 'A menu', 'The bill'],
 			why: ['She calls for that', 'She has one', 'She has only arrived'],
 			ask: [['What does Ana want?', 1, 2]],
+			part: [1, 3],
 			can: 1
 		},
 		details: { details: [['Time', 3, ['9', 'nueve']], ['People', 2, ['4', 'cuatro']]] },

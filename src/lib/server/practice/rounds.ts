@@ -383,21 +383,6 @@ async function latestRound(courseId: string) {
 	return round;
 }
 
-/** The latest round of practice, if there is something left to do in it. */
-export async function unfinishedRound(courseId: string) {
-	const round = await latestRound(courseId);
-	if (!round || round.finishedAt) return null;
-	const rows = await listRows(round.id);
-	if (rows.every(({ result }) => result) && !currentJob(roundJob(round.id))) return null;
-	// What comes back at the end does not count, as on its page.
-	const own = rows.filter(({ content }) => !content.again);
-	return {
-		...{ id: round.id, title: titleOf(round), kind: round.kind, unit: round.unit },
-		...{ done: own.filter(({ result }) => result).length, total: own.length },
-		usedAt: rows.findLast(({ answeredAt }) => answeredAt)?.answeredAt ?? round.createdAt
-	};
-}
-
 export const deleteRound = ({ id }: Round) => db.delete(rounds).where(eq(rounds.id, id));
 
 /** The latest exercises of a course that were not about a clip, newest first. */
