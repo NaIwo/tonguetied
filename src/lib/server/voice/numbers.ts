@@ -183,6 +183,12 @@ const POLISH_ORDINALS = {
 		dziewięćdziesiąt`),
 	hundreds: list('_ setn dwusetn trzechsetn czterechsetn pięćsetn sześćsetn siedemsetn osiemsetn dziewięćsetn')
 };
+/** Nouns with a form of their own, each with the ending of its number: "na 2. piętrze", "do 3. klasy". */
+const POLISH_ENDINGS: Record<string, string> = {
+	...{ piętro: 'e', piętra: 'ego', piętrze: 'ym', miejsce: 'e', miejsca: 'ego', miejscu: 'ym' },
+	...{ dzień: 'y', dnia: 'ego', dniu: 'ym', raz: 'y', rząd: 'y', rzędu: 'ego', rzędzie: 'ym' },
+	...{ klasa: 'a', klasę: 'ą', klasy: 'ej', klasie: 'ej', strona: 'a', stronę: 'ą', stronie: 'ej' }
+};
 /** `ending` is that of "stary": "y", "ego", "ym", "a", "ej" or "ą". */
 function polishOrdinal(number: number, ending: string): string {
 	if (number >= 1000) {
@@ -521,6 +527,10 @@ export function inWords(text: string, language: string): string {
 	const amount = (digits: string) => Number(digits.replace(/\D/g, ''));
 
 	let line = text;
+	if (language === 'pl')
+		line = line.replace(/(?<![\d.,:]|\d )([1-9]\d?)\.(?= (\p{Ll}+))/gu, (found, number, noun) =>
+			POLISH_ENDINGS[noun] ? polishOrdinal(Number(number), POLISH_ENDINGS[noun]) : found
+		);
 	// "2. piętro", "am 2. und 3. Mai"
 	if (['de', 'pl'].includes(language)) line = line.replace(/\d+(?=\. \p{Ll})/gu, hidden);
 	for (const pattern of LEFT)

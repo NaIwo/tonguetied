@@ -43,6 +43,7 @@ const LINES: Record<string, [string, string][]> = {
 		['W 1980 roku, a potem w 2024 r.', 'W tysiąc dziewięćset osiemdziesiątym roku, a potem w dwa tysiące dwudziestym czwartym roku.'],
 		['Od 8:00 do 16:00, o 18:30', 'Od ósmej do szesnastej, o osiemnastej trzydzieści'],
 		['12,50 zł, 2 zł, 5 zł i 1 €', 'Dwanaście złotych pięćdziesiąt groszy, dwa złote, pięć złotych i jedno euro'],
+		['Na 2. piętrze, 3. klasa, 21. miejsce', 'Na drugim piętrze, trzecia klasa, dwudzieste pierwsze miejsce'],
 		['Dziś jest 3 maja, do 25 grudnia 2 godziny.', 'Dziś jest trzeci maja, do dwudziestego piątego grudnia dwie godziny.']
 	]
 };
@@ -58,7 +59,7 @@ it('leaves what somebody could say in several ways', () => {
 		['de', 'Ich habe 1 Hund.', 'Der 2. Zug kommt.', 'Am 2. und 3. Mai', 'Am 15.05.1964', 'Vor 1 Woche'],
 		['fr', 'Il a 1 enfant.'],
 		['en', 'Call 555 123 4567.', 'Flight BA2490'],
-		['pl', 'Mam 2 psy i 5 studentów.', 'Około 100 osób', 'Od 5 do 10 km', 'Na 2. piętrze', 'W 5 miastach'],
+		['pl', 'Mam 2 psy i 5 studentów.', 'Około 100 osób', 'Od 5 do 10 km', 'W 2. połowie', 'W 5 miastach'],
 		['ja', '3人']
 	])
 		for (const line of lines) expect(inWords(line, language!)).toBe(line);
