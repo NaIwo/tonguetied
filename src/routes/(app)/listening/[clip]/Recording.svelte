@@ -478,6 +478,14 @@
 		padding-block: 0.75rem 2rem;
 	}
 
+	/* What comes next is in sight, also below words to save. */
+	@media (max-height: 40rem) {
+		.end {
+			gap: 1rem;
+			padding-top: 0;
+		}
+	}
+
 	.count {
 		font-weight: 600;
 	}
