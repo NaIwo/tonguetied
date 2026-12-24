@@ -50,11 +50,20 @@ when it starts.
   `server/road.ts` and `road.ts` draw it all as a road.
 - `server/path.ts` knows where somebody is on the path and is the only way in. Texts, rounds, clips and the
   lessons begun from a unit carry its id; what somebody has shown goes to `recordEvidence`. A unit is over once
-  all of it is shown, or when they say so (`/path`), and then what was prepared for it is dropped. Its four steps
-  are talking, practising, listening and reading (`steps.ts`); `server/ways.ts` says which are done and what comes
+  all of it is shown, or when they say so (`/path`), and then what was prepared for it is dropped. Its five steps
+  are learning, talking, practising, listening and reading (`steps.ts`); `server/ways.ts` says which are done and what comes
   next, for Today and for the end of everything (`nextStep`, `Onward.svelte`). A talk only counts once it is ended
   or long enough. Prompts that have ideas take `pathFor`, which is empty for people who do not follow the path.
   Nothing is ever locked, and no level changes by itself.
+- `learn/` is the first step of every topic, the guided lesson at `/learn/[unit]`, which is no place of its own: a few
+  phrases, the rule, a short talk made of them, each shown first and asked about right after that, and only about what
+  was shown. There is one for each topic of a course, in `guides`; its questions are a round with a `guideId`, and their
+  `stage` is the part they belong to. `script.ts` reads what Claude writes and drops every question about something
+  that was not shown. `taught.ts` tells everything else what they have been shown (`taughtIn`, `listTaught`). Whoever
+  has gone past it is never sent back, and whoever has only looked into a talk is (`nextIn`). `explainRules` says how
+  a rule is explained, wherever that is.
+- Talk has two ways: the guided talk about their topic, which uses the phrases they were shown one at a time
+  (`guidedRules` in `teacher/prompts.ts`), and "Just talk", without a lesson and without a plan.
 - `/settings/start-over` begins the path again (`startPathAgain`), or a language from zero (`startFromZero`).
   `belongings.ts` says before that what would go. `server/progress.ts` counts for `/progress`, and only what is sure.
 - `clean-up.ts` drops what nobody can use any more, at the start and once a day; `delete.ts` is for what
@@ -161,7 +170,7 @@ when it starts.
 - `teacher/asides.ts` answers questions on the side of a lesson, which the lesson never hears about.
 - A page can be used before its script is there. `early.ts` keeps what was picked or written by then.
 - `evals/` tries out the prompts: in `run.ts` simulated learners take lessons and another Claude judges them,
-  `talk.ts` tries what is said aloud, `short.ts` compares versions of the prompts for greetings, ideas, words
+  `learn.ts` has guided lessons written, judged side by side and talked about, `talk.ts` tries what is said aloud, `short.ts` compares versions of the prompts for greetings, ideas, words
   and texts, `practice.ts` and `listening.ts` judge exercises, `scenes.ts` plays scenes and `tones.ts` shows how
   voices are told to speak. `ear.ts` has Azure hear recordings of words said well and badly. Run the one that
   fits after changing a prompt.
