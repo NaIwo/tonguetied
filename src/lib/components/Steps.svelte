@@ -53,8 +53,8 @@
 <style>
 	ol {
 		display: grid;
-		/* All four fit next to each other on the smallest phone, and wrap when the text is very large. */
-		grid-template-columns: repeat(auto-fit, minmax(max(3rem, 20%), 1fr));
+		/* All five fit next to each other on the smallest phone, and wrap when the text is very large. */
+		grid-template-columns: repeat(auto-fit, minmax(max(2.7rem, 16%), 1fr));
 		gap: 0.5rem clamp(0.25rem, 1.3vw, 0.5rem);
 	}
 
@@ -67,7 +67,7 @@
 		border: 0;
 		background: none;
 		color: var(--muted);
-		font: 600 clamp(0.78rem, 3.9vw, 0.95rem) / 1.3 var(--body);
+		font: 600 clamp(0.74rem, 3.6vw, 0.95rem) / 1.3 var(--body);
 		text-decoration: none;
 		cursor: pointer;
 	}
