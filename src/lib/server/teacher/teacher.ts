@@ -25,6 +25,8 @@ import {
 	pathFor,
 	recordEvidence
 } from '../path.ts';
+import { findGuide, guideJob } from '../learn/store.ts';
+import { describeTaught, inParts, taughtIn } from '../learn/taught.ts';
 import { claudeLimit } from '../limits.ts';
 import { describeError } from '../log.ts';
 import { Memory } from '../memory.ts';
@@ -147,10 +149,16 @@ export async function beginLesson(learner: Learner, unit: Unit | null, isAloud =
 		return open.id;
 	}
 	// The greeting is about the current unit. The button may be from a page that was left open.
-	const isGreeted = !unit || (await isStillOn(learner, unit));
+	const isGreeted = !unit || ((await isStillOn(learner, unit)) && (await hasSeen(courseId, unit)));
 	const { id } = await createLesson(courseId, unit?.id ?? null, isGreeted);
 	await begin(id, userId, isAloud);
 	return id;
+}
+
+/** Whether they know what the greeting asks for. If they have not been shown it, the teacher does that first. */
+async function hasSeen(courseId: string, unit: Unit) {
+	const after = (await getOpening(courseId))?.after;
+	return !after || Boolean((await findGuide(courseId, unit.id))?.finishedAt);
 }
 
 /** Starts a conversation about something they have just finished, a scene or a chat. */
@@ -171,13 +179,13 @@ async function begin(lessonId: string, userId: string, isAloud: boolean) {
 /** Not every lesson is spoken, and nobody would hear more than the words then either. */
 const ALOUD_GOAL = `You cannot hear what is marked (aloud). Give them something short for it and ask them to say it aloud a few times, wherever they are. Then ask how it went and what was hard, help with that, and take their word for it.`;
 
-/** What the lesson is for, if it is for a unit of the path. */
+/** What the lesson is for, if it is for a unit of the path, and what they have been shown of it. */
 async function describeGoal(learner: Learner, lesson: Lesson) {
 	const unit = findUnit(lesson.unit);
-	if (!unit) return '';
-	const { progress } = await getPath(learner);
+	if (!unit) return {};
+	const [{ progress }, taught] = await Promise.all([getPath(learner), taughtIn(learner.courseId, unit.id)]);
 	const goal = describeUnit(unit, learner.learning.code, progress.get(unit.id));
-	return unit.aloud ? `${goal}\n${ALOUD_GOAL}` : goal;
+	return { goal: unit.aloud ? `${goal}\n${ALOUD_GOAL}` : goal, taught: taught ? describeTaught(taught) : '' };
 }
 
 const BEGIN_ABOUT = `[They have just finished what this conversation is about and want to talk about it. You have not greeted them. No hello and no summary of it: give the <title>, and begin with one open question about something particular in it.]`;
@@ -189,7 +197,7 @@ const BEGIN_CHAT = `[They have just sat down with you and have not said anything
 const beginningOf = ({ kind }: Topic) =>
 	kind === 'scene' ? BEGIN_SCENE : kind === 'chat' ? BEGIN_CHAT : BEGIN_ABOUT;
 
-const BEGIN = `[They have just come in and have not written anything. You have not greeted them yet. Say hello in a few words and begin with what this lesson is for: a small scene or one thing to answer, easy enough for the very start.]`;
+const BEGIN = `[They have just come in and have not written anything. You have not greeted them yet. Say hello in a few words and begin with the first step of how this lesson goes: one thing to say, easy enough for the very start.]`;
 
 /** Splits what they want to see at once from what can wait until the lesson is over. */
 const note = ({ small, ...correction }: Reply['corrections'][number], inWriting: InWriting): Noted => ({
@@ -245,7 +253,7 @@ async function requestFor(learner: Learner, lesson: Lesson, topic: string): Prom
 		model: learner.teacherModel,
 		effort: 'low',
 		system: teacherPrompt(learner, await describeLearner(learner), {
-			goal: await describeGoal(learner, lesson),
+			...(await describeGoal(learner, lesson)),
 			topic
 		}),
 		session: lesson.claudeSession,
@@ -394,6 +402,8 @@ const REVIEW_WITH_UNIT_SCHEMA = object({
 	shown: listOf(object({ can: { type: 'integer' }, words: text }))
 });
 const OPENING_SCHEMA = object({ greeting: text, ideas: listOf(text) });
+/** In a guided lesson there is nothing to choose. */
+const GUIDED_OPENING_SCHEMA = object({ greeting: text });
 
 /**
  * Notes what the lesson has shown, if there is anything new in it. Unless they have ended it, the last
@@ -482,20 +492,27 @@ async function review(lessonId: string, hasEnded: boolean) {
 
 async function prepareOpening(courseId: string) {
 	const learner = await learnerOfCourse(courseId);
-	const { unit, guidance, text: path } = await pathFor(learner);
+	const { unit, text: path } = await pathFor(learner);
+	const guide = unit && (await findGuide(courseId, unit.id));
+	// They will have seen it by then, or the greeting is not used, see `beginLesson`.
+	if (guide) await jobFinished(guideJob(guide.id));
+	const parts = (unit && (await findGuide(courseId, unit.id))?.parts) ?? [];
+	const taught = unit && parts.length ? describeTaught(inParts(unit.id, parts, true)) : '';
 	const { data } = await askClaude({
 		user: learner.userId,
 		belongsTo: [courseId],
 		task: 'opening',
 		model: learner.helperModel,
 		effort: 'low',
-		system: openingPrompt(learner, guidance),
-		prompt: [await describeLearner(learner), path].filter(Boolean).join('\n\n'),
-		schema: OPENING_SCHEMA
+		system: openingPrompt(learner, !unit ? 'no' : taught ? 'taught' : 'untaught'),
+		prompt: [await describeLearner(learner), path, taught && `[What they have just been shown]\n${taught}`]
+			.filter(Boolean)
+			.join('\n\n'),
+		schema: unit ? GUIDED_OPENING_SCHEMA : OPENING_SCHEMA
 	});
 	// If not, the next visit asks again.
 	if ((await isCurrent(learner)) && (await isStillOn(learner, unit)))
-		await saveOpening(courseId, data as Opening);
+		await saveOpening(courseId, { ideas: [], ...(data as Pick<Opening, 'greeting'>), ...(taught && { after: unit?.id }) });
 }
 
 /** Reviews a lesson and, if it showed anything, prepares the next one. */

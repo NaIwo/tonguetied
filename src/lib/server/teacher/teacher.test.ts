@@ -18,8 +18,9 @@ import {
 	setSearchesWeb,
 	type Learner
 } from '../learner.ts';
+import { askForGuide } from '../learn/writer.ts';
 import { getPath, setFollowPath, setUnitState, startPathAgain } from '../path.ts';
-import { canDos, courses, lessons, messages, mistakes, users } from '../schema.ts';
+import { canDos, courses, guides, lessons, messages, mistakes, users } from '../schema.ts';
 import {
 	createUser,
 	setInterests,
@@ -74,6 +75,9 @@ async function learnerOf(userId: string) {
 	return learner;
 }
 
+/** What the fake writes for a unit, for whoever has been shown its phrases. */
+const GREETING = 'You meet a friend. Say hello: **Ho…**';
+
 async function greet(learner: Learner) {
 	await ensureOpening(learner);
 	await jobFinished(openingJob(learner.courseId));
@@ -125,7 +129,7 @@ it('saves a lesson with its title, messages and corrections', async () => {
 
 	const conversation = await listMessages(id);
 	expect(conversation.map(({ author }) => author)).toEqual(['teacher', 'learner', 'teacher']);
-	expect(conversation[0]?.text).toBe('**Hola**, what shall we do?');
+	expect(conversation[0]?.text).toBe(GREETING);
 	expect(conversation[1]?.corrections).toEqual([
 		{ wrong: 'son la una', right: 'es la una', why: 'One hour.\nNot two.', isHeld: false }
 	]);
@@ -139,7 +143,7 @@ it('tells the teacher how the lesson began, and later only what is new', async (
 	const { claudeSession } = await getLesson(id);
 	await send(id, 'Hola [debug]');
 	const [, , first, , second] = (await listMessages(id)).map(({ text }) => text);
-	expect(JSON.parse(first ?? '').prompt).toContain('Teacher: **Hola**, what shall we do?');
+	expect(JSON.parse(first ?? '').prompt).toContain(`Teacher: ${GREETING}`);
 	expect(JSON.parse(first ?? '').prompt).toContain('writes]\n\nthe time [debug]');
 	const { prompt, args } = JSON.parse(second ?? '');
 	expect(prompt).toBe('<message>\nHola [debug]\n</message>');
@@ -199,6 +203,10 @@ it('learns from a finished lesson and prepares the next one', async () => {
 	]);
 	const after = await learnerOf(learner.userId);
 	expect(after).toMatchObject({ interests: 'climbing', gender: 'feminine' });
+	// In a guided lesson there is nothing to choose. Without the path there is.
+	expect(await getOpening(learner.courseId)).toEqual({ greeting: GREETING, ideas: [] });
+	await setFollowPath(learner.userId, false);
+	await greet(await learnerOf(learner.userId));
 	expect((await getOpening(learner.courseId))?.ideas).toEqual(['Telling the time', 'Food']);
 	expect(await describeLearner(after)).toContain('Telling the time: Says "son la una"');
 	expect(await describeLearner(after)).toContain('Left for next time: Quarter hours.');
@@ -661,7 +669,7 @@ it('begins the lesson of a unit itself', async () => {
 	await greet(learner);
 	const greeted = await beginLesson(learner, findUnit('about-me')!);
 	expect(currentJob(lessonJob(greeted))).toBeNull();
-	expect((await listMessages(greeted)).map(({ text }) => text)).toEqual(['**Hola**, what shall we do?']);
+	expect((await listMessages(greeted)).map(({ text }) => text)).toEqual([GREETING]);
 	expect(await getOpening(learner.courseId)).toBeNull();
 });
 
@@ -762,4 +770,41 @@ it('keeps the ideas with the greeting they belong to', async () => {
 	expect(await listMessages(greeted.id)).toMatchObject([{ text: 'Hola, Sam.' }]);
 	const { ideas } = await getLesson(await startLesson(learner.courseId, 'Something else'));
 	expect(ideas).toEqual([]);
+});
+
+it('greets with what they have been shown, and only once they have seen it', async () => {
+	const learner = await newLearner('Guided');
+	const unit = findUnit('first-words')!;
+	const guide = (await askForGuide(learner, unit))!;
+	// The greeting waits for the phrases, as it asks for one of them.
+	await greet(learner);
+	expect(await getOpening(learner.courseId)).toEqual({ greeting: GREETING, ideas: [], after: unit.id });
+	const early = await beginLesson(learner, unit);
+	await jobFinished(lessonJob(early));
+	// They have not looked at them, so the teacher shows them first.
+	expect((await listMessages(early)).map(({ text }) => text)).not.toContain(GREETING);
+	await send(early, 'Hola [debug]');
+	const systemOf = async (lesson: string) => {
+		const { args } = JSON.parse((await listMessages(lesson)).at(-1)!.text);
+		return String(args[args.indexOf('--system-prompt') + 1]);
+	};
+	expect(await systemOf(early)).toContain('This is a guided lesson');
+	expect(await systemOf(early)).toContain('They have not been shown anything yet');
+
+	await db.delete(lessons);
+	await db.update(guides).set({ seen: 4, finishedAt: new Date() }).where(eq(guides.id, guide.id));
+	const lesson = await beginLesson(learner, unit);
+	expect((await listMessages(lesson)).map(({ text }) => text)).toEqual([GREETING]);
+	await send(lesson, 'Hola [debug]');
+	const system = await systemOf(lesson);
+	expect(system).toContain('- ¿Cómo te llamas? = What is your name? (To a friend.)');
+	expect(system).toContain('The rule: I or you.');
+	expect(system).not.toContain('They have not been shown anything yet');
+
+	// Who just talks is in no lesson.
+	const chat = await talkAbout(learner, { kind: 'chat', id: 'any' }, false);
+	await jobFinished(lessonJob(chat));
+	await send(chat, 'Hola [debug]');
+	expect(await systemOf(chat)).not.toContain('guided lesson');
+	expect(await systemOf(chat)).toContain('about nothing in particular');
 });
