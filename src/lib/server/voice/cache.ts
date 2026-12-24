@@ -6,6 +6,12 @@ import { sounds } from '../schema.ts';
 
 const MB = 1024 * 1024;
 
+export type Kept = {
+	sound: Buffer;
+	/** When each of its words begins, in seconds, if that is known. */
+	words: number[] | null;
+};
+
 export class SoundCache {
 	#max: number;
 	/** What the sounds take up together. Null until they have been counted. */
@@ -20,8 +26,8 @@ export class SoundCache {
 		return (await db.$count(sounds, eq(sounds.key, key))) > 0;
 	}
 
-	async read(key: string): Promise<Buffer | null> {
-		const [kept] = await db.select({ sound: sounds.sound }).from(sounds).where(eq(sounds.key, key));
+	async read(key: string): Promise<Kept | null> {
+		const [kept] = await db.select({ sound: sounds.sound, words: sounds.words }).from(sounds).where(eq(sounds.key, key));
 		if (!kept) return null;
 		// Once a day is enough to know what is still used, and listening again stays a mere read.
 		void db
@@ -29,13 +35,13 @@ export class SoundCache {
 			.set({ usedAt: sql`now()` })
 			.where(and(eq(sounds.key, key), lt(sounds.usedAt, sql`now() - interval '1 day'`)))
 			.catch(() => {});
-		return kept.sound;
+		return kept;
 	}
 
-	async write(key: string, sound: Buffer, userId?: string) {
+	async write(key: string, { sound, words }: Kept, userId?: string) {
 		const added = await db
 			.insert(sounds)
-			.values({ key, sound, size: sound.length, userId })
+			.values({ key, sound, words, size: sound.length, userId })
 			.onConflictDoNothing()
 			.returning({ key: sounds.key });
 		if (!added.length) return;

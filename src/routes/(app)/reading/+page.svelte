@@ -30,7 +30,7 @@
 
 <Page title="Read">
 	{#snippet actions()}
-		<Menu><a class="item" href="/reading/own">Your own text</a></Menu>
+		<Menu><a class="item" href="/reading/own">Bring your own text</a></Menu>
 	{/snippet}
 
 	<News way="reading" />

@@ -158,7 +158,8 @@ describe('soundOf', () => {
 		while (voiceLimit.hit(person)) left++;
 		expect(left).toBe(3500);
 		expect(await soundOf(person, line('una más'))).toBe('busy');
-		expect(titleOf(await soundOf(person, line('número 7')))).toBe('woman: número 7');
+		// In words, as it says them badly in digits.
+		expect(titleOf(await soundOf(person, line('número 7')))).toBe('woman: número siete');
 		expect(titleOf(await soundOf(somebody(), line('una más')))).toBe('woman: una más');
 	});
 });
@@ -193,15 +194,16 @@ it('knows whether the voice answers', async () => {
 });
 
 describe('SoundCache', () => {
+	const silence = (size: number) => ({ sound: Buffer.alloc(size), words: null });
 	beforeEach(async () => void (await db.delete(sounds)));
 	const names = async () => (await db.select({ key: sounds.key }).from(sounds).orderBy(sounds.key)).map(({ key }) => key);
 	const lastUsed = (key: string, day: number) =>
 		db.update(sounds).set({ usedAt: new Date(2020, 0, day) }).where(eq(sounds.key, key));
 
 	it('gives back what it was given', async () => {
-		const sound = Buffer.from([0, 255, 92, 39, 10, 128]);
-		await new SoundCache().write('a', sound);
-		expect(await new SoundCache().read('a')).toEqual(sound);
+		const kept = { sound: Buffer.from([0, 255, 92, 39, 10, 128]), words: [0, 0.25] };
+		await new SoundCache().write('a', kept);
+		expect(await new SoundCache().read('a')).toEqual(kept);
 		expect(await new SoundCache().has('a')).toBe(true);
 		expect(await new SoundCache().has('b')).toBe(false);
 	});
@@ -209,7 +211,7 @@ describe('SoundCache', () => {
 	it('throws away what nobody has listened to for the longest time', async () => {
 		const cache = new SoundCache(100);
 		for (const [index, name] of ['a', 'b', 'c'].entries()) {
-			await cache.write(name, Buffer.alloc(30));
+			await cache.write(name, silence(30));
 			await lastUsed(name, index + 1);
 		}
 		await cache.read('a');
@@ -217,7 +219,7 @@ describe('SoundCache', () => {
 			const [a] = await db.select().from(sounds).where(eq(sounds.key, 'a'));
 			expect(a!.usedAt.getFullYear()).toBeGreaterThan(2020);
 		});
-		await cache.write('d', Buffer.alloc(30));
+		await cache.write('d', silence(30));
 		expect(await names()).toEqual(['a', 'c', 'd']);
 		expect(await cache.read('b')).toBeNull();
 	});
@@ -226,22 +228,22 @@ describe('SoundCache', () => {
 		const ola = randomUUID();
 		await db.insert(users).values({ id: ola, username: ola, usernameKey: ola, name: 'Ola', passwordHash: 'x' });
 		const cache = new SoundCache(100);
-		await cache.write('paid', Buffer.alloc(40), ola);
+		await cache.write('paid', silence(40), ola);
 		await lastUsed('paid', 1);
-		await cache.write('free', Buffer.alloc(40));
+		await cache.write('free', silence(40));
 		await lastUsed('free', 2);
-		await cache.write('new', Buffer.alloc(40), ola);
+		await cache.write('new', silence(40), ola);
 		expect(await names()).toEqual(['new', 'paid']);
 	});
 
 	it('counts what is there from before, and the same sound once', async () => {
-		await new SoundCache(100).write('old', Buffer.alloc(40));
+		await new SoundCache(100).write('old', silence(40));
 		await lastUsed('old', 1);
 		const cache = new SoundCache(100);
-		await Promise.all([cache.write('new', Buffer.alloc(40)), cache.write('new', Buffer.alloc(40))]);
-		await cache.write('new', Buffer.alloc(40));
+		await Promise.all([cache.write('new', silence(40)), cache.write('new', silence(40))]);
+		await cache.write('new', silence(40));
 		expect(await names()).toEqual(['new', 'old']);
-		await cache.write('newer', Buffer.alloc(40));
+		await cache.write('newer', silence(40));
 		expect(await names()).toEqual(['new', 'newer']);
 	});
 });

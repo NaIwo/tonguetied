@@ -116,11 +116,11 @@
 			// SvelteKit moves focus to the top of the page after a submit; undo that.
 			await tick();
 			await tick();
-			if (result.type === 'failure') {
-				const invalid = formElement.querySelector<HTMLElement>('[aria-invalid="true"]');
+			const invalid = formElement.querySelector<HTMLElement>('[aria-invalid="true"]');
+			if (result.type === 'failure' && invalid) {
 				// Leaving the field first makes screen readers read the error again.
-				invalid?.blur();
-				invalid?.focus();
+				invalid.blur();
+				invalid.focus();
 			} else if (document.activeElement === document.body) {
 				// What was used may be gone or over. Then the nearest thing to go on with is next.
 				const around = place?.isConnected ? place : location.pathname === path ? document : null;

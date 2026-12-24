@@ -7,14 +7,14 @@ import { recordingOf } from '../../../test/recording.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import { connectAzure } from '../ear/judge.ts';
 import { readRecording } from '../ear/recording.ts';
-import { followJob, jobFinished } from '../jobs.ts';
+import { currentJob, followJob, jobFinished, lastFailure } from '../jobs.ts';
 import { currentLearner, listHardWords, listOpenMistakes, trustWords, type Learner } from '../learner.ts';
 import { apiKeys, messages, naturalVoices, purchases, users } from '../schema.ts';
 import { createUser, setCorrectionSettings, setLearningLanguage, setLevel, setModels, setNativeLanguage } from '../users.ts';
 import { getNatural, saveKey, setNatural } from '../voice/natural.ts';
 import { createLesson, getLesson, lastSaid, listMessages, setMispronounced } from './lessons.ts';
 import { notesFor } from './prompts.ts';
-import { isElsewhere, mispronounced, say } from './talk.ts';
+import { isElsewhere, mispronounced, say, type Take } from './talk.ts';
 import { lessonJob, putRight, sendMessage, startLesson, startReview } from './teacher.ts';
 
 let natural: Awaited<ReturnType<typeof startFakeElevenLabs>>;
@@ -61,7 +61,7 @@ const bought = async () =>
 const answered = (id: string) => jobFinished(lessonJob(id));
 const newLesson = async ({ courseId }: Learner) => (await createLesson(courseId, null, false)).id;
 /** Says something in a lesson, or in a new one, and waits for the answer. */
-async function tell(learner: Learner, lesson?: string, take = newTake()) {
+async function tell(learner: Learner, lesson?: string, take: Take = newTake()) {
 	const id = lesson ?? (await newLesson(learner));
 	await say(learner, id, take);
 	await answered(id);
@@ -111,30 +111,23 @@ describe('saying something', () => {
 		expect(await listMessages(id)).toHaveLength(2);
 	});
 
-	it('keeps what was written down while the teacher is busy', async () => {
+	it('waits for the teacher, but not for the end of the lesson', async () => {
 		const learner = await newLearner();
 		const id = await tell(learner);
-		await setModels(learner.userId, 'half-a-second', 'sonnet');
+		await setModels(learner.userId, 'half-a-second', 'half-a-second');
 		await sendMessage(id, 'typed on another phone');
-		await expect(say(learner, id, newTake())).rejects.toThrow('Wait for the teacher first.');
-		expect(natural.heard).toHaveLength(1);
-		await answered(id);
+		await tell(learner, id);
+		const authors = (await listMessages(id)).map(({ author }) => author);
+		expect(authors).toEqual(['learner', 'teacher', 'learner', 'teacher', 'learner', 'teacher']);
 
-		// The other phone was quicker by the time it was written down.
+		// It is over on the other phone.
+		startReview(id, learner.courseId);
 		const take = newTake();
-		natural.transcript = 'es la una';
-		const listening = Promise.withResolvers<void>();
-		natural.until = listening.promise;
-		const saying = expect(say(learner, id, take)).rejects.toThrow('Wait for the teacher first.');
-		await vi.waitFor(() => expect(natural.heard).toHaveLength(2));
-		await sendMessage(id, 'typed again');
-		listening.resolve();
-		await saying;
+		await expect(say(learner, id, take)).rejects.toThrow('Wait for the teacher first.');
+		expect(natural.heard).toHaveLength(2);
 		await answered(id);
 		await tell(learner, id, take);
-		expect((await listMessages(id)).at(-2)).toMatchObject({ text: 'es la una', takeId: take.takeId });
-		expect(natural.heard).toHaveLength(2);
-		expect(await bought()).toMatchObject([{ calls: 2 }]);
+		expect((await listMessages(id)).at(-2)).toMatchObject({ takeId: take.takeId });
 	});
 
 	it('does not take a recording that somebody else has sent, nor pay for it', async () => {
@@ -199,6 +192,146 @@ describe('saying something', () => {
 		await expect(say(learner, id, take)).rejects.toMatchObject({ isEmpty: true });
 		expect(natural.heard).toHaveLength(1);
 		expect(await db.select().from(messages)).toEqual([]);
+	});
+});
+
+describe('somebody whose turn ends by itself', () => {
+	/** More and more of the same take. */
+	const parts = () => {
+		const { takeId } = newTake();
+		let part = 0;
+		return (text: string, more: Partial<Take> = {}) => {
+			natural.transcript = text;
+			part++;
+			return { ...newTake(1 + part), takeId, part, isOver: false, ...more };
+		};
+	};
+	const texts = async (id: string) => (await listMessages(id)).map(({ text }) => text);
+	const HOLA = '**Hola** <b>there</b>';
+
+	it('is answered at once when it sounds finished, and waited for otherwise', async () => {
+		const learner = await newLearner();
+		const [id, next] = [await newLesson(learner), parts()];
+		expect(await say(learner, id, next('Ayer fui al cine con'))).toEqual({ is: 'open', text: 'Ayer fui al cine con' });
+		expect(await listMessages(id)).toEqual([]);
+		expect(await say(learner, id, next('Ayer fui al cine con mi hermana.'))).toMatchObject({ is: 'answered' });
+		await answered(id);
+		expect(await texts(id)).toEqual(['Ayer fui al cine con mi hermana.', HOLA]);
+	});
+
+	it('is answered in the end even if it does not, without paying again', async () => {
+		const learner = await newLearner();
+		const [id, next] = [await newLesson(learner), parts()];
+		const open = next('Quiero un');
+		expect(await say(learner, id, open)).toMatchObject({ is: 'open' });
+		expect(await say(learner, id, { ...open, isOver: true })).toEqual({ is: 'answered', text: 'Quiero un' });
+		await answered(id);
+		expect(await texts(id)).toEqual(['Quiero un', HOLA]);
+		expect(await bought()).toMatchObject([{ calls: 1 }]);
+	});
+
+	it('gets no answer to half of it when they go on', async () => {
+		const learner = await newLearner();
+		const id = await tell(learner);
+		await setModels(learner.userId, 'endless', 'sonnet');
+		const next = parts();
+		await say(learner, id, next('Ayer fui.'));
+		const first = currentJob(lessonJob(id));
+		expect(first?.kind).toBe('reply');
+		await setModels(learner.userId, 'opus', 'sonnet');
+		await say(learner, id, next('Ayer fui al cine. [debug]'));
+		expect(currentJob(lessonJob(id))?.id).not.toBe(first?.id);
+		await answered(id);
+		expect(lastFailure(lessonJob(id))).toBeNull();
+		const conversation = await listMessages(id);
+		expect(conversation.map(({ text }) => text).slice(0, 3)).toEqual(['son la una', HOLA, 'Ayer fui al cine. [debug]']);
+		// Of the first half, there is nothing left where the teacher looks.
+		const seen = JSON.parse(conversation[3]?.text ?? '');
+		expect(seen.args).toContain('--resume-session-at');
+		expect(seen.prompt).not.toContain('Ayer fui.');
+		// What was thrown away is paid for all the same.
+		expect(await bought()).toMatchObject([{ calls: 3 }]);
+	});
+
+	it('takes back even an answer that is there already', async () => {
+		const learner = await newLearner();
+		const id = await tell(learner);
+		const next = parts();
+		await tell(learner, id, next('Ayer fui.'));
+		expect(await say(learner, id, next('Ayer fui al'))).toMatchObject({ is: 'open' });
+		await say(learner, id, next('Ayer fui al cine.'));
+		await answered(id);
+		expect(await texts(id)).toEqual(['son la una', HOLA, 'Ayer fui al cine.', HOLA]);
+	});
+
+	it('keeps the answer when nothing but noise came after it', async () => {
+		const learner = await newLearner();
+		const [id, next] = [await newLesson(learner), parts()];
+		await say(learner, id, next('Hola.'));
+		const job = currentJob(lessonJob(id));
+		expect(await say(learner, id, next('Hola.'))).toMatchObject({ is: 'answered' });
+		expect([job, null]).toContainEqual(currentJob(lessonJob(id)));
+		await answered(id);
+		expect(await texts(id)).toEqual(['Hola.', HOLA]);
+	});
+
+	it('is not answered twice when an older part comes last', async () => {
+		const learner = await newLearner();
+		const [id, next] = [await newLesson(learner), parts()];
+		const [old, late] = [next('Hola.'), next('Hola, buenos días.')];
+		await tell(learner, id, late);
+		expect(await say(learner, id, old)).toMatchObject({ is: 'open' });
+		expect(await texts(id)).toEqual(['Hola, buenos días.', HOLA]);
+	});
+
+	it('may talk for longer than a recording can be', async () => {
+		const learner = await newLearner();
+		const [id, next] = [await newLesson(learner), parts()];
+		await tell(learner, id, next('Y luego fui a casa.', { before: 'Ayer fui al cine.' }));
+		// Only the last bit was noise.
+		const more = parts();
+		await tell(learner, id, more('…', { before: 'Buenas noches.' }));
+		expect(await texts(id)).toEqual(['Ayer fui al cine. Y luego fui a casa.', HOLA, 'Buenas noches.', HOLA]);
+	});
+});
+
+describe('cutting in', () => {
+	const LONG = '**Una hermana, qué bien.** Yo conozco a muchas personas. **¿Y qué película?**';
+	const HEARD = '**Una hermana, qué bien.** Yo conozco';
+	async function interrupted() {
+		const learner = await newLearner();
+		const id = await tell(learner);
+		const [, reply] = await listMessages(id);
+		await db.update(messages).set({ text: LONG }).where(eq(messages.id, reply?.id ?? ''));
+		return { learner, id };
+	}
+
+	it('leaves in the lesson what was heard, and tells the teacher', async () => {
+		const { learner, id } = await interrupted();
+		natural.transcript = 'Espera, no entiendo. [debug]';
+		await tell(learner, id, { ...newTake(), isOver: false, heard: HEARD });
+		const [, reply, , answer] = await listMessages(id);
+		expect(reply?.text).toBe('**Una hermana, qué bien.** Yo conozco…');
+		const { prompt } = JSON.parse(answer?.text ?? '');
+		expect(prompt).toContain('only this: "**Una hermana, qué bien.** Yo conozco…"');
+		expect(prompt).not.toContain('película');
+	});
+
+	it.each([
+		['Mhm.', 'nothing'],
+		['Yo conozco a muchas', 'echo']
+	])('goes unnoticed when it was only %s', async (text, is) => {
+		const { learner, id } = await interrupted();
+		natural.transcript = text;
+		expect(await say(learner, id, { ...newTake(), isOver: true, heard: HEARD })).toEqual({ is, text });
+		expect((await listMessages(id)).map(({ text }) => text)).toEqual(['son la una', LONG]);
+	});
+
+	it('changes nothing when it is about another reply', async () => {
+		const { learner, id } = await interrupted();
+		natural.transcript = 'Espera.';
+		await tell(learner, id, { ...newTake(), heard: 'Something else' });
+		expect((await listMessages(id))[1]?.text).toBe(LONG);
 	});
 });
 
@@ -308,7 +441,7 @@ describe('pronunciation', () => {
 		expect(mispronounced({ kind: 'unheard', why: 'down' })).toEqual([]);
 	});
 
-	it('is judged along the way, when they want it', async () => {
+	it('is judged once it is answered, when they want it', async () => {
 		const learner = await newLearner();
 		await connectAzure(learner.userId, { key: azureKey(), region: 'westeurope' });
 		azure.asked.length = 0;

@@ -1,28 +1,12 @@
 <script lang="ts" module>
 	/** Only one listens at a time. */
 	let stopOther = () => {};
-
-	const PROBLEMS: Record<RecorderProblem, string> = {
-		insecure: 'Browsers allow the microphone only over https.',
-		refused: 'Allow the microphone for this page in your browser.',
-		missing: 'There is no microphone.',
-		taken: 'Another app is using the microphone.',
-		failed: 'This browser could not record.'
-	};
 </script>
 
 <script lang="ts">
-	// Tap to record, tap to stop. Nothing is kept or sent from here: `ontake` gets what was said. In a
-	// conversation it can also begin and end by itself, see pause.ts.
+	// Tap to record, tap to stop. Nothing is kept or sent from here: `ontake` gets what was said.
 	import { tick } from 'svelte';
-	import { Listener } from '#lib/pause.ts';
-	import {
-		RecorderError,
-		startRecording,
-		type RecorderProblem,
-		type Recording,
-		type Take
-	} from '#lib/recorder.ts';
+	import { explainRecorder, startRecording, type Recording, type Take } from '#lib/recorder.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import Icon from './Icon.svelte';
 
@@ -44,12 +28,6 @@
 		onrecording?: (isRecording: boolean) => void;
 		/** Gets what was said until something else ended it. It is dropped if left out. */
 		oninterrupted?: (take: Take) => void;
-		/** What they say is a part of a conversation: if it has opened by itself, it closes when nobody says anything. */
-		converses?: boolean;
-		/** It ends by itself after a pause. */
-		endsItself?: boolean;
-		/** How much of that pause is over, from 0 to 1. */
-		onpause?: (share: number) => void;
 	};
 	let {
 		ontake,
@@ -60,10 +38,7 @@
 		main = false,
 		onproblem,
 		onrecording,
-		oninterrupted,
-		converses = false,
-		endsItself = false,
-		onpause
+		oninterrupted
 	}: Props = $props();
 
 	let phase = $state<'idle' | 'asking' | 'recording' | 'ending'>('idle');
@@ -72,11 +47,6 @@
 	let recording: Recording | null = null;
 	/** Changes with every start and end, as the browser may take a while to ask. */
 	let turn = 0;
-	/** How much of the pause is over after which it ends. */
-	let pause = $state(0);
-	let listener: Listener | null = null;
-	/** Nobody has tapped it, so nobody misses what was not said. */
-	let isAlone = false;
 
 	function show(sentence: string) {
 		problem = sentence;
@@ -84,7 +54,6 @@
 	}
 	function change(next: typeof phase) {
 		if ((phase === 'recording') !== (next === 'recording')) onrecording?.(next === 'recording');
-		if (pause) onpause?.((pause = 0));
 		phase = next;
 	}
 
@@ -98,7 +67,7 @@
 	/** Not because they wanted it. */
 	function interrupt() {
 		const ended = oninterrupted && recording;
-		if (!ended || (isAlone && !listener?.hasSpoken)) return cancel();
+		if (!ended) return cancel();
 		turn++;
 		recording = null;
 		change('idle');
@@ -112,26 +81,12 @@
 		button?.focus({ preventScroll: true });
 	}
 
-	/** Opens it for somebody who has tapped something else, or nothing at all: then it is `byItself`. */
-	export function open(byItself: boolean) {
-		if (phase !== 'idle' || busy || document.hidden) return;
-		void start(byItself);
+	/** Opens it for somebody who has tapped something else. */
+	export function open() {
+		if (phase === 'idle' && !busy && !document.hidden) void start();
 	}
 
-	function hear(now: number) {
-		level = now;
-		if (!listener) return;
-		listener.hear(now, performance.now());
-		if (listener.isLeft && isAlone) return cancel();
-		// Whoever has tapped it may have a quiet voice, so it is not up to this to say that there was none.
-		if (listener.isLeft && endsItself) return void stop();
-		if (!endsItself || listener.pause === pause) return;
-		pause = listener.pause;
-		onpause?.(pause);
-		if (pause === 1) void stop();
-	}
-
-	async function start(byItself = false) {
+	async function start() {
 		stopOther();
 		stopOther = interrupt;
 		// Or it would be recorded, too.
@@ -139,12 +94,10 @@
 		player.unlock();
 		show('');
 		level = 0;
-		listener = converses ? new Listener() : null;
-		isAlone = byItself;
 		change('asking');
 		const own = ++turn;
 		try {
-			const started = await startRecording({ onlevel: hear, onfull: stop });
+			const started = await startRecording({ onlevel: (now) => (level = now), onfull: stop });
 			if (own !== turn) return started.cancel();
 			recording = started;
 			change('recording');
@@ -171,7 +124,7 @@
 
 	function fail(error: unknown) {
 		change('idle');
-		show(PROBLEMS[error instanceof RecorderError ? error.problem : 'failed']);
+		show(explainRecorder(error));
 	}
 
 	function press() {
@@ -210,7 +163,6 @@
 			aria-disabled={busy || phase === 'ending'}
 			data-main={main || undefined}
 			style:--level={level.toFixed(2)}
-			style:--pause={pause.toFixed(2)}
 			onclick={press}
 			onkeydown={(event) => {
 				if (event.key !== 'Escape' || phase === 'idle') return;
@@ -276,16 +228,6 @@
 		opacity: 0.75;
 		scale: calc(1 + 0.45 * var(--level));
 		transition: scale 0.08s linear;
-		content: '';
-	}
-
-	/* Closes until what they have said is sent. */
-	.large .recording::after {
-		position: absolute;
-		inset: -0.5rem;
-		border-radius: 50%;
-		background: conic-gradient(var(--text) calc(360deg * var(--pause)), transparent 0);
-		mask: radial-gradient(closest-side, transparent calc(100% - 0.3rem), #000 calc(100% - 0.25rem));
 		content: '';
 	}
 

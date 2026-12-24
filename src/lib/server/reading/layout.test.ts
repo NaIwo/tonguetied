@@ -154,6 +154,13 @@ describe('pages', () => {
 		expect(Math.max(...endless.map(({ length }) => length))).toBeLessThan(3000);
 	});
 
+	it('never end in the middle of a sentence', () => {
+		const body = '«Buongiorno, dott. Bianchi!» dice il sig. Rossi. «Chi è?» chiede Anna. '.repeat(60).trim();
+		const pages = pagesOf(body, 'it');
+		expect(pages.length).toBeGreaterThan(2);
+		for (const page of pages) expect(page).toMatch(/^«.*(?:Rossi|Anna)\.$/su);
+	});
+
 	it('are shorter where a character says more', () => {
 		expect(pagesOf('今日は雨が降っています。'.repeat(100), 'ja').length).toBeGreaterThan(1);
 	});

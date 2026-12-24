@@ -1,5 +1,5 @@
 {
-  "id": "abba52ba-241c-49a8-8362-a1125a3adf10",
+  "id": "483fb0b1-6b8d-46da-9f9e-18734a3fc428",
   "prevId": "285dd7b8-81b8-40ca-a9b7-13d7870f2a58",
   "version": "7",
   "dialect": "postgresql",
@@ -1897,13 +1897,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "length": {
-          "name": "length",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 8
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2163,6 +2156,12 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "words": {
+          "name": "words",
+          "type": "real[]",
+          "primaryKey": false,
+          "notNull": false
         },
         "user_id": {
           "name": "user_id",
@@ -3152,201 +3151,6 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
-    },
-    "public.works": {
-      "name": "works",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "course_id": {
-          "name": "course_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "work_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "round_id": {
-          "name": "round_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "clip_id": {
-          "name": "clip_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "text_id": {
-          "name": "text_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "size": {
-          "name": "size",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failure": {
-          "name": "failure",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "opened_at": {
-          "name": "opened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "works_course_id_index": {
-          "name": "works_course_id_index",
-          "columns": [
-            {
-              "expression": "course_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "works_kind_ended_at_index": {
-          "name": "works_kind_ended_at_index",
-          "columns": [
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ended_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "works_course_id_courses_id_fk": {
-          "name": "works_course_id_courses_id_fk",
-          "tableFrom": "works",
-          "tableTo": "courses",
-          "columnsFrom": [
-            "course_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "works_round_id_rounds_id_fk": {
-          "name": "works_round_id_rounds_id_fk",
-          "tableFrom": "works",
-          "tableTo": "rounds",
-          "columnsFrom": [
-            "round_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "works_clip_id_clips_id_fk": {
-          "name": "works_clip_id_clips_id_fk",
-          "tableFrom": "works",
-          "tableTo": "clips",
-          "columnsFrom": [
-            "clip_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "works_text_id_texts_id_fk": {
-          "name": "works_text_id_texts_id_fk",
-          "tableFrom": "works",
-          "tableTo": "texts",
-          "columnsFrom": [
-            "text_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "works_roundId_unique": {
-          "name": "works_roundId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "round_id"
-          ]
-        },
-        "works_clipId_unique": {
-          "name": "works_clipId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "clip_id"
-          ]
-        },
-        "works_textId_unique": {
-          "name": "works_textId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "text_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -3541,16 +3345,6 @@
         "similar",
         "opposite",
         "confusable"
-      ]
-    },
-    "public.work_kind": {
-      "name": "work_kind",
-      "schema": "public",
-      "values": [
-        "round",
-        "clip",
-        "text",
-        "copy"
       ]
     }
   },

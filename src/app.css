@@ -17,6 +17,9 @@
 	--error: #ff9b8c;
 	--success: #7fdcaa;
 	--shadow: 0 0.75rem 2.5rem #000c;
+	/* Lies on the word that is being said. */
+	--saying: #6b4138;
+	--saying-blend: lighten;
 
 	--display: 'Gabarito Variable', system-ui, sans-serif;
 	--body: 'Onest Variable', system-ui, sans-serif;
@@ -294,11 +297,29 @@ summary::-webkit-details-marker {
 	color: var(--spoken);
 }
 
+/* What there is to read lies on paper, which turns the colours around for everything on it. */
+.paper {
+	--ground: #f7f2ed;
+	--surface: #efe8e1;
+	--raised: #e7ddd4;
+	--text: #1c1715;
+	--muted: #625854;
+	--line: #8d827d;
+	--separator: #d9cec4;
+	--accent-lighter: #961e0d;
+	--spoken: #7d2c1c;
+	--saying: #ffc4b4;
+	--saying-blend: multiply;
+	background: var(--ground);
+	color: var(--text);
+	color-scheme: light;
+}
+
 /* The first letter of a text to read, as in a book. */
 .opening > p:not(.turn):first-of-type::first-letter {
 	float: inline-start;
 	margin-block: 0.04em 0;
-	padding-inline-end: 0.1em;
+	margin-inline-end: 0.1em;
 	font: 700 3.1em / 0.82 var(--display);
 }
 

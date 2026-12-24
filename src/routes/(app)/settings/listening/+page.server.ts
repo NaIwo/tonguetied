@@ -9,6 +9,7 @@ import { requireLearner, requireUser } from '#lib/server/user.ts';
 import { getListeningSpeed, setListeningSpeed } from '#lib/server/users.ts';
 import { byLanguage, castFor, isNative } from '#lib/server/voice/cast.ts';
 import { spentThisMonth } from '#lib/server/voice/costs.ts';
+import { costOfAnHour } from '#lib/server/voice/hearing.ts';
 import {
 	getAccount,
 	getNatural,
@@ -37,7 +38,7 @@ async function describe(userId: string, language: string) {
 	const [account, spent] = await Promise.all([getAccount(userId, natural), spentThisMonth(userId)]);
 	const voices = account && byLanguage(account.voices, language);
 	return {
-		...{ quality, monthLimit, problem, spent },
+		...{ quality, monthLimit, problem, spent, hour: costOfAnHour(natural) },
 		isLost: !key,
 		cast: account ? stillThere(casts[language] ?? {}, account.voices, language) : (casts[language] ?? {}),
 		/** Null when ElevenLabs does not answer. */

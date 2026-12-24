@@ -1,5 +1,6 @@
 // Texts to read as the pages see them: words that can be pointed at, and what each of them means.
 import type { Voice } from './listening.ts';
+import { sentencesOf } from './sentences.ts';
 import { castOf, saidIn, turnsOf, type Turn } from './speakers.ts';
 import { sentencesIn, speakable } from './speech.ts';
 
@@ -161,8 +162,8 @@ export function paragraphsOf(body: string, language: string): Paragraph[] {
 export function sentenceAt({ start, text, turn }: Paragraph, place: number, language: string) {
 	const from = turn && place >= start + turn.speech ? turn.speech : 0;
 	const said = turn && !from ? text.slice(0, turn.speech) : text.slice(from);
-	const sentences = new Intl.Segmenter(language, { granularity: 'sentence' }).segment(said);
-	const found = sentences.containing(Math.max(0, Math.min(place - start - from, said.length - 1)));
+	const at = Math.max(0, place - start - from);
+	const found = sentencesOf(said, language).findLast(({ index }) => index <= at);
 	if (!found) return { start, text };
 	const { segment, index } = found;
 	const trimmed = segment.trim();
@@ -253,4 +254,15 @@ export class Glossary {
 			null
 		);
 	}
+}
+
+/** The link that somebody has pasted, also without what it begins with. Null if it is something else. */
+export function linkIn(pasted: string) {
+	const text = pasted.trim();
+	const link = /^https?:\/\/\S+$/i.test(text)
+		? text
+		: /^(?:[\p{L}\d-]+\.)+\p{L}{2,}(?:[/?#]\S*)?$/u.test(text)
+			? `https://${text}`
+			: null;
+	return link === null ? null : URL.parse(link);
 }

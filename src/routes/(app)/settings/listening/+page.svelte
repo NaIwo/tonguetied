@@ -195,7 +195,9 @@
 						name="limit"
 						type="number"
 						label="Limit in dollars a month"
-						hint="About {dollars(natural.spent)} so far. At the limit, the built-in voice reads."
+						hint="About {dollars(natural.spent)} so far. An hour of talking is about {dollars(
+							natural.hour
+						)}. At the limit, the built-in voice reads and talking stops."
 						error={form?.limitError}
 						value={natural.monthLimit}
 						min="1"

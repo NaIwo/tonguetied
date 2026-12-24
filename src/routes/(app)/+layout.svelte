@@ -79,10 +79,8 @@
 	const problem = $derived(
 		page.url.pathname === '/settings/listening' || !isNews ? null : data.voice.problem
 	);
-	beforeNavigate(({ from, to, type }) => {
+	beforeNavigate(({ from, to }) => {
 		if (from?.url.pathname === to?.url.pathname) return;
-		// A talk that could not begin must not begin in another lesson.
-		if (type === 'link' && !talk.isAboutToBegin) talk.isOn = false;
 		player.stop();
 		say.open = null;
 	});

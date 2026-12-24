@@ -9,6 +9,7 @@ import { apiKeys, naturalVoices, purchases, sounds, users } from '../schema.ts';
 import { seal } from '../secrets.ts';
 import { castFor, narratorOf } from './cast.ts';
 import { costOf, giveBack, reserve, spentThisMonth } from './costs.ts';
+import { costOfAnHour } from './hearing.ts';
 import {
 	buy,
 	getAccount,
@@ -19,6 +20,7 @@ import {
 	removeKey,
 	saveKey,
 	setNatural,
+	startsOf,
 	takesTones
 } from './natural.ts';
 import { getVoice, prepareSounds, soundOf } from './voice.ts';
@@ -41,6 +43,7 @@ beforeEach(async () => {
 	vi.stubEnv('TONGUETIED_SECRET', 'only for tests, and long enough to count');
 	natural.said.length = natural.asked.length = local.heard.length = 0;
 	natural.voices = VOICES;
+	natural.tellsTimes = true;
 	natural.until = Promise.resolve();
 	log.mockReset().mockImplementation(() => {});
 	await db.delete(sounds);
@@ -154,6 +157,30 @@ describe('reading with a key', () => {
 		expect(await hear(ola, text, { tone: 'sad' })).toBe('Lucia: [sad] Dice: «Basta.»');
 		expect(await hear(ola, text)).toBe(`Lucia: ${text}`);
 		expect(natural.said).toHaveLength(3);
+	});
+
+	const wordsOf = async (userId: string, text: string, more = {}) => {
+		const heard = await soundOf(userId, line(text, more));
+		return typeof heard === 'string' ? heard : heard.words;
+	};
+	it('knows when every word is said, also the next time', async () => {
+		const ola = await somebody(GOOD_KEY);
+		for (let time = 0; time < 2; time++) expect(await wordsOf(ola, '¿Qué tal, Ana?')).toEqual([0, 0.5, 1]);
+		expect(natural.said).toHaveLength(1);
+		// "[sad] " is not one of the words.
+		expect(await wordsOf(ola, 'No sé.', { tone: 'sad' })).toEqual([0.6, 0.9]);
+	});
+
+	it('makes do without that when a model cannot tell, and pays once', async () => {
+		const ola = await somebody(GOOD_KEY);
+		await setNatural(ola, { ...settings, quality: 'cheap' });
+		natural.tellsTimes = false;
+		expect(await wordsOf(ola, 'uno')).toBeNull();
+		expect(await wordsOf(ola, 'dos')).toBeNull();
+		expect(await hear(ola, 'dos')).toBe('Lucia: dos');
+		// It is asked about once.
+		expect(natural.asked.filter((one) => one.includes('with-timestamps'))).toHaveLength(1);
+		expect(await spentThisMonth(ola)).toBe(6 * 40);
 	});
 
 	it('still has what was bought before there were tones', async () => {
@@ -317,8 +344,31 @@ describe('when it does not work', () => {
 		vi.useRealTimers();
 		expect(await first).toBe('woman: despacio');
 		go();
-		await vi.waitFor(async () => expect(await hear(ola, 'despacio')).toBe('Lucia: despacio'));
+		const bought = async () => (await db.$count(sounds, eq(sounds.userId, ola))) === 1;
+		await vi.waitFor(async () => expect(await bought()).toBe(true));
+		// An iPhone asks for the rest of the same sound now, and must not get the end of another one.
+		expect(await hear(ola, 'despacio')).toBe('woman: despacio');
+		vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31_000 });
+		expect(await hear(ola, 'despacio')).toBe('Lucia: despacio');
+		vi.useRealTimers();
 		expect(natural.said).toHaveLength(1);
+	});
+
+	it('does not change its mind in the middle of a line when ElevenLabs answers again', async () => {
+		const ola = await somebody(GOOD_KEY);
+		const use = (key: string) =>
+			db.update(apiKeys).set({ sealed: seal(key, { userId: ola, purpose: 'elevenlabs' }) }).where(eq(apiKeys.userId, ola));
+		await use('sk_test_busy_0123456');
+		await hear(ola, 'antes');
+		expect(await hear(ola, 'ahora')).toBe('woman: ahora');
+		await use(GOOD_KEY);
+		const start = Date.now();
+		vi.useFakeTimers({ toFake: ['Date'], now: start + 6000 });
+		expect(await hear(ola, 'ahora')).toBe('woman: ahora');
+		expect(await hear(ola, 'luego')).toBe('Lucia: luego');
+		vi.setSystemTime(start + 31_000);
+		expect(await hear(ola, 'ahora')).toBe('Lucia: ahora');
+		vi.useRealTimers();
 	});
 
 	it('does not buy the same nothing again', async () => {
@@ -334,11 +384,11 @@ describe('when it does not work', () => {
 		const ola = await somebody(GOOD_KEY);
 		const offer = await offerFor(ola, line('perdido'));
 		if (!offer || offer === 'unknown') throw new Error('no offer');
-		const sound = await buy(offer, {
+		const bought = await buy(offer, {
 			read: async () => null,
 			keep: () => Promise.reject(new Error('the disk is full'))
 		});
-		expect(sound?.subarray(10).toString()).toContain('Lucia: perdido');
+		expect(bought?.sound.subarray(10).toString()).toContain('Lucia: perdido');
 	});
 
 	it('goes on without ElevenLabs, and still has what was paid for', async () => {
@@ -393,6 +443,12 @@ describe('the limit', () => {
 		expect(costOf({ model: 'gone', characters: 10 })).toBe(800);
 		expect(await reserve(await somebody(), tenth)).toBe(false);
 	});
+
+	it('knows about what an hour of talking costs', async () => {
+		const natural = { ...(await getNatural(await somebody(GOOD_KEY)))!, problem: null };
+		const costs = (['best', 'cheap', 'off'] as const).map((quality) => costOfAnHour({ ...natural, quality }) / 1_000_000);
+		expect(costs).toEqual([1.6, 0.9, 0.1]);
+	});
 });
 
 describe('a cast from before the app knew whose language is whose', () => {
@@ -437,6 +493,16 @@ describe('narratorOf', () => {
 	it('stays with the woman when there is nobody, or nobody knows', () => {
 		expect(narratorOf({ woman: one('en'), man: { id: 'a', name: 'A' } }, 'it')).toBe('woman');
 		expect(narratorOf({}, 'it')).toBe('woman');
+	});
+});
+
+describe('startsOf', () => {
+	const said = (text: string) => ({ characters: [...text], starts: [...text].map((_, index) => index) });
+	it('finds the words again', () => {
+		expect(startsOf('[a little sad] Ya, ya', said('[a little sad] Ya, ya'))).toEqual([15, 19]);
+		expect(startsOf('Hola 😀 Ana', said('Hola 😀 Ana'))).toEqual([0, 7]);
+		expect(startsOf('Sin nada', { characters: [], starts: [] })).toBeNull();
+		expect(startsOf('Son 20 euros', said('Son veinte euros'))).toBeNull();
 	});
 });
 

@@ -13,6 +13,8 @@ export const signupLimit = new RateLimiter(30, 15 * MINUTE);
 export const passwordChangeLimit = new RateLimiter(10, 15 * MINUTE);
 /** Everything one user can make Claude do; far more than a person learning needs. */
 export const claudeLimit = new RateLimiter(120, 60 * MINUTE);
+/** What somebody says in a lesson, with every time that they go on after a pause. */
+export const talkLimit = new RateLimiter(600, 60 * MINUTE);
 /** Words tapped in a text or about to be said that nothing is known about yet. Each is a short question. */
 export const lookUpLimit = new RateLimiter(300, 60 * MINUTE);
 /** Reading and writing Anki packages keeps the whole server busy. */

@@ -45,6 +45,8 @@ export async function startFakeElevenLabs(port = 0) {
 		heard: [] as Record<string, string>[],
 		/** What is understood of every recording. */
 		transcript: 'Yo sabo',
+		/** Whether it says when it says what. */
+		tellsTimes: true,
 		/** Nothing is read aloud, written down or told about voices before this is over. */
 		until: Promise.resolve() as Promise<unknown>,
 		most: 0,
@@ -78,13 +80,23 @@ export async function startFakeElevenLabs(port = 0) {
 			if (key.includes('no_balance')) return refuse([401, 'missing_permissions']);
 			return [200, { character_count: 1800, character_limit: 10_000, next_character_count_reset_unix: 1_800_000_000 }];
 		}
-		const [, id = ''] = /^\/v1\/text-to-speech\/(\w+)\/stream$/.exec(pathname) ?? [];
+		const [, id = '', way] = /^\/v1\/text-to-speech\/(\w+)\/(stream|with-timestamps)$/.exec(pathname) ?? [];
 		if (id) {
+			if (way !== 'stream' && !fake.tellsTimes) return refuse([422, 'unsupported_model']);
 			const { text, model_id: model, language_code: language } = JSON.parse(body.toString());
 			said.push({ key, voice: id, text, model, language });
 			await fake.until;
 			if (trouble) return refuse(trouble[1]);
-			return [200, text.includes('nothing') ? Buffer.alloc(0) : soundOf(`${id.replace(/0+$/, '')}: ${text}`)];
+			const sound = text.includes('nothing') ? Buffer.alloc(0) : soundOf(`${id.replace(/0+$/, '')}: ${text}`);
+			if (way === 'stream') return [200, sound];
+			const characters = [...text];
+			const alignment = {
+				characters,
+				// Ten characters in a second.
+				character_start_times_seconds: characters.map((_, index) => index / 10),
+				character_end_times_seconds: characters.map((_, index) => (index + 1) / 10)
+			};
+			return [200, { audio_base64: sound.toString('base64'), alignment, normalized_alignment: null }];
 		}
 		if (pathname === '/v1/speech-to-text') {
 			const form = await new Response(new Uint8Array(body), {

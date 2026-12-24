@@ -1,5 +1,5 @@
-import { expect, it, vi } from 'vitest';
-import { askClaude, trackUsage, type ClaudeRequest, type ClaudeUsage } from './claude.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { askClaude, endClaude, prepareClaude, trackUsage, type ClaudeRequest, type ClaudeUsage } from './claude.ts';
 
 const ask = (request: Partial<ClaudeRequest> = {}) =>
 	askClaude({ user: 'sam', task: 'test', model: 'opus', effort: 'low', system: 'Teach.', prompt: 'Hola', ...request });
@@ -120,6 +120,80 @@ it.each([
 it('notices that a session is gone', async () => {
 	const session = '00000000-0000-4000-8000-000000000000';
 	await expect(ask({ session })).rejects.toMatchObject({ failure: 'unknown-session' });
+});
+
+const NOTHING = '00000000-0000-4000-8000-000000000000';
+/** What the process was started with. */
+const seenBy = (text: string) =>
+	JSON.parse(text.replace(/<\/?reply>/g, '').split('\n').filter((line) => line.startsWith('{')).join('\n')) as {
+		args: string[];
+		prompt: string;
+	};
+
+it('goes back to where a conversation was', async () => {
+	const { session, at } = await ask();
+	expect(at).toMatch(/^[0-9a-f-]{36}$/);
+	const { args } = seenBy((await ask({ session, resumeAt: at, prompt: '[debug]' })).text);
+	expect(args.slice(args.indexOf('--resume'))).toEqual(['--resume', session, '--resume-session-at', at]);
+	await expect(ask({ session, resumeAt: NOTHING })).rejects.toMatchObject({ failure: 'unknown-session' });
+});
+
+it('is ended when nobody wants the answer any more', async () => {
+	const seen: ClaudeUsage[] = [];
+	trackUsage((_, usage) => seen.push(usage));
+	const stop = new AbortController();
+	const begun = Promise.withResolvers<void>();
+	const answers = [1, 2, 3].map(() =>
+		ask({ model: 'endless', signal: stop.signal, onText: () => begun.resolve() }).catch((error) => error)
+	);
+	await begun.promise;
+	stop.abort();
+	// The third had not even begun.
+	for (const answer of await Promise.all(answers)) expect(answer).toMatchObject({ failure: 'dropped' });
+	// What was written until then has been paid for.
+	expect(seen.length).toBeGreaterThan(0);
+	trackUsage(() => {});
+	await expect(ask({ signal: stop.signal })).rejects.toMatchObject({ failure: 'dropped' });
+	expect((await ask()).text).toContain('Hola');
+});
+
+describe('one that has started already', () => {
+	const request = { user: 'sam', task: 'test', model: 'opus', effort: 'low', system: 'Teach.' } as const;
+	/** They read what they are asked from a stream, and the others do not. */
+	const isPrepared = async (more: Partial<ClaudeRequest> = {}) =>
+		seenBy((await ask({ prompt: '[debug]', ...more })).text).args.includes('--input-format');
+
+	it('answers what is asked later, once', async () => {
+		prepareClaude(request);
+		prepareClaude(request);
+		expect(await isPrepared()).toBe(true);
+		expect(await isPrepared()).toBe(false);
+	});
+
+	it('is only for the very same request', async () => {
+		prepareClaude({ ...request, system: 'Teach well.' });
+		expect(await isPrepared()).toBe(false);
+		expect(await isPrepared({ user: 'eva', system: 'Teach well.' })).toBe(false);
+		expect(await isPrepared({ system: 'Teach well.' })).toBe(true);
+	});
+
+	it('is never used when the conversation has gone on without it', async () => {
+		const { session } = await ask();
+		prepareClaude({ ...request, session });
+		await ask({ session, system: 'Something new.' });
+		expect(await isPrepared({ session })).toBe(false);
+		prepareClaude({ ...request, session });
+		expect(await isPrepared({ session })).toBe(true);
+	});
+
+	it('ends with whom it is for, and makes room for others', async () => {
+		prepareClaude({ ...request, user: 'ida' });
+		await endClaude('ida');
+		for (const system of ['One.', 'Two.', 'Three.']) prepareClaude({ ...request, system });
+		expect(await isPrepared({ system: 'One.' })).toBe(false);
+		expect(await isPrepared({ system: 'Two.' })).toBe(true);
+		expect(await isPrepared({ system: 'Three.' })).toBe(true);
+	});
 });
 
 it('fails when Claude Code is not installed', async () => {

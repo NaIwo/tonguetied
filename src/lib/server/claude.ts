@@ -37,6 +37,10 @@ export type ClaudeRequest = {
 	timeout?: number;
 	/** Continue this session. */
 	session?: string | null;
+	/** Only up to here, see `at` of an answer. What was said after that is forgotten. */
+	resumeAt?: string | undefined;
+	/** Ends it when nobody wants the answer any more. It then fails with `dropped`. */
+	signal?: AbortSignal;
 	/** Nobody will continue this one, so it is not kept. */
 	once?: boolean;
 	/** Nobody waits for it, so it lets everything else go first. */
@@ -61,6 +65,8 @@ export type ClaudeAnswer = {
 	text: string;
 	data: unknown;
 	session: string;
+	/** Where in the session it is, to go back there. */
+	at: string;
 	/** Addresses of what it has looked up, as far as there are any to show. */
 	sources: string[];
 	hasSearched: boolean;
@@ -71,6 +77,7 @@ export type ClaudeFailure =
 	| 'usage-limit'
 	| 'unknown-model'
 	| 'unknown-session'
+	| 'dropped'
 	| 'failed';
 
 export class ClaudeError extends Error {
@@ -155,7 +162,14 @@ function startNext() {
 
 async function takeTurn(request: ClaudeRequest) {
 	await new Promise<void>((start, drop) => {
-		waiting.push({ request, start, drop });
+		const turn = { request, start, drop };
+		waiting.push(turn);
+		request.signal?.addEventListener('abort', () => {
+			const at = waiting.indexOf(turn);
+			if (at < 0) return;
+			waiting.splice(at, 1);
+			drop(wasDropped());
+		});
 		startNext();
 	});
 	return () => {
@@ -168,9 +182,10 @@ async function takeTurn(request: ClaudeRequest) {
 const writing = new Map<ReturnType<typeof spawn>, { request: ClaudeRequest; session?: string }>();
 /** Ids of users and other things that are gone. */
 const ended = new Set<string>();
-const isOf = ({ user, belongsTo = [] }: ClaudeRequest, id: string) =>
+const isOf = ({ user, belongsTo = [] }: Pick<ClaudeRequest, 'user' | 'belongsTo'>, id: string) =>
 	user === id || belongsTo.includes(id);
 const wasEnded = () => new ClaudeError('failed', 'What it was for is being deleted');
+const wasDropped = () => new ClaudeError('dropped', 'Nobody wants it any more');
 
 /**
  * Ends what Claude does for a user, or for something else by its id, and starts nothing for it any
@@ -182,6 +197,7 @@ export async function endClaude(id: string) {
 		waiting.splice(waiting.indexOf(turn), 1);
 		turn.drop(wasEnded());
 	}
+	for (const one of prepared.values()) if (isOf(one.request, id)) one.end();
 	const theirs = [...writing].filter(([, { request }]) => isOf(request, id));
 	await Promise.all(
 		theirs.map(async ([child]) => {
@@ -212,27 +228,30 @@ function environment() {
 }
 
 /** Nobody continues it, now or later. */
-const isSingle = ({ once, schema }: ClaudeRequest) => Boolean(once || schema);
+const isSingle = ({ once, schema }: Unasked) => Boolean(once || schema);
 
-function options(request: ClaudeRequest, newSession: string | undefined) {
-	const { model, effort, system, files, session, schema, web } = request;
+/** Everything but the question. */
+export type Unasked = Omit<ClaudeRequest, 'prompt'>;
+
+function options(request: Unasked, newSession: string | undefined, isStream = Boolean(request.files)) {
+	const { model, effort, system, session, resumeAt, schema, web } = request;
 	const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
-	if (files) args.push('--input-format', 'stream-json');
+	if (isStream) args.push('--input-format', 'stream-json');
 	args.push('--safe-mode', '--restricted', '--strict-mcp-config', '--disable-slash-commands');
 	args.push('--permission-mode', 'dontAsk', '--permission-prompts', 'none');
 	args.push(...(web ? ['--tools', 'WebSearch', '--allowedTools', 'WebSearch'] : ['--tools', '']));
 	args.push('--model', model, '--effort', effort, '--system-prompt', system);
 	if (isSingle(request)) args.push('--no-session-persistence');
 	if (schema) args.push('--json-schema', JSON.stringify(schema));
-	if (session) args.push('--resume', session);
+	if (session) args.push('--resume', session, ...(resumeAt ? ['--resume-session-at', resumeAt] : []));
 	else if (newSession) args.push('--session-id', newSession);
 	return args;
 }
 
-function input({ prompt, files }: ClaudeRequest) {
+function input({ prompt, files = [] }: ClaudeRequest, isStream: boolean) {
 	// A leading tag keeps a message that starts with "/" from being taken for a command.
 	const text = `<message>\n${prompt}\n</message>`;
-	if (!files) return text;
+	if (!isStream) return text;
 	const content = files.map(({ type, data }) => ({
 		type: type === 'application/pdf' ? 'document' : 'image',
 		source: { type: 'base64', media_type: type, data: Buffer.from(data).toString('base64') }
@@ -242,11 +261,14 @@ function input({ prompt, files }: ClaudeRequest) {
 }
 
 export async function askClaude(request: ClaudeRequest): Promise<ClaudeAnswer> {
-	const isOver = () => [...ended].some((id) => isOf(request, id));
-	if (isOver()) throw wasEnded();
+	const check = () => {
+		if ([...ended].some((id) => isOf(request, id))) throw wasEnded();
+		if (request.signal?.aborted) throw wasDropped();
+	};
+	check();
 	const done = await takeTurn(request);
 	try {
-		if (isOver()) throw wasEnded();
+		check();
 		return await run(request);
 	} finally {
 		done();
@@ -292,17 +314,64 @@ export function startClaude(args: string[], env: Record<string, string> = {}) {
 	return child;
 }
 
-async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
+function begin(request: Unasked, isStream?: boolean) {
 	// Known from the start, as its file is there before the answer is.
 	const newSession = request.session || isSingle(request) ? undefined : randomUUID();
-	const child = startClaude(options(request, newSession), {
+	const child = startClaude(options(request, newSession, isStream), {
 		// A lesson keeps what it has read for an hour, at twice the price, because people take their time
 		// to answer. Where nobody goes on, that would be paid for nothing.
 		...(isSingle(request) && { DISABLE_PROMPT_CACHING: '1' }),
 		...(request.thinks === false && { MAX_THINKING_TOKENS: '0' })
 	});
+	return { child, newSession };
+}
+
+type Prepared = ReturnType<typeof begin> & { request: Unasked; end: () => void; take: () => void };
+/** Processes that have started and wait for what is asked, by everything else about the request. */
+const prepared = new Map<string, Prepared>();
+/** Each takes as much memory as one that works. */
+const MAX_PREPARED = 2;
+const PREPARED_FOR = 2 * 60_000;
+const nameOf = (request: Unasked) => JSON.stringify([request.user, request.thinks, options(request, undefined, true)]);
+
+/**
+ * Starts Claude Code before anybody knows what it will be asked, as that alone takes a second or two.
+ * Only a request that is the same in everything else gets it, and otherwise nobody notices.
+ */
+export function prepareClaude(request: Unasked) {
+	const name = nameOf(request);
+	if (stopping || prepared.has(name) || [...ended].some((id) => isOf(request, id))) return;
+	for (const oldest of [...prepared.values()].slice(0, 1 - MAX_PREPARED)) oldest.end();
+	const { child, newSession } = begin(request, true);
+	const take = () => {
+		clearTimeout(timer);
+		if (prepared.get(name)?.child === child) prepared.delete(name);
+	};
+	const end = () => {
+		take();
+		child.kill('SIGKILL');
+	};
+	const timer = setTimeout(end, PREPARED_FOR).unref();
+	child.once('error', take).once('exit', take);
+	prepared.set(name, { child, newSession, request, take, end });
+}
+
+function takePrepared(request: ClaudeRequest) {
+	const ready = prepared.get(nameOf(request));
+	ready?.take();
+	// The others know the session as it was before this.
+	for (const other of prepared.values())
+		if (request.session && other.request.session === request.session) other.end();
+	return ready;
+}
+
+async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
+	const ready = takePrepared(request);
+	const { child, newSession } = ready ?? begin(request);
 	writing.set(child, { request, session: request.session ?? newSession });
-	const timer = setTimeout(() => child.kill('SIGKILL'), request.timeout ?? TIMEOUT);
+	const kill = () => child.kill('SIGKILL');
+	const timer = setTimeout(kill, request.timeout ?? TIMEOUT);
+	request.signal?.addEventListener('abort', kill);
 
 	let errors = '';
 	child.stderr.on('data', (chunk) => (errors = (errors + chunk).slice(-2000)));
@@ -312,7 +381,7 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 	});
 	// It may exit before reading everything; the exit itself is reported below.
 	child.stdin.on('error', () => {});
-	child.stdin.end(input(request));
+	child.stdin.end(input(request, Boolean(ready || request.files)));
 
 	/** Of each message, as far as it has been told. All of it comes with the result, if there is one. */
 	const soFar: Usage[] = [];
@@ -321,6 +390,7 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 	let hasSearched = false;
 	try {
 		let text = '';
+		let at = '';
 		let failure: ClaudeFailure | undefined;
 		let answer: ClaudeAnswer | undefined;
 		for await (const line of createInterface({ input: child.stdout })) {
@@ -340,8 +410,9 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 			} else if (event?.type === 'user') {
 				hasSearched = true;
 				searches.push(event.tool_use_result);
-			} else if (event?.type === 'assistant' && event.error) {
-				failure = FAILURES[event.error] ?? 'failed';
+			} else if (event?.type === 'assistant') {
+				at = event.uuid ?? at;
+				if (event.error) failure = FAILURES[event.error] ?? 'failed';
 			} else if (event?.type === 'result') {
 				isTracked = Boolean(event.usage);
 				if (event.usage) track(request, addUp(usagesIn(event)));
@@ -351,15 +422,17 @@ async function run(request: ClaudeRequest): Promise<ClaudeAnswer> {
 						text: inOneAlphabet(event.result ?? ''),
 						data: event.structured_output && JSON.parse(inOneAlphabet(JSON.stringify(event.structured_output))),
 						session: event.session_id,
+						at,
 						sources: sourcesOf(searches, event.result ?? ''),
 						hasSearched
 					};
 			}
 		}
 		const ending = await closed;
+		if (request.signal?.aborted) throw wasDropped();
 		if (answer) forgetRefusal();
 		if (answer && (!request.schema || answer.data)) return answer;
-		if (/No conversation found/.test(errors)) failure = 'unknown-session';
+		if (/No conversation found|No message found/.test(errors)) failure = 'unknown-session';
 		if (failure === 'signed-out') refusedAt = Date.now();
 		throw new ClaudeError(failure ?? 'failed', errors.trim() || ending);
 	} finally {

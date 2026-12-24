@@ -49,7 +49,7 @@
 </script>
 
 {#if way === 'lesson' && openLesson}
-	<a class={looks} href="/lessons/{openLesson}" {onclick}>
+	<a class={looks} href="/lessons/{openLesson}{aloud ? '?aloud' : ''}" {onclick}>
 		{#if own}{@render own()}{:else}<Icon name={icon} />{main ? 'Go on with the lesson' : names.name}{/if}
 	</a>
 {:else}

@@ -5,19 +5,23 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Cast, Problem, Purpose, Quality } from '../../natural.ts';
 import type { Spoken } from '../../speech.ts';
+import { wordsIn } from '../../timing.ts';
 import { db } from '../db.ts';
 import {
 	ElevenLabsError,
 	getBalance,
 	listVoices,
 	speak,
+	speakWithTimes,
 	type AccountVoice,
-	type Balance
+	type Balance,
+	type Timed
 } from '../elevenlabs.ts';
 import { describeError } from '../log.ts';
 import { Memory } from '../memory.ts';
 import { apiKeys, naturalVoices } from '../schema.ts';
 import { isStamp, seal, stampOf, unseal } from '../secrets.ts';
+import type { Kept } from './cache.ts';
 import { castFor } from './cast.ts';
 import { giveBack, reserve } from './costs.ts';
 import { asSound } from './sound.ts';
@@ -69,6 +73,8 @@ function withTone(text: string, tone: string, at = 0) {
 	const [before, after] = [text.slice(0, at).trimEnd(), text.slice(at).trimStart()];
 	return `${before}${before && ' '}[${tone}] ${after}`;
 }
+
+const TONE = /\[[^\]]*\] ?/g;
 
 /** Whether what they say can be written down, whoever reads aloud. */
 export const canHear = (natural: Natural | null) => Boolean(natural?.key && natural.problem !== 'key');
@@ -284,18 +290,26 @@ export async function offerFor(
 	return { userId, key, hadProblem: natural.problem !== null, secret: natural.key, speech, purpose };
 }
 
-const buying = new Map<string, Promise<Buffer | null>>();
+const buying = new Map<string, Promise<Kept | null>>();
 /** Nobody waits longer. What was asked for is still kept once it is there, as it has been paid for. */
 const PATIENCE = 12 * SECOND;
 
 /** Where bought sounds are kept. */
-export type Shelf = { read: () => Promise<Buffer | null>; keep: (sound: Buffer) => Promise<unknown> };
+export type Shelf = { read: () => Promise<Kept | null>; keep: (kept: Kept) => Promise<unknown> };
+
+const nameOf = ({ userId, key }: Offer) => `${userId}:${key}`;
+/** Whether this computer has just read the line in its place, and goes on doing so for a moment. */
+export const isLate = (offer: Offer) => Boolean(resting.get(nameOf(offer)));
 
 /** Null when it cannot be had now. */
-export async function buy(offer: Offer, { read, keep }: Shelf): Promise<Buffer | null> {
-	const { userId, key } = offer;
-	const name = `${userId}:${key}`;
-	if (resting.get(userId) || resting.get(`${userId}:${offer.speech.voice}`) || resting.get(name)) return null;
+export async function buy(offer: Offer, { read, keep }: Shelf): Promise<Kept | null> {
+	const { userId } = offer;
+	const name = nameOf(offer);
+	if (isLate(offer)) return null;
+	if (resting.get(userId) || resting.get(`${userId}:${offer.speech.voice}`)) {
+		resting.set(name, true, LINE_RESTS);
+		return null;
+	}
 	let purchase = buying.get(name);
 	if (!purchase) {
 		// It may have been bought since they looked, by another tap that was a little earlier.
@@ -313,7 +327,46 @@ export async function buy(offer: Offer, { read, keep }: Shelf): Promise<Buffer |
 	return sound;
 }
 
-async function pay({ userId, key, secret, speech, purpose, hadProblem }: Offer, keep: (sound: Buffer) => Promise<unknown>) {
+/** Models that have refused to say when they say what, until the app starts anew. */
+const untimed = new Set<string>();
+/** Has a text read, and is told when its words begin if the model can tell. */
+async function read(secret: string, speech: Offer['speech']): Promise<Kept> {
+	const readPlainly = async () => ({
+		sound: asSound(Buffer.concat(await Array.fromAsync(await speak(secret, speech)))),
+		words: null
+	});
+	if (untimed.has(speech.model)) return readPlainly();
+	try {
+		const timed = await speakWithTimes(secret, speech);
+		return { sound: asSound(timed.sound), words: startsOf(speech.text, timed) };
+	} catch (error) {
+		// Only when nothing was wrong but the question, and nothing has been done for it.
+		if (!(error instanceof ElevenLabsError) || error.failure !== 'failed' || error.mayBePaid) throw error;
+		const kept = await readPlainly();
+		untimed.add(speech.model);
+		return kept;
+	}
+}
+
+/** When the words of a line begin, without the tone. Null if something else has been read. */
+export function startsOf(text: string, { characters, starts }: Omit<Timed, 'sound'>) {
+	const said = characters.join('').replace(TONE, (tone) => ' '.repeat(tone.length));
+	/** Where each character begins in it, as some are longer than one. */
+	const places: number[] = [];
+	for (const [index, character] of characters.entries()) places.push(...Array(character.length).fill(index));
+	const plain = text.replace(TONE, '');
+	let from = 0;
+	const words: number[] = [];
+	for (const word of wordsIn(plain)) {
+		const at = said.indexOf(plain.slice(word.from, word.to), from);
+		if (at < 0) return null;
+		from = at + word.to - word.from;
+		words.push(starts[places[at] ?? 0] ?? 0);
+	}
+	return words.length ? words : null;
+}
+
+async function pay({ userId, key, secret, speech, purpose, hadProblem }: Offer, keep: (kept: Kept) => Promise<unknown>) {
 	const purchase = { purpose, model: speech.model, characters: speech.text.length };
 	try {
 		if (!(await reserve(userId, purchase))) {
@@ -326,8 +379,7 @@ async function pay({ userId, key, secret, speech, purpose, hadProblem }: Offer, 
 		return null;
 	}
 	try {
-		const parts = await Array.fromAsync(await speak(secret, speech));
-		const sound = asSound(Buffer.concat(parts));
+		const sound = await read(secret, speech);
 		// It is paid for, so they hear it even if it cannot be kept.
 		await keep(sound).catch(log);
 		if (hadProblem)

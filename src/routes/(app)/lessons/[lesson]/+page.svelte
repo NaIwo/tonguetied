@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { afterNavigate, beforeNavigate, invalidateAll } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, invalidateAll } from '$app/navigation';
+	import { navigating, page } from '$app/state';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Chat from '#lib/components/Chat.svelte';
 	import Failure from '#lib/components/Failure.svelte';
@@ -17,8 +18,9 @@
 	import Undelivered from '#lib/components/Undelivered.svelte';
 	import type { AsideSoFar } from '#lib/server/teacher/asides.ts';
 	import type { ReplySoFar } from '#lib/server/teacher/reply.ts';
+	import { Conversation } from '#lib/conversation.svelte.ts';
 	import { aloud } from '#lib/speech.ts';
-	import { talk, type Unsent } from '#lib/talk.svelte.ts';
+	import { talk, type Answer, type Unsent } from '#lib/talk.svelte.ts';
 	import { Tape } from '#lib/tape.svelte.ts';
 	import { player } from '#lib/voice.svelte.ts';
 	import type { PageProps } from './$types';
@@ -26,7 +28,8 @@
 	import Heard from './Heard.svelte';
 	import Selection from './Selection.svelte';
 	import TalkDock from './TalkDock.svelte';
-	import Talking from './Talking.svelte';
+	import Talking, { type Mood } from './Talking.svelte';
+	import TapDock from './TapDock.svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -84,12 +87,67 @@
 	const isWhole = $derived(!replying || Boolean(live?.isWhole));
 
 	const canTalk = $derived(Boolean(data.voice.canTalk));
-	// A lesson that is over stays as it is while they begin another one from it.
-	const isTalking = $derived(canTalk && talk.isOn && !(data.summary && talk.first === 'teacher'));
 	/** Same page for the next lesson. */
 	const lesson = $derived(data.lessonId);
+	/** What leads here says in the address whether they want to talk. Nobody is overheard for going back. */
+	$effect.pre(() => {
+		void lesson;
+		untrack(() => (talk.isOn = page.url.searchParams.has('aloud') && navigating.type !== 'popstate'));
+	});
+	async function speak() {
+		talk.begin('learner');
+		await tick();
+		if (dock && 'listen' in dock) dock.listen();
+	}
+	// A lesson that is over stays as it is while they begin another one from it.
+	const isTalking = $derived(canTalk && talk.isOn && !(data.summary && talk.first === 'teacher'));
 	const unsent = $derived(talk.unsentIn(lesson));
 	const isUnanswered = $derived(!job && Boolean(data.failure || data.waitsForReply));
+
+	/** They only have to speak, and nothing has to be tapped. */
+	const isFree = $derived(isTalking && !talk.isByTap);
+	let conversation = $state.raw<Conversation | null>(null);
+	$effect(() => {
+		void lesson;
+		if (!isFree) return;
+		const own = untrack(
+			() =>
+				new Conversation({
+					...{ lesson: data.lessonId, level: data.level },
+					reply: () => ({ tape: answer, text: written }),
+					isBusy: () => replying && !isWhole,
+					onanswer: (outcome) => void follow(outcome, data.lessonId)
+				})
+		);
+		conversation = own;
+		// What has not arrived comes first.
+		untrack(() => unsent || !talk.isTapped || void own.open());
+		return () => {
+			own.close();
+			conversation = null;
+		};
+	});
+	/** Something has to be written or tried again first, and then it goes on by itself. */
+	let isHeld = $state(false);
+	function hold() {
+		if (conversation?.state !== 'open') return;
+		conversation.pause();
+		isHeld = true;
+	}
+	$effect(() => {
+		if (unsent?.problem) return untrack(() => conversation?.pause());
+		if (!isUnanswered || !conversation) return;
+		// It may only be that they go on, and that the teacher begins once more.
+		const timer = setTimeout(hold, 1500);
+		return () => clearTimeout(timer);
+	});
+	$effect(() => {
+		if (!isHeld || (!replying && conversation?.state === 'paused')) return;
+		isHeld = false;
+		untrack(() => void conversation?.open());
+	});
+	/** Nothing is said before they can answer, nor while they speak. */
+	const isQuiet = $derived(isFree && (conversation?.state !== 'open' || conversation.isHearing));
 
 	/** What the teacher says, as it is read out to those who talk. */
 	let answer = $state.raw<Tape | null>(null);
@@ -102,7 +160,6 @@
 		answer?.stop();
 		tone = '';
 		answer = new Tape();
-		answer.onend = () => dock?.listen();
 		if (begins) answer.expect();
 	}
 	$effect(() => {
@@ -132,17 +189,35 @@
 		});
 	});
 	$effect(() => {
+		if (isQuiet) return;
 		const lines = aloud(written, lang, data.lessonLanguage, tone).filter(({ language }) => player.can(language));
 		answer?.fill(isWhole ? lines : lines.slice(0, -1), isWhole);
 	});
 	$effect(() => answer?.follow());
-	const mood = $derived.by(() => {
-		if (isListening) return 'listening';
-		if (answer?.state === 'playing') return 'talking';
-		return unsent?.isSending || (replying && !written) ? 'thinking' : null;
+	const mood: Mood = $derived.by(() => {
+		if (isListening) return 'hearing';
+		if (isFree && conversation?.state !== 'open') return unsent?.isSending ? 'thinking' : (conversation?.state ?? 'opening');
+		if (conversation?.isHearing) return conversation.isWaiting ? 'waiting' : 'hearing';
+		if (answer?.isOn && answer.hasBegun) return 'speaking';
+		if (unsent?.isSending || (replying && !isWhole) || isUnanswered || answer?.isOn) return 'thinking';
+		return isFree ? 'turn' : 'idle';
 	});
+	const status = $derived(
+		{
+			opening: 'Allow the microphone.',
+			turn: 'Your turn. Just speak.',
+			hearing: isFree ? 'I’m listening.' : '',
+			waiting: 'Take your time.',
+			thinking: 'One moment…',
+			speaking: isFree ? 'Speak to interrupt.' : '',
+			paused: conversation?.isNew && !conversation.problem ? 'Tap once, then just speak.' : conversation?.notice || 'Paused',
+			idle: ''
+		}[mood]
+	);
+	/** While they speak, they can see what they answer. */
+	const shown = $derived(conversation?.isHearing ? (last?.text ?? '') : written || (last?.text ?? ''));
 
-	let dock = $state<TalkDock>();
+	let dock = $state<TalkDock | TapDock>();
 	let isListening = $state(false);
 	/** What was said while the teacher is not done yet waits for that. */
 	let waiting: (() => void)[] = [];
@@ -157,12 +232,22 @@
 	/** Resolves to what they have to know, if there is nothing to send again. */
 	async function say(one: Unsent) {
 		const outcome = await talk.send(one, job ? new Promise<void>((resolve) => waiting.push(resolve)) : undefined);
-		if (!('job' in outcome)) return outcome.isFinal ? outcome.problem : '';
-		if (one.lesson !== data.lessonId) return '';
-		// The answer is followed at once, without waiting for the rest of the page.
-		begun = { job: outcome.job, after: last?.id };
-		await invalidateAll();
+		if ('problem' in outcome) {
+			if (!outcome.isFinal) return '';
+			if (conversation) conversation.problem = outcome.problem;
+			return outcome.problem;
+		}
+		// They have tapped, so it can go on by itself.
+		void conversation?.open();
+		if ('job' in outcome) await follow(outcome, one.said.lesson);
 		return '';
+	}
+	/** The answer is followed at once, without waiting for the rest of the page. */
+	async function follow({ job }: Extract<Answer, { job: unknown }>, lesson: string) {
+		if (lesson !== data.lessonId) return;
+		begun = { job, after: last?.id };
+		await invalidateAll();
+		if (conversation && !conversation.isHearing) conversation.text = '';
 	}
 
 	async function write() {
@@ -214,6 +299,9 @@
 		scrollToEnd();
 		// And puts the focus at the top.
 		dock?.focus();
+		// From here on it is up to them, and the forms lead back to the address without it.
+		if (new URLSearchParams(location.search).has('aloud'))
+			void goto(location.pathname, { shallow: true, replace: true });
 	});
 
 	/** The lesson that has just been finished here. */
@@ -265,17 +353,34 @@
 {/snippet}
 
 {#snippet controls()}
-	<TalkDock
-		bind:this={dock}
-		quiet={isUnanswered && data.waitsForReply}
-		{lesson}
-		{answer}
-		usual={data.voice.speed}
-		onsend={say}
-		onlistening={(isOn) => (isListening = isOn)}
-		onwrite={write}
-		{failure}
-	/>
+	{#if isFree}
+		<TalkDock
+			bind:this={dock}
+			{conversation}
+			{answer}
+			usual={data.voice.speed}
+			{unsent}
+			onsend={say}
+			onwrite={write}
+			onwriting={hold}
+			isWriting={isHeld}
+			canFinish={data.canFinish}
+			isStuck={isUnanswered && data.waitsForReply}
+			{failure}
+		/>
+	{:else}
+		<TapDock
+			bind:this={dock}
+			quiet={isUnanswered && data.waitsForReply}
+			{lesson}
+			{answer}
+			usual={data.voice.speed}
+			onsend={say}
+			onlistening={(isOn) => (isListening = isOn)}
+			onwrite={write}
+			{failure}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet own(index: number)}
@@ -322,17 +427,22 @@
 		quiet={Boolean(data.summary)}
 		language={data.learning}
 		failed={form?.error === undefined ? null : { text: form.text, error: form.error }}
-		ontalk={canTalk && !unsent ? () => talk.begin('learner') : undefined}
+		ontalk={canTalk && !unsent ? speak : undefined}
 		notice={unsent ? undelivered : undefined}
 		dock={isTalking ? controls : undefined}
 	>
 		{#snippet actions()}
-			{#if data.canFinish && !job}
+			{#if data.canFinish && !job && !isFree}
 				<Form action="?/finish">
 					{#snippet children()}<button class="button quiet">Finish</button>{/snippet}
 				</Form>
 			{/if}
 			<Menu label="This lesson">
+				{#if isTalking}
+					<button type="button" class="item" onclick={() => (talk.isByTap = !talk.isByTap)}>
+						{talk.isByTap ? 'Speak without tapping' : 'Tap to speak'}
+					</button>
+				{/if}
 				<details>
 					<summary class="item">Delete</summary>
 					<Form action="?/delete">
@@ -353,11 +463,14 @@
 		{#if isTalking}
 			<Talking
 				character={data.character}
-				text={written}
+				text={shown}
 				message={replying ? '' : (last?.id ?? '')}
-				isLive={replying}
-				isWaiting={replying}
+				isLive={replying && shown === written}
+				isOld={mood === 'thinking' && !written}
 				{mood}
+				{status}
+				news={mood === 'opening' ? 'Allow the microphone, then just speak.' : mood === 'paused' ? status : ''}
+				level={conversation?.level ?? 0}
 				{lang}
 				explainedIn={data.lessonLanguage}
 			>
@@ -368,7 +481,11 @@
 					{/if}
 				{/snippet}
 				{#snippet said()}
-					{#if unsent?.isSending}
+					{#if conversation?.text}
+						<Bubble author="learner" {lang} dir={data.learning.rtl ? 'rtl' : undefined}>
+							{conversation.text}{conversation.isHearing ? ' …' : ''}
+						</Bubble>
+					{:else if unsent?.isSending}
 						<Bubble author="learner" typing />
 					{:else if mine >= 0}
 						{@render own(mine)}

@@ -10,6 +10,9 @@ const STUCK_AFTER = 60_000;
 
 export type Wanted = { language: string; voice: (typeof VOICES)[number]; text: string };
 
+/** What is said in one go stands on a line of its own. The app knows where, see `voice/parts.ts` there. */
+export const partsOf = (text: string) => text.split('\n').filter((part) => part.trim());
+
 type Options = {
 	/** Makes the sound. Says so with every part it has finished. */
 	speak: (wanted: Wanted, onPart: () => void) => Promise<Uint8Array>;

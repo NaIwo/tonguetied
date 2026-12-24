@@ -71,6 +71,9 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 		/** What was asked for. */
 		about: (text.request && 'about' in text.request && text.request.about) || '',
 		sources: text.sources,
+		/** They have brought it, so nobody has made it as hard as they need it. */
+		isBrought: !text.request,
+		character: learner.teacherStyle,
 		learning: learner.learning,
 		native: learner.native.code,
 		explainedIn: explainedIn(learner).code

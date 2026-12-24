@@ -206,6 +206,10 @@ export function notesFor(
 	return notes.length ? `[For this message only. ${notes.join('\n')}]` : '';
 }
 
+/** Goes along with what somebody has said into a reply, which Claude remembers as a whole. */
+export const cutOffNote = (heard: string) =>
+	`[They have cut in while you were speaking. Of your last reply they have heard ${heard.trim() ? `only this: "${heard.trim()}…"` : 'nothing'} So the rest of it is not said: never speak of it as if they knew it, and come back to it only if it still matters after what they say now.]`;
+
 /** Goes along with what is said aloud, for those whose voice can act. */
 export const toneNote = ({ level, teacherStyle }: Pick<Learner, 'level' | 'teacherStyle'>) =>
 	`[How you say it. Your voice can act. When they have told you something sad, funny, surprising or annoying, your first sentence reacts to it, and one hears that you mean it: write a cue for that sentence on a line of its own right before <reply>, <tone>amused</tone>. To everything else there is none, and that is most of the time. Never write a cue inside of <reply>.

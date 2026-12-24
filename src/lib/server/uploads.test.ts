@@ -47,7 +47,7 @@ it('takes one upload of a person at a time, and gives up on one that hardly move
 	const { readable, writable } = new TransformStream();
 	const writer = writable.getWriter();
 	void writer.write(new TextEncoder().encode('a')).catch(() => {});
-	const slow = takeUpload('sam', send(readable), (request) => request.text(), 100);
+	const slow = takeUpload('sam', send(readable), (request) => request.text(), { patience: 100 });
 	expect(await takeUpload('sam', send('b'), (request) => request.text())).toBeNull();
 	expect(await takeUpload('ida', send('b'), (request) => request.text())).toBe('b');
 	await expect(slow).rejects.toThrow('too slow');

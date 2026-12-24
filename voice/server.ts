@@ -1,10 +1,10 @@
-// Reads texts aloud: POST /speak { language, voice, text } answers with an MP3. The model stays in
-// memory and does one text at a time. Only the app can reach this, see compose.yaml.
+// Reads texts aloud: POST /speak { language, voice, text } answers with an MP3. Every line of the text
+// is said in one go. The model stays in memory and does one text at a time. Only the app can reach this, see compose.yaml.
 import { availableParallelism } from 'node:os';
 import sherpa from 'sherpa-onnx-node';
 import { pipeThrough } from './program.ts';
-import { createService, type Wanted } from './service.ts';
-import { finish, join, partsOf } from './sound.ts';
+import { createService, partsOf, type Wanted } from './service.ts';
+import { finish, join } from './sound.ts';
 
 const MODEL = process.env.MODEL ?? '/model';
 /** Fewer are understood less well, more take longer and are not understood any better. */
@@ -37,7 +37,7 @@ const tts = await sherpa.OfflineTts.createAsync({
 async function speak({ language, voice, text }: Wanted, onPart: () => void) {
 	const sounds: Float32Array[] = [];
 	let rate = 0;
-	for (const part of partsOf(text, language)) {
+	for (const part of partsOf(text)) {
 		const { samples, sampleRate } = await tts.generateAsync({
 			text: part,
 			enableExternalBuffer: false,

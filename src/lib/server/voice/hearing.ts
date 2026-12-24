@@ -4,10 +4,20 @@ import { PROBLEMS } from '../../natural.ts';
 import type { Recorded } from '../ear/recording.ts';
 import { ElevenLabsError, hear } from '../elevenlabs.ts';
 import { Memory } from '../memory.ts';
-import { giveBack, reserve } from './costs.ts';
-import { canHear, getNatural, log, note } from './natural.ts';
+import { costOf, giveBack, reserve } from './costs.ts';
+import { canHear, getNatural, log, modelOf, note, type Natural } from './natural.ts';
 
 const MODEL = 'scribe_v3';
+/** What an hour of talking takes, more or less: replies of 20 words, and most of what they say heard twice. */
+const AN_HOUR = { characters: 18_000, seconds: 40 * 60 };
+/** To ten cents, in millionths of a dollar. */
+export function costOfAnHour(natural: Natural) {
+	const { characters, seconds } = AN_HOUR;
+	const model = modelOf(natural);
+	const cost = costOf({ model: MODEL, seconds }) + (model ? costOf({ model, characters }) : 0);
+	return Math.round(cost / 100_000) * 100_000;
+}
+
 /** How long somebody may take to send a recording again. */
 const KEPT = 60 * 60_000;
 
@@ -29,15 +39,15 @@ const SENTENCES: Partial<Record<ElevenLabsError['failure'], string>> = {
 	busy: 'ElevenLabs is busy.'
 };
 
-/** What was said in a recording, by the names of the person and the recording. */
+/** What was said in a recording, by the names of the person and the recording, and how much of it it is. */
 const written = new Memory<Promise<string>>();
 
 /** Throws a NotHeard if there is nothing to read. */
 export async function writeDown(
 	userId: string,
-	said: { takeId: string; language: string; recording: Recorded }
+	said: { takeId: string; part?: number; language: string; recording: Recorded }
 ): Promise<string> {
-	const name = `${userId}:${said.takeId}`;
+	const name = `${userId}:${said.takeId}:${said.part ?? 1}`;
 	let text = written.get(name);
 	if (!text) {
 		text = pay(userId, said);

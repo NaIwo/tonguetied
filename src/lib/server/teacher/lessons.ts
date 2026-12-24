@@ -2,6 +2,7 @@ import { and, asc, desc, eq, exists, gt, inArray, isNull, max, notExists, or, sq
 import { db } from '../db.ts';
 import { courses, lessons, messages, mistakes, type Opening } from '../schema.ts';
 import type { Correction } from '../../corrections.ts';
+import { cutOff } from '../../cut-off.ts';
 import { findUnit } from '../../path.ts';
 import type { Topic } from './topics.ts';
 
@@ -171,10 +172,10 @@ export async function addLearnerMessage(lessonId: string, text: string, takeId: 
 	return message.id;
 }
 
-/** The lesson in which this recording is a message already, and whose it is. */
-export async function lessonOfTake(takeId: string) {
+/** The message that this recording is already, where, and whose it is. */
+export async function messageOfTake(takeId: string) {
 	const [row] = await db
-		.select({ id: messages.lessonId, userId: courses.userId })
+		.select({ id: messages.id, text: messages.text, lessonId: messages.lessonId, userId: courses.userId })
 		.from(messages)
 		.innerJoin(lessons, eq(lessons.id, messages.lessonId))
 		.innerJoin(courses, eq(courses.id, lessons.courseId))
@@ -198,6 +199,14 @@ export function lastSaid(lesson: Pick<Lesson, 'reviewedUpTo'>, conversation: Mes
 	return last?.takeId && !isOver(lesson, last) ? last : null;
 }
 
+/** Leaves of the last reply what was heard of it. False if it is no beginning of that. */
+export async function cutLastReply(lessonId: string, heard: string) {
+	const last = (await listMessages(lessonId)).at(-1);
+	if (last?.author !== 'teacher' || !last.text.startsWith(heard) || last.text === heard) return false;
+	await db.update(messages).set({ text: cutOff(last.text, heard) }).where(eq(messages.id, last.id));
+	return true;
+}
+
 /** Changes a message, and forgets whatever was made of it. */
 export const replaceMessage = (lessonId: string, messageId: string, text: string) =>
 	db.transaction(async (tx) => {
@@ -208,7 +217,7 @@ export const replaceMessage = (lessonId: string, messageId: string, text: string
 		await tx.update(lessons).set({ claudeSession: null }).where(eq(lessons.id, lessonId));
 	});
 
-/** Saves a reply together with the corrections of the messages it answers. */
+/** Saves a reply together with the corrections of the messages it answers. Returns its id. */
 export async function addTeacherMessage(
 	lesson: Lesson,
 	reply: {
@@ -220,9 +229,12 @@ export async function addTeacherMessage(
 	},
 	answered: Message[]
 ) {
-	await db.transaction(async (tx) => {
+	return db.transaction(async (tx) => {
 		const { text, sources } = reply;
-		await tx.insert(messages).values({ lessonId: lesson.id, author: 'teacher', text, sources });
+		const [message] = await tx
+			.insert(messages)
+			.values({ lessonId: lesson.id, author: 'teacher', text, sources })
+			.returning({ id: messages.id });
 		if (reply.corrections.length)
 			await tx.insert(mistakes).values(
 				reply.corrections.map((correction) => {
@@ -235,6 +247,7 @@ export async function addTeacherMessage(
 			.update(lessons)
 			.set({ claudeSession: reply.session, title: lesson.title ?? reply.title })
 			.where(eq(lessons.id, lesson.id));
+		return message?.id ?? '';
 	});
 }
 
