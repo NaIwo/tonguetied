@@ -924,7 +924,8 @@ it('adds a voice of the library that they have heard, and says which ones have a
 	const jan = await setUp();
 	await jan.post(`${settings}?/connect`, { key: 'sk_test_no_adding__' });
 	await jan.get(add);
-	expect((await jan.post(add, { voice: 'Carmen0000000000' })).html).toContain('may not add voices');
+	expect((await jan.post(add, { voice: 'Elena0000000000' })).html).toContain('may not add voices');
+	expect(natural.added).toHaveLength(1);
 });
 
 it('has a lesson in which one talks', async () => {
