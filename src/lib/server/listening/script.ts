@@ -391,9 +391,9 @@ function pick({ lines, questions }: Script, count: number) {
 
 /**
  * The exercises for the learner: some of the questions, and where anything is missing, lines to write
- * down or fill in, which can be made from the script alone.
+ * down or fill in, which can be made from the script alone. `isNew`: a line with a word that a beginner has
+ * never been shown. They see it with its meaning before they hear it, and are not asked to write it down.
  */
-/** `isNew`: a line with a word that a beginner has never been shown. They are not asked to write it down. */
 export function complete(script: Script, plan: Plan, isNew = (_: Line) => false): Exercise[] {
 	const { lines } = script;
 	const canBeWritten = (one: Exercise) => {
@@ -417,13 +417,20 @@ export function complete(script: Script, plan: Plan, isNew = (_: Line) => false)
 	const numbers = lines.map((_, index) => index);
 	const known: Known = { lines, numbers, taken: new Set(shown), cans: 0 };
 	const kinds = (['dictation', 'missing'] as const).filter((kind) => plan.exercises[kind]);
-	const free = shuffled(numbers.slice(1, -1).filter((place) => isWritable(lines[place]!, plan.leastWords) && !isNew(lines[place]!)));
+	const writable = numbers.slice(1, -1).filter((place) => isWritable(lines[place]!, plan.leastWords));
+	const free = shuffled(writable.filter((place) => !isNew(lines[place]!)));
 	for (const [index, place] of free.entries()) {
 		const kind = kinds[index % kinds.length];
 		if (chosen.length >= total || !kind) break;
 		const data = kind === 'missing' ? gapsIn(lines[place]!, lines) : {};
 		const made = readExercise({ ...data, [kind]: place }, known);
 		if (made && canBeWritten(made)) chosen.push(made);
+	}
+	// One question about a whole recording is too little. A word of a line they have seen can still be picked.
+	for (const place of shuffled(writable)) {
+		if (chosen.length >= total / 2 || !kinds.includes('missing')) break;
+		const made = readExercise({ ...gapsIn(lines[place]!, lines), missing: place }, known);
+		if (made) chosen.push(made);
 	}
 	const rank = ({ kind }: Exercise) => ORDER.findIndex((one) => one === kind);
 	return chosen.toSorted((a, b) => rank(a) - rank(b));

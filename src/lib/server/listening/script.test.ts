@@ -208,6 +208,9 @@ describe('exercises about a script', () => {
 		const isNew = ({ text }: Line) => text === lines[4]!.text;
 		const known = complete(script, plan({ question: 1, missing: 1, dictation: 1 }), isNew);
 		expect(known.map((one) => 'line' in one && one.line)).toEqual([3]);
+		// Unless next to nothing would be left to ask about. Then they pick a word of it, as they have seen the line.
+		expect(complete(script, plan({ missing: 2 }), () => true).map(({ kind }) => kind)).toEqual(['missing']);
+		expect(complete(script, plan({ dictation: 2 }), () => true)).toEqual([]);
 	});
 
 	it('are not more than was asked for', () => {

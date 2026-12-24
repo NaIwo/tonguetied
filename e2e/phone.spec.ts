@@ -2067,11 +2067,12 @@ test('a pile of words has an end', async ({ page }) => {
 	await page.getByRole('button', { name: 'Save' }).tap();
 	await page.waitForURL('**/words?*');
 
-	// They come first, and only as many as one sitting has.
+	// They come right after the open step of the topic, and only as many as one sitting has.
 	await page.goto('/today');
-	await expect(page.getByRole('heading', { name: 'Learn 20 new words' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Start learning' })).toBeVisible();
+	await expect(page.getByRole('listitem').first().getByRole('link', { name: /^Learn 20 new words/ })).toBeVisible();
 	await expectComfortable(page);
-	await page.getByRole('link', { name: /words$/ }).first().tap();
+	await page.getByRole('link', { name: /^Learn 20 new words/ }).tap();
 	const over = page.getByRole('heading', { name: 'Done. The rest can wait.', exact: true });
 	for (let index = 0; index < 20; index++) {
 		await expect(over).toHaveCount(0);
@@ -2227,14 +2228,16 @@ test('a whole day', async ({ page }) => {
 	await page.waitForURL('**/today');
 	await expect(first).toHaveText('Go on listening');
 	await first.tap();
-	// A beginner's recording is short.
-	for (const place of [2, 3, 4]) {
-		await expect(main.getByText(`Question ${place} of 4`)).toBeVisible();
+	// Little of this recording was ever shown to them, so there is less to ask about.
+	await expect(main.getByText(/^Question 2 of [2-4]$/)).toBeVisible();
+	const all = Number((await main.getByText(/^Question 2 of/).innerText()).at(-1));
+	for (let place = 2; place <= all; place++) {
+		await expect(main.getByText(`Question ${place} of ${all}`)).toBeVisible();
 		await skip();
 	}
 	await expect(heading('Once more, with the text')).toBeVisible();
 	await main.getByRole('link', { name: 'Done', exact: true }).tap();
-	await expect(heading('0 of 4 right')).toBeVisible();
+	await expect(heading(`0 of ${all} right`)).toBeVisible();
 	await leadsTo('Step 5: Read');
 	await expect(first).toBeInViewport({ ratio: 1 });
 	await first.tap();
