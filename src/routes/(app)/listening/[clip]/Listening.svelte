@@ -32,8 +32,8 @@
 <PlayerKeys {tape} {title} />
 
 <div class="middle">
-	<div>
-		<h2 tabindex="-1" role="status">{isOver ? then : 'Just listen'}</h2>
+	<div role="status">
+		<h2 tabindex="-1">{isOver ? then : 'Just listen'}</h2>
 		<p class="muted">You do not have to catch every word.</p>
 	</div>
 	<ul aria-hidden="true">
