@@ -16,7 +16,7 @@ import { findUnit } from '../../path.ts';
 import { askOnce } from '../answers.ts';
 import { askClaude, ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
 import { learnerOfCourse, listOpenMistakes, listSkills, type Learner } from '../learner.ts';
-import { describeUnit, getPath, unitFor } from '../path.ts';
+import { describeUnit, getPath, knownSoFar, unitFor } from '../path.ts';
 import { canJudge } from '../ear/judge.ts';
 import { getPracticeSettings } from '../users.ts';
 import { startWork } from '../works.ts';
@@ -25,6 +25,7 @@ import { aloudExercises, aloudInMix } from './aloud.ts';
 import { listLearning, ownExercises } from './own.ts';
 import {
 	describeExercise,
+	knownFor,
 	roundPrompt,
 	roundRequest,
 	verdictPrompt,
@@ -132,11 +133,12 @@ async function prepare(learner: Learner, round: Round) {
 		: 0;
 	const isFilledUp = isAboutMistakes && forMistakes < kinds.length;
 	const unit = isFilledUp ? await unitFor(learner) : findUnit(round.unit);
-	const [path, words, skills, had] = await Promise.all([
+	const [path, words, skills, had, known] = await Promise.all([
 		unit && getPath(learner),
 		isAboutWords ? listLearning(courseId) : wordsInProgress(courseId, WORDS_GIVEN),
 		unit || round.about ? [] : listSkills(courseId),
-		recentExercises(courseId, HAD_GIVEN)
+		recentExercises(courseId, HAD_GIVEN),
+		knownSoFar(learner, unit)
 	]);
 	const dealtWith = new Set(before.flatMap(({ target }) => target.mistakes ?? []));
 	const others = mistakes.filter(({ ids }) => !ids.some((id) => dealtWith.has(id)));
@@ -158,6 +160,7 @@ async function prepare(learner: Learner, round: Round) {
 	const earlier = due && `${cans.length}. ${due.unit.can[due.can]} (from before; one exercise)`;
 	const request: RoundRequest = {
 		kinds,
+		known: known ? knownFor(known, learner, kinds.length) : undefined,
 		unit: unit
 			? [describeUnit(unit, learning.code, path?.progress.get(unit.id)), earlier].filter(Boolean).join('\n')
 			: undefined,

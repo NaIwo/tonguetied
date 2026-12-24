@@ -56,6 +56,14 @@ const texts = (value: unknown, max = TEXT_MAX) =>
 const entries = (value: unknown): unknown[][] =>
 	Array.isArray(value) ? value.filter((one) => Array.isArray(one)) : [];
 
+const RULE_MAX = 250;
+/** An example alone helps too, but a rule nobody can see at work does not. */
+function moreOf({ rule, example }: Written): Pick<Exercise, 'more'> {
+	const [said, meaning] = Array.isArray(example) ? texts(example, WORD_MAX * 2) : [];
+	if (!said || !meaning) return {};
+	return { more: { rule: text(rule, RULE_MAX), said, meaning } };
+}
+
 const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
 /** What can be compared: there are words in it. */
 const answers = (value: unknown, max = TEXT_MAX) => texts(value, max).filter(hasWord);
@@ -93,7 +101,7 @@ const isMadeOf = (words: string[], tiles: string[]) => {
 };
 
 type Written = Record<string, unknown>;
-type Base = { target: Target; why: string };
+type Base = Pick<Exercise, 'target' | 'why' | 'more'>;
 
 /** Reads one kind. Null if something is missing or does not add up. */
 const READERS: Partial<
@@ -266,7 +274,7 @@ export function readExercise(
 	const mistakes = typeof from.mistake === 'number' ? numbers.mistakes[from.mistake - 1] : undefined;
 	const word = text(from.word, WORD_MAX);
 	const target: Target = { name: text(from.target), ...can, ...(mistakes && { mistakes }), ...(word && { word }) };
-	return read(from, { target, why }, mode, language);
+	return read(from, { target, why, ...moreOf(from) }, mode, language);
 }
 
 /** The right sentence or word of an exercise, to tell whether two are the same. */

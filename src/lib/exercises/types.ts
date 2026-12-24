@@ -41,6 +41,8 @@ type Base = {
 	target: Target;
 	/** One line in the language of explanations: why the answer is what it is. */
 	why: string;
+	/** The rule behind it, or nothing if there is none, and one more example. For whoever got it wrong. */
+	more?: { rule: string; said: string; meaning: string };
 	/** Made from a flashcard. Another word there is wrong, but no mistake in the language. */
 	fromCard?: true;
 	/** From an earlier round, so they have seen the answer. */

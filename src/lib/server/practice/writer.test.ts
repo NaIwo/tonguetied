@@ -1,6 +1,8 @@
 import type { Cookies } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { findUnit } from '../../path.ts';
+import { describeKnown } from '../beginner.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import { jobFinished, lastFailure } from '../jobs.ts';
 import { countMistakes, currentLearner, listOpenMistakes, rememberSaid, type Learner } from '../learner.ts';
@@ -15,9 +17,9 @@ import {
 	setPracticeSettings
 } from '../users.ts';
 import { aloudDue } from './aloud.ts';
-import { roundPrompt, roundRequest } from './prompts.ts';
+import { knownFor, roundPrompt, roundRequest } from './prompts.ts';
 import { YOUR_MISTAKES, YOUR_WORDS } from '../../begun.ts';
-import { answerExercise, findRound, readRound, roundJob } from './rounds.ts';
+import { answerExercise, exercisesOf, findRound, readRound, roundJob } from './rounds.ts';
 import { beginRound, isWritten, judgeAnswer, kindsFor, newRound, planKinds, startRound } from './writer.ts';
 
 let sam: Learner;
@@ -102,6 +104,8 @@ it('writes a round for the unit they are on', async () => {
 	expect(round.unit).toBeTruthy();
 	const shown = await readRound(round);
 	expect(shown).toHaveLength(5);
+	const contents = await exercisesOf(round.id);
+	expect(contents.some(({ more }) => more?.said === 'Soy Eva.')).toBe(true);
 	expect(lastFailure(roundJob(round.id))).toBeNull();
 });
 
@@ -262,6 +266,13 @@ describe('what Claude is told', () => {
 			roundPrompt({ ...sam, level }, kinds, 'type').match(/"why": "[^"]*"/g) ?? [];
 		expect(reasons('B1').join()).not.toContain('Polish');
 		expect(reasons('A2').join()).not.toContain('Spanish');
+	});
+
+	it('has what they know at the beginning, and how far to go', () => {
+		const nothing = { mistakes: [], weak: [], words: [], interests: [], had: [] };
+		const known = describeKnown([], findUnit('first-words')!, 'es');
+		const request = roundRequest({ ...nothing, kinds: ['gap'], known: knownFor(known, sam, 5) });
+		expect(request).toMatch(/^\[What they know\..*\n- .*buenos días[^]*At most 3 words in all are new[^]*2 to 6 words/);
 	});
 
 	it('leaves out what there is none of', () => {

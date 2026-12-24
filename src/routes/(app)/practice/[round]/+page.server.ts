@@ -176,7 +176,7 @@ export const actions: Actions = {
 			return fail(429, { roundError: TOO_MANY_REQUESTS });
 		const { about, kind, mode, unit } = round;
 		const id = await onlyOnce(`round after ${round.id}`, () =>
-			beginRound(learner, { about, kind, mode, unit, isQuiet: isQuiet(cookies) })
+			beginRound(learner, { about, kind, mode, ...(unit && { unit }), isQuiet: isQuiet(cookies) })
 		);
 		if (!id) return fail(400, { roundError: 'There is nothing to say.' });
 		redirect(303, `/practice/${id}`);

@@ -241,6 +241,15 @@
 					<Markdown text={reason} boldLang={languages.learning} />
 				</div>
 			{/each}
+			{#if result === 'wrong' && content.more && !content.verdict}
+				{const { rule, said, meaning } = $derived(content.more)}
+				<div lang={languages.explained} dir="auto">
+					<Markdown
+						text={`${rule ? `### The rule\n${rule}\n` : ''}### Example\n> **${said}** ${meaning}`}
+						boldLang={languages.learning}
+					/>
+				</div>
+			{/if}
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		{/if}
 	</div>
