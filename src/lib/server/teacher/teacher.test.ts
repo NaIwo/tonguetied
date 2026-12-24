@@ -2,6 +2,8 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { findUnit } from '../../path.ts';
+import { listBegun } from '../begun.ts';
+import { clockIn } from '../day.ts';
 import { closeDb, db, migrate } from '../db.ts';
 import { currentJob, jobFinished, lastFailure } from '../jobs.ts';
 import {
@@ -17,7 +19,7 @@ import {
 	type Learner
 } from '../learner.ts';
 import { getPath, setFollowPath, setUnitState } from '../path.ts';
-import { canDos, lessons, messages, mistakes, users } from '../schema.ts';
+import { canDos, courses, lessons, messages, mistakes, users } from '../schema.ts';
 import {
 	createUser,
 	setInterests,
@@ -36,8 +38,10 @@ import {
 	dropIdea,
 	getGreeting,
 	getOpening,
+	isEnded,
 	listLessons,
 	listMessages,
+	needsReview,
 	saveOpening,
 	titleOf
 } from './lessons.ts';
@@ -218,6 +222,40 @@ it('reviews a lesson that was left without finishing, once', async () => {
 	await db.update(lessons).set({ summary: 'kept' }).where(eq(lessons.id, left));
 	await greet(learner);
 	expect((await getLesson(left)).summary).toBe('kept');
+});
+
+it('lets them go on with a lesson they have only left, until they end it', async () => {
+	const learner = await newLearner();
+	const { courseId } = learner;
+	const id = await newLesson(learner);
+	await leave(id);
+	const state = async () => {
+		const [lesson, conversation] = [await getLesson(id), await listMessages(id)];
+		const [begun] = await listBegun(learner, clockIn('UTC'), 'lesson');
+		return [begun?.state.is, isEnded(lesson, conversation), needsReview(lesson, conversation)];
+	};
+	/** Whether it has been reviewed again. */
+	const comeBack = async () => {
+		await db.update(lessons).set({ summary: 'kept' }).where(eq(lessons.id, id));
+		await db.update(courses).set({ opening: null }).where(eq(courses.id, courseId));
+		await greet(learner);
+		return (await getLesson(id)).summary !== 'kept';
+	};
+	expect(await comeBack()).toBe(true);
+	expect(await state()).toEqual(['begun', false, false]);
+	expect(await comeBack()).toBe(false);
+
+	await send(id, 'son las dos');
+	await leave(id);
+	expect(await comeBack()).toBe(true);
+	expect(await comeBack()).toBe(false);
+	expect(await state()).toEqual(['begun', false, false]);
+
+	// Nothing new was said, so there is nothing to pay for.
+	startReview(id, courseId);
+	await jobFinished(lessonJob(id));
+	expect(await state()).toEqual(['done', true, false]);
+	expect((await getLesson(id)).summary).toBe('kept');
 });
 
 it('does not try to review a lesson over and over when that fails', async () => {

@@ -14,10 +14,10 @@ import {
 } from '#lib/server/teacher/asides.ts';
 import {
 	findLesson,
+	isEnded,
 	isOver,
 	lastSaid,
 	listMessages,
-	needsReview,
 	titleOf
 } from '#lib/server/teacher/lessons.ts';
 import {
@@ -49,8 +49,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const learner = await learnerOfCourse(lesson.courseId);
 	const asking = currentJob(asideJob(lesson.id));
 	const [messages, asides] = await Promise.all([listMessages(lesson.id), listAsides(lesson.id)]);
-	// Only while it covers the whole conversation.
-	const summary = needsReview(lesson, messages) ? null : lesson.summary;
+	const hasEnded = isEnded(lesson, messages);
+	const summary = hasEnded ? lesson.summary : null;
 	const phrases = new Map(
 		messages.map(({ id, author, text }) => [id, author === 'teacher' ? phrasesIn(text) : []])
 	);
@@ -74,7 +74,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		),
 		asking,
 		askingFailed: lastFailure(asideJob(lesson.id)),
-		canFinish: needsReview(lesson, messages),
+		canFinish: !hasEnded && messages.some(({ author }) => author === 'learner'),
 		waitsForReply: messages.at(-1)?.author !== 'teacher',
 		/** What else they could begin with, as long as they have not. */
 		ideas: messages.some(({ author }) => author === 'learner') ? [] : lesson.ideas,

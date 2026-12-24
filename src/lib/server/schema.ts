@@ -281,7 +281,10 @@ export const lessons = pgTable(
 		summary: text(),
 		/** What was left for next time. Written by the last review, for the next teacher. */
 		next: text(),
-		/** The last message covered by a review. Message ids grow with time. */
+		/**
+		 * The last message covered by a review. Message ids grow with time. If the last of all is not, they
+		 * have only left it, and can go on.
+		 */
 		reviewedUpTo: uuid(),
 		createdAt: createdAt()
 	},

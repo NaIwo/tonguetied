@@ -238,6 +238,10 @@ export async function addTeacherMessage(
 	});
 }
 
+/** Nothing new was said since it was reviewed, but now it is over. */
+export const endLesson = (id: string, lastMessage: string) =>
+	db.update(lessons).set({ reviewedUpTo: lastMessage }).where(eq(lessons.id, id));
+
 /** An opening from before the review says nothing about this lesson, so it goes. */
 export const saveReview = (
 	{ id, courseId }: Lesson,
@@ -248,9 +252,15 @@ export const saveReview = (
 		await tx.update(courses).set({ opening: null }).where(eq(courses.id, courseId));
 	});
 
-/** Whether the lesson has been finished since this message. */
+/** Whether what this message shows is in the records. */
 export const isOver = ({ reviewedUpTo }: Pick<Lesson, 'reviewedUpTo'>, { id }: Pick<Message, 'id'>) =>
 	reviewedUpTo !== null && id <= reviewedUpTo;
+
+/** They have ended it. One they have only left waits for them with what the teacher said last. */
+export const isEnded = (lesson: Pick<Lesson, 'reviewedUpTo'>, conversation: Pick<Message, 'id'>[]) => {
+	const last = conversation.at(-1);
+	return last !== undefined && isOver(lesson, last);
+};
 
 /** Whether the learner has written anything since the last review. */
 export const needsReview = (lesson: Pick<Lesson, 'reviewedUpTo'>, conversation: Message[]) =>

@@ -33,8 +33,10 @@ import {
 	addLearnerMessage,
 	addTeacherMessage,
 	createLesson,
+	endLesson,
 	getLesson,
 	getOpening,
+	isEnded,
 	lastAnswerAt,
 	lastSaid,
 	listAbandonedLessons,
@@ -315,12 +317,19 @@ const REVIEW_WITH_UNIT_SCHEMA = object({
 });
 const OPENING_SCHEMA = object({ greeting: text, ideas: listOf(text) });
 
-/** Does nothing when there is nothing new in the lesson. */
-async function review(lessonId: string) {
+/**
+ * Notes what the lesson has shown, if there is anything new in it. Unless they have ended it, the last
+ * question of the teacher still waits for them.
+ */
+async function review(lessonId: string, hasEnded: boolean) {
 	const lesson = await getLesson(lessonId);
 	const conversation = await listMessages(lessonId);
-	const last = conversation.at(-1);
-	if (!last || !needsReview(lesson, conversation)) return;
+	const last = hasEnded ? conversation.at(-1) : conversation.findLast(({ author }) => author === 'learner');
+	if (!last) return;
+	if (!needsReview(lesson, conversation)) {
+		if (hasEnded && lesson.reviewedUpTo && !isEnded(lesson, conversation)) await endLesson(lessonId, last.id);
+		return;
+	}
 
 	// What was reviewed before must not count twice: old mistakes would undo later progress.
 	const { reviewedUpTo } = lesson;
@@ -414,13 +423,13 @@ export const startReview = (lessonId: string, courseId: string) =>
 		lessonJob(lessonId),
 		'review',
 		async () => {
-			await review(lessonId);
+			await review(lessonId, true);
 			if (!(await getOpening(courseId))) startOpening(courseId);
 		},
 		explainFailure
 	);
 
-/** Lessons left without finishing. One that could not be reviewed waits for the learner. */
+/** Lessons they have left without ending them. One that could not be reviewed waits for the learner. */
 async function lessonsToReview(courseId: string) {
 	const abandoned = await listAbandonedLessons(courseId, new Date(Date.now() - ABANDONED_AFTER));
 	return abandoned.filter((id) => !lastFailure(lessonJob(id)));
@@ -438,7 +447,7 @@ export const startOpening = (courseId: string) =>
 			// One after another, because each review builds on the records left by the one before.
 			for (const id of await lessonsToReview(courseId)) {
 				// As a job of that lesson, so that nobody writes in it in the meantime.
-				startJob(lessonJob(id), 'review', () => review(id), explainFailure);
+				startJob(lessonJob(id), 'review', () => review(id, false), explainFailure);
 				await jobFinished(lessonJob(id));
 			}
 			if (!(await getOpening(courseId))) await prepareOpening(courseId);
