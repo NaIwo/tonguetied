@@ -80,7 +80,7 @@ function withGap(value: unknown) {
 }
 
 /** "¿Quiere un café, por favor?" as tiles. Not "8:30" in two of them, nor a dash as one. */
-const tilesOf = (sentence: string) =>
+export const tilesOf = (sentence: string) =>
 	sentence.split(' ').flatMap((word) => {
 		const tile = word.replace(/^[^\p{L}\p{N}'’]+|[^\p{L}\p{N}'’]+$/gu, '');
 		return hasWord(tile) ? [tile] : [];
@@ -144,13 +144,15 @@ const READERS: Partial<
 
 	reply(from, base, _mode, language) {
 		const situation = text(from.situation);
-		const lines = entries(from.lines).flatMap(([speaker, said]) => {
-			const line = { speaker: text(speaker, WORD_MAX), text: text(said) };
+		const inTheirs = (means: unknown) => (text(means) ? { means: text(means) } : {});
+		const lines = entries(from.lines).flatMap(([speaker, said, means]) => {
+			const line = { speaker: text(speaker, WORD_MAX), text: text(said), ...inTheirs(means) };
 			return line.text ? [line] : [];
 		});
-		const right = text(from.right);
-		const all = entries(from.wrong).flatMap(([reply, why]): Option[] => {
-			const option = { text: text(reply), wrong: text(why) };
+		const [good, itsMeaning] = Array.isArray(from.right) ? from.right : [from.right];
+		const right = text(good);
+		const all = entries(from.wrong).flatMap(([reply, why, means]): Option[] => {
+			const option = { text: text(reply), wrong: text(why), ...inTheirs(means) };
 			return hasWord(option.text) && option.wrong ? [option] : [];
 		});
 		const wrong = all.filter(
@@ -159,7 +161,7 @@ const READERS: Partial<
 				all.findIndex((other) => isSame(other.text, text, language)) === index
 		);
 		if (!situation || !lines.length || !hasWord(right) || wrong.length < 2) return null;
-		const options = shuffled([{ text: right, wrong: '' }, ...wrong.slice(0, 3)]);
+		const options = shuffled([{ text: right, wrong: '', ...inTheirs(itsMeaning) }, ...wrong.slice(0, 3)]);
 		return { kind: 'reply', ...base, situation, lines, options };
 	},
 
@@ -251,7 +253,7 @@ const asTiles = (mode: AnswerMode, kind: 'say' | 'change', best: string[], extra
 });
 
 /** Mixed up, but never by chance in the right order. */
-function mixed(tiles: string[], right: string[]) {
+export function mixed(tiles: string[], right: string[]) {
 	const order = shuffled(tiles);
 	const isGivenAway = right.every((tile, index) => order[index] === tile);
 	return isGivenAway ? [...order.slice(1), ...order.slice(0, 1)] : order;

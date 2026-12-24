@@ -3,6 +3,7 @@
 // finds out which of them are behind somebody.
 import { FIRST_WORDS } from '../path/words.ts';
 import { chaptersOf, unitsOf, type Unit } from '../path.ts';
+import { formsOf, type GuideRule, type Phrase } from '../learn.ts';
 import type { Learner } from './learner.ts';
 
 export type Known = {
@@ -14,12 +15,13 @@ export type Known = {
 	grown: number;
 	/** All of it, for a prompt. */
 	text: string;
-	/** The phrases they were shown, topic by topic, where that is known. */
+	/** What they were shown, topic by topic, where that is known. */
 	shown: Shown[];
 };
 
-/** What they have seen of a topic in the app itself, in place of what is usual there. */
-export type Shown = { unit: string; phrases: { text: string }[] };
+type Said = Pick<Phrase, 'text'> & Partial<Phrase>;
+/** What they have seen of a topic in the app itself, in place of what is usual there. See learn/taught.ts. */
+export type Shown = { unit: string; phrases: Said[]; rule?: GuideRule | null; lines?: Said[] };
 
 /** After so many chapters there is enough to say to fill a page. */
 const GROWN_AFTER = chaptersOf('A1').slice(0, 3).flatMap(({ units }) => units).length;
@@ -27,35 +29,65 @@ const FIRST = new Set(
 	chaptersOf('A1').slice(0, 2).flatMap(({ units }) => units).map(({ id }) => id)
 );
 
+const usualIn = ({ id }: Unit, language: string) => FIRST_WORDS[id]?.[language];
+/** What else there was to see in a guided lesson: the forms of its rule, and its talk. */
+const besides = ({ rule, lines = [] }: Shown) => [...(rule ? formsOf(rule) : []), ...lines.map(({ text }) => text)];
+const everythingIn = (one: Shown) => [...one.phrases.map(({ text }) => text), ...besides(one)];
+/** What can be asked again of what they were shown, with what it means. */
+export const saidIn = (shown: Shown[]) => ({
+	phrases: shown.flatMap(({ phrases }) => phrases).flatMap(({ text, means = '', when = '', can }) => (means ? { text, means, when, ...(can !== undefined && { can }) } : [])),
+	lines: shown.flatMap(({ lines = [], rule }) => [...lines, ...(rule?.examples ?? [])]).flatMap(({ text, means = '' }) => (means ? { text, means } : []))
+});
+/** While there are only phrases to build on, what was shown takes the place of what is usual. */
+const shownIn = ({ id }: Unit, shown: Shown[]) => shown.find((one) => one.unit === id && one.phrases.length);
+
 /** `behind`: the topics before `unit`, which is the one they are on or read about. */
 export function describeKnown(behind: Unit[], unit: Unit | null, language: string, shown: Shown[] = []): Known {
 	const all = [...behind.filter((one) => one !== unit), ...(unit ? [unit] : [])];
 	const order = unitsOf('A1');
 	const units = all.toSorted((a, b) => order.indexOf(a) - order.indexOf(b));
-	const lines = units.flatMap(({ id, title, words, grammar, reviews }) => {
+	const isNew = behind.every(({ id }) => FIRST.has(id)) && (!unit || FIRST.has(unit.id));
+	const known = { units, isNew, shown };
+	const lines = units.flatMap((one) => {
+		const { title, words, grammar, reviews } = one;
 		// Nothing in it is new.
 		if (reviews) return [];
-		const said = [FIRST_WORDS[id]?.[language] ?? `ordinary words for ${words}`, grammar?.[language]].filter(Boolean);
-		const phrases = shown.find((one) => one.unit === id)?.phrases.map(({ text }) => text) ?? [];
-		const seen = phrases.length ? `. They were shown these phrases, so use them first: ${phrases.join(' ')}` : '';
-		return `- ${title}: ${said.join('. Grammar: ')}${seen}`;
+		const seen = shownIn(one, shown);
+		if (isNew && seen) {
+			const phrases = seen.phrases.map(({ text, means }) => (means ? `${text} (${means})` : text));
+			const more = [...new Set(besides(seen))].filter((text) => !seen.phrases.some((one) => one.text === text));
+			return `- ${title}, just what they were shown: ${phrases.join(' ')}${more.length ? ` And with it: ${more.join(' ')}` : ''}`;
+		}
+		const said = [usualIn(one, language) ?? `ordinary words for ${words}`, grammar?.[language]].filter(Boolean);
+		const first = seen ? `. They were shown these phrases, so use them first: ${seen.phrases.map(({ text }) => text).join(' ')}` : '';
+		return `- ${title}: ${said.join('. Grammar: ')}${first}`;
 	});
+	const unseen = units
+		.filter((one) => isNew && shownIn(one, shown))
+		.flatMap((one) => usualIn(one, language)?.split('; ') ?? [])
+		.filter((text) => newIn(text, known, language, { isExact: true }).length);
 	return {
-		units,
-		isNew: behind.every(({ id }) => FIRST.has(id)) && (!unit || FIRST.has(unit.id)),
+		...known,
 		grown: Math.min(1, behind.length / GROWN_AFTER),
-		text: `[What they know. This is all they have had, topic by topic]\n${lines.join('\n')}`,
-		shown
+		text: [
+			`[What they know. This is all they have had, topic by topic]\n${lines.join('\n')}`,
+			unseen.length && `[What they have not seen yet, though it belongs to these topics]\n${unseen.join('; ')}`
+		]
+			.filter(Boolean)
+			.join('\n\n')
 	};
 }
 
-/** How to stay within that, for whoever writes. `news`: how many words may be new. */
-export function knownRules({ isNew }: Known, { learning, native }: Pick<Learner, 'learning' | 'native'>, news: number) {
+/** How to stay within that, for whoever writes. `news`: how many words may be new, or none. */
+export function knownRules({ isNew }: Pick<Known, 'isNew'>, { learning, native }: Pick<Learner, 'learning' | 'native'>, news: number) {
 	const [L, N] = [learning.name, native.name];
+	const newWords = news
+		? `- At most ${news} words in all are new, and never two in one sentence: plain, useful ones that this really needs, first of all from [What they have not seen yet], if that is there. What is going on shows what they mean. With fewer it is better.`
+		: `- Nothing is new, not a single word. What stands under [What they have not seen yet] stays out, however ordinary it is, and so does another form of a word they know: whoever has seen "come sta" does not know "come stai".`;
 	return `${
 		isNew
 			? `- They know what stands under [What they know] and not one word more. So all of the ${L} is made of these very phrases and words, in the forms that stand there, of names, and of words that somebody who speaks ${N} knows at sight, such as "hotel". Another name, town or thing can take the place of the one in a phrase.
-- At most ${news} words in all are new, and never two in one sentence: plain, useful ones that this really needs, whose meaning one sees from what is going on. With fewer it is better.`
+${newWords}`
 			: `- They know what stands under [What they know]: these phrases, and the most ordinary words of these topics. At most ${news} words in all are new, never two in one sentence, and what is going on shows what they mean.`
 	}
 - No tense, case, pronoun or way to build a sentence that is not there, not even a small one. What cannot be said with that is not said.`;
@@ -107,13 +139,25 @@ function isAlike(one: string, other: string) {
 	return same >= Math.max(3, shorter - 2);
 }
 
+type Closely = {
+	/** Another form of what they know is new too. For what they are asked themselves. */
+	isExact?: boolean;
+	/** What it means, as it stands next to it. A name or an "hotel" is the same there. */
+	meaning?: string;
+};
 /** The words of a text that no topic so far has had, each once. Names in the middle of a sentence do not count. */
-export function newIn(text: string, { units, shown }: Pick<Known, 'units' | 'shown'>, language: string) {
+export function newIn(
+	text: string,
+	{ units, shown, isNew }: Pick<Known, 'units' | 'shown' | 'isNew'>,
+	language: string,
+	{ isExact = false, meaning = '' }: Closely = {}
+) {
 	const had = new Set([
-		...shown.flatMap(({ phrases }) => phrases.flatMap(({ text }) => partsOf(text).map(plain))),
-		...units.flatMap(({ id, grammar }) =>
-			partsOf(`${FIRST_WORDS[id]?.[language] ?? ''} ${grammar?.[language] ?? ''}`).map(plain)
-		)
+		...partsOf(meaning).map(plain),
+		...shown.flatMap((one) => everythingIn(one).flatMap((text) => partsOf(text).map(plain))),
+		...units
+			.filter((unit) => !isNew || !shownIn(unit, shown))
+			.flatMap((unit) => partsOf(`${usualIn(unit, language) ?? ''} ${unit.grammar?.[language] ?? ''}`).map(plain))
 	]);
 	const speakers = new Set(
 		[...text.matchAll(/^([^\n:]{1,40}):/gm)].flatMap(([, name = '']) => partsOf(name).map(plain))
@@ -124,8 +168,6 @@ export function newIn(text: string, { units, shown }: Pick<Known, 'units' | 'sho
 		isName: language !== 'de' && IS_CAPITAL.test(word) && !IS_START.test(text.slice(Math.max(0, index - 8), index))
 	}));
 	const names = new Set([...speakers, ...found.filter(({ isName }) => isName).map(({ word }) => word)]);
-	const news = found.flatMap(({ word }) =>
-		names.has(word) || [...had].some((one) => isAlike(one, word)) ? [] : [word]
-	);
-	return [...new Set(news)];
+	const isHad = (word: string) => had.has(word) || (!isExact && [...had].some((one) => isAlike(one, word)));
+	return [...new Set(found.flatMap(({ word }) => (names.has(word) || isHad(word) ? [] : [word])))];
 }

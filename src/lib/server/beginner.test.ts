@@ -35,23 +35,40 @@ describe('what somebody can know', () => {
 		expect(describeKnown([], late, 'it').isNew).toBe(false);
 	});
 
-	it('begins with the phrases they were shown themselves', () => {
+	it('is only what a guided lesson has shown, where there was one', () => {
+		const rule = { title: '', text: 'To a friend: **scusa**.', table: [], examples: [], trap: 'Not **stai**.' };
 		const shown = [
-			{ unit: 'first-words', phrases: [{ text: 'Un attimo, per favore.' }] },
+			{ unit: 'first-words', phrases: [{ text: 'Un attimo, per favore.', means: 'One moment, please.' }], rule, lines: [{ text: 'Grazie!' }] },
 			// Not one of the topics behind them.
 			{ unit: 'cafe', phrases: [{ text: 'Il conto!' }] }
 		];
 		const known = describeKnown([], unit('first-words'), 'it', shown);
-		expect(known.text).toMatch(/buongiorno.*use them first: Un attimo, per favore\.$/m);
-		expect(known.text).not.toContain('conto');
-		expect(newIn('Un attimo!', known, 'it')).toEqual([]);
-		expect(newIn('Un attimo!', knownAt('first-words'), 'it')).toContain('attimo');
+		const [had = '', unseen = ''] = known.text.split('[What they have not seen yet');
+		expect(had).toContain('Un attimo, per favore. (One moment, please.)');
+		expect(had).toMatch(/scusa.*Grazie!/);
+		expect(had).not.toMatch(/buongiorno|conto|stai/);
+		expect(unseen).toMatch(/buongiorno.*come stai/);
+		expect(unseen).not.toContain('per favore; ');
+		const news = (text: string, known = describeKnown([], unit('first-words'), 'it', shown)) => newIn(text, known, 'it');
+		expect(news('Un attimo! Scusa, il conto.')).toEqual([]);
+		expect(news('Buongiorno, un attimo!')).toEqual(['buongiorno']);
+		expect(news('Un attimo!', knownAt('first-words'))).toContain('attimo');
+		// What was behind them already when they came, nobody has shown them here.
+		expect(describeKnown([unit('first-words')], unit('about-me'), 'it', [{ ...shown[0]!, unit: 'about-me' }]).text).toContain('buongiorno');
+	});
+
+	it('tells a form they have not seen from one they have', () => {
+		const known = describeKnown([], unit('first-words'), 'it', [{ unit: 'first-words', phrases: [{ text: 'Scusi, Hotel Roma?' }] }]);
+		expect(newIn('Scusa!', known, 'it')).toEqual([]);
+		expect(newIn('Scusa!', known, 'it', { isExact: true })).toEqual(['scusa']);
+		expect(newIn('Taxi!', known, 'it', { isExact: true, meaning: 'Taxi!' })).toEqual([]);
 	});
 
 	it('is a hard limit only at the very beginning', () => {
 		const them = { learning: { code: 'it', name: 'Italian' }, native: { code: 'en', name: 'English' } } as never;
 		expect(knownRules(knownAt('first-words'), them, 3)).toContain('not one word more');
 		expect(knownRules(knownAt(A1.at(-1)!.id), them, 3)).not.toContain('not one word more');
+		expect(knownRules(knownAt('first-words'), them, 0)).toContain('Nothing is new');
 	});
 });
 

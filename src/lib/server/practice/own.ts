@@ -8,7 +8,9 @@ import { LEVELS } from '../../levels.ts';
 import type { Learner, OpenMistake } from '../learner.ts';
 import { pairOf } from '../words/keys.ts';
 import { wordsForPractice, type PracticeWord } from '../words/reviews.ts';
-import { answerOf } from './written.ts';
+import { answerOf, mixed, tilesOf } from './written.ts';
+import { askMeaning } from '../learn/script.ts';
+import type { Example, Phrase } from '../../learn.ts';
 
 /** About as many as somebody does while Claude writes. */
 const OWN_MAX = 3;
@@ -113,6 +115,59 @@ export function mistakeFrom(mistake: OpenMistake, mode: AnswerMode, language: st
 		.split('\n');
 	const options = shuffled([theirs, meant]);
 	return { kind: 'gap', ...about, before, after, cue: '', options, accepted: [meant] };
+}
+
+type Shown = { phrases: Phrase[]; lines: Example[] };
+/** A sentence with a word left out. The others are from what they were shown too, and its meaning says which. */
+function gapIn({ text, means }: Example, others: string[], mode: AnswerMode, language: string): Exercise | null {
+	const words = tilesOf(text);
+	const [right] = words.slice(1).toSorted((a, b) => b.length - a.length);
+	const at = right ? text.lastIndexOf(right) : -1;
+	const has = (word: string) => words.some((one) => isSame(one, word, language));
+	const wrong = shuffled(others.filter((one) => !has(one))).slice(0, WRONG_OPTIONS);
+	if (!right || at < 1 || wrong.length < WRONG_OPTIONS) return null;
+	return {
+		...{ kind: 'gap', target: { name: right }, why: `**${text}** ${means}`, meaning: means },
+		...{ before: text.slice(0, at), after: text.slice(at + right.length) },
+		...{ cue: mode === 'type' ? `${[...right][0]}…` : '', options: shuffled([right, ...wrong]), accepted: [right] }
+	};
+}
+
+/**
+ * Exercises made of nothing but what a guided lesson has shown, for when there are not enough others: what a
+ * phrase means, a word of it left out, its words in order. Those first that have not come up yet.
+ */
+export function phraseExercises(
+	{ phrases, lines }: Shown,
+	{ mode, kinds, language, had }: Pick<Wanted, 'mode' | 'kinds'> & { language: string; had: Exercise[] }
+): Exercise[] {
+	const said = [...phrases, ...lines.filter(({ text }) => !phrases.some((one) => isSame(one.text, text, language)))];
+	const others = [...new Set(said.flatMap(({ text }) => tilesOf(text).slice(1)))];
+	const plain = (text: string) => ` ${wordsOf(text, language).join(' ')} `;
+	const texts = had.map((one) => plain(one.kind === 'question' ? one.question : answerOf(one)));
+	const ways = shuffled(said).map((one) => {
+		const { text, means } = one;
+		const phrase = phrases.find((other) => other === one);
+		const words = tilesOf(text);
+		// Two sentences are no order to find.
+		const isOne = !/[.!?…]\s+\S/.test(text);
+		const about = { target: { name: text }, why: `**${text}** ${means}`, meaning: means };
+		const order: Exercise = { kind: 'build', ...about, tiles: mixed(words, words), accepted: [words.join(' ')] };
+		const all = [
+			isOne && words.length > 2 && order,
+			isOne && gapIn(one, others, mode, language),
+			phrase && askMeaning(phrase, phrases)
+		];
+		const can = phrase?.can;
+		const exercises = all
+			.filter((one): one is Exercise => Boolean(one) && kinds.includes((one as Exercise).kind))
+			.map((one) => ({ ...one, target: { ...one.target, ...(can !== undefined && { can }) } }));
+		return { isHad: texts.some((one) => one.includes(plain(text))), exercises };
+	});
+	return [false, true].flatMap((isHad) => {
+		const some = ways.filter((one) => one.isHad === isHad).map(({ exercises }) => exercises);
+		return [...some.flatMap(([one]) => one ?? []), ...some.flatMap(([, ...more]) => more)];
+	});
 }
 
 type Wanted = {

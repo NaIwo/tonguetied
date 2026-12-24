@@ -52,7 +52,9 @@ export function hideAnswer(exercise: Exercise, mode: AnswerMode): Asked {
 		}
 		case 'reply': {
 			const { kind, situation, lines, line, options } = exercise;
-			return { kind, situation, lines, line, options: texts(options) };
+			// What they mean would tell the answer.
+			const said = lines.map(({ speaker, text }) => ({ speaker, text }));
+			return { kind, situation, lines: said, line, options: texts(options) };
 		}
 		case 'fix': {
 			const { kind, words, meaning, options } = exercise;

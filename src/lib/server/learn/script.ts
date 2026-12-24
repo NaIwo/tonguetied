@@ -86,7 +86,7 @@ class Shown {
 }
 
 /** "What does it mean?", with what the other phrases mean. Null while there is only one. */
-function askMeaning(phrase: Phrase, all: Phrase[]): Exercise | null {
+export function askMeaning(phrase: Phrase, all: Phrase[]): Exercise | null {
 	const others = shuffled(all.filter((one) => one !== phrase && !meansSame(one.means, phrase.means)));
 	const wrong = others
 		.filter((one, index) => others.findIndex((other) => meansSame(one.means, other.means)) === index)

@@ -152,7 +152,9 @@ function show(row: Row, mode: AnswerMode, rules: Rules): Shown {
 		return { ...about, result: null, asked, hint: helped ? hint : null, canHelp: hint !== null };
 	}
 	const checked = row.checked ?? { ...check(content, answer, rules), result };
-	const canDispute = result === 'wrong' && !content.verdict && accept(content, answer) !== null;
+	// Of what a guided lesson has them pick, only one can be right. An order could be another one.
+	const isClosed = 'isPhrase' in content || (content.stage !== undefined && content.kind !== 'build');
+	const canDispute = result === 'wrong' && !isClosed && !content.verdict && accept(content, answer) !== null;
 	return { ...about, result, answer, exercise: content, checked, canDispute };
 }
 

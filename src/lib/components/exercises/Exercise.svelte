@@ -30,7 +30,7 @@
 	import Pair from './Pair.svelte';
 	import Question from './Question.svelte';
 	import Reply from './Reply.svelte';
-	import { rightAnswer } from './right.ts';
+	import { rightAnswer, translated } from './right.ts';
 	import Say from './Say.svelte';
 	import Spot from './Spot.svelte';
 
@@ -50,8 +50,10 @@
 		hear?: Hear;
 		/** Where they can look once more at what it asks about. */
 		look?: string | undefined;
+		/** The guided lesson behind it, for whoever got it wrong. */
+		lesson?: string | undefined;
 	};
-	let { exercise, mode, languages, title, error, next, hear, look, to = (action) => `?/${action}` }: Props = $props();
+	let { exercise, mode, languages, title, error, next, hear, look, lesson, to = (action) => `?/${action}` }: Props = $props();
 
 	/** The component of a kind only ever gets exercises of that kind. */
 	const COMPONENTS: Record<ExerciseKind, unknown> = {
@@ -245,6 +247,11 @@
 			{#if checked.parts[0]?.isMoved}
 				<p>The usual order: <span lang={languages.learning}>{checked.parts[0].right}</span></p>
 			{/if}
+			{#if result === 'wrong' && translated(content, answer)}
+				<div lang={languages.native} dir="auto">
+					<Markdown text={translated(content, answer)} boldLang={languages.learning} />
+				</div>
+			{/if}
 			{#each [checked.reason, content.verdict ?? content.why].filter(Boolean) as reason, index (index)}
 				<div lang={languages.explained} dir="auto">
 					<Markdown text={reason} boldLang={languages.learning} />
@@ -254,11 +261,12 @@
 				{const { rule, said, meaning } = $derived(content.more)}
 				<div lang={languages.explained} dir="auto">
 					<Markdown
-						text={`${rule ? `### The rule\n${rule}\n` : ''}### Example\n> **${said}** ${meaning}`}
+						text={[rule && `### The rule\n${rule}`, said && `### Example\n> **${said}** ${meaning}`].filter(Boolean).join('\n')}
 						boldLang={languages.learning}
 					/>
 				</div>
 			{/if}
+			{#if result === 'wrong' && lesson}<p><a class="link" href={lesson}>Look again</a></p>{/if}
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		{/if}
 	</div>

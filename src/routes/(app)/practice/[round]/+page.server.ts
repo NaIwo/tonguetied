@@ -28,6 +28,7 @@ import { beQuiet, isQuiet } from '#lib/server/quiet.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getPracticeSettings } from '#lib/server/users.ts';
+import { taughtIn } from '#lib/server/learn/taught.ts';
 import { nextStep } from '#lib/server/ways.ts';
 import { failureOf, findWork, watchWork } from '#lib/server/works.ts';
 import { findSaved } from '#lib/server/words/store.ts';
@@ -97,6 +98,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		making,
 		failure,
 		length: round.length,
+		/** Where they were shown what this is about. */
+		lesson: round.unit && (await taughtIn(round.courseId, round.unit)) ? `/learn/${round.unit}` : undefined,
 		exercises,
 		isOver,
 		next: isOver ? await nextStep(learner, 'practice', round.unit) : null,

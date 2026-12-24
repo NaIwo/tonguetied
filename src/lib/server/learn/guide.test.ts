@@ -8,8 +8,10 @@ import { clockIn } from '../day.ts';
 import { db, migrate } from '../db.ts';
 import { jobFinished } from '../jobs.ts';
 import { changeSettings, currentLearner, type Learner } from '../learner.ts';
-import { setFollowPath, startPathAgain } from '../path.ts';
-import { answerExercise, readRound } from '../practice/rounds.ts';
+import { knownSoFar, setFollowPath, startPathAgain } from '../path.ts';
+import { answerExercise, exercisesOf, readRound, roundJob } from '../practice/rounds.ts';
+import { unseenIn } from '../practice/shown.ts';
+import { beginRound } from '../practice/writer.ts';
 import { guides, mistakes, rounds, users } from '../schema.ts';
 import { createUser, setLearningLanguage, setLevel, setModels, setNativeLanguage } from '../users.ts';
 import { ensureGuide, getDone, nextStep } from '../ways.ts';
@@ -218,4 +220,19 @@ it('begins again with the path, and nothing is written twice', async () => {
 	expect(await taughtIn(sam.courseId, UNIT.id)).toBeNull();
 	const [round] = await db.select().from(rounds).where(and(eq(rounds.courseId, sam.courseId), eq(rounds.guideId, guide.id)));
 	expect(round!.unit).toBe(UNIT.id);
+});
+
+it('is all that the exercises after it are made of', async () => {
+	await write();
+	for (let steps = 0; (await goOn()).at !== 'end' && steps < 40; steps++);
+	const { taught, known } = { taught: await listTaught(sam.courseId), known: (await knownSoFar(sam, UNIT))! };
+	expect(taught[0]?.isOver).toBe(true);
+	// What Claude writes here is about other things, and gets dropped.
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	const id = (await beginRound(sam, { about: '', kind: null, mode: 'choose', length: 6 }))!;
+	await jobFinished(roundJob(id));
+	expect(warn).toHaveBeenCalled();
+	const written = await exercisesOf(id);
+	expect(written).toHaveLength(6);
+	for (const one of written) expect(unseenIn(one, { known, language: 'es', names: ['Sam'] })).toEqual([]);
 });
