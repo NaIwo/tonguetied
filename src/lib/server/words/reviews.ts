@@ -63,6 +63,16 @@ export type Queue = {
 	place: string;
 };
 
+/** The words that nobody has asked them yet. */
+export const listFresh = async (courseId: string) =>
+	(
+		await db
+			.selectDistinct({ term: words.term })
+			.from(words)
+			.innerJoin(cards, eq(cards.wordId, words.id))
+			.where(and(eq(words.courseId, courseId), eq(words.known, false), eq(cards.suspended, false), eq(cards.state, 'new')))
+	).map(({ term }) => term);
+
 /**
  * What to ask now. `extra` raises today's limit of new cards. `first` is a card to ask before the
  * others, after its answer has been taken back. Once `until` cards have been answered today, only those

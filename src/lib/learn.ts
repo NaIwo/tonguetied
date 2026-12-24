@@ -16,6 +16,8 @@ export type Phrase = {
 export type Example = Pick<Phrase, 'text' | 'means'>;
 export type GuideRule = {
 	title: string;
+	/** Who says it to whom, and when. Not there in older ones. */
+	context?: string;
 	text: string;
 	/** Forms next to each other, with a header in the first row. Or empty. */
 	table: string[][];
@@ -68,6 +70,14 @@ export function shareOf(parts: number, seen: number, asked: Asked[]) {
 /** All there is to say in it, in the order in which it was shown. */
 export const phrasesOf = (parts: GuidePart[]) =>
 	parts.flatMap((part) => (part.is === 'phrases' ? part.phrases : []));
+
+const boldIn = (text: string) => [...text.matchAll(/\*\*(.+?)\*\*/g)].flatMap(([, bold = '']) => bold);
+/** What a rule shows of the language, without what somebody would get wrong. */
+export function formsOf({ text, table, examples }: GuideRule) {
+	const cells = table.slice(1).flat();
+	const bold = cells.flatMap(boldIn);
+	return [...boldIn(text), ...(bold.length ? bold : cells), ...examples.map((one) => one.text.replaceAll('**', ''))];
+}
 
 /** So long it takes to look at one part, and to answer one question about it. In minutes. */
 const EACH_PART = 0.6;

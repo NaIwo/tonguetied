@@ -7,6 +7,7 @@ import { SPOKEN_LANGUAGES, type Spoken } from '../../speech.ts';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
 import { learnerOfCourse } from '../learner.ts';
 import { describeError } from '../log.ts';
+import { newIn, type Known } from '../beginner.ts';
 import { describeUnit, getPath, knownSoFar } from '../path.ts';
 import { createRound } from '../practice/rounds.ts';
 import { getPracticeSettings } from '../users.ts';
@@ -36,15 +37,24 @@ export async function linesOf(clip: Clip): Promise<Line[]> {
 
 /**
  * Lines as they go to the browser while there are exercises to do: without what is said. Only a
- * browser that has to read them itself, as no voice is up, is told.
+ * browser that has to read them itself, as no voice is up, is told. `isNew` has a line shown before it is
+ * heard, with what it means: nobody can hear what they have never met.
  */
-export function unseen(lines: Line[], language: string, isUp: boolean): Line[] {
+export function unseen(lines: Line[], language: string, isUp: boolean, isNew = (_: Line) => false): Line[] {
 	const isRead = isUp && SPOKEN_LANGUAGES.includes(language);
-	return lines.map(({ speaker, voice, text, spoken }) => ({
-		...{ speaker, voice, text: '', meaning: '' },
-		spoken: isRead ? '' : spoken || text
-	}));
+	return lines.map((line) => {
+		const { speaker, voice, text, spoken, meaning } = line;
+		const isShown = isNew(line);
+		return {
+			...{ speaker, voice, text: isShown ? text : '', meaning: isShown ? meaning : '' },
+			spoken: isRead ? '' : spoken || text
+		};
+	});
 }
+
+/** Whether somebody who has only just begun has never been shown a word of a line. */
+export const isNewTo = (known: Known | null, language: string) => ({ text, speaker, meaning }: Line) =>
+	Boolean(known?.isShown) && newIn(text, known!, language, { isExact: true, meaning: `${speaker} ${meaning}` }).length > 0;
 
 const HEARD = 8;
 const WORDS = 8;
@@ -93,6 +103,7 @@ async function describe(clip: Clip, minutes: ClipLength) {
 async function writeClip(clip: Clip, minutes: ClipLength, report: (progress: ClipSoFar) => void) {
 	const { learner, round, request, asker, plan, known } = await describe(clip, minutes);
 	const { isUp } = await getVoice(learner.userId);
+	const isNew = isNewTo(known, learner.learning.code);
 	let prepared = 0;
 	let reported = '';
 	// Without a wish there is nothing to look up.
@@ -124,13 +135,13 @@ async function writeClip(clip: Clip, minutes: ClipLength, report: (progress: Cli
 			prepareSounds(learner.userId, more).catch((error) => console.error(describeError(error)));
 			prepared = lines.length;
 			unfinished.set(clip.id, lines);
-			report({ title, situation, form, lines: unseen(lines, learner.learning.code, isUp), isTold });
+			report({ title, situation, form, lines: unseen(lines, learner.learning.code, isUp, isNew), isTold });
 		}
 	});
 	const script = readScript(text, asker);
 	if (!script.title || script.lines.length < 2)
 		throw new ClaudeError('failed', `Nothing to listen to in the answer: ${text.slice(0, 200)}`);
-	await fillClip(clip.id, { ...script, sources }, round, complete(script, plan));
+	await fillClip(clip.id, { ...script, sources }, round, complete(script, plan, isNew));
 }
 
 /** Writes a clip that has been asked for. */

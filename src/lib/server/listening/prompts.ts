@@ -2,7 +2,7 @@ import type { ClipForm, Line } from '../../listening.ts';
 import type { Level } from '../../levels.ts';
 import { FIRST_SCENE, knownRules, naturalRules, pickMoment, type Known } from '../beginner.ts';
 import { explainedIn, type Learner } from '../learner.ts';
-import { notTheOwner, WEB_RULES } from '../teacher/prompts.ts';
+import { notTheOwner, translationRules, WEB_RULES } from '../teacher/prompts.ts';
 import { toneRules } from '../tones.ts';
 import { SPARE, type Plan } from './plan.ts';
 
@@ -143,15 +143,15 @@ If another form than a conversation is asked for: an interview has two speakers,
 The app plays it line by line while you write and the learner is waiting, so do not plan or draft anything: begin with the first line at once. What is written has been heard already and cannot be put right by the next line. One JSON object on each line, nothing else, no code block, in this order:
 
 1. {"plot":…,"title":…,"situation":…,"form":…,"speakers":[{"name":…,"voice":…}]}
-"plot": who the two are, why they talk, and what comes of it, in one English sentence. "title": one to four ${L} words. "situation": who talks to whom and where, in one ${E} sentence of at most ten words, and nothing about what they say. "form": conversation, message, announcement, story or interview. "voice": "woman" or "man".
+"plot": who the two are, why they talk, and what comes of it, in one English sentence. "title": one to four ${L} words, the way people there would name the occasion, such as "At the reception" or "A phone call"; if you are not sure that they say so, just the place. "situation": who talks to whom and where, in one ${E} sentence of at most ten words, and nothing about what they say. "form": conversation, message, announcement, story or interview. "voice": "woman" or "man".
 
 2. The script, a line for every turn: {"n":1,"who":…,"text":…,"spoken":…,"meaning":…}
-"n" counts from 1. "who" is a name from "speakers", exactly as it stands there. "text" is what they say, at least two words. "spoken": only when "text" has digits: the whole line again with those in words. Leave it out otherwise. "meaning": the line in natural ${N}.
+"n" counts from 1. "who" is a name from "speakers", exactly as it stands there. "text" is what they say, at least two words. "spoken": only when "text" has digits: the whole line again with those in words. Leave it out otherwise. "meaning": the line in natural ${N}. ${translationRules(learner)}
 
 3. The exercises, in the order in which they are asked for. "line" is the "n" of the line that has the answer. "can" is the number of the can-do of the unit it shows; leave it out if there is no unit or none fits.
 
 {"question":…,"right":…,"wrong":[[…,why],[…,why]],"line":2,"can":1}
-An easy question in ${E} that somebody can answer who has understood one line, put the way one asks a friend: "Where is Luca from?", "How is Anna?", "Who is Sara?", "What does he not understand?". People are called by the names one hears in the lines, or "the man" and "the woman". "right": the answer in ${E}, one to five words. "wrong": two others of the same kind, just as long and just as likely as long as one has not listened, and plainly not what is said. "why": what is true instead, as a short and correct ${E} sentence, such as "Anna is from there, not Luca" or "He is fine". Neither the title nor the situation nor another question tells the answer. Each question is about another line and another thing.
+An easy question in ${E} that somebody can answer who has understood one line, put the way one asks a friend: "Where is Luca from?", "How is Anna?", "Who is Sara?", "What does he not understand?". People are called by the names one hears in the lines, or "the man" and "the woman". "right": the answer in ${E}, one to five words. "wrong": two others of the same kind, just as long and just as likely as long as one has not listened, and plainly not what is said. "why": what is true instead, as a short and correct ${E} sentence, such as "Anna is from there, not Luca" or "He is fine". Neither the title nor the situation nor another question tells the answer. Each question is about another line and another thing, and about people and not about lines: never what somebody says first, or once more.
 
 {"missing":3,"words":[…],"decoys":[…,…]}
 One word to be filled in by ear, in a line without digits. "words": one single word (what stands between two spaces) exactly as it stands in the line, one of those they know. No name. "decoys": two other ${L} words that they know and that make no sense there.

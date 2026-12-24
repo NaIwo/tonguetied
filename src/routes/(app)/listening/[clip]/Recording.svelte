@@ -28,6 +28,7 @@
 	import { player } from '#lib/voice.svelte.ts';
 	import type { ActionData, PageData } from './$types';
 	import Hear from './Hear.svelte';
+	import NewHere from '#lib/components/NewHere.svelte';
 	import Listening from './Listening.svelte';
 	import Steps from './Steps.svelte';
 	import Transcript from './Transcript.svelte';
@@ -331,6 +332,13 @@
 			<div class="middle">
 				<p class="muted">{clip.form ? `${FORMS[clip.form].name} · ` : ''}about {data.length} min</p>
 				<h2 lang={clip.situation ? explained : lang} dir="auto">{clip.situation || clip.title}</h2>
+				{#if lines.some(({ text }) => !text) && !data.exercises.some(({ result }) => result)}
+					<NewHere
+						items={lines.flatMap(({ text, meaning }) => (text && meaning ? { text, means: meaning } : []))}
+						learning={lang}
+						{native}
+					/>
+				{/if}
 				{#if isSilent}
 					{@render silence()}
 				{:else}

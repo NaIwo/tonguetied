@@ -34,3 +34,15 @@ export function rightAnswer(exercise: Exercise): string {
 			return exercise.accepted[0] ?? '';
 	}
 }
+
+/** A reply that went wrong, in their language: what was said, what fits, and what they have picked. Empty where nobody has written it down. */
+export function translated(exercise: Exercise, answer: string) {
+	if (exercise.kind !== 'reply') return '';
+	const right = exercise.options.find(({ wrong }) => !wrong);
+	if (!right?.means) return '';
+	const picked = exercise.options.find(({ text }) => text === answer);
+	const all = [exercise.lines.at(-1), right, picked === right ? undefined : picked];
+	const shown = all.flatMap((one) => (one?.means ? `> **${one.text}** ${one.means}` : []));
+	// A hello is answered with the same one.
+	return [...new Set(shown)].join('\n');
+}

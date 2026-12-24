@@ -69,6 +69,16 @@
 	const percent = $derived(Math.round(100 * (guide?.share ?? 0)));
 </script>
 
+<!-- As in the questions between them. A button or a link that has the focus is pressed by the browser. -->
+<svelte:window
+	onkeydown={(event) => {
+		const isElsewhere = event.target instanceof Element && event.target.closest('a, button, input, textarea, select, summary, dialog');
+		if (event.key !== 'Enter' || event.repeat || event.defaultPrevented || isElsewhere || guide?.place.at !== 'part' || !part) return;
+		event.preventDefault();
+		document.querySelector<HTMLElement>('.foot [data-main]')?.click();
+	}}
+/>
+
 <svelte:head>
 	<title>{data.title} – Tonguetied</title>
 </svelte:head>

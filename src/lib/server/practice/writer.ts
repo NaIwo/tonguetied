@@ -14,15 +14,17 @@ import { YOUR_MISTAKES, YOUR_WORDS } from '../../begun.ts';
 import { LEVELS, type Level } from '../../levels.ts';
 import { findUnit } from '../../path.ts';
 import { askOnce } from '../answers.ts';
+import { saidIn, type Known } from '../beginner.ts';
 import { askClaude, ClaudeError, explainFailure, type ClaudeRequest } from '../claude.ts';
 import { learnerOfCourse, listOpenMistakes, listSkills, type Learner } from '../learner.ts';
 import { describeUnit, getPath, knownSoFar, unitFor } from '../path.ts';
 import { canJudge } from '../ear/judge.ts';
 import { getPracticeSettings } from '../users.ts';
 import { startWork } from '../works.ts';
-import { wordsInProgress } from '../words/reviews.ts';
+import { wordsForPractice, wordsInProgress } from '../words/reviews.ts';
 import { aloudExercises, aloudInMix } from './aloud.ts';
-import { listLearning, ownExercises } from './own.ts';
+import { listLearning, ownExercises, phraseExercises } from './own.ts';
+import { onlyShown, type Limits } from './shown.ts';
 import {
 	describeExercise,
 	knownFor,
@@ -112,6 +114,21 @@ const OWN_NOT_AGAIN = 30;
 const WEAK_GIVEN = 5;
 const LINE_MAX = 80;
 
+/**
+ * What a round of a beginner has to keep to: what guided lessons have shown them, and their own words and
+ * mistakes. Null for those who have gone past the lesson, as nobody knows what they have seen elsewhere.
+ */
+function limitsFor(learner: Learner, known: Known | null, round: Pick<Round, 'about'>, own: string[]): Limits | null {
+	// Later there are more words than anybody could list.
+	if (!known?.isShown) return null;
+	const isWish = Boolean(round.about) && round.about !== YOUR_MISTAKES && round.about !== YOUR_WORDS;
+	const theirs = { unit: '', phrases: own.map((text) => ({ text })) };
+	return {
+		...{ known: { ...known, shown: [...known.shown, theirs] }, names: [learner.name], isWish },
+		language: learner.learning.code
+	};
+}
+
 /** Collects what this round needs to know about the learner, and no more. */
 async function prepare(learner: Learner, round: Round) {
 	const { courseId, level, learning, userId } = learner;
@@ -158,9 +175,10 @@ async function prepare(learner: Learner, round: Round) {
 		: [];
 	if (due) cans.push({ can: due.can, unit: due.unit.id });
 	const earlier = due && `${cans.length}. ${due.unit.can[due.can]} (from before; one exercise)`;
+	const limits = limitsFor(learner, known, round, [...terms, ...mistakes.map(({ right }) => right)]);
 	const request: RoundRequest = {
 		kinds,
-		known: known ? knownFor(known, learner, kinds.length) : undefined,
+		known: known ? knownFor(known, learner, limits && !limits.isWish ? 0 : kinds.length) : undefined,
 		unit: unit
 			? [describeUnit(unit, learning.code, path?.progress.get(unit.id)), earlier].filter(Boolean).join('\n')
 			: undefined,
@@ -183,7 +201,7 @@ async function prepare(learner: Learner, round: Round) {
 		had: had.map(answerOf).filter(Boolean)
 	};
 	const numbers: Numbers = { cans, mistakes: request.mistakes.length ? chosen.map(({ ids }) => ids) : [] };
-	return { request, numbers, before };
+	return { request, numbers, before, limits };
 }
 
 /** Writes the exercises of a round. The question to Claude has been counted by the caller. */
@@ -192,7 +210,7 @@ export const startRound = (round: Round) =>
 		{ kind: 'round', id: round.id, courseId: round.courseId, size: round.length },
 		async (report) => {
 			const learner = await learnerOfCourse(round.courseId);
-			const { request, numbers, before } = await prepare(learner, round);
+			const { request, numbers, before, limits } = await prepare(learner, round);
 			const { kinds } = request;
 			const soFar = (written: number): RoundSoFar => ({
 				written: before.length + written,
@@ -208,7 +226,8 @@ export const startRound = (round: Round) =>
 			const take = (written: string) => {
 				const objects = readObjects(written);
 				for (const object of objects.slice(read)) {
-					const exercise = readExercise(object, round.mode, learner.learning.code, numbers);
+					const whole = readExercise(object, round.mode, learner.learning.code, numbers);
+					const exercise = whole && limits ? onlyShown(whole, limits) : whole;
 					const isNew =
 						exercise &&
 						kinds.includes(exercise.kind as PracticeKind) &&
@@ -217,15 +236,18 @@ export const startRound = (round: Round) =>
 						dropped++;
 						continue;
 					}
-					good.push(exercise);
-					const count = good.length;
-					saved = saved
-						.then(() => addExercises(round.id, [exercise]))
-						.then(() => report(soFar(count)));
-					// It is waited for below. Until then nobody would handle it.
-					saved.catch(() => {});
+					keep(exercise);
 				}
 				read = objects.length;
+			};
+			const keep = (exercise: Exercise) => {
+				good.push(exercise);
+				const count = good.length;
+				saved = saved
+					.then(() => addExercises(round.id, [exercise]))
+					.then(() => report(soFar(count)));
+				// It is waited for below. Until then nobody would handle it.
+				saved.catch(() => {});
 			};
 			try {
 				const { text } = await askClaude({
@@ -240,6 +262,13 @@ export const startRound = (round: Round) =>
 					onText: take
 				});
 				take(text);
+				// What asked for something they have never seen is gone. What they have seen can be asked in more ways.
+				if (limits && good.length < kinds.length) {
+					const taught = limits.known.shown.filter(({ unit }) => unit && (!round.unit || unit === round.unit));
+					const wanted = { mode: round.mode, kinds: round.kind ? [round.kind] : [...kinds, 'question' as const] };
+					const about = { ...wanted, language: learner.learning.code, had: [...before, ...good] };
+					phraseExercises(saidIn(taught), about).slice(0, kinds.length - good.length).forEach(keep);
+				}
 				await saved;
 				if (!good.length) throw new ClaudeError('failed', `No exercises in: ${text.slice(0, 200)}`);
 			} finally {
@@ -282,11 +311,14 @@ export async function newRound(learner: Learner, { about, kind, mode, isQuiet = 
 	// Nobody knows whether their words have to do with the topic they ask for.
 	if (about && !isAboutMistakes && !isAboutWords) return id;
 	const kinds = kind ? [kind] : kindsFor(learner.level, settings.unwantedKinds).map((one) => one.kind);
+	const known = await knownSoFar(learner, unit);
+	const terms = known?.isNew ? (await wordsForPractice(courseId)).map(({ term }) => term) : [];
+	const limits = limitsFor(learner, known, { about }, [...terms, ...(mistakes ?? []).map(({ right }) => right)]);
 	const own = { mode, kinds, length, mistakes, isAboutWords, recent };
 	const speaks =
 		!about && !kind && !isQuiet && !settings.unwantedKinds.includes('aloud') && (await canListen(learner));
 	await addExercises(id, [
-		...(await ownExercises(learner, own)),
+		...(await ownExercises(learner, own)).flatMap((one) => (limits ? (onlyShown(one, limits) ?? []) : one)),
 		...(speaks ? await aloudExercises(learner, aloudInMix(length), recent) : [])
 	]);
 	return id;

@@ -1,7 +1,7 @@
 import { DRAWINGS } from '../../drawings.ts';
 import type { Level } from '../../levels.ts';
 import { wordsFor, type Ease, type Kind, type Length, type NoteKind, type Section } from '../../reading.ts';
-import { knownRules, naturalRules, type Known } from '../beginner.ts';
+import { FIRST_SCENE, knownRules, naturalRules, type Known } from '../beginner.ts';
 import { explainedIn, type Learner } from '../learner.ts';
 import type { TextRequest } from '../schema.ts';
 import { toneRules } from '../tones.ts';
@@ -103,7 +103,7 @@ export function writerPrompt(learner: Learner, wanted: Wanted, circumstances: Ci
 - It is for a grown-up, also when the language is very simple. Something is at stake, or one knows afterwards what one did not know before. It starts in the middle of things and ends with the last thing worth telling, never with a moral or a summary. Nothing cute, no charming strangers, no funny little mishap, unless they ask for it.
 - Be concrete: this street, this dish, this argument, with names and details from places where ${learning.name} is spoken. Nobody is "passionate", nothing is "a magical place", and no morning begins with the sun shining through the window.
 - Facts have to be true. In a text about something real, leave out what you are not certain of, and do not make up quotes, studies or people.
-- It is about its topic and never about learning a language, and it does not talk to the reader about themselves.
+- It is about its topic and never about learning a language, and it does not talk to the reader about themselves. ${notTheirName(learner)}
 
 # The language
 
@@ -122,6 +122,9 @@ const isSimple = (level: Level) => level === 'A1' || level === 'A2';
 /** How many words of a text may be new, when they are counted: one in two or three sentences. */
 const newsIn = (length: Length, ease: Ease, { isNew, grown }: Known) =>
 	Math.max(2, Math.round((wordsFor(length, 'A1', grown) / (isNew ? 14 : 18)) * { easier: 0.5, usual: 1, harder: 2 }[ease]));
+
+/** Nobody wants to read that they have lost their passport. */
+const notTheirName = ({ name }: Learner) => `Nobody in it is called ${JSON.stringify(name)}, as the reader is, nor anything like it.`;
 
 /** What the kinds come down to for somebody who can say hello and little more. */
 const FIRST_KINDS: Record<Kind, string> = {
@@ -156,8 +159,8 @@ ${knownRules(known, learner, newsIn(length, ease, known))}
 - ${subject}${hasUnit ? ' It goes with the topic they are on: people do in it what that is for, with its phrases. The text never mentions the topic, or that somebody is learning.' : ''}
 - ${kind ? FIRST_KINDS[kind] : Object.values(FIRST_KINDS).join(' Or: ')}
 - What people say comes one line after the other, each a paragraph of its own that begins with the name and a colon. Before it at most one line of two to four words that says where they are. In a story, a few short sentences may tell something in between, if there is a verb for it among what they know.
-- It is one small whole that makes sense: one sees who the two are to each other, each line answers the one before it, and at the end something has been said, settled or found out. That is enough. No drama, no secret, no joke that needs explaining.
-- People speak to each other as they would: friends and family informally, strangers formally, from the first line to the last.
+${FIRST_SCENE}
+- ${notTheirName(learner)}
 - About ${words} words, never more than ${Math.round(words * 1.2)}. Sentences of 1 to 7 words.
 
 # The language

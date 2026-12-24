@@ -41,7 +41,7 @@ type Base = {
 	target: Target;
 	/** One line in the language of explanations: why the answer is what it is. */
 	why: string;
-	/** The rule behind it, or nothing if there is none, and one more example. For whoever got it wrong. */
+	/** The rule behind it, or nothing if there is none, and one more example, or nothing. For whoever got it wrong. */
 	more?: { rule: string; said: string; meaning: string };
 	/** Made from a flashcard. Another word there is wrong, but no mistake in the language. */
 	fromCard?: true;
@@ -55,8 +55,8 @@ type Base = {
 	stage?: number;
 };
 
-/** An option to pick, and why it is wrong. Empty for the right one. */
-export type Option = { text: string; wrong: string };
+/** An option to pick, and why it is wrong. Empty for the right one. `means`: in their language, for afterwards. */
+export type Option = { text: string; wrong: string; means?: string };
 
 /** A sentence with a gap, filled in by picking or by typing. */
 export type Gap = Base & {
@@ -90,7 +90,7 @@ export type Reply = Base & {
 	kind: 'reply';
 	/** Who talks to whom and where, in the language of explanations. */
 	situation: string;
-	lines: { speaker: string; text: string }[];
+	lines: { speaker: string; text: string; means?: string }[];
 	options: Option[];
 	/** The place of the line it answers, when that is heard. Then `lines` is empty. */
 	line?: number;

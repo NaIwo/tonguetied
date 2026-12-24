@@ -97,6 +97,7 @@
 			title={data.title}
 			error={form?.answered === current.number ? form.error : undefined}
 			next={{ href: '?', name: isLast ? 'Done' : 'Next', onclick: goOn }}
+			lesson={data.lesson}
 		/>
 	{:else if !data.job}
 		<div class="body">

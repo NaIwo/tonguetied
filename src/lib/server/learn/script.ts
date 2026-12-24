@@ -42,6 +42,8 @@ const text = (value: unknown, max = TEXT_MAX) => {
 };
 const texts = (value: unknown, max = PHRASE_MAX) =>
 	(Array.isArray(value) ? value : [value]).flatMap((one) => text(one, max) || []);
+/** "**Come stai?**." has one sign too many. */
+const oneStop = (text: string) => text.replace(/([?!…](?:\*\*)?|\.\*\*)\.(?!\.)/g, '$1');
 const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
 
 /** Without what a sentence ends with, as "Cześć!" and "Cześć" mean the same. */
@@ -86,7 +88,7 @@ class Shown {
 }
 
 /** "What does it mean?", with what the other phrases mean. Null while there is only one. */
-function askMeaning(phrase: Phrase, all: Phrase[]): Exercise | null {
+export function askMeaning(phrase: Phrase, all: Phrase[]): Exercise | null {
 	const others = shuffled(all.filter((one) => one !== phrase && !meansSame(one.means, phrase.means)));
 	const wrong = others
 		.filter((one, index) => others.findIndex((other) => meansSame(one.means, other.means)) === index)
@@ -111,6 +113,8 @@ export function readGuide(written: string, { language, mode, name, cans, known }
 	let partner = '';
 	let dropped = 0;
 	const unshown = new Set<string>();
+	/** Somebody in the talk asks what has been asked. */
+	let isOdd = false;
 	/** Which phrases have been asked for. */
 	const asked = new Set<Phrase>();
 
@@ -168,17 +172,20 @@ export function readGuide(written: string, { language, mode, name, cans, known }
 		},
 
 		rule(from) {
-			const [title, body] = [text(from.title, PHRASE_MAX), text(from.text)];
+			const [title, body, context] = [text(from.title, PHRASE_MAX), oneStop(text(from.text)), oneStop(text(from.context))];
 			if (!title || !body || rules.length || !phrases.length) return;
 			const rows = Array.isArray(from.table) ? from.table.filter((row) => Array.isArray(row)) : [];
-			const table = rows.map((row) => row.map((cell: unknown) => text(cell, PHRASE_MAX)));
+			const table = rows.map((row) => row.map((cell: unknown) => text(cell, PHRASE_MAX).replace(/(?<!\.)\.(\**)$/, '$1')));
 			const width = table[0]?.length ?? 0;
 			const isTable = table.length > 1 && width > 1 && table.every((row) => row.length === width);
 			const examples = (Array.isArray(from.examples) ? from.examples : []).flatMap((one): Example[] => {
 				const [said, means] = Array.isArray(one) ? texts(one) : [];
 				return said && means && hasWord(said) ? [{ text: said.replaceAll('**', ''), means }] : [];
 			});
-			const rule = { title, text: body, table: isTable ? table : [], examples, trap: text(from.trap) };
+			// What stands in the table already says nothing more.
+			const inTable = new Set(isTable ? table.flat().map(bare) : []);
+			const more = examples.filter((one) => !inTable.has(bare(one.text)));
+			const rule = { title, ...(context && { context }), text: body, table: isTable ? table : [], examples: more, trap: oneStop(text(from.trap)) };
 			rules.push(rule);
 			close();
 			stages.push({ part: { is: 'rule', rule }, exercises: [] });
@@ -207,8 +214,9 @@ export function readGuide(written: string, { language, mode, name, cans, known }
 			if (!other || !phrases.length) return;
 			// Another one, as nobody could have followed the first.
 			if (last()?.part.is === 'talk') {
-				if (unshown.size <= UNSHOWN_MAX) return;
+				if (unshown.size <= UNSHOWN_MAX && !isOdd) return;
 				stages.pop();
+				isOdd = false;
 				unshown.clear();
 				shown.goBack();
 			}
@@ -227,6 +235,8 @@ export function readGuide(written: string, { language, mode, name, cans, known }
 				...{ text: text(from.text).replaceAll('**', ''), means: text(from.means) }
 			};
 			if (part?.is !== 'talk' || !hasWord(line.text) || !line.means) return;
+			// Nobody asks the same thing twice, whoever of them it is.
+			if (/\?$/.test(line.text) && part.lines.some(({ text }) => isSame(text, line.text, language))) isOdd = true;
 			for (const word of shown.missing(line.text)) unshown.add(word);
 			part.lines.push(line);
 			// From now on it was there to be read, with what it means.
@@ -246,7 +256,7 @@ export function readGuide(written: string, { language, mode, name, cans, known }
 			add({
 				...{ kind: 'reply', target: { name: line.text }, why: `${shownAgain(before)}\n${shownAgain(line)}` },
 				situation: part.where,
-				lines: part.lines.slice(0, at).map(({ who, text }) => ({ speaker: who, text })),
+				lines: part.lines.slice(0, at).map(({ who, text }) => ({ speaker: who === part.you ? 'You' : who, text })),
 				options: shuffled([
 					{ text: line.text, wrong: '' },
 					...wrong.slice(0, OTHERS).map((one) => ({ text: one, wrong: named({ text: one, means: meaningOf(one) }) }))
@@ -270,7 +280,7 @@ export function readGuide(written: string, { language, mode, name, cans, known }
 	/** Without a talk that nobody could follow, and with everything asked where it is asked. */
 	function whole(stages: Stage[]) {
 		return stages.filter(
-			({ part }) => part.is !== 'talk' || (part.lines.length > 1 && unshown.size <= UNSHOWN_MAX)
+			({ part }) => part.is !== 'talk' || (part.lines.length > 1 && unshown.size <= UNSHOWN_MAX && !isOdd)
 		);
 	}
 }

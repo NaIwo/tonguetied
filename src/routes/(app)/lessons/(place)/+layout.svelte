@@ -134,7 +134,7 @@
 			<Next
 				kicker={!topic ? 'Your teacher begins' : topic.isTalkedAbout ? 'Guided' : `Guided · step 2 of ${topic.of}`}
 				title={topic?.title ?? 'A bit of everything'}
-				text={topic?.phrases.join(' · ') ||
+				text={topic?.phrases.map((text) => text.replace(/\.$/, '')).join(' · ') ||
 					topic?.goal ||
 					data.greeting ||
 					'I ask you something, and we go on from there.'}

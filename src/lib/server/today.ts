@@ -22,7 +22,8 @@ import { sizeOf } from './sizes.ts';
 import { listMessages } from './teacher/lessons.ts';
 import { getOwner } from './users.ts';
 import { firstOf, nextIn, nextWays, NOTHING, type Done, type Steps, type Way } from './ways.ts';
-import { getLimits, getQueue, lastReviewAt, secondsPerWord, SET, wordsAtOnce } from './words/reviews.ts';
+import { listTaught } from './learn/taught.ts';
+import { getLimits, getQueue, lastReviewAt, listFresh, secondsPerWord, SET, wordsAtOnce } from './words/reviews.ts';
 import { timeFor } from './works.ts';
 
 /** Something to do, in words: as the large card, or as a row below it. */
@@ -67,15 +68,29 @@ const NOUNS: Record<Way, string> = {
 	reading: 'Text'
 };
 
+/** Whether all that was never asked was shown to them in a guided lesson, so nothing of it is new. */
+async function areFromLessons(courseId: string) {
+	const [fresh, taught] = await Promise.all([listFresh(courseId), listTaught(courseId)]);
+	const shown = new Set(taught.flatMap(({ phrases }) => phrases.map(({ text }) => text)));
+	return fresh.length > 0 && fresh.every((term) => shown.has(term));
+}
+
 /** The words that are due, for Today and for their own place. */
 export async function offerWords(courseId: string, all: { words: number; fresh: number }): Promise<Offer> {
 	const words = wordsAtOnce(all.words);
-	const isNew = all.fresh === all.words;
+	const isFresh = all.fresh === all.words;
+	const isKnown = isFresh && (await areFromLessons(courseId));
+	const isNew = isFresh && !isKnown;
 	const seconds = await secondsPerWord(courseId);
+	const phrases = words === 1 ? '1 phrase' : `${words} phrases`;
 	return {
 		...{ icon: 'words', href: '/words/review', button: isNew ? 'Learn them' : 'Go over them' },
-		title: isNew ? `Learn ${words === 1 ? '1 new word' : `${words} new words`}` : `Go over ${count(words)}`,
-		text: isNew ? 'You have saved them. Now you learn them, a few times each.' : 'Now, just before you forget them.',
+		title: isNew ? `Learn ${words === 1 ? '1 new word' : `${words} new words`}` : `Go over ${isKnown ? phrases : count(words)}`,
+		text: isNew
+			? 'You have saved them. Now you learn them, a few times each.'
+			: isKnown
+				? 'From your guided lesson, so that they stay.'
+				: 'Now, just before you forget them.',
 		minutes: Math.max(1, Math.round((words * seconds) / 60))
 	};
 }
@@ -229,6 +244,7 @@ export async function getToday(learner: Learner, cookies: Cookies, clock: Clock 
 		...{ words, begun, isLevelOver, hasReviewed: queue.done >= SET, aloud: aloud?.words ?? 0 },
 		// Nothing new comes without Claude.
 		steps: !isConnected || isLevelOver ? [] : next ? [next.main, ...next.after] : free(),
+		isOpen: Boolean(isConnected && next?.steps.some(({ way, isDone, isLeftOut }) => way === next.main && !isDone && !isLeftOut)),
 		isAway: lastHere !== null && clock.daysSince(new Date(lastHere)) >= AWAY,
 		finished:
 			used.filter((one) => one.state.is === 'done' && isToday(one)).length +
@@ -242,12 +258,12 @@ export async function getToday(learner: Learner, cookies: Cookies, clock: Clock 
 	};
 	const step = (way: Way) => offerStep(way, where, learner);
 	const offers = await Promise.all(
-		firstOf(day).map(async (first): Promise<Offer> => {
+		firstOf(day).map(async (first, index): Promise<Offer> => {
 			switch (first.is) {
 				case 'words':
 					return {
 						...(await offerWords(courseId, { words, fresh: left.new })),
-						...{ kicker: 'Start here', button: 'Start with the words' }
+						...(!index && { kicker: 'Start here', button: 'Start with the words' })
 					};
 				case 'aloud':
 					return offerAloud(aloud!);

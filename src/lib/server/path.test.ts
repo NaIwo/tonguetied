@@ -341,9 +341,10 @@ it('leads through a unit, and then has them talk and practise in turns', () => {
 	expect(mainWay({ ...none, lesson: first!, practice: second! }, true)).toBe('listening');
 	expect(mainWay({ ...none, lesson: first!, practice: second! }, false)).toBe('reading');
 	const all = { learn: first!, lesson: first!, practice: second!, listening: null, reading: fourth! };
-	expect(mainWay(all, false)).toBe('lesson');
+	// It is the only step that is open, so nobody is sent back to one that is not.
+	expect(mainWay(all, false)).toBe('listening');
 	expect(mainWay({ ...all, listening: third! }, true)).toBe('lesson');
-	expect(mainWay({ ...all, lesson: fourth! }, false)).toBe('practice');
+	expect(mainWay({ ...all, listening: third!, lesson: fourth! }, false)).toBe('practice');
 });
 
 it('takes understanding for enough where that is the point', async () => {

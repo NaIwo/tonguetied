@@ -118,6 +118,8 @@ describe('a recording', () => {
 		expect(unseen([line], 'es', false)).toEqual([{ ...line, text: '', spoken: 'A las 9.', meaning: '' }]);
 		expect(unseen([line], 'es', true)).toEqual([{ ...line, text: '', spoken: '', meaning: '' }]);
 		expect(unseen([line], 'pt', true)[0]?.spoken).toBe('A las 9.');
+		// A line that nobody could understand is there to be read first.
+		expect(unseen([line], 'es', true, () => true)).toEqual([{ ...line, spoken: '' }]);
 		// Which would tell how they feel about it.
 		expect(unseen([{ ...line, tone: 'sad' }], 'es', true)[0]).not.toHaveProperty('tone');
 	});

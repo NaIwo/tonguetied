@@ -1,7 +1,7 @@
 import type { AnswerMode, Exercise, ExerciseKind } from '../../exercises/types.ts';
 import { knownRules, naturalRules, type Known } from '../beginner.ts';
 import { explainedIn, type Learner } from '../learner.ts';
-import { genderRules, listedOf, notTheOwner } from '../teacher/prompts.ts';
+import { genderRules, listedOf, notTheOwner, translationRules } from '../teacher/prompts.ts';
 
 /** The kinds that Claude writes. What is to be said aloud is made here, see aloud.ts. */
 export type PracticeKind = Exclude<
@@ -30,8 +30,8 @@ The gap is one to three words. "cue" is the dictionary form of the word if a for
 4 to 8 words, chosen because the order or the small words are worth practising, and because there are at most two or three orders that people would say: no loose time or place that could stand anywhere. No punctuation, and no capital at the start unless the word always has one, or it would give the start away. Every other order in "right" uses exactly the same words. "extra" has one or two words that learners would wrongly put in, such as another form of a word in it. Try to build the sentence with each: if that works, take another word.`;
 		case 'reply':
 			return `"reply": what to say next in a conversation.
-{"kind": "reply", "target": …, "situation": "who talks to whom and where, in ${E}, at most 12 words", "lines": [["who speaks, in ${L}", "what they say"]], "right": "the good reply", "wrong": [["another reply", "why it does not work, in ${E}, at most 12 words"], ["…", "…"]], "why": …}
-One to three lines, and the learner answers the last one. Both wrong replies are correct ${L} of about the same length and pick up a word of the conversation, but nobody who has understood it would say them: they answer another question, contradict what was said, or are far too rude or too formal. Never one that would just be less nice.`;
+{"kind": "reply", "target": …, "situation": "whom they are with and where, in ${E}, said to the learner, at most 12 words", "lines": [["who speaks, in ${L}", "what they say", "that in ${N}"]], "right": ["the good reply", "that in ${N}"], "wrong": [["another reply", "why it does not work, in ${E}, at most 12 words", "that in ${N}"], ["…", "…", "…"]], "why": …}
+One to three lines, and the learner answers the last one. Both wrong replies are correct ${L} of about the same length and pick up a word of the conversation, but nobody who has understood it would say them: they answer another question, contradict what was said, or are far too rude or too formal. Never one that would just be less nice. A greeting is answered with a greeting, a thank you with what one says to that, a question with its answer: never with the wish to hear it again, unless one sees why.`;
 		case 'fix':
 			return `"fix": a sentence with one wrong word.
 {"kind": "fix", "target": …, "sentence": "with the mistake", "wrong": "the wrong word", "right": ["what it has to be"], ${typed ? '' : '"others": ["two", "other wrong words for this place"], '}"meaning": "what they want to say, in ${N}", "why": …}
@@ -91,6 +91,7 @@ ${[...new Set(kinds)].map((kind) => kindRules(kind, mode, L, N, E)).join('\n\n')
 
 One JSON object on each line, exactly the kinds you are asked for, in that order. Nothing else: no list around them, no code block, no comments. Double quotes inside of a text are escaped.
 
+${translationRules(learner)}
 ${genderRules(learner)}
 ${notTheOwner(learner)}`;
 }
@@ -113,14 +114,16 @@ export type RoundRequest = {
 	had: string[];
 };
 
-/** One new word in two exercises is enough next to what they have to think about. */
+/** `exercises`: how many of them may have a new word, or none. One in two is enough next to what they have to think about. */
 export const knownFor = (known: Known, learner: Learner, exercises: number) =>
 	[
 		known.text,
 		`[How far the exercises go]`,
-		knownRules(known, learner, Math.max(1, Math.round(exercises / 2))),
+		knownRules(known, learner, known.isNew ? Math.round(exercises / 2) : Math.max(1, Math.round(exercises / 2))),
 		known.isNew &&
-			'- Sentences of 2 to 6 words, also where a kind asks for more. What is wrong in an exercise is made of what they know too. The words they are learning and the mistakes they have made count as known.'
+			`- Sentences of 2 to 6 words, also where a kind asks for more. What is wrong in an exercise is made of what they know too, and so is "example". The words they are learning and the mistakes they have made count as known. What [The unit they are on] names beyond that is not for this round.
+- ${exercises ? 'A new word stands only in the sentence around a gap, whose meaning is next to it, never in what they pick or put together.' : 'The app looks at every word and drops an exercise with one they have not seen.'} There are few phrases, so the same one comes back in other exercises: once as a gap, once in order, once as an answer.
+- A question is asked only if they know the usual answer to it. In "reply" the two others make no sense there at all, as an answer to something else does: read each of them as a native speaker, and if one could say it there, take another phrase or another exercise.`
 	]
 		.filter(Boolean)
 		.join('\n');
