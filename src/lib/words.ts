@@ -32,9 +32,9 @@ export const isRating = (value: number): value is Rating => [1, 2, 3, 4].include
 export const LEVELS_OF_WORDS = ['saved', 'learning', 'familiar', 'known'] as const;
 export type WordLevel = (typeof LEVELS_OF_WORDS)[number];
 export const LEVEL_NAMES: Record<WordLevel, string> = {
-	saved: 'Saved',
+	saved: 'New',
 	learning: 'Learning',
-	familiar: 'Familiar',
+	familiar: 'Nearly known',
 	known: 'Known'
 };
 const FAMILIAR_AFTER = 7;

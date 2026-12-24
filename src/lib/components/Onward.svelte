@@ -13,12 +13,13 @@
 	const isNew = $derived(next?.steps.some(({ isDone }) => !isDone));
 </script>
 
-{#if next?.turn}
+{#if next}
+	{const { turn, href, way, what, minutes } = $derived(next)}
 	<p class="muted">
-		{#if next.turn.done}
-			<span><Icon name="check" /><span class="visually-hidden">Done:</span> {next.turn.done}</span>
+		{#if turn?.done}
+			<span><Icon name="check" /><span class="visually-hidden">Done:</span> {turn.done}</span>
 		{/if}
-		<span>Next: {next.turn.next}</span>
+		<span>Next: {turn?.next ?? STEPS[way].title.toLowerCase()}{#if !href}{what && ` · ${what}`} · about {minutes} min{/if}</span>
 	</p>
 {/if}
 <div class="buttons">

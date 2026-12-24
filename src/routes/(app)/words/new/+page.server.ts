@@ -45,18 +45,21 @@ export const actions: Actions = {
 		const { courseId, userId } = learner;
 		const data = await readForm(request);
 		const asked = field(data, 'unit');
-		const given = asked ? '' : (field(data, 'idea') || field(data, 'about'));
-		const unit = given.trim() ? null : await unitFor(learner, asked);
-		const about = (unit?.title ?? given).replace(/\s+/g, ' ').trim();
-		const wanted = field(data, 'other') || field(data, 'count') || '20';
+		const given = asked ? '' : field(data, 'about').replace(/\s+/g, ' ').trim();
+		const own = await unitFor(learner, asked);
+		// The field has the name of their topic in it, until they write something else.
+		const unit = given && given !== own?.title ? null : own;
+		const about = unit?.title ?? given;
+		const wanted = field(data, 'count') || '20';
 		const number = Math.round(Number(wanted));
 		const count = number >= 1 && number <= BATCH_MAX ? number : 0;
-		const sent = { about: unit ? '' : about, count: wanted };
+		const sent = { about, count: wanted };
 		const aboutError = textError(about, TOPIC_REQUEST_MAX, 'a topic');
 		const countError = count ? undefined : `Pick a number from 1 to ${BATCH_MAX}.`;
 		if (aboutError || countError) return fail(400, { ...sent, aboutError, countError });
 		if (!claudeLimit.hit(userId)) return fail(429, { ...sent, error: TOO_MANY_REQUESTS });
 		startProposal(courseId, about, count, unit);
+		redirect(303, '/words/new');
 	},
 
 	accept: async ({ request, locals }) => {

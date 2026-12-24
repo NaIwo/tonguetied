@@ -8,6 +8,7 @@ import { db } from './db.ts';
 import type { Learner } from './learner.ts';
 import { getPath } from './path.ts';
 import { clips, lessons, messages, rounds, texts } from './schema.ts';
+import { sizeOf } from './sizes.ts';
 import { listOpenLessons } from './teacher/teacher.ts';
 
 /** In the order in which they build on each other. */
@@ -151,6 +152,9 @@ export type Step = {
 	way: Way;
 	/** What there is of it already. */
 	href: string | null;
+	/** "8 exercises", if there is anything to count, and how long it takes them. */
+	what: string;
+	minutes: number;
 	steps: Steps;
 	/** Only when what is over was not for this unit: the one it was for, if that is done, and this one. */
 	turn: { done: string | null; next: string } | null;
@@ -176,7 +180,7 @@ export async function nextStep(
 	const { main, steps } = await nextIn(learner.courseId, unit.id, { last, begun });
 	const turn = of === unit.id ? null : { done, next: unit.title };
 	const href = steps.find(({ way }) => way === main)?.href ?? null;
-	return { unit: unit.id, way: main, href, steps, turn };
+	return { unit: unit.id, way: main, href, ...(await sizeOf(learner, main)), steps, turn };
 }
 
 /** Fewer words than this are no reason to begin with them. */

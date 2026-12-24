@@ -63,10 +63,12 @@
 	);
 	const most = $derived(Math.max(1, ...(data.coming ?? [])));
 	const DAY = 24 * 60 * 60_000;
-	const weekday = (index: number) =>
+	const weekday = (index: number, how: 'short' | 'long' = 'short') =>
 		index === 0
 			? 'Tomorrow'
-			: new Date(Date.now() + (index + 1) * DAY).toLocaleDateString('en', { weekday: 'short' });
+			: new Date(Date.now() + (index + 1) * DAY).toLocaleDateString('en', { weekday: how });
+	/** Counted from tomorrow. Negative when none come within the week. */
+	const nextDay = $derived((data.coming ?? []).findIndex(Boolean));
 	const count = (words: number) => `${words} ${words === 1 ? 'word' : 'words'}`;
 </script>
 
@@ -181,11 +183,11 @@
 				{#if !data.hasCards}
 					No words yet
 				{:else if data.isEnough}
-					Done
+					Done. The rest can wait.
 				{:else if data.nextAt}
 					Next word in {minutes} {minutes === 1 ? 'minute' : 'minutes'}
 				{:else}
-					Done for today
+					Done.{nextDay < 0 ? '' : ` The next ones come ${nextDay ? `on ${weekday(nextDay, 'long')}` : 'tomorrow'}.`}
 				{/if}
 			</h2>
 			<Onward next={data.next}>
@@ -196,7 +198,10 @@
 						{Math.min(10, data.moreNew)} more
 					</a>
 				{:else if !data.hasCards}
-					<a class="button quiet" href="/words/new">New words</a>
+					<a class="button quiet" href="/words/new">Learn new words</a>
+				{/if}
+				{#if data.hasCards && !data.nextAt}
+					<a class="button quiet" href="/practice/new?about=words">Practise them in sentences</a>
 				{/if}
 			</Onward>
 		</div>

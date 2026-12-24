@@ -1,10 +1,13 @@
 import { fail } from '@sveltejs/kit';
+import { CARD_DESIGN_NAMES } from '#lib/card-designs.ts';
 import { clockFor } from '#lib/server/day.ts';
 import { currentJob, lastFailure } from '#lib/server/jobs.ts';
 import { claudeLimit, TOO_MANY_REQUESTS } from '#lib/server/limits.ts';
+import { unitFor } from '#lib/server/path.ts';
 import { readForm } from '#lib/server/request.ts';
+import { offerWords } from '#lib/server/today.ts';
 import { requireLearner } from '#lib/server/user.ts';
-import { directionsOf, getLimits, getQueue } from '#lib/server/words/reviews.ts';
+import { comingDays, directionsOf, getLimits, getQueue } from '#lib/server/words/reviews.ts';
 import {
 	deleteWords,
 	learn,
@@ -32,7 +35,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		listDecks(courseId),
 		getLimits(userId)
 	]);
-	const { left } = await getQueue(courseId, limits, clock);
+	const [{ left }, unit] = await Promise.all([getQueue(courseId, limits, clock), unitFor(learner)]);
+	const due = left.new + left.learning + left.review;
 	const query = readQuery(url.searchParams);
 	return {
 		learning: learner.learning,
@@ -43,7 +47,12 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		levels: countLevels(words),
 		topics,
 		decks: decks.map(({ name }) => name),
-		left,
+		due: due ? await offerWords(courseId, { words: due, fresh: left.new }) : null,
+		/** Whether any come tomorrow, for those who have none today. */
+		isMoreTomorrow: due ? false : Boolean((await comingDays(courseId, clock, 1))[0]),
+		topic: unit && { id: unit.id, title: unit.title },
+		perDay: limits.newPerDay,
+		design: CARD_DESIGN_NAMES[limits.cardDesign],
 		job,
 		failure: lastFailure(completionJob(courseId))
 	};

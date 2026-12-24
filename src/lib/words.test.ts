@@ -71,7 +71,7 @@ describe('browsing', () => {
 			['Przyroda', 'el árbol'],
 			['No topic', 'la zeta', 'zurdo']
 		]);
-		expect(show('group=level').map(([name]) => name)).toEqual(['Saved', 'Known']);
+		expect(show('group=level').map(([name]) => name)).toEqual(['New', 'Known']);
 		expect(show('group=kind').map(([name]) => name)).toEqual(['Nouns', 'Adjectives']);
 		expect(show('group=added').map(([name]) => name)).toEqual(['May 2026', 'April 2026']);
 		expect(show('group=letter').map(([name]) => name)).toEqual(['Á', 'M', 'Z']);

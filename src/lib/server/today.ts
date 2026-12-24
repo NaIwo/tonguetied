@@ -1,26 +1,25 @@
 // What Today says: what to do now, what comes after it, and where they are on the path. What goes first
 // is decided in ways.ts; here it gets its words and its time.
 import type { Cookies } from '@sveltejs/kit';
-import { countExercises, describeState, type Begun } from '../begun.ts';
+import { describeState, type Begun } from '../begun.ts';
 import { minutesFor } from '../exercises/types.ts';
 import type { IconName } from '../icons.ts';
 import { CHECKPOINTS, nextLevel } from '../levels.ts';
 import { describeTime } from '../making.ts';
-import { MINUTES_TO_TALK, minutesToListen, minutesToRead } from '../minutes.ts';
+import { minutesToListen } from '../minutes.ts';
 import { chapterOf, findUnit, toLearner, type Unit } from '../path.ts';
 import { endingOf, plain } from '../phrases.ts';
-import { LENGTHS } from '../reading.ts';
 import { STEPS } from '../steps.ts';
 import { listBegun } from './begun.ts';
 import { getConnection } from './claude-login.ts';
 import { clockFor, type Clock } from './day.ts';
 import { explainedIn, type Learner } from './learner.ts';
-import { planFor } from './listening/plan.ts';
 import { getPath, lastDone, type Path } from './path.ts';
 import { aloudDue } from './practice/aloud.ts';
 import { stopsOf } from './road.ts';
+import { sizeOf } from './sizes.ts';
 import { listMessages } from './teacher/lessons.ts';
-import { getOwner, getPracticeSettings } from './users.ts';
+import { getOwner } from './users.ts';
 import { firstOf, nextIn, nextWays, NOTHING, type Done, type Steps, type Way } from './ways.ts';
 import { getLimits, getQueue, lastReviewAt, secondsPerWord, SET, wordsAtOnce } from './words/reviews.ts';
 import { timeFor } from './works.ts';
@@ -66,14 +65,16 @@ const NOUNS: Record<Way, string> = {
 	reading: 'Text'
 };
 
-function offerWords(all: { words: number; fresh: number; seconds: number }): Offer {
+/** The words that are due, for Today and for their own place. */
+export async function offerWords(courseId: string, all: { words: number; fresh: number }): Promise<Offer> {
 	const words = wordsAtOnce(all.words);
 	const isNew = all.fresh === all.words;
+	const seconds = await secondsPerWord(courseId);
 	return {
-		...{ icon: 'words', kicker: 'Start here', href: '/words/review', button: 'Start with the words' },
+		...{ icon: 'words', href: '/words/review', button: isNew ? 'Learn them' : 'Go over them' },
 		title: isNew ? `Learn ${words === 1 ? '1 new word' : `${words} new words`}` : `Go over ${count(words)}`,
 		text: isNew ? 'You have saved them. Now you learn them, a few times each.' : 'Now, just before you forget them.',
-		minutes: Math.max(1, Math.round((words * all.seconds) / 60))
+		minutes: Math.max(1, Math.round((words * seconds) / 60))
 	};
 }
 
@@ -140,24 +141,15 @@ const FREE: Record<Way, Partial<Offer>> = {
 async function offerStep(way: Way, where: Where, learner: Learner): Promise<Offer> {
 	const { unit, steps, finished, open, isFirst } = where;
 	const { title, start, goOn, icon, action } = STEPS[way];
-	const settings = await getPracticeSettings(learner.userId);
-	const plan = planFor(learner.level, null, settings);
-	const questions = Object.values(plan.exercises).reduce((sum, one) => sum + one, 0);
-	const minutes = {
-		lesson: MINUTES_TO_TALK,
-		practice: minutesFor(settings.roundLength),
-		listening: minutesToListen(plan.words, questions),
-		reading: minutesToRead(LENGTHS.medium, learner.level)
-	}[way];
+	const { what, minutes } = await sizeOf(learner, way);
 	const at = steps.findIndex((step) => step.way === way);
 	const href = steps[at]?.href ?? null;
 	const isMade = way === 'listening' ? 'clip' : way === 'reading' ? 'text' : null;
-	const size = way === 'practice' ? countExercises(settings.roundLength) : '';
 	const isOver = steps.every(({ isDone }) => isDone);
 	return {
 		...{ icon, title, minutes, href, isTalk: way === 'lesson' },
-		button: href ? goOn : size ? `Start ${size}` : start,
-		detail: size || unit?.title || '',
+		button: href ? goOn : what ? `Start ${what}` : start,
+		detail: what || unit?.title || '',
 		...(unit && { form: { action, fields: { unit: unit.id } } }),
 		...(unit && {
 			kicker: isOver ? unit.title : `${unit.title} · step ${at + 1} of ${steps.length}`,
@@ -248,7 +240,10 @@ export async function getToday(learner: Learner, cookies: Cookies, clock: Clock 
 		firstOf(day).map(async (first): Promise<Offer> => {
 			switch (first.is) {
 				case 'words':
-					return offerWords({ words, fresh: left.new, seconds: await secondsPerWord(courseId) });
+					return {
+						...(await offerWords(courseId, { words, fresh: left.new })),
+						...{ kicker: 'Start here', button: 'Start with the words' }
+					};
 				case 'aloud':
 					return offerAloud(aloud!);
 				case 'begun':
