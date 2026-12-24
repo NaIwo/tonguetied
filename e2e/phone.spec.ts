@@ -1319,7 +1319,7 @@ test('listening to something and answering', async ({ page }) => {
 	await page.getByRole('link', { name: 'Done', exact: true }).tap();
 	await expect(page.getByRole('heading', { name: '4 of 6 right' })).toBeVisible();
 	await page.getByRole('button', { name: 'problema' }).tap();
-	await expect(page.getByRole('button', { name: /problema.*saved/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'problema' })).toHaveClass(/done/);
 	await expectComfortable(page);
 	await page.getByRole('button', { name: 'Another recording' }).tap();
 	await expect(page.getByRole('heading', { name: 'Otra mesa' })).toBeVisible();

@@ -190,10 +190,10 @@
 		return [...new Map(all.map((one) => [one.term, one])).values()].slice(0, MOST_WORDS);
 	});
 
-	/** The rest of the address stays, or SvelteKit would take the answer for a new page and scroll up. */
+	/** The step stays in the address, or SvelteKit would take the answer for another page. */
 	const to = (action: string) => {
-		const n = page.url.searchParams.get('n');
-		return n ? `?n=${n}&/${action}` : `?/${action}`;
+		const step = [...page.url.searchParams].find(([name]) => !name.startsWith('/'));
+		return step ? `?${new URLSearchParams([step])}&/${action}` : `?/${action}`;
 	};
 
 	/** For those who do not see it appear. */
@@ -387,7 +387,7 @@
 				</p>
 			</div>
 			{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
-			<Transcript {lines} words={data.words} {tape} canPlay={isHeard} {missed} {lang} {native} />
+			<Transcript {lines} words={data.words} {tape} canPlay={isHeard} {missed} save={to('save')} {lang} {native} />
 			{@render sounds()}
 			<Sources sources={data.sources} />
 			{#if isHeard || !isSure}
@@ -405,13 +405,13 @@
 				{#if words.length}
 					<section class="section" aria-labelledby="words-title">
 						<h2 id="words-title">Words to save</h2>
-						<Phrases phrases={words} {lang} from={{}} />
+						<Phrases phrases={words} {lang} from={{}} action={to('save')} />
 						{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
 					</section>
 				{/if}
 				{#if form?.clipError}<p class="error" role="alert">{form.clipError}</p>{/if}
 				<Onward next={data.next}>
-					<Form action="?/another">
+					<Form action={to('another')}>
 						{#snippet children(pending)}
 							<button class="button quiet">{pending ? 'Starting…' : 'Another recording'}</button>
 						{/snippet}
