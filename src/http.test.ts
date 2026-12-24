@@ -572,7 +572,7 @@ it('reads a text without JavaScript', async () => {
 	expect((await browser.get(text)).html).not.toContain('?/words');
 	const save = { page: '1', start: '3', term: 'el gato', meaning: 'cat' };
 	expect((await browser.post(`${text}?/save`, save)).status).toBe(200);
-	expect((await browser.get(text)).html).toContain('>Saved<');
+	expect((await browser.get(text)).html).toContain('>New<');
 	const isMarked = async () => /class="word[^"]* learning[^>]*>gato</.test((await browser.get(text)).html);
 	expect(await isMarked()).toBe(true);
 	await browser.post(`${text}?/marks`, { marks: 'off' });
