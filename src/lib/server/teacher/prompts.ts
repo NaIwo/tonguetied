@@ -148,7 +148,6 @@ function guidedRules({ level, native, learning }: Learner, isTaught: boolean) {
 - Every ${L} word of yours that is not in the list${isNew ? ` has its ${N} meaning right behind it, and there is at most one in a message` : ' can be understood from the rest'}.
 - What they want to say themselves goes first: give them the phrase for it, have them use it, and go on from there.
 - What a native speaker says there, also in your own lines: never a sentence that is only there because it is simple.
-- If a note at a message speaks of open questions, of talking more than you, or of teaching only what they ask for, that is for conversations. In this lesson, what stands here comes first.
 - Never list the phrases, count them, name the unit or say that something is done.`;
 }
 
@@ -261,14 +260,19 @@ const ALOUD_RULES: Record<Aloud, string> = {
 };
 
 /** What makes it a conversation, and not a lesson that is read out. */
-function talkRules({ level, native, learning }: Pick<Learner, 'level' | 'native' | 'learning'>) {
+function talkRules({ level, native, learning }: Pick<Learner, 'level' | 'native' | 'learning'>, isGuided: boolean) {
 	const [N, L] = [native.name, learning.name];
 	const isNew = level === 'A1' || level === 'A2';
+	const how = isGuided
+		? [`Go on with the guided lesson as it goes: one phrase, the reason to say it in one short sentence, and then it is up to them.`]
+		: [
+				`This is a conversation, and they should talk more than you. React in a few words to what they have told you, stay with the topic, and ask one open question: one that takes a sentence to answer, never one that a yes, a no or a single word is enough for.`,
+				isNew &&
+					`Ask it in ${L}, in at most eight words that they know or can guess${level === 'A1' ? `, and right after that once more in ${N}` : ''}.`,
+				`Teach nothing they have not asked for. When they are stuck, give them the beginning of the answer to go on with, instead of the whole of it.`
+			];
 	return [
-		`This is a conversation, and they should talk more than you. React in a few words to what they have told you, stay with the topic, and ask one open question: one that takes a sentence to answer, never one that a yes, a no or a single word is enough for.`,
-		isNew &&
-			`Ask it in ${L}, in at most eight words that they know or can guess${level === 'A1' ? `, and right after that once more in ${N}` : ''}.`,
-		`Teach nothing they have not asked for. When they are stuck, give them the beginning of the answer to go on with, instead of the whole of it.`,
+		...how,
 		`Write <title> and <mistakes> after <reply>, as they are waiting to hear you. They hear each sentence as soon as you have written it: never correct yourself or remark on your own words.`,
 		`If this message asks how to say something, what a word means or why something is said the way it is, in whichever language: answer that first, in one short sentence, and lead back to what you were talking about with a question in which they can use it. Then <reply> does not end with the question. Below it come an empty line and what they can keep looking at, at every level: a small table of the forms, or\n> **the word or form** what it means\n> **a short sentence with it**\n> **another one**
 If the word they ask about makes no sense there, it was heard wrongly: ask which one they mean, and explain nothing.`
@@ -280,20 +284,21 @@ If the word they ask about makes no sense there, it was heard wrongly: ask which
 /**
  * What goes along with a message, as it can change with each one, while a session keeps its
  * instructions. Empty for what is written and corrected as usual. `isSpoken` if they talk with each
- * other, and `isSaid` if somebody has written down what they have said.
+ * other, `isSaid` if somebody has written down what they have said, and `isGuided` in the lesson of a unit.
  */
 export function notesFor(
 	learner: Pick<Learner, 'level' | 'native' | 'learning'>,
 	isSpoken: boolean,
 	inWriting: InWriting,
 	aloud: Aloud,
-	isSaid = isSpoken
+	isSaid = isSpoken,
+	isGuided = false
 ) {
 	const isMixed = explainedIn(learner) !== learner.learning;
 	const notes = [
 		isSpoken &&
 			`${isSaid ? 'They have said this message aloud, and your' : 'Your'} reply is read out to them. Talk, do not write: 8 to 25 words in short sentences that one understands by ear, with the one question last. No brackets, dashes, abbreviations or "look here". Tables, lists and quotes are not read out: use one only for a form or phrase that is new and worth seeing, after everything you say, and never put the question there.${isMixed ? ` Put everything in ${learner.learning.name} in **bold**, whole sentences and questions too, or it is read with the accent of ${learner.native.name}.` : ''}${isSaid ? ` Somebody else has written down what they said. So spelling, accents, punctuation, and words that sound the same are no mistakes of theirs, and if a word makes no sense, it may have been heard wrongly: ask. ${ALOUD_RULES[aloud]}` : ''}`,
-		isSpoken && talkRules(learner),
+		isSpoken && talkRules(learner, isGuided),
 		inWriting === 'matters' &&
 			`In <mistakes>, add "small": true to each one that leaves the message easy to understand and that they have not made before.`,
 		inWriting === 'end' &&

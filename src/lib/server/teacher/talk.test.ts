@@ -457,6 +457,8 @@ describe('corrections', () => {
 		expect(notesFor(learner, true, 'end', 'matters')).toMatch(/say that piece the right way.*lesson is over/s);
 		// The teacher speaks first, so nothing has been heard yet.
 		expect(notesFor(learner, true, 'all', 'matters', false)).not.toMatch(/written down|mistake makes/);
+		expect(notesFor(learner, true, 'all', 'matters', true, true)).toMatch(/guided lesson/);
+		expect(notesFor(learner, true, 'all', 'matters', true, true)).not.toMatch(/open question|Teach nothing/);
 	});
 
 	it('come after the answer has begun, which is told to come at once when it is heard', async () => {
@@ -472,6 +474,19 @@ describe('corrections', () => {
 		await sendMessage(id, 'Hola [debug]');
 		await answered(id);
 		expect((await seen()).prompt).not.toContain('waiting to hear');
+	});
+
+	it('ask open questions in a chat, and keep to the phrases in the lesson of a unit', async () => {
+		const learner = await newLearner();
+		const seen = async (unit: string | null) => {
+			const { id } = await createLesson(learner.courseId, unit, false);
+			natural.transcript = '[debug]';
+			await tell(learner, id);
+			return JSON.parse((await listMessages(id)).at(-1)?.text ?? '').prompt;
+		};
+		expect(await seen(null)).toMatch(/ask one open question/);
+		expect(await seen('first-words')).toMatch(/Go on with the guided lesson/);
+		expect(await seen('about-me')).not.toMatch(/ask one open question/);
 	});
 });
 

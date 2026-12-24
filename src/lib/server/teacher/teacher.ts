@@ -327,9 +327,10 @@ async function answer(
 	const said = unanswered.map(({ text }) => text).join('\n\n');
 	const topic = lesson.topic ? await describeTopic(learner, lesson.topic) : '';
 	const isSpoken = isAloud || isSaid;
+	const isGuided = findUnit(lesson.unit) !== null;
 	// Before they have said anything, there is nothing to correct.
 	const inWriting = said ? correctsInWriting : 'all';
-	const notes = notesFor(learner, isSpoken, inWriting, correctsAloud, isSaid);
+	const notes = notesFor(learner, isSpoken, inWriting, correctsAloud, isSaid, isGuided);
 	const tones = isSaid && (await takesTones(learner.userId)) && toneNote(learner);
 	const cut = typeof begun.heard === 'string' && cutOffNote(begun.heard);
 	const news = [notes, tones, cut, isSpoken && atOnceNote(Boolean(tones)), said || (topic && lesson.topic ? beginningOf(lesson.topic) : BEGIN)].filter(Boolean).join('\n\n');
