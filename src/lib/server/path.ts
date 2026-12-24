@@ -130,7 +130,15 @@ export async function recordEvidence(courseId: string, evidence: Evidence[], now
 				});
 			const others = rows.filter((row) => row.can !== can && isShown(row));
 			if (isShown(after) && others.length === unit.can.length - 1)
-				await tx.insert(unitStates).values({ courseId, unit: id, state: 'done' }).onConflictDoNothing();
+				await tx
+					.insert(unitStates)
+					.values({ courseId, unit: id, state: 'done' })
+					.onConflictDoUpdate({
+						target: [unitStates.courseId, unitStates.unit],
+						// They had left it out, or said that they know it.
+						set: { state: 'done', at: new Date() },
+						setWhere: ne(unitStates.state, 'done')
+					});
 		}
 	});
 }
@@ -229,6 +237,8 @@ export async function getPath({ courseId, level }: Pick<Learner, 'courseId' | 'l
 	const [due] = rows
 		.filter((row) => row.due && row.due.getTime() <= now && row.unit !== unit?.id)
 		.filter((row) => states.get(row.unit) !== 'skipped')
+		// Most ways of learning could do nothing for it. Words that are hard to say come back by themselves.
+		.filter((row) => !findUnit(row.unit)?.aloud?.includes(row.can))
 		.sort((a, b) => (a.due?.getTime() ?? 0) - (b.due?.getTime() ?? 0));
 	const dueUnit = due && findUnit(due.unit);
 	return {
@@ -252,7 +262,11 @@ export async function unitFor(learner: Learner, asked = '') {
 /** Numbered from 1. */
 export const listCanDos = (unit: Unit, shown: number[] = []) =>
 	unit.can
-		.map((can, index) => `${index + 1}. ${can}${shown.includes(index) ? ' (they can already)' : ''}`)
+		.map((can, index) => {
+			const isAloud = unit.aloud?.includes(index);
+			const notes = [isAloud && 'aloud', shown.includes(index) && 'they can already'].filter(Boolean);
+			return `${index + 1}. ${can}${notes.map((note) => ` (${note})`).join('')}`;
+		})
 		.join('\n');
 
 /** A unit as a prompt needs it. */

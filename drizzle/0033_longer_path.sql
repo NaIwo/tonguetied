@@ -1,4 +1,5 @@
--- The path has more units now. Everybody stays at the unit they were at. Who was at the end of a level stays there, and what is new in it counts as left out.
+-- The path has more units now. Everybody stays where they are in every level, and nobody is sent back:
+-- what is new before that place, or right before something that is over, counts as left out.
 WITH "before" ("level", "place", "unit") AS (
 	VALUES
 		('A1', 1, 'first-words'), ('A1', 2, 'about-me'), ('A1', 3, 'numbers'), ('A1', 4, 'at-the-cafe'),
@@ -20,70 +21,88 @@ WITH "before" ("level", "place", "unit") AS (
 		('C1', 59, 'your-field'), ('C1', 60, 'vivid-stories'),
 		('C2', 61, 'shades-of-meaning'), ('C2', 62, 'wordplay'), ('C2', 63, 'great-writing'),
 		('C2', 64, 'many-voices'), ('C2', 65, 'bridging'), ('C2', 66, 'own-voice')
-), "added" ("level", "unit") AS (
+), "added" ("level", "next", "unit") AS (
+	-- "next" is the place of what comes after it and was there before.
 	VALUES
-		('A1', 'how-it-sounds'), ('A1', 'a-first-conversation'), ('A1', 'countries-and-languages'),
-		('A1', 'work-and-school'), ('A1', 'this-is-me'), ('A1', 'right-now'), ('A1', 'weather'), ('A1', 'birthdays'),
-		('A1', 'an-ordinary-week'), ('A1', 'a-place-to-stay'), ('A1', 'a-day-in-town'), ('A1', 'how-i-feel'),
-		('A1', 'what-i-can'), ('A1', 'a-weekend-together'),
-		('A2', 'have-you-ever'), ('A2', 'free-time'), ('A2', 'messages'), ('A2', 'catching-up'),
-		('A2', 'describing-things'), ('A2', 'my-town'), ('A2', 'nature'), ('A2', 'a-guest-in-town'),
-		('A2', 'cooking'), ('A2', 'guests'), ('A2', 'neighbours'), ('A2', 'customs'), ('A2', 'dinner-for-friends'),
-		('A2', 'staying-well'), ('A2', 'bank-and-post'), ('A2', 'services'), ('A2', 'a-busy-day'),
-		('A2', 'learning-a-language'), ('A2', 'rules'), ('A2', 'phone-and-apps'), ('A2', 'a-first-week-abroad'),
-		('A2', 'renting'), ('A2', 'then-and-now'),
-		('B1', 'old-friends'), ('B1', 'missing-word'), ('B1', 'a-life-story'), ('B1', 'an-evening-of-stories'),
-		('B1', 'city-or-country'), ('B1', 'living-well'), ('B1', 'a-friend-asks'), ('B1', 'complaining'),
-		('B1', 'misunderstandings'), ('B1', 'emergency'), ('B1', 'guesses'), ('B1', 'a-day-gone-wrong'),
-		('B1', 'working-together'), ('B1', 'learning'), ('B1', 'offices'), ('B1', 'short-talk'),
-		('B1', 'the-new-job'), ('B1', 'moving-house'), ('B1', 'money'), ('B1', 'online-life'), ('B1', 'a-new-start'),
-		('B1', 'environment'), ('B1', 'history'), ('B1', 'other-customs'), ('B1', 'your-opinion'),
-		('B1', 'a-letter-to-the-paper'), ('B1', 'books-and-films'), ('B1', 'a-night-out'), ('B1', 'crime-story'),
-		('B1', 'a-story-of-your-own'),
-		('B2', 'for-and-against'), ('B2', 'yes-but'), ('B2', 'emphasis'), ('B2', 'thinking-aloud'),
-		('B2', 'the-debate'), ('B2', 'what-must-have-happened'), ('B2', 'generations'), ('B2', 'suspense'),
-		('B2', 'characters'), ('B2', 'looking-back-together'), ('B2', 'art-and-taste'), ('B2', 'reading-fiction'),
-		('B2', 'getting-the-joke'), ('B2', 'full-speed'), ('B2', 'a-culture-weekend'), ('B2', 'politics'),
-		('B2', 'law-and-justice'), ('B2', 'home-and-away'), ('B2', 'settling-an-argument'),
-		('B2', 'the-town-meeting'), ('B2', 'climate'), ('B2', 'body-and-mind'), ('B2', 'how-it-is-made'),
-		('B2', 'lectures'), ('B2', 'science-for-everybody'), ('B2', 'working-life'), ('B2', 'applying'),
-		('B2', 'negotiating'), ('B2', 'a-project-from-start-to-end'), ('B2', 'can-you-trust-it'), ('B2', 'adverts'),
-		('B2', 'the-whole-picture'),
-		('C1', 'in-plain-words'), ('C1', 'saying-it-with-effect'), ('C1', 'leading-a-discussion'),
-		('C1', 'long-talks'), ('C1', 'your-talk'), ('C1', 'humour-and-irony'), ('C1', 'fact-and-opinion'),
-		('C1', 'figures-of-speech'), ('C1', 'without-subtitles'), ('C1', 'what-was-meant'),
-		('C1', 'how-people-talk'), ('C1', 'words-that-belong-together'), ('C1', 'false-friends'),
-		('C1', 'official-style'), ('C1', 'one-message-three-readers'), ('C1', 'the-essay'), ('C1', 'under-fire'),
-		('C1', 'right-and-wrong'), ('C1', 'the-interview'), ('C1', 'the-hearing'), ('C1', 'holding-together'),
-		('C1', 'careful-claims'), ('C1', 'the-report'), ('C1', 'small-print'), ('C1', 'the-long-text'),
-		('C1', 'honest-feedback'), ('C1', 'between-two-sides'), ('C1', 'reaching-agreement'),
-		('C1', 'difficult-letters'), ('C1', 'peace-in-the-house'), ('C1', 'making-words'), ('C1', 'two-languages'),
-		('C1', 'novels'), ('C1', 'your-evening'),
-		('C2', 'the-right-word'), ('C2', 'fine-tuning'), ('C2', 'abstract-ideas'), ('C2', 'in-one-sentence'),
-		('C2', 'to-the-letter'), ('C2', 'satire'), ('C2', 'understatement'), ('C2', 'allusions'),
-		('C2', 'quick-replies'), ('C2', 'the-long-table'), ('C2', 'poetry'), ('C2', 'narrators'), ('C2', 'on-stage'),
-		('C2', 'translating'), ('C2', 'literary-evening'), ('C2', 'older-language'), ('C2', 'new-words-and-slang'),
-		('C2', 'law-and-power'), ('C2', 'switching'), ('C2', 'journey-through-the-language'),
-		('C2', 'the-long-essay'), ('C2', 'taking-it-apart'), ('C2', 'speeches'), ('C2', 'hard-questions'),
-		('C2', 'the-column'), ('C2', 'the-big-question'), ('C2', 'interpreting'), ('C2', 'in-the-chair'),
-		('C2', 'high-stakes'), ('C2', 'explaining-a-culture'), ('C2', 'the-summit'), ('C2', 'a-few-words'),
-		('C2', 'a-portrait'), ('C2', 'only-you'), ('C2', 'passing-it-on'), ('C2', 'your-book')
+		('A1', 3, 'how-it-sounds'), ('A1', 5, 'a-first-conversation'), ('A1', 6, 'countries-and-languages'),
+		('A1', 7, 'work-and-school'), ('A1', 8, 'this-is-me'), ('A1', 10, 'right-now'), ('A1', 10, 'weather'),
+		('A1', 10, 'birthdays'), ('A1', 10, 'an-ordinary-week'), ('A1', 13, 'a-place-to-stay'),
+		('A1', 14, 'a-day-in-town'), ('A1', 15, 'how-i-feel'), ('A1', 15, 'what-i-can'),
+		('A1', NULL, 'a-weekend-together'),
+		('A2', 19, 'have-you-ever'), ('A2', 19, 'free-time'), ('A2', 19, 'messages'), ('A2', 19, 'catching-up'),
+		('A2', 20, 'describing-things'), ('A2', 21, 'my-town'), ('A2', 21, 'nature'), ('A2', 21, 'a-guest-in-town'),
+		('A2', 22, 'cooking'), ('A2', 22, 'guests'), ('A2', 22, 'neighbours'), ('A2', 22, 'customs'),
+		('A2', 22, 'dinner-for-friends'), ('A2', 23, 'staying-well'), ('A2', 24, 'bank-and-post'),
+		('A2', 24, 'services'), ('A2', 24, 'a-busy-day'), ('A2', 26, 'learning-a-language'), ('A2', 26, 'rules'),
+		('A2', 26, 'phone-and-apps'), ('A2', 26, 'a-first-week-abroad'), ('A2', 27, 'renting'),
+		('A2', NULL, 'then-and-now'),
+		('B1', 32, 'old-friends'), ('B1', 33, 'missing-word'), ('B1', 33, 'a-life-story'),
+		('B1', 33, 'an-evening-of-stories'), ('B1', 34, 'city-or-country'), ('B1', 35, 'living-well'),
+		('B1', 36, 'a-friend-asks'), ('B1', 37, 'complaining'), ('B1', 37, 'misunderstandings'),
+		('B1', 37, 'emergency'), ('B1', 37, 'guesses'), ('B1', 37, 'a-day-gone-wrong'),
+		('B1', 38, 'working-together'), ('B1', 38, 'learning'), ('B1', 38, 'offices'), ('B1', 38, 'short-talk'),
+		('B1', 38, 'the-new-job'), ('B1', 39, 'moving-house'), ('B1', 39, 'money'), ('B1', 39, 'online-life'),
+		('B1', 40, 'a-new-start'), ('B1', 41, 'environment'), ('B1', 41, 'history'), ('B1', 41, 'other-customs'),
+		('B1', 41, 'your-opinion'), ('B1', 41, 'a-letter-to-the-paper'), ('B1', 41, 'books-and-films'),
+		('B1', 41, 'a-night-out'), ('B1', 42, 'crime-story'), ('B1', NULL, 'a-story-of-your-own'),
+		('B2', 44, 'for-and-against'), ('B2', 44, 'yes-but'), ('B2', 44, 'emphasis'), ('B2', 44, 'thinking-aloud'),
+		('B2', 44, 'the-debate'), ('B2', 45, 'what-must-have-happened'), ('B2', 45, 'generations'),
+		('B2', 45, 'suspense'), ('B2', 45, 'characters'), ('B2', 45, 'looking-back-together'),
+		('B2', 46, 'art-and-taste'), ('B2', 46, 'reading-fiction'), ('B2', 46, 'getting-the-joke'),
+		('B2', 46, 'full-speed'), ('B2', 46, 'a-culture-weekend'), ('B2', 47, 'politics'),
+		('B2', 47, 'law-and-justice'), ('B2', 47, 'home-and-away'), ('B2', 47, 'settling-an-argument'),
+		('B2', 47, 'the-town-meeting'), ('B2', 48, 'climate'), ('B2', 48, 'body-and-mind'),
+		('B2', 48, 'how-it-is-made'), ('B2', 48, 'lectures'), ('B2', 48, 'science-for-everybody'),
+		('B2', 49, 'working-life'), ('B2', 49, 'applying'), ('B2', 49, 'negotiating'),
+		('B2', 50, 'a-project-from-start-to-end'), ('B2', 51, 'can-you-trust-it'), ('B2', 52, 'adverts'),
+		('B2', NULL, 'the-whole-picture'),
+		('C1', 54, 'in-plain-words'), ('C1', 54, 'saying-it-with-effect'), ('C1', 54, 'leading-a-discussion'),
+		('C1', 54, 'long-talks'), ('C1', 54, 'your-talk'), ('C1', 55, 'humour-and-irony'),
+		('C1', 55, 'fact-and-opinion'), ('C1', 55, 'figures-of-speech'), ('C1', 55, 'without-subtitles'),
+		('C1', 55, 'what-was-meant'), ('C1', 56, 'how-people-talk'), ('C1', 56, 'words-that-belong-together'),
+		('C1', 56, 'false-friends'), ('C1', 56, 'official-style'), ('C1', 56, 'one-message-three-readers'),
+		('C1', 57, 'the-essay'), ('C1', 57, 'under-fire'), ('C1', 57, 'right-and-wrong'),
+		('C1', 57, 'the-interview'), ('C1', 57, 'the-hearing'), ('C1', 58, 'holding-together'),
+		('C1', 58, 'careful-claims'), ('C1', 58, 'the-report'), ('C1', 58, 'small-print'),
+		('C1', 58, 'the-long-text'), ('C1', 59, 'honest-feedback'), ('C1', 59, 'between-two-sides'),
+		('C1', 59, 'reaching-agreement'), ('C1', 59, 'difficult-letters'), ('C1', 59, 'peace-in-the-house'),
+		('C1', 60, 'making-words'), ('C1', 60, 'two-languages'), ('C1', 60, 'novels'), ('C1', NULL, 'your-evening'),
+		('C2', 62, 'the-right-word'), ('C2', 62, 'fine-tuning'), ('C2', 62, 'abstract-ideas'),
+		('C2', 62, 'in-one-sentence'), ('C2', 62, 'to-the-letter'), ('C2', 63, 'satire'),
+		('C2', 63, 'understatement'), ('C2', 63, 'allusions'), ('C2', 63, 'quick-replies'),
+		('C2', 63, 'the-long-table'), ('C2', 64, 'poetry'), ('C2', 64, 'narrators'), ('C2', 64, 'on-stage'),
+		('C2', 64, 'translating'), ('C2', 64, 'literary-evening'), ('C2', 65, 'older-language'),
+		('C2', 65, 'new-words-and-slang'), ('C2', 65, 'law-and-power'), ('C2', 65, 'switching'),
+		('C2', 65, 'journey-through-the-language'), ('C2', 65, 'the-long-essay'), ('C2', 65, 'taking-it-apart'),
+		('C2', 65, 'speeches'), ('C2', 65, 'hard-questions'), ('C2', 65, 'the-column'),
+		('C2', 65, 'the-big-question'), ('C2', 66, 'interpreting'), ('C2', 66, 'in-the-chair'),
+		('C2', 66, 'high-stakes'), ('C2', 66, 'explaining-a-culture'), ('C2', 66, 'the-summit'),
+		('C2', NULL, 'a-few-words'), ('C2', NULL, 'a-portrait'), ('C2', NULL, 'only-you'),
+		('C2', NULL, 'passing-it-on'), ('C2', NULL, 'your-book')
 ), "open" AS (
-	SELECT c."id", b."unit", b."level" = c."level"::text AS "is_here", c."unit" IS NOT DISTINCT FROM b."unit" AS "is_chosen",
-		b."place" < coalesce((SELECT m."place" FROM "before" m WHERE m."unit" = c."unit" AND m."level" = c."level"::text), 0) AS "is_earlier",
-		b."place"
+	SELECT c."id", c."unit" AS "chosen", b."unit", b."level", b."place", b."level" = c."level"::text AS "is_here",
+		b."place" < coalesce((SELECT m."place" FROM "before" m WHERE m."unit" = c."unit" AND m."level" = b."level"), 0) AS "is_earlier"
 	FROM "courses" c CROSS JOIN "before" b
 	WHERE EXISTS (SELECT 1 FROM "unit_states" s WHERE s."course_id" = c."id")
 		AND NOT EXISTS (SELECT 1 FROM "unit_states" s WHERE s."course_id" = c."id" AND s."unit" = b."unit")
 ), "at" AS (
-	SELECT DISTINCT ON ("id") "id", "unit" FROM "open"
-	WHERE "is_here" OR "is_chosen"
-	ORDER BY "id", "is_here", "is_earlier", "place"
+	SELECT DISTINCT ON ("id", "level") * FROM "open" ORDER BY "id", "level", "is_earlier", "place"
 ), "moved" AS (
-	UPDATE "courses" c SET "unit" = "at"."unit" FROM "at" WHERE "at"."id" = c."id"
+	UPDATE "courses" c SET "unit" = "at"."unit" FROM "at"
+	WHERE "at"."id" = c."id" AND "at"."is_here"
+		-- They may have chosen one of another level.
+		AND NOT EXISTS (SELECT 1 FROM "open" o WHERE o."id" = c."id" AND o."unit" = o."chosen")
 )
 INSERT INTO "unit_states" ("course_id", "unit", "state")
-SELECT c."id", a."unit", 'skipped' FROM "courses" c JOIN "added" a ON a."level" = c."level"::text
+SELECT c."id", a."unit", 'skipped' FROM "courses" c CROSS JOIN "added" a
+LEFT JOIN "at" ON "at"."id" = c."id" AND "at"."level" = a."level"
 WHERE EXISTS (SELECT 1 FROM "unit_states" s WHERE s."course_id" = c."id")
-	AND NOT EXISTS (SELECT 1 FROM "open" o WHERE o."id" = c."id" AND o."is_here")
+	AND (
+		"at"."id" IS NULL
+		OR a."next" <= "at"."place"
+		OR EXISTS (
+			SELECT 1 FROM "unit_states" s JOIN "before" b ON b."unit" = s."unit"
+			WHERE s."course_id" = c."id" AND b."place" = a."next"
+		)
+	)
 ON CONFLICT DO NOTHING;

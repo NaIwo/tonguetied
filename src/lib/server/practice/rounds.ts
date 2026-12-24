@@ -163,18 +163,24 @@ export async function giveHint({ id }: Round, number: number) {
 
 const HEARD = new Set<ExerciseKind>(LISTENING_KINDS.map(({ kind }) => kind));
 
+/** What somebody shows who says something well. That it moves anybody, only people can tell. */
+const SOUNDS = { unit: 'how-it-sounds', can: 0 };
+
 function evidenceOf(round: Round, { content, helped }: Pick<Row, 'content' | 'helped'>, right: boolean) {
 	const { target, again, seen } = content;
 	const unit = target.unit ?? round.unit;
-	if (!unit || target.can === undefined) return [];
+	const isSaid = content.kind === 'aloud';
+	const can = isSaid && unit === SOUNDS.unit ? SOUNDS.can : target.can;
+	if (!unit || can === undefined) return [];
+	if (!isSaid && findUnit(unit)?.aloud?.includes(can)) return [];
 	const how: Evidence['how'] =
 		round.clipId || HEARD.has(content.kind)
 			? 'understood'
-			: isTyped(content, round.mode)
+			: isSaid || isTyped(content, round.mode)
 				? 'produced'
 				: 'picked';
 	// They have seen the answer to one that comes back.
-	return [{ unit, can: target.can, how, right, helped: helped || Boolean(again || seen) }];
+	return [{ unit, can, how, right, helped: helped || Boolean(again || seen) }];
 }
 
 /** Right on two days when they wrote it themselves, or on four when they picked it. */

@@ -564,6 +564,17 @@ it('teaches for a unit and notes what they have shown in it', async () => {
 	expect((await getLesson(free)).summary).not.toContain('[Can-dos]');
 });
 
+it('takes their word for what it cannot hear', async () => {
+	const learner = await newLearner('Sounds');
+	const argsFor = async (unit: string) => {
+		const { id } = await createLesson(learner.courseId, unit);
+		await send(id, '[debug] hola');
+		return JSON.parse((await listMessages(id)).at(-1)!.text).args.join('\n');
+	};
+	expect(await argsFor('how-it-sounds')).toMatch(/new to them \(aloud\)\n.*You cannot hear what is marked/s);
+	expect(await argsFor('about-me')).not.toContain('(aloud)');
+});
+
 it('writes an opening again when the unit has changed in the meantime', async () => {
 	const learner = await newLearner('Turn');
 	await setModels(learner.userId, 'opus', 'half-a-second');

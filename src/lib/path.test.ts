@@ -80,12 +80,18 @@ it('leaves alone what people have finished', () => {
 });
 
 it('takes understanding for enough where that is the point', () => {
-	const about = /^Can (understand|follow|notice|spot|read|recognise|separate)\b/;
+	const about = /^Can (understand|follow|notice|spot|read|recognise|separate|write down)\b/;
 	for (const { id, can, understanding = [] } of UNITS)
 		expect([id, ...understanding]).toEqual([
 			id,
 			...can.flatMap((one, place) => (about.test(one) ? [place] : []))
 		]);
+});
+
+it('knows what nobody can tell from what is written', () => {
+	const about = /^Can (say the sounds|perform|play a part)\b|\bpauses\b/;
+	for (const { id, can, aloud = [] } of UNITS)
+		expect([id, ...aloud]).toEqual([id, ...can.flatMap((one, place) => (about.test(one) ? [place] : []))]);
 });
 
 it('talks to the learner about what they can do', () => {
