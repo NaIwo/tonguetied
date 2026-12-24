@@ -39,7 +39,6 @@ import {
 	getGreeting,
 	getOpening,
 	isEnded,
-	listLessons,
 	listMessages,
 	needsReview,
 	saveOpening,
@@ -58,7 +57,7 @@ import {
 	startReview,
 	talkAbout
 } from './teacher.ts';
-import { readTopic } from './topics.ts';
+import { describeTopic, readTopic, type Topic } from './topics.ts';
 
 const HOUR = 60 * 60_000;
 
@@ -429,14 +428,10 @@ it('puts a correction under the message with the mistake', async () => {
 	log.mockRestore();
 });
 
-it('shows lessons to their owner only, the latest used first', async () => {
+it('shows lessons to their owner only', async () => {
 	const sam = await newLearner();
 	const eva = await newLearner('Eva');
 	const first = await newLesson(sam);
-	const second = await newLesson(sam);
-	await send(first, 'Hola');
-	expect((await listLessons(sam.courseId)).map(({ id }) => id)).toEqual([first, second]);
-	expect(await listLessons(eva.courseId)).toEqual([]);
 	expect(await findLesson(sam.userId, first)).toMatchObject({ id: first });
 	expect(await findLesson(eva.userId, first)).toBeNull();
 	expect(await findLesson(sam.userId, 'not-an-id')).toBeNull();
@@ -680,10 +675,10 @@ it('talks about what they have just finished', async () => {
 	await saveOpening(courseId, { greeting: 'Hola, Sam.', ideas: ['Food'] });
 
 	const topic = { kind: 'lesson', id: lesson } as const;
-	const id = await talkAbout(learner, topic);
+	const id = await talkAbout(learner, topic, true);
 	expect(id).not.toBe(lesson);
 	// Pressed twice, it is the same one, and the greeting is still there for a lesson.
-	expect(await talkAbout(learner, topic)).toBe(id);
+	expect(await talkAbout(learner, topic, true)).toBe(id);
 	expect((await getOpening(courseId))?.greeting).toBe('Hola, Sam.');
 	await jobFinished(lessonJob(id));
 	expect(await listMessages(id)).toMatchObject([{ author: 'teacher' }]);
@@ -698,7 +693,7 @@ it('talks about what they have just finished', async () => {
 
 	// Not what belongs to somebody else, and not what is gone.
 	const other = await newLearner('Ida');
-	const theirs = await talkAbout(other, topic);
+	const theirs = await talkAbout(other, topic, true);
 	await jobFinished(lessonJob(theirs));
 	await sendMessage(theirs, '[debug]');
 	await jobFinished(lessonJob(theirs));
@@ -706,6 +701,32 @@ it('talks about what they have just finished', async () => {
 	expect(readTopic(`text:${id}`)).toEqual({ kind: 'text', id });
 	expect(readTopic('')).toBeNull();
 	expect(readTopic(`else:${id}`)).toBeNull();
+});
+
+it('plays the part in a scene that it has been given, and speaks first', async () => {
+	const learner = await newLearner();
+	const open = async (topic: Topic) => {
+		const id = await talkAbout(learner, topic, false);
+		await jobFinished(lessonJob(id));
+		expect(await listMessages(id)).toMatchObject([{ author: 'teacher' }]);
+		await send(id, '[debug]');
+		const { args, prompt } = await seenIn(id);
+		return { lesson: await getLesson(id), system: args[args.indexOf('--system-prompt') + 1], prompt };
+	};
+	const { lesson, system, prompt } = await open({ kind: 'scene', id: 'bar' });
+	expect(system).toContain('You are the barista');
+	expect(system).toContain('At most eight words');
+	expect(prompt).not.toContain('read out');
+	// It is known by the name it had on the page.
+	expect(titleOf(lesson)).toBe('Order at a bar');
+
+	const chat = await open({ kind: 'chat', id: 'likes' });
+	expect(chat.system).toContain('you do not know what that is');
+	expect(titleOf({ ...chat.lesson, title: null })).toBe('Something you like');
+	expect(titleOf(chat.lesson)).toBe('A lesson');
+	expect(readTopic('scene:bar')).toEqual({ kind: 'scene', id: 'bar' });
+	for (const kind of ['scene', 'chat'] as const)
+		expect(await describeTopic(learner, { kind, id: 'toString' })).toBe('');
 });
 
 it('keeps the ideas with the greeting they belong to', async () => {

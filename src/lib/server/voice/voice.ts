@@ -111,7 +111,7 @@ export async function getVoice(userId: string, language = '') {
 		isUp: isUp || isNatural,
 		isNatural,
 		narrator: cast ? narratorOf(cast, language) : ('woman' as const),
-		/** Whether lessons can be spoken. If not, pages do not mention it. */
+		/** Whether lessons can be spoken. */
 		canTalk: canHear(natural),
 		tag: natural && isNatural ? tagOf(natural, userId) : TAG,
 		/** What they have not been told yet. */

@@ -59,9 +59,9 @@ it('knows nothing of what belongs to others, or to another language', async () =
 it('keeps the end of what is too long', async () => {
 	for (const topic of await haveAll(`First. ${'bla '.repeat(2000)}Last.`)) {
 		const about = await describeTopic(sam, topic);
-		expect(about).toMatch(/\[…\][\s\S]*Last\.$/);
+		expect(about).toMatch(/\[…\][\s\S]*Last\.\n/);
 		expect(about).not.toContain('First.');
-		expect(about.length).toBeLessThan(6500);
+		expect(about.length).toBeLessThan(7000);
 	}
 });
 

@@ -162,10 +162,10 @@ export async function beginLesson(learner: Learner, unit: Unit | null, isAloud =
 	return id;
 }
 
-/** Starts a conversation about something they have just finished. */
-export async function talkAbout({ courseId, userId }: Learner, topic: Topic) {
+/** Starts a conversation about something they have just finished, a scene or a chat. */
+export async function talkAbout({ courseId, userId }: Learner, topic: Topic, isAloud: boolean) {
 	const { id } = await createLesson(courseId, null, false, topic);
-	await begin(id, userId, true);
+	await begin(id, userId, isAloud);
 	return id;
 }
 
@@ -184,6 +184,13 @@ async function describeGoal(learner: Learner, lesson: Lesson) {
 }
 
 const BEGIN_ABOUT = `[They have just finished what this conversation is about and want to talk about it. You have not greeted them. No hello and no summary of it: give the <title>, and begin with one open question about something particular in it.]`;
+
+const BEGIN_SCENE = `[They have just opened the scene and have not said anything. No hello of your own and no <title>: set the scene and say the first line of the person you play.]`;
+
+const BEGIN_CHAT = `[They have just sat down with you and have not said anything. You have not greeted them yet. Say hello in two or three words and begin with the first question. No <title> yet.]`;
+
+const beginningOf = ({ kind }: Topic) =>
+	kind === 'scene' ? BEGIN_SCENE : kind === 'chat' ? BEGIN_CHAT : BEGIN_ABOUT;
 
 const BEGIN = `[They have just come in and have not written anything. You have not greeted them yet. Say hello in a few words and begin with what this lesson is for: a small scene or one thing to answer, easy enough for the very start.]`;
 
@@ -232,7 +239,7 @@ export const startReply = (lessonId: string, { before, isAloud = false }: Answer
 			const inWriting = said ? correctsInWriting : 'all';
 			const notes = notesFor(learner, isSpoken, inWriting, correctsAloud, isSaid);
 			const tones = isSaid && (await takesTones(learner.userId)) && toneNote(learner);
-			const news = [notes, tones, said || (topic ? BEGIN_ABOUT : BEGIN)].filter(Boolean).join('\n\n');
+			const news = [notes, tones, said || (topic && lesson.topic ? beginningOf(lesson.topic) : BEGIN)].filter(Boolean).join('\n\n');
 			const read = (written: string, finished?: boolean) => {
 				const { corrections, ...reply } = parseReply(written, finished);
 				return { ...reply, corrections: corrections.map((one) => note(one, correctsInWriting)) };

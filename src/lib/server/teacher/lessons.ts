@@ -3,6 +3,7 @@ import { db } from '../db.ts';
 import { courses, lessons, messages, mistakes, type Opening } from '../schema.ts';
 import type { Correction } from '../../corrections.ts';
 import { findUnit } from '../../path.ts';
+import { CHATS, findScene, isChat } from '../../scenes.ts';
 import type { Topic } from './topics.ts';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -15,9 +16,12 @@ export type Message = Pick<
 	'id' | 'author' | 'text' | 'sources' | 'takeId' | 'mispronounced'
 > & { corrections: Noted[] };
 
-/** What to call a lesson. The teacher gives it a title once it is about something. */
-export const titleOf = ({ title, unit }: Pick<Lesson, 'title' | 'unit'>) =>
-	title ?? findUnit(unit)?.title ?? 'New lesson';
+/** What to call a lesson. The teacher gives it a title once it is about something, unless it has one of ours. */
+export const titleOf = ({ title, unit, topic = null }: Pick<Lesson, 'title' | 'unit'> & Partial<Pick<Lesson, 'topic'>>) =>
+	title ?? sceneOf(topic)?.title ?? chatOf(topic)?.title ?? findUnit(unit)?.title ?? 'New lesson';
+const sceneOf = (topic: Topic | null) => (topic?.kind === 'scene' ? findScene(topic.id) : null);
+const chatOf = (topic: Topic | null) =>
+	topic?.kind === 'chat' && isChat(topic.id) ? CHATS[topic.id] : null;
 
 /** The lesson of a unit, about a topic, or about neither, that waits for its first answer. */
 async function findWaiting(
@@ -118,26 +122,15 @@ export async function findLesson(userId: string, id: string): Promise<Lesson | n
 	return row?.lesson ?? null;
 }
 
-/** Most recently used first. */
-export async function listLessons(courseId: string) {
-	const rows = await db
-		.select({
-			id: lessons.id,
-			title: lessons.title,
-			unit: lessons.unit,
-			usedAt: sql<Date>`coalesce(max(${messages.createdAt}), ${lessons.createdAt})`
-				.mapWith(lessons.createdAt)
-				.as('used_at')
-		})
-		.from(lessons)
-		.leftJoin(messages, eq(messages.lessonId, lessons.id))
-		.where(eq(lessons.courseId, courseId))
-		.groupBy(lessons.id)
-		.orderBy(desc(sql`used_at`));
-	return rows.map((row) => {
-		const [title, unit] = [titleOf(row), findUnit(row.unit)?.title ?? ''];
-		return { id: row.id, title, unit: unit === title ? '' : unit, usedAt: row.usedAt };
-	});
+/** What the teacher has said last. */
+export async function lastWordsIn(lessonId: string) {
+	const [message] = await db
+		.select({ text: messages.text })
+		.from(messages)
+		.where(and(eq(messages.lessonId, lessonId), eq(messages.author, 'teacher')))
+		.orderBy(desc(messages.id))
+		.limit(1);
+	return message?.text ?? '';
 }
 
 export async function listMessages(lessonId: string): Promise<Message[]> {
@@ -233,7 +226,7 @@ export async function addTeacherMessage(
 			);
 		await tx
 			.update(lessons)
-			.set({ claudeSession: reply.session, title: lesson.title ?? reply.title })
+			.set({ claudeSession: reply.session, title: lesson.title ?? (sceneOf(lesson.topic) ? null : reply.title) })
 			.where(eq(lessons.id, lesson.id));
 	});
 }
