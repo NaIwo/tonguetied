@@ -1,0 +1,1 @@
+ALTER TABLE "courses" ADD COLUMN "path_begun_at" timestamp with time zone;

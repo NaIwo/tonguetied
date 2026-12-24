@@ -35,6 +35,7 @@ import {
 	createLesson,
 	getLesson,
 	getOpening,
+	firstOnPath,
 	lastAnswerAt,
 	lastSaid,
 	listAbandonedLessons,
@@ -372,8 +373,10 @@ async function review(lessonId: string) {
 		const mistake = openMistakes[number - 1];
 		if (mistake) await markFixed(mistake);
 	}
-	const shown = (result.shown ?? []).filter(({ words }) =>
-		saidThemselves(words, conversation, start)
+	const first = await firstOnPath(lessonId);
+	const from = conversation.findIndex(({ id }) => id === first);
+	const shown = (result.shown ?? []).filter(
+		({ words }) => from >= 0 && saidThemselves(words, conversation, Math.max(start, from))
 	);
 	if (unit && shown.length)
 		await recordEvidence(

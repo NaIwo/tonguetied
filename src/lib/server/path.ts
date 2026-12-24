@@ -177,7 +177,10 @@ export const chooseUnit = (courseId: string, unit: Unit) =>
 export const startPathAgain = (courseId: string) =>
 	db.transaction(async (tx) => {
 		// First, so that whatever is being counted right now comes before it.
-		await tx.update(courses).set({ unit: null, ...NOTHING_PREPARED }).where(eq(courses.id, courseId));
+		await tx
+			.update(courses)
+			.set({ unit: null, pathBegunAt: sql`now()`, ...NOTHING_PREPARED })
+			.where(eq(courses.id, courseId));
 		await tx.delete(canDos).where(eq(canDos.courseId, courseId));
 		await tx.delete(unitStates).where(eq(unitStates.courseId, courseId));
 
