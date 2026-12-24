@@ -2,7 +2,8 @@
 // talk made of just that, and after each of them a few easy questions.
 import type { Level } from '../../levels.ts';
 import { explainedIn, type Learner } from '../learner.ts';
-import { genderRules, notTheOwner } from '../teacher/prompts.ts';
+import { FIRST_SCENE } from '../beginner.ts';
+import { genderRules, notTheOwner, translationRules } from '../teacher/prompts.ts';
 
 /** What a phrase is at a level, and what there is to say about it. */
 const PHRASES: Record<Level, string> = {
@@ -26,6 +27,7 @@ export function guidePrompt(learner: Learner) {
 
 - It teaches first. Nothing is ever asked that has not been shown above it, and every question can be answered by somebody who has read what is above it once.
 - Only what people really say. Before you write a ${L} line, hear a native speaker say it in that very situation; if they would say something else, write that. Never a sentence that is only there because it is simple.
+- Whoever is taught a question is taught its answer as well, as the very next phrase: after "How are you?" comes "Fine, thanks. And you?", after "Thank you" what one says to that. Nobody learns to ask something and stands there when they are asked it themselves.
 - One thing fits the next: the phrases are the ones the talk needs, the rule is what is behind two or three of those phrases, and the talk is what one would do with them on the first day.
 - Short and plain. In ${E}, as a friend explains it, without a term of grammar that stands alone.
 
@@ -33,8 +35,8 @@ export function guidePrompt(learner: Learner) {
 
 The app shows it while you write, and the learner is waiting. One JSON object on each line, nothing else, no code block, in this order:
 
-1. {"is":"plan","phrases":[…],"talk":[…]}
-For yourself. "phrases": the five to eight phrases of the lesson${isNew ? ', the easiest and most useful first' : ''}. Go through the can-dos one by one: for each thing that one names, the phrase a native speaker uses for it, "please" and "thank you" being two things. Where one asks and the other answers, both. "talk": the talk that the lesson ends with, four to six short lines in ${L} between them and one other person. It is a short meeting that is really over after these lines, if it ends with a goodbye: something bought at a counter or picked up, a neighbour on the stairs, two people who are introduced. Both say only what they would say there without being made to, so it leaves out every phrase that would have to be squeezed in. Every word of it is in the phrases or in the rule.
+1. {"is":"plan","phrases":[…],"answers":[[…,…]],"talk":[…]}
+For yourself. "phrases": the ${isNew ? 'seven to ten phrases of the lesson, the easiest and most useful first' : 'five to eight phrases of the lesson'}. Where you get [What people say here], they are the core of that: whatever stands there and is not in the lesson, they will not see, and nothing after the lesson can use it. Go through the can-dos one by one: for each thing that one names, the phrase a native speaker uses for it, "please" and "thank you" being two things. Where one asks and the other answers, both. "answers": each question among them, except for a request, with the phrase that people answer it with; if that is missing in "phrases", put it there. "talk": the talk that the lesson ends with, four to six short lines in ${L} between them and one other person. It is a short meeting that is really over after these lines, if it ends with a goodbye: something bought at a counter or picked up, a neighbour on the stairs, two people who are introduced. Both say only what they would say there without being made to, so it leaves out every phrase that would have to be squeezed in. Every word of it is in the phrases or in the rule.
 
 2. The phrases, in groups of two or three, and after each group its questions:
 {"is":"phrase","text":…,"means":…,"when":…,"can":1}
@@ -44,16 +46,17 @@ For yourself. "phrases": the five to eight phrases of the lesson${isNew ? ', the
 "can": the number of the can-do it is for.
 {"is":"ask","ask":…,"right":…,"wrong":[…]}
 "ask": a tiny situation in ${E}, one or two short sentences: whom they are with and what they want to say. "You bump into a stranger on the bus." It does not name the phrase, nor say the ${N} words for it.
-"right": the one phrase for it, copied from above. "wrong": one or two other phrases from above that would clearly be out of place there, copied too. If two of them could be said, choose another situation.
+"right": the one phrase for it, copied from above. "wrong": one or two other phrases from above that would clearly be out of place there, copied too. Try each of them as a native speaker: if one could say it there as well, even if less often, as "Hi" next to "Good morning", take another phrase or another situation. Only one may be left.
 One "ask" after two phrases, two after three. What a phrase means is asked by the app itself.
 
 3. The rule behind the phrases, one only, the one of the unit that they need for the talk:
-{"is":"rule","title":…,"text":…,"table":[[…,…],[…,…]],"examples":[[…,…]],"trap":…}
+{"is":"rule","title":…,"context":…,"text":…,"table":[[…,…],[…,…]],"examples":[[…,…]],"trap":…}
 "title": two to five words that say what it is for: "To a friend or to a stranger", not "Forms of address".
-"text": the rule in two or three plain sentences of ${E}, at most 45 words: what one does and why, with the ${L} words in **bold**. One rule: what else is true about these phrases stays out.
-"table": only where forms stand side by side: a first row with short headers in ${E}, then two to four rows, two or three columns, ${L} words in **bold**. Only the forms that are in the phrases or in the talk, not the whole paradigm. Otherwise [].
-"examples": two or three, each [${L}, ${N}], first the phrases from above in which one sees it, and at most one new one. With a table, one or two are enough.
-"trap": what somebody who speaks ${N} gets wrong here, in one plain sentence of ${E}, at most 20 words, in this form: not this, as in ${N}, but that. Both in ${L} and in **bold**. Where ${N} does it the same way, or you cannot say it in one clear sentence, it is empty.
+"context": where they meet it, in one or two short sentences of ${E}, at most 25 words: who says it to whom, when, and how it feels. Not the rule yet.
+"text": the rule itself in one or two plain sentences of ${E}, at most 35 words: what one does and why, so that they can do it with the next word, with the ${L} words in **bold**. One rule: what else is true about these phrases stays out.
+"table": only where forms stand side by side: a first row with short headers in ${E}, then two to four rows, two or three columns, ${L} words in **bold**. Each row is one thing one wants to say, and its cells are the ways to say it, so that a row never pairs two that mean something else. Without full stops. Only the forms that are in the phrases or in the talk, not the whole paradigm. Otherwise [].
+"examples": two or three, each [${L}, ${N}], in which one sees it and that say more than the table: a whole sentence, what one hears back, another person. What stands in the table is no example. At most one is new.
+"trap": what somebody who speaks ${N} gets wrong here, in one plain sentence of ${E}, at most 20 words, in this form: not this, as in ${N}, but that. Both in ${L} and in **bold**. It is true of ${N}, too: put both sentences side by side before you say so. Where ${N} does it the same way, or you cannot say it in one clear sentence, it is empty.
 Then two or three questions in which one needs the rule, of these three kinds:
 {"is":"ask", …} as above, when the rule decides which of two phrases fits, such as one for a friend and one for a stranger.
 {"is":"gap","sentence":"… ___ …","means":…,"right":…,"wrong":[…,…],"why":…}
@@ -68,15 +71,18 @@ Then two or three questions in which one needs the rule, of these three kinds:
 Then the lines you have planned, four to six, in turns:
 {"is":"line","me":true,"text":…,"means":…}
 "me": true for what the learner says, false for the other person. Everything in it has been shown above. It is what two people would really say from the first line to the last: every line answers the one before, somebody who has just come in says hello, and nothing goes wrong in it.
+${FIRST_SCENE}
+- A phrase that does not come up there by itself is left out. The app asks about it anyway.
 Then they put it together themselves:
 {"is":"next","line":3,"wrong":[…,…]}
-Twice or three times. "line" counts the lines from 1 and is one with "me": true, after a line of the other person. "wrong": two other phrases from above that do not answer the line before it.
+Twice or three times. "line" counts the lines from 1 and is one with "me": true, after a line of the other person. "wrong": two other phrases from above that nobody could say right after the line before it: only the line itself is left.
 {"is":"build","means":…,"right":…,"why":…}
 Once, a line of the talk of three to seven words.
 
 # Words
 
 - In every question, in its wrong answers and in the talk there is no ${L} word that has not been in a phrase, an example or the table above it. The app checks that and drops what has one. Names are free.
+- ${translationRules(learner)}
 - If there are phrases from earlier topics, they know those. Use them without showing them again.
 - If the unit brings nothing new, take the phrases from the topics it brings together, the ones that are easiest to mix up or to forget, and a rule that holds them together.
 - If the unit is about sounds, the phrases are words or short phrases with those sounds, and "when" says how the letters sound, compared with a ${N} word.
@@ -94,16 +100,17 @@ export const askForRest = (request: string, written: string, { hasRule, unshown 
 ${written}
 
 [What is missing]
-${hasRule ? '' : 'The rule with its questions, and then the talk.'}${hasRule && !unshown.length ? 'The talk with its questions.' : ''}${
+${hasRule ? '' : 'The rule with its questions, and then the talk.'}${hasRule && !unshown.length ? 'The talk with its questions. If there is one already, somebody asks the same thing twice in it: write another one.' : ''}${
 		unshown.length
 			? ` The talk once more, with its questions: these words of it have not been shown: ${unshown.join(', ')}. Take only what is in the phrases, the examples and the table.`
 			: ''
 	} Write just that, in the same form, and nothing of what is there already.`;
 
-/** `unit` as `describeUnit` has it, `earlier` what they have been shown in other topics. */
-export const guideRequest = (unit: string, earlier: string[]) =>
+/** `unit` as `describeUnit` has it, `earlier` what they have been shown in other topics, `usual` what is in path/words.ts. */
+export const guideRequest = (unit: string, earlier: string[], usual = '') =>
 	[
 		`[The unit]\n${unit}`,
+		usual && `[What people say here, the core of which the lesson teaches]\n${usual}`,
 		earlier.length && `[Phrases from earlier topics]\n${earlier.join('\n')}`
 	]
 		.filter(Boolean)

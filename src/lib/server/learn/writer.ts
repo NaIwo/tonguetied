@@ -3,6 +3,7 @@
 import type { AnswerMode } from '../../exercises/types.ts';
 import type { GuidePart } from '../../learn.ts';
 import { findUnit, type Unit } from '../../path.ts';
+import { FIRST_WORDS } from '../../path/words.ts';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
 import { currentJob } from '../jobs.ts';
 import { learnerOfCourse, type Learner } from '../learner.ts';
@@ -71,7 +72,7 @@ export const startGuide = (guide: Guide, isAhead = false) =>
 						onText: (text) => take(before + text, false)
 					}).finally(() => saved.catch(() => {}))
 				).text;
-			const request = guideRequest(describeUnit(unit, learner.learning.code), earlier.slice(-EARLIER));
+			const request = guideRequest(describeUnit(unit, learner.learning.code), earlier.slice(-EARLIER), FIRST_WORDS[unit.id]?.[learner.learning.code]);
 			let text = await ask(request, '');
 			const { stages, unshown } = readGuide(text, asker);
 			const has = (is: GuidePart['is']) => stages.some(({ part }) => part.is === is);

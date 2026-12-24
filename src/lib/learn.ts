@@ -16,6 +16,8 @@ export type Phrase = {
 export type Example = Pick<Phrase, 'text' | 'means'>;
 export type GuideRule = {
 	title: string;
+	/** Who says it to whom, and when. Not there in older ones. */
+	context?: string;
 	text: string;
 	/** Forms next to each other, with a header in the first row. Or empty. */
 	table: string[][];

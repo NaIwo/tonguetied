@@ -11,6 +11,8 @@ export type Known = {
 	units: Unit[];
 	/** In the first two chapters there is hardly anything but phrases to build on. */
 	isNew: boolean;
+	/** It is just what guided lessons have shown them, word by word, and not only what is usual. */
+	isShown: boolean;
 	/** How far they have come to where a text can be as long as A1 allows, from 0 to 1. */
 	grown: number;
 	/** All of it, for a prompt. */
@@ -68,6 +70,7 @@ export function describeKnown(behind: Unit[], unit: Unit | null, language: strin
 		.filter((text) => newIn(text, known, language, { isExact: true }).length);
 	return {
 		...known,
+		isShown: isNew && Boolean(unit ? shownIn(unit, shown) : units.some((one) => shownIn(one, shown))),
 		grown: Math.min(1, behind.length / GROWN_AFTER),
 		text: [
 			`[What they know. This is all they have had, topic by topic]\n${lines.join('\n')}`,
@@ -117,12 +120,12 @@ export const pickMoment = () =>
 	`${MOMENTS[Math.floor(Math.random() * MOMENTS.length)]!}, unless people would not talk about the topic there; then another everyday moment of two people today`;
 
 /** What makes a few phrases into something that two people would say to each other. */
-export const FIRST_SCENE = `- It is one small whole, and something comes of it: two find out that they are from the same town, that she is the doctor he is here to see, that he is at the wrong door, that they will see each other again tomorrow. One notices from what they say who they are to each other. No drama, and no joke that needs explaining.
+export const FIRST_SCENE = `- It is one small whole, and something comes of it: two find out that they are from the same town, that she is the doctor he is here to see, that he is at the wrong door, that they will see each other again tomorrow. Something small has come of it at the end: a wish is granted, a name is known, they will meet again. Whoever could not hear hears it then and says so. One notices from what they say who they are to each other. No drama, and no joke that needs explaining.
 - Each line answers the one before it and takes up what it says. Nobody asks the same thing twice, nobody asks back before they have answered, and not every line ends with "And you?".
 - If somebody does not understand, one sees why: they come from abroad and have a name from there, or the line is bad. It is never a greeting that they do not understand.
 - A greeting is one that such people give each other there: nobody asks a stranger in a shop how they are. Greetings come only at the beginning and a goodbye only at the very end.
 - Only the two of them are there. They can talk about somebody else, but nobody speaks to a third person.
-- People speak to each other as they would: friends and family informally, strangers formally, from the first line to the last. Nobody has the name of the learner.`;
+- People speak to each other as they would: friends and family informally, strangers formally, from the first line to the last. Nobody in it has the name of the learner, unless it is they themselves.`;
 
 const IS_CAPITAL = /^\p{Lu}/u;
 /** Behind this a capital says nothing. */

@@ -118,10 +118,9 @@ const LINE_MAX = 80;
  * What a round of a beginner has to keep to: what guided lessons have shown them, and their own words and
  * mistakes. Null for those who have gone past the lesson, as nobody knows what they have seen elsewhere.
  */
-function limitsFor(learner: Learner, known: Known | null, round: Pick<Round, 'about' | 'unit'>, own: string[]): Limits | null {
+function limitsFor(learner: Learner, known: Known | null, round: Pick<Round, 'about'>, own: string[]): Limits | null {
 	// Later there are more words than anybody could list.
-	if (!known?.isNew) return null;
-	if (!known.shown.some(({ unit, phrases }) => phrases.length && (!round.unit || unit === round.unit))) return null;
+	if (!known?.isShown) return null;
 	const isWish = Boolean(round.about) && round.about !== YOUR_MISTAKES && round.about !== YOUR_WORDS;
 	const theirs = { unit: '', phrases: own.map((text) => ({ text })) };
 	return {
@@ -314,7 +313,7 @@ export async function newRound(learner: Learner, { about, kind, mode, isQuiet = 
 	const kinds = kind ? [kind] : kindsFor(learner.level, settings.unwantedKinds).map((one) => one.kind);
 	const known = await knownSoFar(learner, unit);
 	const terms = known?.isNew ? (await wordsForPractice(courseId)).map(({ term }) => term) : [];
-	const limits = limitsFor(learner, known, { about, unit: unit?.id ?? null }, [...terms, ...(mistakes ?? []).map(({ right }) => right)]);
+	const limits = limitsFor(learner, known, { about }, [...terms, ...(mistakes ?? []).map(({ right }) => right)]);
 	const own = { mode, kinds, length, mistakes, isAboutWords, recent };
 	const speaks =
 		!about && !kind && !isQuiet && !settings.unwantedKinds.includes('aloud') && (await canListen(learner));

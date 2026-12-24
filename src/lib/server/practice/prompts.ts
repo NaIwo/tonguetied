@@ -1,7 +1,7 @@
 import type { AnswerMode, Exercise, ExerciseKind } from '../../exercises/types.ts';
 import { knownRules, naturalRules, type Known } from '../beginner.ts';
 import { explainedIn, type Learner } from '../learner.ts';
-import { genderRules, listedOf, notTheOwner } from '../teacher/prompts.ts';
+import { genderRules, listedOf, notTheOwner, translationRules } from '../teacher/prompts.ts';
 
 /** The kinds that Claude writes. What is to be said aloud is made here, see aloud.ts. */
 export type PracticeKind = Exclude<
@@ -91,6 +91,7 @@ ${[...new Set(kinds)].map((kind) => kindRules(kind, mode, L, N, E)).join('\n\n')
 
 One JSON object on each line, exactly the kinds you are asked for, in that order. Nothing else: no list around them, no code block, no comments. Double quotes inside of a text are escaped.
 
+${translationRules(learner)}
 ${genderRules(learner)}
 ${notTheOwner(learner)}`;
 }

@@ -1,3 +1,4 @@
+import { hasLabels, labelsIn } from '../../explaining.ts';
 import type { Aloud, InWriting } from '../../corrections.ts';
 import type { Chat, Scene } from '../../scenes.ts';
 import type { TeacherStyle } from '../../teacher-styles.ts';
@@ -30,18 +31,24 @@ export const genderRules = ({ native, learning, gender }: Learner) =>
  * one can skim them. The labels are headings of Markdown, which are shown small and never read out.
  */
 export function explainRules(learner: Pick<Learner, 'level' | 'native' | 'learning'>) {
-	const { native, learning } = learner;
+	const { native, learning, level } = learner;
 	const [N, L, E] = [native.name, learning.name, explainedIn(learner).name];
-	return `An explanation says these things in this order, each under a small label on a line of its own, in ${E} and in the words given here:
-### What it means
+	const { code } = explainedIn(learner);
+	const { means, rule, examples, trap } = labelsIn(code);
+	const isNew = level === 'A1' || level === 'A2';
+	return `An explanation says these things in this order, each under a small label on a line of its own, ${
+		hasLabels(code) ? 'in exactly these words' : `these ones translated into ${E}, always in the same words`
+	}:
+### ${means}
 What it says or does here: who says it to whom, when, and how it feels. One or two short sentences.
-### The rule
+### ${rule}
 The one general rule behind it, in plain words, so that they can say the next one themselves. One or two short sentences. No term of grammar without an everyday word next to it, and never "it depends" without on what.
-### Examples
-Two or three short ones that people really say, new ones, each on its own line as \`> **${L}** ${E === L ? 'what it means, in simple words' : `${E} translation`}\`. Where forms are compared, a small table instead: two or three columns, short headers, at most six rows, every line starting with \`|\`.
-### Watch out
+### ${examples}
+Two or three short ones that people really say, ${isNew ? 'made of words they know, as an example that needs explaining itself is none' : 'new ones'}, each on its own line as \`> **${L}** ${E === L ? 'what it means, in simple words' : `${E} translation`}\`. Where forms are compared, a small table instead: two or three columns, short headers, at most six rows, every line starting with \`|\`.
+### ${trap}
 The one trap for somebody who speaks ${N}: what they would say by habit, and what is right. One sentence, only if you are sure that they fall into it.
-Leave out every part that adds nothing, with its label: a word needs no rule, a rule of its own no "What it means", and what fits into one sentence gets no labels at all. 60 to 110 words with everything, in ${E}, said to them. Never the same thing twice, no introduction and no summary.`;
+What you say about ${N} is true, or you do not say it: before you write that something is like in ${N}, or not like there, put both sentences side by side, word by word, and see where the person, the verb and the thing stand. If it only fits half, leave it out. One form has one meaning in the whole explanation; if it has two, say which one it has here, and why.
+Leave out every part that adds nothing, with its label: a word needs no rule, a rule of its own no "${means}", and what fits into one sentence gets no labels at all. 60 to 110 words with everything, in ${E}, said to them. Never the same thing twice, no introduction and no summary.`;
 }
 
 function correctionRules({ level, learning }: Learner) {
@@ -78,6 +85,10 @@ const STYLES: Record<TeacherStyle, string> = {
 	cheeky: `You are cheeky, like a friend who likes to tease: dry humour, a bit of exaggeration, an "xD" in one message out of four or five. You joke about slips, excuses and the oddities of the language, never about who they are or how little they know. When they are tired, lost or upset, you drop the jokes and help.`,
 	direct: `You are direct. A short hello is enough small talk, and you make no jokes. Every sentence tells or asks them something they need. You are still polite and interested in their answers.`
 };
+
+/** For whatever is put into their language, which reads like a dictionary otherwise. */
+export const translationRules = ({ native, learning }: Pick<Learner, 'native' | 'learning'>) =>
+	`What is in ${native.name} is what people who have grown up with it say at that very moment, never the ${learning.name} sentence word by word. Ask yourself first what one would say there, and then write that: "Can you say that again?" is "Może pan powtórzyć?" or "Proszę powtórzyć" in Polish, and "How are you?" is "Co słychać?" or "Jak się pani ma?". Polite or not, to a man or to a woman, to one or to several: it fits whoever is spoken to in the scene, and where nobody can know it, both are there: "Jak się pan / pani ma?".`;
 
 /** What they have just finished, for a conversation about it. */
 export const finishedPrompt = (finished: string) => `

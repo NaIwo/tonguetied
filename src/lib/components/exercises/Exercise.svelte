@@ -12,6 +12,7 @@
 		type ExerciseKind,
 		type Result
 	} from '#lib/exercises/types.ts';
+	import { labelsIn } from '#lib/explaining.ts';
 	import type { Shown } from '#lib/server/practice/rounds.ts';
 	import Form from '../Form.svelte';
 	import Markdown from '../Markdown.svelte';
@@ -259,9 +260,10 @@
 			{/each}
 			{#if result === 'wrong' && content.more && !content.verdict}
 				{const { rule, said, meaning } = $derived(content.more)}
+				{const labels = $derived(labelsIn(languages.explained))}
 				<div lang={languages.explained} dir="auto">
 					<Markdown
-						text={[rule && `### The rule\n${rule}`, said && `### Example\n> **${said}** ${meaning}`].filter(Boolean).join('\n')}
+						text={[rule && `### ${labels.rule}\n${rule}`, said && `### ${labels.examples}\n> **${said}** ${meaning}`].filter(Boolean).join('\n')}
 						boldLang={languages.learning}
 					/>
 				</div>

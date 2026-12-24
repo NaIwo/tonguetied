@@ -96,6 +96,9 @@ it('keeps the rule with its table, or without one that does not add up', () => {
 		...{ title: 'I or you', text: RULE.text, table: RULE.table, trap: 'Leave out **yo**.' },
 		examples: [{ text: 'Me llamo Ana.', means: 'Nazywam się Ana.' }]
 	});
+	// What only repeats the table is no example, and no sentence ends twice.
+	const tidy = { context: 'A friend asks: **¿Qué tal?**.', table: [['Who', 'Form'], ['ja', '**Me llamo Ana.**']], text: 'Say **me llamo.**.' };
+	expect(ruleOf({ ...RULE, ...tidy })).toMatchObject({ context: 'A friend asks: **¿Qué tal?**', text: 'Say **me llamo.**', examples: [], table: [['Who', 'Form'], ['ja', '**Me llamo Ana**']] });
 	expect(ruleOf({ ...RULE, table: [['Who', 'Form'], ['ja']] })?.table).toEqual([]);
 	expect(ruleOf({ ...RULE, table: [['Who', 'Form']] })?.table).toEqual([]);
 	expect(ruleOf({ ...RULE, table: 'none', examples: 'none', trap: null })).toMatchObject({ table: [], examples: [], trap: '' });
@@ -139,6 +142,9 @@ it('says which words of the talk are new, and leaves out one that nobody could f
 	expect(twice.stages.at(-1)!.part).toMatchObject({ is: 'talk', lines: [{ who: 'Luis' }, {}] });
 	// They know it from an earlier topic.
 	expect(read([HELLO, BYE, RULE, TALK, ...LINES, strange], ['Quiero un café con leche.', '¿Cómo te llamas?']).unshown).toEqual([]);
+	// Nobody asks what they have been asked a moment ago.
+	expect(read([HELLO, BYE, NAME, ASK, RULE, TALK, ...LINES, { ...LINES[0]!, me: true }]).stages.at(-1)!.part.is).toBe('rule');
+	expect(read([HELLO, BYE, NAME, ASK, RULE, TALK, ...LINES, { ...LINES[0]!, me: true }, TALK, ...LINES]).stages.at(-1)!.part.is).toBe('talk');
 	// One line is no talk.
 	expect(read([HELLO, BYE, NAME, ASK, RULE, TALK, LINES[0]!]).stages.at(-1)!.part.is).toBe('rule');
 });

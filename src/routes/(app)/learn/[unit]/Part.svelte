@@ -3,6 +3,7 @@
 	import type { Languages } from '#lib/components/exercises/kinds.ts';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Speak from '#lib/components/Speak.svelte';
+	import { labelsIn } from '#lib/explaining.ts';
 	import type { GuidePart, GuideRule } from '#lib/learn.ts';
 	import Said from './Said.svelte';
 
@@ -10,13 +11,15 @@
 
 	const row = (cells: string[]) => `| ${cells.map((cell) => cell.replaceAll('|', '/')).join(' | ')} |`;
 	/** Laid out like every other explanation in the app. */
-	function describe({ text, table, examples, trap }: GuideRule) {
+	function describe({ context, text, table, examples, trap }: GuideRule) {
 		const [header = [], ...rows] = table;
+		const labels = labelsIn(languages.explained);
 		return [
-			text,
+			context && `### ${labels.means}\n${context}`,
+			`### ${labels.rule}\n${text}`,
 			table.length && [row(header), row(header.map(() => '---')), ...rows.map(row)].join('\n'),
-			examples.map(({ text, means }) => `> **${text}** ${means}`).join('\n'),
-			trap && `### Watch out\n${trap}`
+			examples.length && [`### ${labels.examples}`, ...examples.map(({ text, means }) => `> **${text}** ${means}`)].join('\n'),
+			trap && `### ${labels.trap}\n${trap}`
 		]
 			.filter(Boolean)
 			.join('\n\n');
@@ -30,10 +33,7 @@
 	<h2 tabindex="-1">New phrases</h2>
 	<Said phrases={part.phrases} {languages} />
 {:else if part.is === 'rule'}
-	<header>
-		<p>The rule</p>
-		<h2 tabindex="-1" lang={languages.explained} dir="auto">{part.rule.title}</h2>
-	</header>
+	<h2 tabindex="-1" lang={languages.explained} dir="auto">{part.rule.title}</h2>
 	<div class="rule" lang={languages.explained} dir="auto">
 		<Markdown text={describe(part.rule)} boldLang={languages.learning} />
 	</div>
@@ -51,7 +51,7 @@
 	<ol role="list">
 		{#each part.lines as { who, text, means }, index (index)}
 			<li class={['turn', { other: who === part.you }]}>
-				<b class="who">{who}</b>
+				<b class="who">{who === part.you ? 'You' : who}</b>
 				<span class="said">
 					<span lang={languages.learning} dir="auto">{text}</span>
 					<small lang={languages.native} dir="auto">{means}</small>
@@ -71,10 +71,6 @@
 	header {
 		display: grid;
 		gap: 0.35rem;
-	}
-
-	header p {
-		color: var(--muted);
 	}
 
 	.rule {
