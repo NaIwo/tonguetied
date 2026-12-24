@@ -3,6 +3,30 @@ import { countOf, lengthFor, planFor } from './plan.ts';
 
 const settings = { roundLength: 12, unwantedKinds: [], answerMode: 'type' } as const;
 
+describe('a recording for somebody in the first topics', () => {
+	const at = (grown: number, isNew = grown < 0.5) => planFor('A1', null, settings, 1, { isNew, grown });
+
+	it('is a few short lines, and grows to what the level allows', () => {
+		const first = at(0);
+		expect(first.lines).toBeGreaterThanOrEqual(6);
+		expect(first.lines).toBeLessThanOrEqual(8);
+		expect(first.words / first.lines).toBeLessThanOrEqual(6);
+		const words = [0, 0.3, 0.6, 1].map((grown) => at(grown).words);
+		expect(words).toEqual(words.toSorted((a, b) => a - b));
+		expect(at(1)).toEqual(planFor('A1', null, settings, 1));
+	});
+
+	it('has only easy questions, and no more than there is to ask', () => {
+		const { exercises } = at(0);
+		expect(countOf(at(0))).toBeLessThanOrEqual(6);
+		for (const kind of ['details', 'spot', 'reply']) expect(exercises).not.toHaveProperty(kind);
+		// Even if that is what they have asked for.
+		const spot = planFor('A1', 'spot', settings, 1, { isNew: true, grown: 0 });
+		expect(spot.exercises).toEqual(exercises);
+		expect(planFor('A1', 'none', settings, 1, { isNew: true, grown: 0 }).exercises).toEqual({});
+	});
+});
+
 describe('what is asked about a recording', () => {
 	it('is a mix that starts with what it is about', () => {
 		const { exercises, words } = planFor('A2', null, { ...settings, roundLength: 8 });

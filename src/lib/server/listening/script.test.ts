@@ -31,7 +31,9 @@ const read = (parts: unknown[]) =>
 const exercise = (written: object) => read([HEAD, ...LINES, written]).exercises[0] ?? null;
 const questions = (written: object, lines: object[] = LINES) =>
 	read([HEAD, ...lines, written]).questions[0] ?? [];
-const plan = (exercises: Plan['exercises']): Plan => ({ words: 70, lines: 10, exercises, isMix: true });
+const plan = (exercises: Plan['exercises']): Plan => ({
+	...{ words: 70, lines: 10, leastWords: 4, exercises, isMix: true }
+});
 const only = <K extends Exercise['kind']>(kind: K, written: object) => {
 	const found = exercise(written);
 	if (found?.kind !== kind) throw new Error(`Not ${kind}: ${JSON.stringify(found)}`);
@@ -59,8 +61,27 @@ describe('a script', () => {
 			{ name: 'Eva', voice: 'woman' },
 			{ name: 'Ana', voice: 'woman' }
 		];
-		const { lines } = read([{ ...HEAD, speakers }, { n: 1, who: 'Eva', text: 'Hola.' }, ...LINES]);
-		expect(new Set(lines.map(({ voice }) => voice))).toEqual(new Set(['woman', 'other-woman']));
+		const said = ['Eva', 'Ana'].map((who, index) => ({ n: index + 1, who, text: 'Hola.' }));
+		const { lines } = read([{ ...HEAD, speakers }, ...said]);
+		expect(lines.map(({ voice }) => voice)).toEqual(['woman', 'other-woman']);
+	});
+
+	it('never lets one person say what another one answers', () => {
+		const alone = { ...HEAD, speakers: [{ name: 'Ana', voice: 'woman' }] };
+		const said = ['Ana', 'Luis', 'Ana', 'Luis'].map((who, index) => ({ n: index + 1, who, text: 'Hola.' }));
+		expect(read([alone, ...said]).lines.map(({ speaker, voice }) => [speaker, voice])).toEqual([
+			...[['Ana', 'woman'], ['Luis', 'man'], ['Ana', 'woman'], ['Luis', 'man']]
+		]);
+	});
+
+	it('knows somebody by a part of their name', () => {
+		const speakers = [
+			{ name: 'Señora Ruiz', voice: 'woman' },
+			{ name: 'Luis Gil', voice: 'man' }
+		];
+		const said = ['Ruiz', 'Luis', ''].map((who, index) => ({ n: index + 1, who, text: 'Hola.' }));
+		const { lines } = read([{ ...HEAD, speakers }, ...said]);
+		expect(lines.map(({ speaker }) => speaker)).toEqual(['Señora Ruiz', 'Luis Gil', 'Señora Ruiz']);
 	});
 
 	it('lets a third person speak as themselves', () => {
