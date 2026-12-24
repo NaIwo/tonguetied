@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Exercise } from '../../exercises/types.ts';
 import { findUnit } from '../../path.ts';
 import { describeKnown } from '../beginner.ts';
+import { translated } from '../../components/exercises/right.ts';
 import { phraseExercises } from './own.ts';
 import { onlyShown, unseenIn } from './shown.ts';
 
@@ -53,6 +54,13 @@ describe('an exercise for somebody who has only just begun', () => {
 			lines: [{ means: 'Jak się pan ma?' }],
 			options: [{ means: 'Dobrze, dziękuję. A pan?' }, { text: 'Non capisco, Marco.' }]
 		});
+	});
+
+	it('says afterwards what everything in a reply meant, once each', () => {
+		const hello = onlyShown(reply('Buongiorno.', 'Buongiorno.', 'Non capisco.'), limits)!;
+		expect(translated(hello, 'Non capisco.')).toBe('> **Buongiorno.** Dzień dobry.\n> **Non capisco.** Nie rozumiem.');
+		// Older ones have nobody who has written it down.
+		expect(translated(reply('Buongiorno.', 'Buongiorno.', 'Non capisco.'), 'Non capisco.')).toBe('');
 	});
 
 	it('does without an example that they could not read, and keeps the rule', () => {

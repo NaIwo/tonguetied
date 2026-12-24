@@ -42,5 +42,7 @@ export function translated(exercise: Exercise, answer: string) {
 	if (!right?.means) return '';
 	const picked = exercise.options.find(({ text }) => text === answer);
 	const all = [exercise.lines.at(-1), right, picked === right ? undefined : picked];
-	return all.flatMap((one) => (one?.means ? `> **${one.text}** ${one.means}` : [])).join('\n');
+	const shown = all.flatMap((one) => (one?.means ? `> **${one.text}** ${one.means}` : []));
+	// A hello is answered with the same one.
+	return [...new Set(shown)].join('\n');
 }
