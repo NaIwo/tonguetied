@@ -89,7 +89,7 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 	const work = await watchWork('text', text.id, page !== null);
 	if (!page) {
 		const canRetry = Boolean(text.request);
-		return { ...about, writing, ...work, canRetry, canBeEasier: false, isFinished: false, next: null, more: null, speakers: [], news: [], page: null };
+		return { ...about, writing, ...work, canRetry, canBeEasier: false, isFinished: false, next: null, more: null, speakers: [], newHere: [], page: null };
 	}
 	// The address has to say which page it is, for going back and for another tab. After a form
 	// without JavaScript it does not, and must stay as it is.
@@ -111,7 +111,7 @@ export const load: PageServerLoad = async ({ locals, params, url, cookies }) => 
 		/** Everybody who speaks, so that they sound the same on every page. In a book only on this one. */
 		speakers: speakersIn(pages > 1 && pages <= EASIER_MAX ? await getBody(text.id) : page.body),
 		/** What a beginner has never been shown, and what it means here. */
-		news: text.request ? newOn(page, await knownSoFar(learner, findUnit(text.unit)), learner.learning.code) : [],
+		newHere: text.request ? newOn(page, await knownSoFar(learner, findUnit(text.unit)), learner.learning.code) : [],
 		page: { ...(await describePage(learner, page)), pages }
 	};
 };

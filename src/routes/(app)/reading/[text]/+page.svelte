@@ -498,7 +498,7 @@
 				{/if}
 			</div>
 		{/if}
-		<NewHere items={data.news} learning={lang} native={data.native} />
+		<NewHere items={data.newHere} learning={lang} native={data.native} />
 		<Passages
 			body={page.body}
 			paragraphs={page.paragraphs}

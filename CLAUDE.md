@@ -52,7 +52,8 @@ when it starts.
   lessons begun from a unit carry its id; what somebody has shown goes to `recordEvidence`. A unit is over once
   all of it is shown, or when they say so (`/path`), and then what was prepared for it is dropped. Its five steps
   are learning, talking, practising, listening and reading (`steps.ts`); `server/ways.ts` says which are done and what comes
-  next, for Today and for the end of everything (`nextStep`, `Onward.svelte`). A talk only counts once it is ended
+  next, for Today and for the end of everything (`nextStep`, `Onward.svelte`): the open step
+  of the topic is the main button everywhere, words come after it, and nobody is sent back while a step is open. A talk only counts once it is ended
   or long enough. Prompts that have ideas take `pathFor`, which is empty for people who do not follow the path.
   Nothing is ever locked, and no level changes by itself.
 - `learn/` is the first step of every topic, the guided lesson at `/learn/[unit]`, which is no place of its own: a few
@@ -61,11 +62,15 @@ when it starts.
   `stage` is the part they belong to. `script.ts` reads what Claude writes and drops every question about something
   that was not shown. `taught.ts` tells everything else what they have been shown (`taughtIn`, `listTaught`). Whoever
   has gone past it is never sent back, and whoever has only looked into a talk is (`nextIn`). `explainRules` says how
-  a rule is explained, wherever that is.
+  a rule is explained, wherever that is, `explaining.ts` how its parts are called, and `translationRules` how something is put
+  into their language.
 - Talk has two ways: the guided talk about their topic, which uses the phrases they were shown one at a time
   (`guidedRules` in `teacher/prompts.ts`), and "Just talk", without a lesson and without a plan.
 - `knownSoFar` in `server/path.ts` says what a beginner has had: the topics behind them and the one they are on, with the phrases
-  of each (`path/words.ts`, for the first two chapters in every language). `server/beginner.ts` makes rules of it
+  of each (`path/words.ts`, for the first two chapters in every language). Where there was a guided lesson, only what it has
+  shown counts, word by word, and the rest is handed over as not seen yet. Nobody is asked for anything else: `practice/shown.ts`
+  drops an exercise with a word they have never seen, `phraseExercises` in `own.ts` fills up the round, and what is new in a
+  text or a recording stands before it with its meaning (`NewHere.svelte`). `server/beginner.ts` makes rules of it
   for whoever writes: nothing beyond that, natural before simple. Lengths follow it in code, never only in a prompt.
   It is null after A1 and for people who do not follow the path.
 - `/settings/start-over` begins the path again (`startPathAgain`), or a language from zero (`startFromZero`).

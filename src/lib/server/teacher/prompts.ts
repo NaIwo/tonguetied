@@ -88,7 +88,7 @@ const STYLES: Record<TeacherStyle, string> = {
 
 /** For whatever is put into their language, which reads like a dictionary otherwise. */
 export const translationRules = ({ native, learning }: Pick<Learner, 'native' | 'learning'>) =>
-	`What is in ${native.name} is what people who have grown up with it say at that very moment, never the ${learning.name} sentence word by word. Ask yourself first what one would say there, and then write that: "Can you say that again?" is "Może pan powtórzyć?" or "Proszę powtórzyć" in Polish, and "How are you?" is "Co słychać?" or "Jak się pani ma?". Polite or not, to a man or to a woman, to one or to several: it fits whoever is spoken to in the scene, and where nobody can know it, as in everything that is said to the learner, both are there: "Jak się pan / pani ma?".`;
+	`What is in ${native.name} is what people who have grown up with it say at that very moment, never the ${learning.name} sentence word by word. Ask yourself first what one would say there, and then write that: "Can you say that again?" is "Może pan powtórzyć?" or "Proszę powtórzyć" in Polish, and "How are you?" is "Co słychać?" or "Jak się pani ma?". A "please" at the end is often no word at all there: the verb is polite enough. Polite or not, to a man or to a woman, to one or to several: it fits whoever is spoken to in the scene, and where nobody can know it, as in everything that is said to the learner, both are there: "Jak się pan / pani ma?".`;
 
 /** What they have just finished, for a conversation about it. */
 export const finishedPrompt = (finished: string) => `
@@ -254,7 +254,7 @@ The app shows mistakes under their message, apart from your reply. You list them
 - ${correctionRules(learner)}${
 		level === 'A1' || level === 'A2'
 			? `
-- What one understands but nobody would say is a mistake too, also when you only chat: words put next to each other without what holds them together, as in "Me coffee". Then "wrong" is all of it and "right" the whole phrase as one says it there, as simple as it gets. You answer what they meant, and use the right phrase yourself where it fits.`
+- What one understands but nobody would say is a mistake too, also when you only chat: words put next to each other without what holds them together, as in "Me coffee". Then "wrong" is all of it and "right" the whole phrase as one says it there, simple, but with everything that belongs to it, such as the article: for "Io caffè" it is "Vorrei un caffè" or "Per me un caffè", and never "Per me caffè". You answer what they meant, and use the right phrase yourself where it fits.`
 			: ''
 	}
 - "wrong" is the smallest part of their message that shows the mistake, copied exactly. If the same word is also somewhere else in the message, add the word next to it. "right" is what a native speaker would write there.
