@@ -99,7 +99,7 @@ class Browser {
 		expect(response.headers.get('content-disposition')).toMatch(/^attachment; filename="[\w.-]+"$/);
 		return response.blob();
 	}
-	post = (path: string, fields: Record<string, string>, headers = {}) =>
+	post = (path: string, fields: Record<string, string> | [string, string][], headers = {}) =>
 		this.#request(path, { method: 'POST', body: new URLSearchParams(fields), headers });
 }
 
@@ -474,6 +474,10 @@ it('teaches words to a browser without JavaScript', async () => {
 	expect((await browser.post('/words/new?/start', { about: 'food', count: '51' })).status).toBe(400);
 	expect((await browser.post('/words/new?/start', { about: 'food', count: '3' })).status).toBe(303);
 	await settles(browser, '/words/new', 'Discard all');
+	// They wait there, and no others are asked for.
+	const waiting = (await browser.get('/words')).html;
+	expect(waiting).toMatch(/3 about food\. Pick the ones to learn\.[^]*href="\/words\/new"[^>]*>Pick words/);
+	expect(waiting).not.toContain('No words yet');
 	const proposal = valueOf((await browser.get('/words/new')).html, 'proposal');
 	expect((await browser.post('/words/new?/accept', { word0: 'learn' })).status).toBe(409);
 	const accepted = await browser.post('/words/new?/accept', {
@@ -615,7 +619,11 @@ it('picks something to read without JavaScript, and says how long and how hard',
 	expect(text).toMatch(/^\/reading\/[0-9a-f-]{36}$/);
 	await settles(browser, text, 'El gato');
 	// It has left the shelves, and how long and how hard it was counts for the next ones.
-	expect((await browser.get(asked)).location).toBe('/reading');
+	const gone = (await browser.get(asked)).html;
+	expect(gone).toMatch(/Name a topic[^]*value="A cat at the market"/);
+	expect(gone).not.toContain('name="idea"');
+	// Ours can be taken as long as somebody looks at them, also once there are others.
+	expect((await browser.get('/reading/new?idea=Lost%20in%20town')).status).toBe(200);
 	expect((await browser.get('/reading/new')).html).toMatch(/value="short" checked[^]*value="easier" checked/);
 	expect((await browser.post('/settings/reading', { length: 'long', ease: 'huge' })).status).toBe(400);
 	expect((await browser.post('/settings/reading', { length: 'long', ease: 'usual' })).status).toBe(200);
@@ -1317,9 +1325,32 @@ it('practises', async () => {
 	expect((await browser.post(`${round}?/more`, {})).location).toMatch(/^\/practice\//);
 });
 
+it('makes nothing about a topic twice', async () => {
+	const browser = await setUp();
+	for (const [place, name] of [['/practice', 'Start 8 exercises'], ['/listening', 'Listen'], ['/reading', 'Read it']] as const) {
+		const start = new RegExp(`action="${place}\\?/start"[^]{0,400}${name}`);
+		expect((await browser.get(place)).html).toMatch(start);
+		const made = (await browser.post(`${place}?/start`, { unit: 'first-words' })).location ?? '';
+		expect(made).toMatch(new RegExp(`^${place}/.`));
+		await settles(browser, made, place === '/practice' ? '1 of 8' : place === '/listening' ? 'Go to the questions' : 'El gato');
+		// They have only looked at it. The next one is about the same, too.
+		const { html } = await browser.get(place);
+		expect(html).not.toMatch(start);
+		expect(html).toContain(`href="${made}"`);
+		if (place !== '/practice') continue;
+		const more = (await browser.post(`${made}?/more`, {})).location ?? '';
+		expect((await browser.post(`${made}?/delete`, {})).location).toBe(place);
+		expect((await browser.get(place)).html).toContain(`href="${more}"`);
+	}
+});
+
 it('has something to listen to, with exercises', async () => {
 	const browser = await setUp();
-	await browser.post('/settings/practice', { mode: 'type', length: '12', kind: 'reply' });
+	const kinds = ['reply', 'missing', 'dictation', 'details', 'spot'].map((kind): [string, string] => ['kind', kind]);
+	const settings: [string, string][] = [['mode', 'type'], ['length', '12'], ...kinds];
+	await browser.post('/settings/practice', settings.slice(0, -1));
+	expect((await browser.get('/settings/practice')).html).toMatch(/After a recording.*value="dictation"[^>]* checked/s);
+	await browser.post('/settings/practice', settings);
 	expect((await browser.get('/listening')).html).toContain('First words');
 	const tooLong = await browser.post('/listening?/start', { about: 'x'.repeat(201), form: 'story' });
 	expect(tooLong.status).toBe(400);

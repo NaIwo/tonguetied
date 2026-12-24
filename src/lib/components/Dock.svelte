@@ -13,16 +13,10 @@
 		title: string;
 		/** Whoever speaks in every line. */
 		speakers: string[];
-		/** More lines are being written. */
-		isGrowing?: boolean;
 		/** The speed from the settings. */
 		usual: number;
-		/** What else is on the page: nothing, exercises about all of it, or one about a single line. */
-		beside?: 'nothing' | 'whole' | 'line';
 		/** There is something else to press first. */
 		quiet?: boolean;
-		/** As a row, where the rest of the page needs the room. */
-		isThin?: boolean;
 		/** Somebody can read it aloud. */
 		canPlay?: boolean;
 		/** Instead of the speed. */
@@ -34,11 +28,8 @@
 		tape,
 		title,
 		speakers,
-		isGrowing = false,
 		usual,
-		beside = 'nothing',
 		quiet = false,
-		isThin = false,
 		canPlay = true,
 		before,
 		after
@@ -53,7 +44,7 @@
 <PlayerKeys {tape} {title} {isResting} />
 
 <!-- No `section`, as what a form in it leads to is elsewhere on the page. -->
-<div role="region" class={{ dock: true, thin: isThin, shared: after, waits: !tape.isOn }} aria-label="Player">
+<div role="region" class={{ dock: true, shared: after, waits: !tape.isOn }} aria-label="Player">
 	<div class="inside">
 		{#if canPlay && !isResting}
 			<div class="lines" aria-hidden="true">
@@ -66,7 +57,7 @@
 			{#if before}<div class="side">{@render before()}</div>{:else}<Speed {tape} {usual} />{/if}
 			{#if canPlay}
 				<div class="transport">
-					{#if beside !== 'line' && !isResting}
+					{#if !isResting}
 						<button type="button" class="round step" aria-label="Back one line" onclick={() => tape.back()}>
 							<Icon name="previous" />
 						</button>
@@ -79,7 +70,7 @@
 					>
 						<Icon name={tape.isOn ? 'pause' : 'play'} />
 					</button>
-					{#if beside !== 'line' && !isResting}
+					{#if !isResting}
 						<button
 							type="button"
 							class="round step"
@@ -97,10 +88,9 @@
 			{:else}
 				<p class="where">
 					{#if line >= 0 && !isAlone}<span>{speakers[line]}</span>{/if}
-					<!-- The exercises are counted then, and one number is enough. -->
-					<span class={{ 'visually-hidden': beside !== 'nothing' }}>
+					<span>
 						<span class="visually-hidden">Line</span>
-						{tape.at + 1} <span class="of">/ {tape.length}{isGrowing ? '…' : ''}</span>
+						{tape.at + 1} <span class="of">/ {tape.length}</span>
 					</span>
 				</p>
 			{/if}
@@ -236,38 +226,6 @@
 
 	.play :global(path) {
 		fill: currentColor;
-	}
-
-	.thin .inside {
-		grid-template-columns: auto minmax(0, 1fr);
-		align-items: center;
-		gap: 1rem;
-	}
-
-	.thin .controls {
-		display: flex;
-		gap: 0.25rem;
-	}
-
-	.thin .lines {
-		order: 1;
-	}
-
-	.thin .where {
-		display: none;
-	}
-
-	.thin .play {
-		width: 2.9rem;
-		height: 2.9rem;
-		border-radius: 50% 50% 50% 0.5rem;
-		font-size: 1.3rem;
-	}
-
-	@container (max-width: 19rem) {
-		.thin:has(.step) .lines {
-			display: none;
-		}
 	}
 
 	/* What the page has there needs the room, and is needed more. */

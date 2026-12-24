@@ -265,14 +265,14 @@
 			{#if canStandIn}
 				<button
 					type="button"
-					class="button"
+					class={['button', { quiet: step !== 'listen' }]}
 					onclick={() => {
 						localStorage.setItem(STAND_IN, 'yes');
 						standIn(step === 'listen');
 					}}>Use it</button
 				>
 			{/if}
-			{#if data.lines.length}{@render readInstead(canStandIn ? 'button quiet' : 'button')}{/if}
+			{#if data.lines.length}{@render readInstead(canStandIn || step !== 'listen' ? 'button quiet' : 'button')}{/if}
 		</div>
 	</div>
 {/snippet}
