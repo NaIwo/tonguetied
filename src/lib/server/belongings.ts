@@ -1,11 +1,12 @@
 // What somebody has in the language they are learning, in plain words: for the pages that ask them
 // whether it may go.
 import { and, eq, exists, isNotNull, isNull, ne } from 'drizzle-orm';
-import { unitsOf } from '../path.ts';
+import { UNITS, unitsOf } from '../path.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
 import { getPath } from './path.ts';
 import { clips, courses, exercises, languages, lessons, messages, rounds, texts, words } from './schema.ts';
+import { listSteps } from './ways.ts';
 
 const some = (count: number, one: string, many = `${one}s`) =>
 	count ? [`${count.toLocaleString('en')} ${count === 1 ? one : many}`] : [];
@@ -21,15 +22,18 @@ export async function listBelongings(learner: Pick<Learner, 'courseId' | 'level'
 		.select({ id: exercises.id })
 		.from(exercises)
 		.where(and(eq(exercises.roundId, rounds.id), isNotNull(exercises.answeredAt)));
-	const [theirLessons, theirWords, theirTexts, theirClips, theirRounds, path] = await Promise.all([
+	const [theirLessons, theirWords, theirTexts, theirClips, theirRounds, path, steps] = await Promise.all([
 		db.$count(lessons, and(eq(lessons.courseId, courseId), exists(answered))),
 		db.$count(words, eq(words.courseId, courseId)),
 		db.$count(texts, and(eq(texts.courseId, courseId), ne(texts.title, ''))),
 		db.$count(clips, and(eq(clips.courseId, courseId), ne(clips.title, ''))),
 		db.$count(rounds, and(eq(rounds.courseId, courseId), isNull(rounds.clipId), exists(tried))),
-		getPath(learner)
+		getPath(learner),
+		listSteps(courseId, UNITS.map(({ id }) => id))
 	]);
 	const states = [...path.states.values()];
+	// In a finished topic they go without saying.
+	const open = [...steps].filter(([unit]) => !path.states.has(unit)).flatMap(([, { steps }]) => steps);
 	const countIn = (places: Map<string, number[]>) => [...places.values()].flat().length;
 	return {
 		words: theirWords,
@@ -40,11 +44,12 @@ export async function listBelongings(learner: Pick<Learner, 'courseId' | 'level'
 			...some(theirClips, 'recording'),
 			...some(theirRounds, 'round of exercises', 'rounds of exercises')
 		],
-		/** Empty when they are at the first topic of their level and have not shown anything yet. */
+		/** Empty when they are at the first topic of their level and have not done anything there yet. */
 		path: [
 			...(path.unit && path.unit !== unitsOf(level)[0] ? [`Your place: ${path.unit.title}`] : []),
 			...some(states.filter((state) => state !== 'skipped').length, 'finished topic'),
 			...some(states.filter((state) => state === 'skipped').length, 'topic left out', 'topics left out'),
+			...some(open.filter(({ isDone }) => isDone).length, 'finished step'),
 			...some(countIn(path.progress), 'thing you have shown you can do', 'things you have shown you can do'),
 			...some(countIn(path.begunIn), 'thing you have shown once', 'things you have shown once')
 		]

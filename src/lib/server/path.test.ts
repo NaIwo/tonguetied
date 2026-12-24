@@ -336,6 +336,13 @@ it('starts again, and keeps what they made', async () => {
 	const learner = await newLearner('path-from-the-start');
 	const { courseId } = learner;
 	expect((await listBelongings(learner)).path).toEqual([]);
+	// They have shown nothing yet, but the topic shows them that they have practised.
+	const { courseId: id, level } = await newLearner('path-first-step');
+	await db.insert(rounds).values({ courseId: id, unit: 'first-words', mode: 'choose', finishedAt: new Date() });
+	expect((await listBelongings({ courseId: id, level })).path).toEqual(['1 finished step']);
+	await startPathAgain(id);
+	expect((await listBelongings({ courseId: id, level })).path).toEqual([]);
+
 	const all = [wrote(0), wrote(1), wrote(2)];
 	await recordEvidence(courseId, all, Date.now() - DAY);
 	await recordEvidence(courseId, all);
