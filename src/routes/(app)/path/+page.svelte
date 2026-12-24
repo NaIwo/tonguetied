@@ -6,7 +6,6 @@
 	import Face from '#lib/components/Face.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import Menu from '#lib/components/Menu.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Road from '#lib/components/Road.svelte';
 	import Traces from '#lib/components/Traces.svelte';
@@ -134,18 +133,6 @@
 {/snippet}
 
 <Page title="Path">
-	{#snippet actions()}
-		{#if data.isFollowed}
-			<Menu>
-				<Form action="?level={data.level}&/follow">
-					{#snippet children()}
-						<button class="item" name="follow" value="off">Turn the path off</button>
-					{/snippet}
-				</Form>
-			</Menu>
-		{/if}
-	{/snippet}
-
 	{#if !data.isFollowed}
 		<section class="panel off">
 			<p>The path is off.</p>
@@ -239,6 +226,10 @@
 			</a>
 		{/if}
 	</section>
+
+	<p class="muted">
+		{#if data.isFollowed}<a href="/settings/path">Turn the path off</a> · {/if}<a href="/settings/start-over">Start over</a>
+	</p>
 </Page>
 
 <style>
