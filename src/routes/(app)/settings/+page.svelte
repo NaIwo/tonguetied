@@ -29,7 +29,7 @@
 			rows: [
 				['/settings/teacher#corrections', 'Corrections', IN_WRITING_NAMES[settings.correctsInWriting]],
 				['/settings/practice', 'Exercises', `${settings.roundLength} at once`],
-				['/settings/reading', 'Texts', `${data.textLength} min`],
+				['/settings/reading', 'Texts', data.textLength],
 				['/settings/words', 'Words', `${settings.newPerDay} new a day`]
 			]
 		},

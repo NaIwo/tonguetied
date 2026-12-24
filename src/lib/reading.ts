@@ -32,6 +32,13 @@ export function wordsFor(length: Length, level: Level, grown = 1) {
 export const minutesFor = (words: number, level: Level) => Math.max(1, Math.round(words / PACE[level]));
 /** How long they read a text of this length, which in the first topics is over in a minute. */
 export const minutesOf = (length: Length, level: Level, grown = 1) => minutesFor(wordsFor(length, level, grown), level);
+const LENGTH_NAMES: Record<Length, string> = { short: 'Short', medium: 'Medium', long: 'Long' };
+/** What a length is called: "4 min", or "Medium" in the first topics, where every text is read in a minute. */
+export function nameOfLength(length: Length, level: Level, grown = 1) {
+	const all = Object.keys(LENGTHS) as Length[];
+	const isTold = new Set(all.map((one) => minutesOf(one, level, grown))).size === all.length;
+	return isTold ? `${minutesOf(length, level, grown)} min` : LENGTH_NAMES[length];
+}
 
 /** What a text written by Claude is. */
 export const KIND_NAMES = {

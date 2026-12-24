@@ -959,7 +959,7 @@ test('something to read on every shelf', async ({ page }) => {
 	await expect(page.getByText(title, { exact: true })).toBeHidden();
 	// How long it was counts for the next one, and can be changed for all of them.
 	await page.getByLabel('Settings for Read').tap();
-	await expect(page.getByRole('link', { name: 'Length 1 min' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Length Short' })).toBeVisible();
 	await page.getByRole('link', { name: 'Difficulty Easy' }).tap();
 	await page.getByRole('radio', { name: /^Just right/ }).tap();
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();

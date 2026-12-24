@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { LENGTHS, minutesFor, minutesOf, opensLikeABook, paragraphsOf, SECTIONS, wordsFor, type Length } from './reading.ts';
+import { LENGTHS, minutesFor, minutesOf, nameOfLength, opensLikeABook, paragraphsOf, SECTIONS, wordsFor, type Length } from './reading.ts';
 import { LEVELS } from './levels.ts';
 import { oursFor } from './server/reading/covers.ts';
 
@@ -41,6 +41,7 @@ it('is much shorter in the first topic, and grows with them', () => {
 	expect(at(0.5).every((words, index) => words > at(0)[index]! && words < at(1)[index]!)).toBe(true);
 	expect(at(1)).toEqual(at(undefined as never));
 	expect([minutesOf('long', 'A1', 0), minutesOf('long', 'A1')]).toEqual([1, 8]);
+	expect([nameOfLength('long', 'A1', 0), nameOfLength('long', 'A1')]).toEqual(['Long', '8 min']);
 });
 
 it('has covers for everybody before there are ideas, no two alike in a section', () => {

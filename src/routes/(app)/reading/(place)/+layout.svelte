@@ -8,7 +8,7 @@
 	import Menu from '#lib/components/Menu.svelte';
 	import News from '#lib/components/News.svelte';
 	import Page from '#lib/components/Page.svelte';
-	import { EASES, KIND_NAMES, minutesOf, type Idea } from '#lib/reading.ts';
+	import { EASES, KIND_NAMES, minutesOf, nameOfLength, type Idea } from '#lib/reading.ts';
 	import type { LayoutProps } from './$types';
 	import Cover from './Cover.svelte';
 	import Paper from './Paper.svelte';
@@ -40,7 +40,7 @@
 <Page title="Read" lead="Short texts, written for you. Tap a word to see what it means.">
 	{#snippet actions()}
 		<Menu label="Settings for Read" title="For everything in Read">
-			<a class="item" href="/settings/reading#length">Length <small>{minutes} min</small></a>
+			<a class="item" href="/settings/reading#length">Length <small>{nameOfLength(data.usual.length, data.level, data.grown)}</small></a>
 			<a class="item" href="/settings/reading#ease">
 				Difficulty <small>{EASES.find(([ease]) => ease === data.usual.ease)?.[1]}</small>
 			</a>

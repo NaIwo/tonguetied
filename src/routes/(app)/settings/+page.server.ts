@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { minutesOf } from '#lib/reading.ts';
+import { nameOfLength } from '#lib/reading.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
 import { knownSoFar } from '#lib/server/path.ts';
 import { usualText } from '#lib/server/reading/usual.ts';
@@ -16,8 +16,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		settings: await getSettings(userId),
 		native: native.name,
 		learning: learning.name,
-		/** In minutes. */
-		textLength: minutesOf(usual.length, level, known?.grown),
+		textLength: nameOfLength(usual.length, level, known?.grown),
 		isConnected: (await getConnection()).state === 'connected'
 	};
 };
