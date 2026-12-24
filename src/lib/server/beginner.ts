@@ -14,7 +14,12 @@ export type Known = {
 	grown: number;
 	/** All of it, for a prompt. */
 	text: string;
+	/** The phrases they were shown, topic by topic, where that is known. */
+	shown: Shown[];
 };
+
+/** What they have seen of a topic in the app itself, in place of what is usual there. */
+export type Shown = { unit: string; phrases: { text: string }[] };
 
 /** After so many chapters there is enough to say to fill a page. */
 const GROWN_AFTER = chaptersOf('A1').slice(0, 3).flatMap(({ units }) => units).length;
@@ -23,7 +28,7 @@ const FIRST = new Set(
 );
 
 /** `behind`: the topics before `unit`, which is the one they are on or read about. */
-export function describeKnown(behind: Unit[], unit: Unit | null, language: string): Known {
+export function describeKnown(behind: Unit[], unit: Unit | null, language: string, shown: Shown[] = []): Known {
 	const all = [...behind.filter((one) => one !== unit), ...(unit ? [unit] : [])];
 	const order = unitsOf('A1');
 	const units = all.toSorted((a, b) => order.indexOf(a) - order.indexOf(b));
@@ -31,13 +36,16 @@ export function describeKnown(behind: Unit[], unit: Unit | null, language: strin
 		// Nothing in it is new.
 		if (reviews) return [];
 		const said = [FIRST_WORDS[id]?.[language] ?? `ordinary words for ${words}`, grammar?.[language]].filter(Boolean);
-		return `- ${title}: ${said.join('. Grammar: ')}`;
+		const phrases = shown.find((one) => one.unit === id)?.phrases.map(({ text }) => text) ?? [];
+		const seen = phrases.length ? `. They were shown these phrases, so use them first: ${phrases.join(' ')}` : '';
+		return `- ${title}: ${said.join('. Grammar: ')}${seen}`;
 	});
 	return {
 		units,
 		isNew: behind.every(({ id }) => FIRST.has(id)) && (!unit || FIRST.has(unit.id)),
 		grown: Math.min(1, behind.length / GROWN_AFTER),
-		text: `[What they know. This is all they have had, topic by topic]\n${lines.join('\n')}`
+		text: `[What they know. This is all they have had, topic by topic]\n${lines.join('\n')}`,
+		shown
 	};
 }
 
@@ -100,12 +108,13 @@ function isAlike(one: string, other: string) {
 }
 
 /** The words of a text that no topic so far has had, each once. Names in the middle of a sentence do not count. */
-export function newIn(text: string, { units }: Pick<Known, 'units'>, language: string) {
-	const had = new Set(
-		units.flatMap(({ id, grammar }) =>
+export function newIn(text: string, { units, shown }: Pick<Known, 'units' | 'shown'>, language: string) {
+	const had = new Set([
+		...shown.flatMap(({ phrases }) => phrases.flatMap(({ text }) => partsOf(text).map(plain))),
+		...units.flatMap(({ id, grammar }) =>
 			partsOf(`${FIRST_WORDS[id]?.[language] ?? ''} ${grammar?.[language] ?? ''}`).map(plain)
 		)
-	);
+	]);
 	const speakers = new Set(
 		[...text.matchAll(/^([^\n:]{1,40}):/gm)].flatMap(([, name = '']) => partsOf(name).map(plain))
 	);

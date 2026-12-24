@@ -35,6 +35,19 @@ describe('what somebody can know', () => {
 		expect(describeKnown([], late, 'it').isNew).toBe(false);
 	});
 
+	it('begins with the phrases they were shown themselves', () => {
+		const shown = [
+			{ unit: 'first-words', phrases: [{ text: 'Un attimo, per favore.' }] },
+			// Not one of the topics behind them.
+			{ unit: 'cafe', phrases: [{ text: 'Il conto!' }] }
+		];
+		const known = describeKnown([], unit('first-words'), 'it', shown);
+		expect(known.text).toMatch(/buongiorno.*use them first: Un attimo, per favore\.$/m);
+		expect(known.text).not.toContain('conto');
+		expect(newIn('Un attimo!', known, 'it')).toEqual([]);
+		expect(newIn('Un attimo!', knownAt('first-words'), 'it')).toContain('attimo');
+	});
+
 	it('is a hard limit only at the very beginning', () => {
 		const them = { learning: { code: 'it', name: 'Italian' }, native: { code: 'en', name: 'English' } } as never;
 		expect(knownRules(knownAt('first-words'), them, 3)).toContain('not one word more');
