@@ -53,17 +53,50 @@ async function setUp(page: Page) {
 	await expect(page.getByRole('heading', { name: 'I am learning' })).toBeVisible();
 	await page.getByRole('button', { name: '¡Hola! Spanish' }).tap();
 	await page.getByRole('button', { name: 'A1 Beginner' }).tap();
-	// The first lesson begins at once.
-	await page.waitForURL('**/lessons/*');
-	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
+	// The guided lesson of their first topic begins at once.
+	await page.waitForURL('**/learn/*');
+	await expect(page.getByRole('heading', { name: 'New phrases' })).toBeVisible();
 	await page.goto('/today');
 }
 
-/** The one their last answer has begun. */
+/** A talk about their first topic, without the phrases for it. */
 async function firstLesson(page: Page) {
-	await page.goto('/today');
-	await page.getByRole('link', { name: 'Go on talking' }).first().tap();
+	await page.goto('/lessons');
+	await page.getByRole('button', { name: 'Talk right away' }).tap();
 	await page.waitForURL('**/lessons/*');
+	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
+}
+
+/** Through the guided lesson on the page. `look` sees every kind of page of it once. */
+async function learnAll(page: Page, look: () => Promise<void> = async () => {}) {
+	const over = page.getByRole('heading', { name: 'You can say this now' });
+	const got = page.getByRole('button', { name: 'Got it' });
+	const skip = page.getByRole('button', { name: 'I don’t know' });
+	const next = page.getByRole('link', { name: 'Next' });
+	const seen = new Set<string>();
+	/** By its heading, and whether it has been answered. */
+	const see = async (is = '') => {
+		const kind = `${await page.getByRole('main').getByRole('heading', { level: 2 }).first().innerText()} ${is}`;
+		if (seen.has(kind)) return;
+		seen.add(kind);
+		await look();
+	};
+	for (let taps = 0; taps < 80; taps++) {
+		await expect(over.or(got).or(skip).first()).toBeVisible();
+		await see();
+		if (await over.isVisible()) return [...seen];
+		if (await got.isVisible()) {
+			await got.tap();
+			await expect(got).toHaveCount(0);
+		} else {
+			await skip.tap();
+			await expect(next).toBeVisible();
+			await see('answered');
+			await next.tap();
+			await expect(next).toHaveCount(0);
+		}
+	}
+	throw new Error('The guided lesson has no end');
 }
 
 /** Something about a topic of their own, wherever that is. */
@@ -86,7 +119,7 @@ const fillTheGap = (page: Page) => startRound(page, 'Fill the gap');
 
 const startLesson = async (page: Page, about = 'Food') => {
 	await page.goto('/lessons');
-	await page.getByLabel('Or say what you want to talk about').fill(about);
+	await page.getByLabel('About (or leave it to me)').fill(about);
 	await page.getByRole('button', { name: 'Start talking' }).tap();
 	await page.waitForURL('**/lessons/*');
 };
@@ -105,9 +138,12 @@ test('the first pages', async ({ page }) => {
 test('a whole lesson', async ({ page }) => {
 	await setUp(page);
 	await expect(page.getByRole('heading', { name: 'Say hello and goodbye' })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Go on talking' }).first()).toBeInViewport({ ratio: 1 });
+	await expect(page.getByRole('button', { name: 'Start learning' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
-	await firstLesson(page);
+	// Talking can be begun from here too, before the phrases.
+	await page.getByRole('button', { name: /^Talk with your teacher/ }).tap();
+	await page.waitForURL('**/lessons/*');
+	await expect(page.getByText('Hola <b>there</b>')).toBeVisible();
 	const field = page.getByRole('textbox', { name: 'Your message' });
 	const send = page.getByRole('button', { name: 'Send' });
 	await expect(send).toBeInViewport({ ratio: 1 });
@@ -151,8 +187,8 @@ test('the path', async ({ page }) => {
 	// Where they are is open.
 	await expect(stop('First words')).toHaveAttribute('aria-current', 'step');
 	await expect(stop('First words')).toHaveAttribute('aria-expanded', 'true');
-	await expect(inside('First words').getByRole('link', { name: 'Go on talking' })).toBeInViewport();
-	await expect(inside('First words').getByRole('listitem')).toContainText(['Talk', 'Practise', 'Listen', 'Read', 'Say hello and goodbye', '', '']);
+	await expect(inside('First words').getByRole('button', { name: 'Start learning' })).toBeInViewport();
+	await expect(inside('First words').getByRole('listitem')).toContainText(['Learn', 'Talk', 'Practise', 'Listen', 'Read', 'Say hello and goodbye', '', '']);
 	await expectComfortable(page);
 	await inside('First words').getByRole('button', { name: 'I can do this already' }).tap();
 	await expect(inside('First words').getByText('Known')).toBeVisible();
@@ -596,7 +632,7 @@ test('Talk leads by the hand, from a scene to what was wrong in it', async ({ pa
 	await setUp(page);
 	const first = page.getByRole('main').locator('.button:not(.quiet):visible');
 	await page.goto('/lessons');
-	await expect(first).toHaveText('Start the lesson');
+	await expect(first).toHaveText('Start learning');
 	await expectComfortable(page);
 
 	// Without a voice, it says what is missing. Writing goes on.
@@ -639,7 +675,7 @@ test('Talk leads by the hand, from a scene to what was wrong in it', async ({ pa
 	await expect(page.getByText('1 more')).toBeVisible();
 	await expectComfortable(page);
 	await page.getByRole('link', { name: 'Back to Talk' }).tap();
-	await expect(first).toHaveText('Start the lesson');
+	await expect(first).toHaveText('Start learning');
 	await expect(page.getByRole('link', { name: /Order at a bar/ })).toBeVisible();
 });
 
@@ -726,7 +762,7 @@ test('starting over', async ({ page }) => {
 	await page.getByRole('button', { name: 'Delete and start from zero' }).tap();
 	await expect(page.getByRole('heading', { name: 'My level' })).toBeVisible();
 	await page.getByRole('button', { name: 'A1 Beginner' }).tap();
-	await page.waitForURL('**/lessons/*');
+	await page.waitForURL('**/learn/*');
 	await page.goto('/words');
 	await expect(page.getByRole('heading', { name: 'No words yet' })).toBeVisible();
 });
@@ -735,7 +771,7 @@ test('reading a text', async ({ page }) => {
 	await setUp(page);
 	await page.getByRole('link', { name: 'Read', exact: true }).tap();
 	await page.getByRole('link', { name: 'Name a topic' }).tap();
-	await page.getByRole('radio', { name: /^8 min/ }).tap();
+	await page.getByRole('radio', { name: /^Long/ }).tap();
 	const about = page.getByLabel('What do you want to read about?');
 	await about.fill('[long] cats');
 	await about.press('Enter');
@@ -875,7 +911,7 @@ test('something to read on every shelf', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: title })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Write it for me' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
-	await page.getByRole('radio', { name: /^2 min/ }).tap();
+	await page.getByRole('radio', { name: /^Short/ }).tap();
 	await page.getByRole('radio', { name: /^Easy/ }).tap();
 	await page.getByRole('button', { name: 'Write it for me' }).tap();
 	await expect(page.getByRole('heading', { name: 'El gato' })).toBeVisible();
@@ -890,12 +926,13 @@ test('something to read on every shelf', async ({ page }) => {
 	await expect(page.getByText(title, { exact: true })).toBeHidden();
 	// How long it was counts for the next one, and can be changed for all of them.
 	await page.getByLabel('Settings for Read').tap();
-	await expect(page.getByRole('link', { name: 'Length 2 min' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Length 1 min' })).toBeVisible();
 	await page.getByRole('link', { name: 'Difficulty Easy' }).tap();
 	await page.getByRole('radio', { name: /^Just right/ }).tap();
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	await expectComfortable(page);
 	await page.goto('/reading/new');
+	await expect(page.getByRole('radio', { name: /^Short/ })).toBeChecked();
 	await expect(page.getByRole('radio', { name: /^Just right/ })).toBeChecked();
 });
 
@@ -1245,6 +1282,16 @@ async function answerAndGoOn(page: Page, delay: number) {
 	await expect(number).not.toHaveValue(before);
 }
 
+/** A beginner on the path is not asked to fill in forms. Without it there is every kind of question. */
+async function leaveThePath(page: Page) {
+	await page.goto('/settings/path');
+	const off = page.getByRole('button', { name: /^Off/ });
+	const saved = page.waitForResponse((response) => response.request().method() === 'POST');
+	await off.tap();
+	await saved;
+	await expect(off).toHaveAttribute('aria-pressed', 'true');
+}
+
 /** Whether something can be seen and tapped in the middle, and nothing lies over it. */
 const isInReach = (locator: Locator) =>
 	locator.evaluate((element) => {
@@ -1256,6 +1303,7 @@ const isInReach = (locator: Locator) =>
 
 test('listening to something and answering', async ({ page }) => {
 	await setUp(page);
+	await leaveThePath(page);
 	await typeAnswers(page);
 	await startListening(page);
 	const go = (name: string) => page.getByRole('button', { name, exact: true }).tap();
@@ -1330,7 +1378,7 @@ test('a recording leads from one step to the next', async ({ page }) => {
 	await page.getByRole('link', { name: /^A story/ }).tap();
 	const sheet = page.getByRole('dialog', { name: 'A story' });
 	await expectComfortable(page);
-	await sheet.getByRole('radio', { name: '2 min' }).check();
+	await sheet.getByRole('radio', { name: /^Medium/ }).check();
 	await sheet.getByRole('button', { name: 'Make it' }).tap();
 	const line = Buffer.from(writeWav(new Float32Array(0.2 * RATE)));
 	await page.route('**/sound/*', (route) => route.fulfill({ body: line, contentType: 'audio/wav' }));
@@ -1400,6 +1448,7 @@ test('listening and tapping the answers', async ({ page }) => {
 
 test('answering with the keyboard open, and with little room', async ({ page }) => {
 	await setUp(page);
+	await leaveThePath(page);
 	await typeAnswers(page);
 	const { width = 0, height = 0 } = page.viewportSize() ?? {};
 	/** The keyboard takes the lower half, and the browser scrolls to the field. */
@@ -1639,7 +1688,7 @@ test('voices of ElevenLabs', async ({ page }) => {
 	await expect(connected.locator('..')).toBeFocused();
 	await expect(connected).toBeInViewport({ ratio: 1 });
 	await expect(page.getByRole('radio', { name: 'Best' }).locator('..')).toBeInViewport({ ratio: 0.9 });
-	await page.getByLabel('Woman', { exact: true }).selectOption('Marta');
+	await page.getByLabel('Woman', { exact: true }).selectOption({ label: 'Marta (accent)' });
 	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	await expectComfortable(page);
 	const sound = page.waitForRequest(/\/voice\/es\/woman\?.*as=Marta/);
@@ -1941,7 +1990,7 @@ test('a round of exercises', async ({ page }) => {
 	await expect(isOver).toBeVisible();
 	await expect(page.getByRole('heading', { name: /^\d of 8 right$/ })).toBeVisible();
 	// However much went wrong, what comes next is in sight.
-	await expect(page.getByRole('link', { name: 'Go on talking' })).toBeInViewport({ ratio: 1 });
+	await expect(page.getByRole('button', { name: 'Step 2: Talk' })).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
 	await page.getByRole('button', { name: 'la palabra' }).tap();
 	await expect(page.getByRole('button', { name: 'la palabra saved' })).toBeVisible();
@@ -2001,11 +2050,11 @@ test('a pile of words has an end', async ({ page }) => {
 	}
 	await expect(over).toBeFocused();
 	await expectComfortable(page);
-	await expect(page.getByRole('link', { name: 'Go on talking' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Step 1: Learn' })).toBeVisible();
 
 	// The rest waits, and is not in the way of anything else.
 	await page.goto('/today');
-	await expect(page.getByRole('link', { name: 'Go on talking' }).first()).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Start learning' })).toBeVisible();
 	await expectComfortable(page);
 	await page.goto('/words');
 	await expect(page.getByRole('heading', { name: 'Learn 6 new words' })).toBeVisible();
@@ -2024,10 +2073,12 @@ test('a pile of words has an end', async ({ page }) => {
 test('a lesson goes on from Today', async ({ page }) => {
 	await setUp(page);
 	const card = page.getByRole('link', { name: 'Go on talking' }).first();
-	// What they have not answered is still the first lesson.
-	await expect(page.getByText('Your first lesson')).toBeVisible();
 	await firstLesson(page);
 	const lesson = page.url();
+	// What they have not answered is still the first lesson.
+	await page.goto('/today');
+	await expect(page.getByText('Your first lesson')).toBeVisible();
+	await page.goto(lesson);
 	const teacher = page.getByText('Hola <b>there</b>');
 	await page.getByRole('textbox', { name: 'Your message' }).fill('Hola');
 	await page.getByRole('button', { name: 'Send' }).tap();
@@ -2072,14 +2123,22 @@ test('a whole day', async ({ page }) => {
 		await expectComfortable(page);
 	};
 
-	// A lesson, with a word to save.
+	// The phrases first.
 	await today();
-	await expect(first).toHaveText('Go on talking');
+	await expect(first).toHaveText('Start learning');
+	await first.tap();
+	await page.waitForURL('**/learn/*');
+	await learnAll(page);
+	await expect(first).toHaveText('Talk about it');
+
+	// A lesson, with a word to save.
 	await first.tap();
 	await page.waitForURL('**/lessons/*');
+	const replies = page.locator('li.teacher[data-message]');
+	await expect(replies).toHaveCount(1);
 	await page.getByRole('textbox', { name: 'Your message' }).fill('Yo soy cansado');
 	await page.getByRole('button', { name: 'Send' }).tap();
-	await expect(page.getByText('Hola <b>there</b>')).toHaveCount(2);
+	await expect(replies).toHaveCount(2);
 	await today();
 	await expect(page.getByText('You are in the middle of this')).toBeVisible();
 	await expect(first).toHaveText('Go on talking');
@@ -2091,7 +2150,7 @@ test('a whole day', async ({ page }) => {
 	await endLesson(page);
 	await expect(heading('To remember')).toBeVisible();
 	await expect(page.locator('.composer')).toHaveClass(/quiet/);
-	await leadsTo('Step 2: Practise', main.getByRole('link', { name: 'Back to Talk' }));
+	await leadsTo('Step 3: Practise', main.getByRole('link', { name: 'Back to Talk' }));
 
 	// It comes back by itself, and leads on to what is next in the unit.
 	await today();
@@ -2103,7 +2162,7 @@ test('a whole day', async ({ page }) => {
 	await page.getByRole('button', { name: 'Easy' }).tap();
 	await expect(page.getByRole('heading', { name: /^Done\./ })).toBeVisible();
 	await expect(main.getByRole('link', { name: 'Practise them in sentences' })).toBeVisible();
-	await expect(first).toHaveText('Step 2: Practise');
+	await expect(first).toHaveText('Step 3: Practise');
 	await first.tap();
 
 	// A round they break off, go on with and finish.
@@ -2122,7 +2181,7 @@ test('a whole day', async ({ page }) => {
 		await skip();
 		await expect(result.or(page.getByRole('button', { name: 'I don’t know' })).first()).toBeVisible();
 	}
-	await leadsTo('Step 3: Listen', main.getByRole('button', { name: '8 new ones' }));
+	await leadsTo('Step 4: Listen', main.getByRole('button', { name: '8 new ones' }));
 	await first.tap();
 
 	// A recording.
@@ -2135,14 +2194,15 @@ test('a whole day', async ({ page }) => {
 	await page.waitForURL('**/today');
 	await expect(first).toHaveText('Go on listening');
 	await first.tap();
-	for (const place of [2, 3, 4, 5]) {
-		await expect(main.getByText(`Question ${place} of 5`)).toBeVisible();
+	// A beginner's recording is short.
+	for (const place of [2, 3, 4]) {
+		await expect(main.getByText(`Question ${place} of 4`)).toBeVisible();
 		await skip();
 	}
 	await expect(heading('Once more, with the text')).toBeVisible();
 	await main.getByRole('link', { name: 'Done', exact: true }).tap();
-	await expect(heading('0 of 5 right')).toBeVisible();
-	await leadsTo('Step 4: Read');
+	await expect(heading('0 of 4 right')).toBeVisible();
+	await leadsTo('Step 5: Read');
 	await expect(first).toBeInViewport({ ratio: 1 });
 	await first.tap();
 
@@ -2174,9 +2234,9 @@ test.describe('without JavaScript', () => {
 		await page.getByLabel('Password', { exact: true }).fill('good-password');
 		for (const name of ['Create account', 'Cześć! Polish', '¡Hola! Spanish', 'A1 Beginner'])
 			await page.getByRole('button', { name }).tap();
-		await page.waitForURL('**/lessons/*');
+		await page.waitForURL('**/learn/*');
 		await page.goto('/path');
-		await page.getByRole('button', { name: 'Step 4: Read' }).tap();
+		await page.getByRole('button', { name: 'Step 5: Read' }).tap();
 		await page.waitForURL('**/reading/*');
 		await expect(async () => {
 			await page.reload();
@@ -2184,7 +2244,7 @@ test.describe('without JavaScript', () => {
 		}).toPass();
 		await page.getByRole('button', { name: 'Done' }).tap();
 		await expect(page.getByRole('heading', { name: 'Done', exact: true })).toBeVisible();
-		await page.getByRole('link', { name: 'Go on talking' }).tap();
+		await page.getByRole('button', { name: 'Step 2: Talk' }).tap();
 		await page.waitForURL('**/lessons/*');
 
 		// The road opens and changes by its addresses.
@@ -2226,7 +2286,7 @@ test('a conversation without tapping', async ({ page }) => {
 	await setUpToTalk(page);
 	await hush(page);
 	await page.goto('/lessons');
-	await page.getByRole('button', { name: 'Start the lesson' }).tap();
+	await page.getByRole('button', { name: 'Talk right away' }).tap();
 	await page.waitForURL('**/lessons/*');
 
 	// The first tap was enough: the teacher speaks, and then it is their turn.
@@ -2309,7 +2369,7 @@ test('a word that was said wrongly in a conversation', async ({ page }) => {
 	await expect(page.getByRole('radio', { name: 'Azure' })).toBeChecked();
 	await hush(page);
 	await page.goto('/lessons');
-	await page.getByRole('button', { name: 'Start the lesson' }).tap();
+	await page.getByRole('button', { name: 'Talk right away' }).tap();
 	const turn = page.getByText('Your turn. Just speak.');
 	await expect(turn).toBeVisible();
 	await sayAloud(page);
@@ -2357,7 +2417,7 @@ test('speaking when the teacher has only just begun', async ({ page }) => {
 	await setUpToTalk(page);
 	await hush(page);
 	await page.goto('/lessons');
-	await page.getByRole('button', { name: 'Start the lesson' }).tap();
+	await page.getByRole('button', { name: 'Talk right away' }).tap();
 	await expect(page.getByText('Your turn. Just speak.')).toBeVisible();
 	await tapToSpeak(page);
 	await page.getByRole('button', { name: 'Again' }).tap();
@@ -2375,7 +2435,7 @@ test('tapping to speak', async ({ page }) => {
 	// The teacher begins, aloud.
 	await page.goto('/lessons');
 	const greeting = page.waitForResponse(/\/voice\//);
-	await page.getByRole('button', { name: 'Start the lesson' }).tap();
+	await page.getByRole('button', { name: 'Talk right away' }).tap();
 	await page.waitForURL('**/lessons/*');
 	await greeting;
 	await tapToSpeak(page);
