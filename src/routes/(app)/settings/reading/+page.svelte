@@ -15,7 +15,7 @@
 	<div class="panel">
 		<Form saves saved={form?.saved}>
 			{#snippet children()}
-				<TextSize level={data.level} usual={data.usual} />
+				<TextSize level={data.level} grown={data.grown} usual={data.usual} />
 				{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
 			{/snippet}
 		</Form>

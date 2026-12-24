@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { isEase, isLength } from '#lib/reading.ts';
+import { knownSoFar } from '#lib/server/path.ts';
 import { setUsual, usualText } from '#lib/server/reading/usual.ts';
 import { readForm } from '#lib/server/request.ts';
 import { requireLearner } from '#lib/server/user.ts';
@@ -7,8 +8,9 @@ import { field } from '#lib/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
-	const { courseId, level } = await requireLearner(locals);
-	return { level, usual: await usualText(cookies, courseId) };
+	const learner = await requireLearner(locals);
+	const [usual, known] = await Promise.all([usualText(cookies, learner.courseId), knownSoFar(learner)]);
+	return { level: learner.level, grown: known?.grown ?? 1, usual };
 };
 
 export const actions: Actions = {

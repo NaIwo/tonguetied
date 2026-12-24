@@ -22,8 +22,16 @@ export const isLength = (value: string): value is Length => Object.hasOwn(LENGTH
 
 /** How many words somebody reads in a minute, with the time it takes to look at some of them twice. */
 const PACE: Record<Level, number> = { A1: 60, A2: 80, B1: 110, B2: 140, C1: 170, C2: 200 };
-export const wordsFor = (length: Length, level: Level) => LENGTHS[length] * PACE[level];
+/** In the first topic, when there is hardly anything one could say. */
+const FIRST_WORDS: Record<Length, number> = { short: 40, medium: 60, long: 80 };
+/** `grown`: how far somebody has come to what the level allows, from 0 to 1, see `Known`. */
+export function wordsFor(length: Length, level: Level, grown = 1) {
+	const [first, full] = [FIRST_WORDS[length], LENGTHS[length] * PACE[level]];
+	return Math.round((first + (full - first) * grown) / 10) * 10;
+}
 export const minutesFor = (words: number, level: Level) => Math.max(1, Math.round(words / PACE[level]));
+/** How long they read a text of this length, which in the first topics is over in a minute. */
+export const minutesOf = (length: Length, level: Level, grown = 1) => minutesFor(wordsFor(length, level, grown), level);
 
 /** What a text written by Claude is. */
 export const KIND_NAMES = {

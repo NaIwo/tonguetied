@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { findUnit } from '../../path.ts';
 import { Glossary, LENGTHS, type Gloss, type Passage } from '../../reading.ts';
 import { askOnce, inTurn, recall, remember, type Question } from '../answers.ts';
+import { newIn, type Known } from '../beginner.ts';
 import { askClaude, ClaudeError, explainFailure, type ClaudeFile, type ClaudeRequest } from '../claude.ts';
 import { db } from '../db.ts';
 import {
@@ -18,7 +19,8 @@ import {
 } from '../dictionary.ts';
 import { startJob } from '../jobs.ts';
 import { describeLearner, learnerOfCourse, type Learner } from '../learner.ts';
-import { describeUnit } from '../path.ts';
+import { describeError } from '../log.ts';
+import { describeUnit, knownSoFar } from '../path.ts';
 import { notes, texts, type TextRequest } from '../schema.ts';
 import { withoutCues } from '../tones.ts';
 import { takesTones } from '../voice/natural.ts';
@@ -33,14 +35,17 @@ import {
 	lookUpPrompt,
 	NOTHING,
 	notePrompt,
+	secondLookPrompt,
 	takeKind,
 	writerPrompt
 } from './prompts.ts';
+import { withChanges } from './second-look.ts';
 import {
 	addGlosses,
 	fillText,
 	findText,
 	getBody,
+	getPage,
 	listNotes,
 	type Text,
 	type TextPage
@@ -71,6 +76,43 @@ async function save(textId: string, learner: Learner, written: string, more: Mor
 const reportTo = (report: (progress: TextSoFar) => void) => (text: string) =>
 	report(readWritten(text));
 
+/** Where every sentence is simple, somebody else reads it once more before they do, see `secondLookPrompt`. */
+const isSimple = ({ level }: Learner) => level === 'A1' || level === 'A2';
+
+/**
+ * What Claude has written, without what nobody would say. As it was if that cannot be found out. `from`: the text
+ * it is made of, if the same could be asked again.
+ */
+async function lookAgain(learner: Learner, known: Known | null, written: string, from?: { textId: string }) {
+	const { learning, userId, courseId, helperModel: model } = learner;
+	const news = known ? newIn(withoutCues(written), known, learning.code) : [];
+	try {
+		const request = {
+			...({ user: userId, belongsTo: [courseId], task: 'text', model, effort: 'low', once: true } as const),
+			system: secondLookPrompt(learner, known),
+			prompt: [
+				known?.text,
+				news.length && `[Words that are not there, as far as the app can tell]\n${news.join(', ')}`,
+				`[The text]\n${written}`
+			]
+				.filter(Boolean)
+				.join('\n\n')
+		};
+		const { text } = from ? await askOnce(courseId, request, ({ text }) => Boolean(text), from) : await askClaude(request);
+		return withChanges(written, text);
+	} catch (error) {
+		if (error instanceof ClaudeError && error.failure === 'dropped') throw error;
+		console.error(describeError(error));
+		return written;
+	}
+}
+
+/** To somebody with a handful of words every other one may be new, so what each means is there at once. */
+async function explainAll(textId: string, learner: Learner) {
+	const [text, page] = await Promise.all([findText(learner.courseId, textId), getPage(textId, 1)]);
+	if (text && page) startGlosses(learner, text.title, page);
+}
+
 /** In minutes, as a long one takes longer. */
 const sizeOf = (request: TextRequest | null) =>
 	request && 'length' in request ? LENGTHS[request.length] : 0;
@@ -89,36 +131,47 @@ export const startWriting = ({
 			if (!request) return;
 			const { userId, teacherModel: model } = learner;
 			const ask = { user: userId, belongsTo: [courseId], task: 'text', model, effort: 'low', once: true } as const;
-			const hasCues = await takesTones(userId);
-			const show = reportTo(report);
+			const unit = findUnit(unitId ?? null);
+			const known = await knownSoFar(learner, unit);
+			// In sixty words there is nothing to act.
+			const hasCues = !known?.isNew && (await takesTones(userId));
+			const isTwice = isSimple(learner);
+			/** Nobody begins with sentences that may be others in a moment. */
+			const show = reportTo(({ title, body }) => report({ title, body: isTwice ? '' : body }));
 			const onText = hasCues ? (text: string) => show(withoutCues(text)) : show;
+			const finish = async (text: string, more: More, from?: { textId: string }) => {
+				await save(id, learner, isTwice ? await lookAgain(learner, known, text, from) : text, { ...more, hasCues });
+				if (known?.isNew) await explainAll(id, learner);
+			};
 			if ('easier' in request) {
 				const original = await findText(courseId, request.easier);
 				if (!original) throw new NoTextError();
-				const system = easierPrompt(learner, easierLevel(learner, original), hasCues);
-				const prompt = `[The text]\n# ${original.title}\n\n${await getBody(original.id)}`;
+				const system = easierPrompt(learner, easierLevel(learner, original), hasCues, known);
+				const prompt = `${known ? `${known.text}\n\n` : ''}[The text]\n# ${original.title}\n\n${await getBody(original.id)}`;
 				const again = { ...ask, system, prompt, onText, timeout: LONG };
 				const isGood = ({ text }: { text: string }) => Boolean(readWritten(text).body);
 				const { text } = await askOnce(courseId, again, isGood, { textId: id });
-				return save(id, learner, text, { sources: original.sources, hasCues });
+				return finish(text, { sources: original.sources }, { textId: id });
 			}
 			const before = request.after ? await storySoFar(courseId, request.after) : '';
 			// The story goes on by itself, whatever they are learning.
-			const unit = before ? null : findUnit(unitId ?? null);
+			const topic = before ? null : unit;
 			// Without a wish there is nothing to look up.
 			const web = learner.searchesWeb && Boolean(request.about);
 			const { text, sources } = await askClaude({
 				...ask,
 				effort: 'medium',
 				system: writerPrompt(learner, { ...request, after: before && request.after }, {
-					hasUnit: Boolean(unit),
+					hasUnit: Boolean(topic),
 					hasWish: Boolean(request.about),
 					web,
-					hasCues
+					hasCues,
+					known
 				}),
 				prompt: [
 					`[About the learner]\n${await describeLearner(learner)}`,
-					unit && `[The unit they are on]\n${describeUnit(unit, learner.learning.code)}`,
+					known?.text,
+					topic && `[The unit they are on]\n${describeUnit(topic, learner.learning.code)}`,
 					before
 						? `[The story so far]\n${before}`
 						: `[What they want to read]\n${request.about || 'Nothing in particular.'}`
@@ -130,7 +183,7 @@ export const startWriting = ({
 				onText: (text) => onText(request.kind ? text : takeKind(text).text)
 			});
 			const chosen = request.kind ? { kind: request.kind, text } : takeKind(text);
-			await save(id, learner, chosen.text, { sources, hasCues });
+			await finish(chosen.text, { sources });
 			if (!request.kind && chosen.kind)
 				await db.update(texts).set({ request: { ...request, kind: chosen.kind } }).where(eq(texts.id, id));
 		},

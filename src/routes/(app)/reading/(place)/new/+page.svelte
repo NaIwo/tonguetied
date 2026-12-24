@@ -43,7 +43,7 @@
 				/>
 			{/if}
 
-			<TextSize level={data.level} usual={data.usual} onpick={(value) => (length = value)} />
+			<TextSize level={data.level} grown={data.grown} usual={data.usual} onpick={(value) => (length = value)} />
 
 			<div class="foot">
 				{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
