@@ -1,7 +1,7 @@
 // When each word of a line is said, worked out from how loud the sound is: people pause where there is a
 // comma or a full stop, and in between a word takes about as long as its syllables. Nothing has to be
 // known about the voice, so it does for every sound there is. Half of the words are found to within
-// 0.04 seconds and nine in ten to within 0.13, measured on voices that say when their words begin.
+// 0.04 seconds and nine in ten to within 0.16, measured on voices that say when their words begin.
 import { isShortened } from './sentences.ts';
 import { speakable } from './speech.ts';
 

@@ -158,7 +158,8 @@ describe('soundOf', () => {
 		while (voiceLimit.hit(person)) left++;
 		expect(left).toBe(3500);
 		expect(await soundOf(person, line('una más'))).toBe('busy');
-		expect(titleOf(await soundOf(person, line('número 7')))).toBe('woman: número 7');
+		// In words, as it says them badly in digits.
+		expect(titleOf(await soundOf(person, line('número 7')))).toBe('woman: número siete');
 		expect(titleOf(await soundOf(somebody(), line('una más')))).toBe('woman: una más');
 	});
 });

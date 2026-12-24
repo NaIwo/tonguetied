@@ -51,7 +51,8 @@ const spanish: Cardinal = (number, form = 'alone') => {
 	if (number === 1) return { alone: 'uno', m: 'un', f: 'una' }[form];
 	if (number === 21) return { alone: 'veintiuno', m: 'veintiún', f: 'veintiuna' }[form];
 	if (number < 30) return ES.small[number] ?? '';
-	const [size, rest] = number < 100 ? [10, number % 10] : number < 1000 ? [100, number % 100] : [1000, number % 1000];
+	const size = number < 100 ? 10 : number < 1000 ? 100 : 1000;
+	const rest = number % size;
 	const count = Math.floor(number / size);
 	if (size === 10) return ES.tens[count] + part(rest, spanish(rest, form), ' y ');
 	if (number === 100) return 'cien';
@@ -59,9 +60,11 @@ const spanish: Cardinal = (number, form = 'alone') => {
 		const hundreds = ES.hundreds[count] ?? '';
 		return (form === 'f' ? hundreds.replace(/os$/, 'as') : hundreds) + part(rest, spanish(rest, form));
 	}
-	if (number < 1e6) return (count === 1 ? 'mil' : `${spanish(count, form === 'f' ? 'f' : 'm')} mil`) + part(rest, spanish(rest, form));
+	const thousands = count === 1 ? 'mil' : `${spanish(count, form === 'f' ? 'f' : 'm')} mil`;
+	if (number < 1e6) return thousands + part(rest, spanish(rest, form));
 	const millions = Math.floor(number / 1e6);
-	return `${millions === 1 ? 'un millón' : `${spanish(millions, 'm')} millones`}${part(number % 1e6, spanish(number % 1e6, form))}`;
+	const start = millions === 1 ? 'un millón' : `${spanish(millions, 'm')} millones`;
+	return start + part(number % 1e6, spanish(number % 1e6, form));
 };
 
 const FR = {
@@ -85,8 +88,8 @@ const french: Cardinal = (number, form = 'alone') => {
 	}
 	const [count, rest] = [Math.floor(number / 1000), number % 1000];
 	// Only at the end "cents" and "quatre-vingts" have an "s".
-	if (number < 1e6)
-		return (count === 1 ? 'mille' : `${french(count).replace(/(cent|vingt)s$/, '$1')} mille`) + part(rest, french(rest, form));
+	const thousands = count === 1 ? 'mille' : `${french(count).replace(/(cent|vingt)s$/, '$1')} mille`;
+	if (number < 1e6) return thousands + part(rest, french(rest, form));
 	const millions = Math.floor(number / 1e6);
 	return `${french(millions)} million${millions > 1 ? 's' : ''}${part(number % 1e6, french(number % 1e6, form))}`;
 };
@@ -106,13 +109,23 @@ const german: Cardinal = (number, form = 'alone') => {
 	const [count, rest] = [Math.floor(number / size), number % size];
 	if (number < 1e6) return (count === 1 ? '' : german(count, 'm')) + word + part(rest, german(rest, form), '');
 	const millions = Math.floor(number / 1e6);
-	return `${millions === 1 ? 'eine Million' : `${german(millions)} Millionen`}${part(number % 1e6, german(number % 1e6, form))}`;
+	const start = millions === 1 ? 'eine Million' : `${german(millions)} Millionen`;
+	return start + part(number % 1e6, german(number % 1e6, form));
 };
 
 const EN = {
 	small: list(`zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen
 		sixteen seventeen eighteen nineteen`),
 	tens: list('_ _ twenty thirty forty fifty sixty seventy eighty ninety')
+};
+const ENGLISH_ORDINALS: Record<string, string> = {
+	one: 'first',
+	two: 'second',
+	three: 'third',
+	five: 'fifth',
+	eight: 'eighth',
+	nine: 'ninth',
+	twelve: 'twelfth'
 };
 const english: Cardinal = (number) => {
 	if (number < 20) return EN.small[number] ?? '';
@@ -150,8 +163,7 @@ const CARDINALS: Record<string, Cardinal> = { it: italian, es: spanish, fr: fren
 /** "eighteenth", "twenty-first" */
 const englishOrdinal = (number: number) =>
 	english(number).replace(/[a-z]+$/, (last) => {
-		const odd = { one: 'first', two: 'second', three: 'third', five: 'fifth', eight: 'eighth', nine: 'ninth', twelve: 'twelfth' }[last];
-		return odd ?? (last.endsWith('y') ? `${last.slice(0, -1)}ieth` : `${last}th`);
+		return ENGLISH_ORDINALS[last] ?? (last.endsWith('y') ? `${last.slice(0, -1)}ieth` : `${last}th`);
 	});
 const germanOrdinal = (number: number, ending: string) =>
 	({ 1: 'erst', 3: 'dritt', 7: 'siebt', 8: 'acht' }[number] ?? german(number) + (number < 20 ? 't' : 'st')) + ending;
@@ -189,14 +201,14 @@ function polishOrdinal(number: number, ending: string): string {
 
 const MONTHS: Record<string, string> = {
 	it: 'gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre',
-	es: 'de enero|de febrero|de marzo|de abril|de mayo|de junio|de julio|de agosto|de septiembre|de octubre|de noviembre|de diciembre',
+	es: 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre',
 	fr: 'janvier février mars avril mai juin juillet août septembre octobre novembre décembre',
 	de: 'Januar Februar März April Mai Juni Juli August September Oktober November Dezember',
 	en: 'January February March April May June July August September October November December',
 	pl: 'stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia'
 };
 const isMonth = (after: string, language: string) =>
-	new RegExp(`^ (?:${(MONTHS[language] ?? '').replaceAll(/(?<!\bde) /g, '|')})(?!\\p{L})`, 'u').test(after);
+	new RegExp(`^ ${language === 'es' ? 'de ' : ''}(?:${MONTHS[language]?.replaceAll(' ', '|')})(?!\\p{L})`, 'u').test(after);
 
 /** Of nouns that are often counted. */
 const NOUNS: Record<string, { m: RegExp; f: RegExp }> = {
@@ -205,12 +217,13 @@ const NOUNS: Record<string, { m: RegExp; f: RegExp }> = {
 		f: /^(?:settimana|volta|persona|pagina|sterlina|tonnellata)$/
 	},
 	es: {
-		m: /^(?:euros?|dólar(?:es)?|céntimos?|años?|mes(?:es)?|días?|minutos?|segundos?|siglos?|kilos?|gramos?|litros?|kilómetros?|metros?|grados?|habitantes)$/,
-		f: /^(?:libras?|horas?|semanas?|ve(?:z|ces)|personas?|páginas?|toneladas?|pesetas?)$/
+		// Those in "-os" and "-as" say it themselves.
+		m: /^(?:euro|dólar(?:es)?|año|mes(?:es)?|días?|minuto|segundo|siglo|kilo|metro|grado|habitantes)$/,
+		f: /^(?:libra|hora|semana|ve(?:z|ces)|persona|página|tonelada)$/
 	},
 	fr: {
-		m: /^(?:euros?|dollars?|centimes?|ans?|mois|jours?|siècles?|kilos?|grammes?|litres?|kilomètres?|mètres?|degrés?|habitants)$/,
-		f: /^(?:livres?|années?|heures?|minutes?|secondes?|semaines?|fois|personnes?|pages?|tonnes?)$/
+		m: /^(?:(?:euro|dollar|centime|an|jour|siècle|kilo|gramme|litre|(?:kilo)?mètre|degré|habitant)s?|mois)$/,
+		f: /^(?:(?:livre|année|heure|minute|seconde|semaine|personne|page|tonne)s?|fois)$/
 	},
 	de: {
 		m: /^(?:Euro|Pfund|Jahr|Kilo(?:meter|gramm)?|Meter|Gramm|Liter|Grad|Prozent|Mal)$/,
@@ -218,8 +231,14 @@ const NOUNS: Record<string, { m: RegExp; f: RegExp }> = {
 	},
 	en: { m: /./, f: /^$/ },
 	pl: {
-		m: /^(?:zł|złot[ye]|złotych|grosz(?:e|y)?|dolar(?:y|ów)?|dni|dzień|lata?|rok|miesi(?:ąc|ące|ęcy)|tygodni(?:e)?|tydzień|metr(?:y|ów)?|kilometr(?:y|ów)?|kilogram(?:y|ów)?|gram(?:y|ów)?|litr(?:y|ów)?|stopni(?:e)?|procent|euro|kilo)$/,
-		f: /^(?:godzin[ay]?|minut[ay]?|sekund[ay]?|osob[ay]|osób|stron[ay]?)$/
+		m: new RegExp(
+			`^(?:${[
+				'zł|złot[ye]|złotych|grosz[ey]?|euro|procent|stopnie?|kilo',
+				'dni|dzień|lata?|rok|miesi(?:ąc|ące|ęcy)|tygodnie?|tydzień',
+				'(?:dolar|(?:kilo)?metr|(?:kilo)?gram|litr)(?:y|ów)?'
+			].join('|')})$`
+		),
+		f: /^(?:(?:godzin|minut|sekund|stron)[ay]?|osob[ay]|osób)$/
 	}
 };
 /** Words that are not what is counted: "1 de cada 3", "alle 8 di sera". */
@@ -265,8 +284,8 @@ function whole(number: number, around: Around, language: string, canBeYear: bool
 	const form = language === 'es' && isYear ? 'alone' : formOf(around, language);
 	const endsWithOne = number % 10 === 1 && number % 100 !== 11;
 	const ofMillions = number >= 1e6 && number % 1e6 === 0 && nextWord(around.after) && form !== 'alone';
-	const say = (as: Form | null = form) =>
-		cardinal(number, as ?? 'alone') + (ofMillions && ['it', 'es', 'fr'].includes(language) ? (language === 'it' ? ' di' : ' de') : '');
+	const of = ofMillions ? ({ it: ' di', es: ' de', fr: ' de' }[language] ?? '') : '';
+	const say = (as: Form | null = form) => cardinal(number, as ?? 'alone') + of;
 	switch (language) {
 		case 'en':
 			if (canBeYear && isEnglishYear(number, around)) return yearIn(number);
@@ -287,10 +306,12 @@ function whole(number: number, around: Around, language: string, canBeYear: bool
 			const word = nextWord(around.after);
 			const previous = lastWord(around.before);
 			// "o 8 rano"
-			if (/^o$/i.test(previous) && number <= 24 && (!word || /^(?:rano|wieczorem|i|w|po)$/.test(word))) return polishOrdinal(number, 'ej');
+			const isHour = number <= 24 && (!word || /^(?:rano|wieczorem|i|w|po)$/.test(word));
+			if (/^o$/i.test(previous) && isHour) return polishOrdinal(number, 'ej');
 			if (POLISH_CASES.test(previous)) return null;
 			if (number === 1 && word.endsWith('ę')) return 'jedną';
-			if (form) return number === 1 && word && !/^(?:euro|kilo)$/.test(word) ? cardinal(1, form) : number === 1 && word ? 'jedno' : say();
+			if (number === 1 && /^(?:euro|kilo)$/.test(word)) return 'jedno';
+			if (form) return say();
 			// "dwie książki", "pięciu studentów"
 			const isPlain = number % 10 >= 5 || number % 10 === 0 || (number % 100 > 10 && number % 100 < 20);
 			return isPlain && !/(?:ów|om|ami|ach|źni|ści|cy|rzy|dzy|li|ni|dzi|zn)$/.test(word) ? say() : null;
@@ -298,12 +319,14 @@ function whole(number: number, around: Around, language: string, canBeYear: bool
 	}
 }
 
+const BEFORE_YEARS =
+	/^(?:in|since|until|till|by|from|to|of|around|about|before|after|between|and|year|the|spring|summer|autumn|winter|early|late|mid)$/i;
 const isEnglishYear = (number: number, { before, after }: Around) =>
 	number >= 1100 &&
 	number < 2100 &&
 	(!nextWord(after) ||
 		/^(?:was|is|has|had|saw|and|or|when|which|as|this|its)$/.test(nextWord(after)) ||
-		/^(?:in|since|until|till|by|from|to|of|around|about|before|after|between|and|year|the|spring|summer|autumn|winter|early|late|mid)$/i.test(lastWord(before)) ||
+		BEFORE_YEARS.test(lastWord(before)) ||
 		new RegExp(`(?:${MONTHS.en?.replaceAll(' ', '|')})(?: \\w+)?,? $`).test(before));
 function yearIn(number: number) {
 	const [century, rest] = [Math.floor(number / 100), number % 100];
@@ -328,24 +351,26 @@ function timeIn(hour: number, minute: number, { before, after }: Around, languag
 			return /^ ?[ap]\.?m\b/i.test(after) ? english(hour) : hour > 12 || !hour ? null : `${english(hour)} o'clock`;
 		default: {
 			const previous = lastWord(before);
-			const ending = /^(?:o|od|do|po|około|ok\.|koło|godz\.|godzinie|godziny)$/i.test(previous)
-				? 'ej'
-				: /^(?:na|za)$/i.test(previous)
-					? 'ą'
-					: /^(?:przed|między)$/i.test(previous) || (/\p{L}$/u.test(previous) && !/^(?:jest|była|godzina|teraz|już)$/i.test(previous))
-						? null
-						: 'a';
-			return ending && `${polishOrdinal(hour, ending)}${minute && minute < 10 ? ' zero' : ''}${minutes()}`;
+			const endings: [RegExp, string][] = [
+				[/^(?:o|od|do|po|około|ok\.|koło|godz\.|godzinie|godziny)$/i, 'ej'],
+				[/^(?:na|za)$/i, 'ą'],
+				[/^(?:jest|była|godzina|teraz|już|)$/i, 'a']
+			];
+			const ending = endings.find(([after]) => after.test(previous))?.[1];
+			if (!ending) return null;
+			return `${polishOrdinal(hour, ending)}${minute && minute < 10 ? ' zero' : ''}${minutes()}`;
 		}
 	}
 }
 
-const MONEY: Record<string, Record<string, [Gender, string[], string[]]>> = {
-	it: { '€': ['m', ['euro', 'euro'], []], $: ['m', ['dollaro', 'dollari'], []], '£': ['f', ['sterlina', 'sterline'], []] },
-	es: { '€': ['m', ['euro', 'euros'], []], $: ['m', ['dólar', 'dólares'], []], '£': ['f', ['libra', 'libras'], []] },
-	fr: { '€': ['m', ['euro', 'euros'], []], $: ['m', ['dollar', 'dollars'], []], '£': ['f', ['livre', 'livres'], []] },
-	de: { '€': ['m', ['Euro', 'Euro'], []], $: ['m', ['Dollar', 'Dollar'], []], '£': ['m', ['Pfund', 'Pfund'], []] },
-	en: { '€': ['m', ['euro', 'euros'], []], $: ['m', ['dollar', 'dollars'], []], '£': ['m', ['pound', 'pounds'], []] },
+/** One of them, more of them, and in Polish what a hundredth of them is called. */
+type Coin = [gender: Gender, names: string[], small?: string[]];
+const MONEY: Record<string, Record<string, Coin>> = {
+	it: { '€': ['m', ['euro', 'euro']], $: ['m', ['dollaro', 'dollari']], '£': ['f', ['sterlina', 'sterline']] },
+	es: { '€': ['m', ['euro', 'euros']], $: ['m', ['dólar', 'dólares']], '£': ['f', ['libra', 'libras']] },
+	fr: { '€': ['m', ['euro', 'euros']], $: ['m', ['dollar', 'dollars']], '£': ['f', ['livre', 'livres']] },
+	de: { '€': ['m', ['Euro', 'Euro']], $: ['m', ['Dollar', 'Dollar']], '£': ['m', ['Pfund', 'Pfund']] },
+	en: { '€': ['m', ['euro', 'euros']], $: ['m', ['dollar', 'dollars']], '£': ['m', ['pound', 'pounds']] },
 	pl: {
 		'€': ['m', ['euro', 'euro', 'euro'], ['cent', 'centy', 'centów']],
 		$: ['m', ['dolar', 'dolary', 'dolarów'], ['cent', 'centy', 'centów']],
@@ -356,8 +381,8 @@ const MONEY: Record<string, Record<string, [Gender, string[], string[]]>> = {
 const BETWEEN: Record<string, string> = { it: ' e ', es: ' con ' };
 
 function moneyIn(amount: number, cents: number, sign: string, { before }: Around, language: string): string | null {
-	const [gender, names, small] = MONEY[language]?.[sign] ?? [];
-	if (!gender || !names || !small || amount >= 1e9) return null;
+	const [gender, names, small = []] = MONEY[language]?.[sign] ?? [];
+	if (!gender || !names || amount >= 1e9) return null;
 	const cardinal = CARDINALS[language] ?? english;
 	if (language === 'pl') {
 		if (POLISH_CASES.test(lastWord(before))) return null;
@@ -371,11 +396,29 @@ function moneyIn(amount: number, cents: number, sign: string, { before }: Around
 }
 
 const DEGREES: Record<string, string[]> = {
-	it: ['grado', 'gradi'], es: ['grado', 'grados'], fr: ['degré', 'degrés'], de: ['Grad', 'Grad'], en: ['degree', 'degrees'],
+	it: ['grado', 'gradi'],
+	es: ['grado', 'grados'],
+	fr: ['degré', 'degrés'],
+	de: ['Grad', 'Grad'],
+	en: ['degree', 'degrees'],
 	pl: ['stopień', 'stopnie', 'stopni']
 };
-const PERCENT: Record<string, string> = { it: 'per cento', es: 'por ciento', fr: 'pour cent', de: 'Prozent', en: 'percent', pl: 'procent' };
-const COMMA: Record<string, string> = { it: 'virgola', es: 'coma', fr: 'virgule', de: 'Komma', en: 'point', pl: 'przecinek' };
+const PERCENT: Record<string, string> = {
+	it: 'per cento',
+	es: 'por ciento',
+	fr: 'pour cent',
+	de: 'Prozent',
+	en: 'percent',
+	pl: 'procent'
+};
+const COMMA: Record<string, string> = {
+	it: 'virgola',
+	es: 'coma',
+	fr: 'virgule',
+	de: 'Komma',
+	en: 'point',
+	pl: 'przecinek'
+};
 
 /** "3,5" */
 function decimalIn(number: number, digits: string, { before }: Around, language: string): string | null {
@@ -430,12 +473,15 @@ function ordinalIn(number: number, mark: string, { before, after }: Around, lang
 			return /^(?:e|ème)$/i.test(mark) ? frenchOrdinal(number) : null;
 		case 'en':
 			return /^(?:st|nd|rd|th)$/i.test(mark) ? englishOrdinal(number) : null;
-		case 'de':
-			if (mark !== '.' || !/^ \p{Lu}/u.test(after)) return null;
-			if (/^(?:am|vom|zum|zur|beim|im|dem|den|des)$/i.test(lastWord(before))) return germanOrdinal(number, 'en');
-			if (/^(?:die|das)$/i.test(lastWord(before))) return germanOrdinal(number, 'e');
+		case 'de': {
+			const previous = lastWord(before);
+			if (!/^ \p{Lu}/u.test(after) || !previous) return null;
+			if (/^(?:am|vom|zum|zur|beim|im|dem|den|des)$/i.test(previous)) return germanOrdinal(number, 'en');
+			if (/^(?:die|das)$/i.test(previous)) return germanOrdinal(number, 'e');
 			// "Ich bin 31. Und du?"
-			return /^(?:der|und|oder|(?:jed|[dms]?ein|kein|ihr|uns|eu)\p{L}*)$/iu.test(lastWord(before)) || !lastWord(before) ? null : `${german(number)}.`;
+			const isSure = !/^(?:der|und|oder|(?:jed|[dms]?ein|kein|ihr|uns|eu)\p{L}*)$/iu.test(previous);
+			return isSure ? `${german(number)}.` : null;
+		}
 		default:
 			return null;
 	}
@@ -511,36 +557,50 @@ export function inWords(text: string, language: string): string {
 	);
 	// "$1.5 million"
 	if (language === 'en')
-		put(`([€$£]) ?(\\d+(?:\\.\\d+)?) (thousand|million|billion)(?!\\p{L})`, ([, sign = '', all, size]) => `${all} ${size} ${MONEY.en?.[sign]?.[1][1]}`);
+		put(
+			`([€$£]) ?(\\d+(?:\\.\\d+)?) (thousand|million|billion)(?!\\p{L})`,
+			([, sign = '', all, size]) => `${all} ${size} ${MONEY.en?.[sign]?.[1][1]}`
+		);
 	put(`${NUMBER}${cents} ?(${signs.join('|')})(?!\\p{L})`, ([, all, small, sign = ''], around) => money(all, small, sign, around));
 	put(`${NUMBER}${point}(\\d{2}) euros?(?!\\p{L})`, ([, all, small], around) => money(all, small, '€', around));
 
 	put(`${NUMBER}(?:${point}(\\d{1,2}))? ?%`, ([, all = '', digits], around) => {
 		if (language === 'pl' && POLISH_CASES.test(lastWord(around.before))) return null;
-		const number = digits ? decimalIn(amount(all), digits, around, language) : CARDINALS[language]?.(amount(all), language === 'de' ? 'm' : 'alone');
+		const number = digits
+			? decimalIn(amount(all), digits, around, language)
+			: CARDINALS[language]?.(amount(all), language === 'de' ? 'm' : 'alone');
 		return number ? `${number} ${PERCENT[language]}` : null;
 	});
 
 	put(`${NUMBER} ?°(C?)(?!\\p{L})`, ([found = '', all, celsius], around) => {
 		const number = amount(all ?? '');
-		const isOrdinal = language === 'it' && !celsius && (number <= 10 || (nextWord(around.after) && formOf(around, 'it') !== 'alone'));
-		if (isOrdinal) return ordinalIn(number, '°', around, 'it');
+		const isBeforeNoun = nextWord(around.after) && formOf(around, 'it') !== 'alone';
+		if (language === 'it' && !celsius && (number <= 10 || isBeforeNoun)) return ordinalIn(number, '°', around, 'it');
 		if (language === 'pl' && POLISH_CASES.test(lastWord(around.before))) return null;
 		const names = DEGREES[language] ?? [];
 		const name = language === 'pl' ? counted(number, names) : names[number === 1 ? 0 : 1];
 		return `${CARDINALS[language]?.(number, 'm') ?? found} ${name}`;
 	});
-	const marks = { it: '[ºª]', es: '\\.?[ºª]', fr: 'er|re|ère|ème|e', en: 'st|nd|rd|th', de: '\\.', pl: '' }[language];
-	if (language === 'de') put(String.raw`${START}(\d{1,2})\.(?= \p{Lu})`, ([, day], around) =>
-		isMonth(around.after, 'de') ? dayIn(Number(day), true, around, 'de') : ordinalIn(Number(day), '.', around, 'de')
-	);
-	else if (marks) put(String.raw`${START}(\d{1,2})(${marks})(?!\p{L})`, ([, number, mark = ''], around) => ordinalIn(Number(number), mark.replace('.', ''), around, language));
-	if (language === 'en') put(`(?<=(?:${MONTHS.en?.replaceAll(' ', '|')}) )(\\d{1,2})${END}`, ([, day]) => (Number(day) <= 31 ? englishOrdinal(Number(day)) : null));
-	if (language === 'pl')
-		put(String.raw`${START}(1[1-9]\d{2}|20\d{2})${END}(?:( r\.)|(?= roku\b| (?:do|i|a)\b|(?! \p{L})))`, ([, year, short], around) => {
-			const words = polishYear(Number(year), short ? { ...around, after: ' roku' } : around);
+	const marks = { it: '[ºª]', es: '\\.?[ºª]', fr: 'er|re|ère|ème|e', en: 'st|nd|rd|th' }[language];
+	if (marks)
+		put(String.raw`${START}(\d{1,2})(${marks})(?!\p{L})`, ([, number, mark = ''], around) =>
+			ordinalIn(Number(number), mark.replace('.', ''), around, language)
+		);
+	if (language === 'de')
+		put(String.raw`${START}(\d{1,2})\.(?= \p{Lu})`, ([, day], around) =>
+			isMonth(around.after, 'de') ? dayIn(Number(day), true, around, 'de') : ordinalIn(Number(day), '.', around, 'de')
+		);
+	if (language === 'en')
+		put(`(?<=(?:${MONTHS.en?.replaceAll(' ', '|')}) )(\\d{1,2})${END}`, ([, day]) =>
+			Number(day) <= 31 ? englishOrdinal(Number(day)) : null
+		);
+	if (language === 'pl') {
+		const year = String.raw`(1[1-9]\d{2}|20\d{2})${END}(?:( r\.)|(?= roku\b| (?:do|i|a)\b|(?! \p{L})))`;
+		put(START + year, ([, digits, short], around) => {
+			const words = polishYear(Number(digits), short ? { ...around, after: ' roku' } : around);
 			return words && words + (short ? ` roku${around.after ? '' : '.'}` : '');
 		});
+	}
 
 	put(`${NUMBER}${point}(\\d+)${END}`, ([, all = '', digits = ''], around) => decimalIn(amount(all), digits, around, language));
 	put(`${NUMBER}${END}`, ([, all = ''], around) => {
@@ -548,6 +608,7 @@ export function inWords(text: string, language: string): string {
 		return whole(amount(all), around, language, /^\d{4}$/.test(all));
 	});
 	// "8-10 €", "5 milioni di €"
-	const words = shown(line).replace(/(?<=[\d\p{L}]) ?([€£])(?!\p{L}|\d)/gu, (_, sign) => ` ${MONEY[language]?.[sign]?.[1].at(-1)}`);
+	const name = (_: string, sign: string) => ` ${MONEY[language]?.[sign]?.[1].at(-1)}`;
+	const words = shown(line).replace(/(?<=[\d\p{L}]) ?([€£])(?!\p{L}|\d)/gu, name);
 	return /^\d/.test(text) ? words.charAt(0).toUpperCase() + words.slice(1) : words;
 }
