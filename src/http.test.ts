@@ -137,9 +137,9 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const lesson = '/lessons/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const clip = '/listening/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/progress', '/settings/path', '/settings/account', '/settings/language/delete'])
+	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', '/listening/new?form=story', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/progress', '/settings/path', '/settings/account', '/settings/language/delete'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/say', `${lesson}?/putRight`, '/today?/start', '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/ideas', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/meanwhile', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/undo', '/path?/knowAll', '/path?/undoAll', '/path?/next'])
+	for (const action of ['/say', `${lesson}?/putRight`, '/today?/start', '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/lessons?/start', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/ideas', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', '/listening/new?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/meanwhile', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/undo', '/path?/knowAll', '/path?/undoAll', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -780,7 +780,7 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 	// A recording is bought line by line, and only by a page of ours.
 	await connect(GOOD_KEY);
 	natural.said.length = 0;
-	const clip = (await ola.post('/listening?/start', { about: 'a table', kind: 'none' })).location ?? '';
+	const clip = (await ola.post('/listening?/start', { about: 'a table' })).location ?? '';
 	expect(clip).toMatch(/^\/listening\/.+/);
 	await expect.poll(async () => (await ola.get(`${clip}/sound/1`, { 'sec-fetch-site': 'cross-site' })).status, { timeout: 10_000 }).toBe(200);
 	expect(natural.said).toEqual([]);
@@ -1179,16 +1179,35 @@ it('has something to listen to, with exercises', async () => {
 	expect(tooLong.status).toBe(400);
 	expect(tooLong.html).toContain('at most 200 characters');
 
-	const clip = (await browser.post('/listening?/start', { about: 'a <b>table</b>' })).location ?? '';
+	expect((await browser.get('/listening/new')).location).toBe('/listening');
+	expect((await browser.get('/listening/new?form=story')).html).toMatch(/dialog.*A story.*value="1" checked/s);
+	const unnamed = await browser.post('/listening/new?about=topic&/start', { of: 'topic', about: ' ' });
+	expect(unnamed.status).toBe(400);
+	expect(unnamed.html).toContain('Say what it should be about.');
+
+	const wish = { of: 'topic', about: 'a <b>table</b>', length: '2' };
+	const clip = (await browser.post('/listening/new?about=topic&/start', wish)).location ?? '';
 	expect(clip).toMatch(/^\/listening\//);
-	await settles(browser, clip, 'What does Ana want?');
-	const asked = await browser.get(clip);
-	expect(asked.html).toContain('About a &lt;b>table&lt;/b>');
-	expect(asked.html).toContain('1 of 6');
-	// Every line can be heard, also without a script, but what it says is nowhere in the page.
-	expect(asked.html).toContain(`<audio controls="" preload="none" src="${clip}/sound/6"`);
+	expect((await browser.get('/listening/new?form=story')).html).toContain('value="2" checked');
+	// First they listen. Every line can be heard, also without a script.
+	await settles(browser, clip, 'Go to the questions');
+	const heard = (await browser.get(clip)).html;
+	expect(heard).toContain('About a &lt;b>table&lt;/b>');
+	expect(heard).toContain('Two people talking · about 2 min');
+	expect(heard).toContain(`<audio controls="" preload="none" src="${clip}/sound/6"`);
+	expect(heard).not.toContain('Question 1 of 6');
+	// Then they are asked, and hear only what a question is about.
+	const asked = (await browser.get(`${clip}?n=1`)).html;
+	expect(asked).toContain('What does Ana want?');
+	expect(asked).toContain('Question 1 of 6');
+	expect(asked).toContain(`src="${clip}/sound/2"`);
+	expect(asked).not.toContain(`src="${clip}/sound/3"`);
+	// They had got as far as that.
+	expect((await browser.get(clip)).html).toContain('You had heard it once.');
+	expect((await browser.get(`${clip}?listen`)).html).toContain('Just listen.');
+	// What is said is nowhere in the page until it may be read.
 	const isSaid = /meaning of line|Restaurante Sol|cerca de la ventana|cuatro|¿Algo más/;
-	for (const path of [clip, `${clip}?n=3`, `${clip}?n=99`, `${clip}?transcript`])
+	for (const path of [clip, `${clip}?listen`, `${clip}?n=3`, `${clip}?n=99`, `${clip}?transcript`, `${clip}?done`])
 		expect((await browser.get(path)).html).not.toMatch(isSaid);
 	const sound = await browser.get(`${clip}/sound/1`);
 	expect(sound.status).toBe(200);
@@ -1217,16 +1236,18 @@ it('has something to listen to, with exercises', async () => {
 	expect((await answer({ number: '4', answer: 'vale vale' })).html).toContain('Mine is right too');
 	expect((await browser.post(`${clip}?/dispute`, { number: '4' })).html).toContain('People say both.');
 	const home = (await browser.get('/listening')).html;
-	expect(home).toContain('4 of 6');
-	expect(home).toContain('Go on');
+	expect(home).toContain('2 questions left');
 
 	const read = await browser.post(`${clip}?/transcript`, {});
 	expect(read).toMatchObject({ status: 303, location: `${clip}?transcript` });
 	const transcript = (await browser.get(read.location ?? '')).html;
 	expect(transcript).toContain('Restaurante Sol, buenas tardes.');
 	expect(transcript).toContain('meaning of line 7');
+	expect(transcript).toContain('You missed this one');
 	expect((await browser.post(`${clip}?/save`, { term: '', line: '1' })).status).toBe(400);
 	expect((await browser.post(`${clip}?/save`, { term: 'mesa', line: '1' })).status).toBe(200);
+	expect((await browser.post(`${clip}?/save`, { term: 'hermano' })).status).toBe(200);
+	expect((await browser.get(`${clip}?done`)).html).toContain('Words to save');
 	expect((await browser.get('/words')).html).toContain('mesa');
 
 	const another = (await browser.post(`${clip}?/another`, {})).location ?? '';

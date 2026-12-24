@@ -22,16 +22,16 @@
 
 <style>
 	ol {
-		display: grid;
-		grid-auto-columns: minmax(0, 1fr);
-		grid-auto-flow: column;
+		display: flex;
 		gap: 0.4rem;
 	}
 
 	li {
+		flex: 1 1 0;
+		min-width: min-content;
 		border-top: 4px solid var(--ahead);
 		color: var(--muted);
-		font-size: 0.95rem;
+		font-size: 0.9rem;
 		font-weight: 600;
 		line-height: 1.2;
 	}
@@ -47,11 +47,10 @@
 	li > :global(*) {
 		display: flex;
 		align-items: center;
-		gap: 0.3rem;
+		gap: 0.2rem;
 		min-height: 2.75rem;
 		color: inherit;
 		text-decoration: none;
-		overflow-wrap: anywhere;
 	}
 
 	li > :global(a:hover) {

@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { shuffled } from '../src/lib/exercises/ask.ts';
 import type { Exercise } from '../src/lib/exercises/types.ts';
 import type { Level } from '../src/lib/levels.ts';
-import type { ClipForm, ClipKind, Line } from '../src/lib/listening.ts';
+import type { ClipForm, ClipKind, ClipLength, Line } from '../src/lib/listening.ts';
 import { askClaude, trackUsage } from '../src/lib/server/claude.ts';
 import { closeDb, db, migrate } from '../src/lib/server/db.ts';
 import { followJob, jobFinished, lastFailure } from '../src/lib/server/jobs.ts';
@@ -30,6 +30,7 @@ type Case = {
 	level: Level;
 	form?: ClipForm;
 	kind?: ClipKind;
+	minutes?: ClipLength;
 	unit?: string;
 	about?: string;
 	interests?: string;
@@ -38,6 +39,7 @@ type Case = {
 const CASES: Case[] = [
 	{ name: 'new', native: 'pl', learning: 'es', level: 'A1', unit: 'about-me', interests: 'climbing\ncats' },
 	{ name: 'cafe', native: 'pl', learning: 'es', level: 'A1', form: 'conversation', unit: 'at-the-cafe' },
+	{ name: 'long', native: 'pl', learning: 'es', level: 'A1', form: 'conversation', unit: 'at-the-cafe', minutes: 4 },
 	{ name: 'station', native: 'en', learning: 'de', level: 'A2', form: 'announcement', about: 'a delayed train' },
 	{ name: 'message', native: 'en', learning: 'fr', level: 'B1', form: 'message', kind: 'details', about: 'moving house' },
 	{ name: 'interview', native: 'pl', learning: 'en', level: 'B2', form: 'interview', about: 'working at night' },
@@ -172,9 +174,9 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 		await setInterests(user.id, given.interests ?? '');
 		const learner = await currentLearner(user.id);
 		if (!learner) throw new Error('No learner');
-		const { form = null, kind = null, unit = null, about = '' } = given;
+		const { form = null, kind = null, unit = null, about = '', minutes } = given;
 		const begun = Date.now();
-		const id = await askForClip(learner, { form, kind, unit, about });
+		const id = await askForClip(learner, { form, kind, unit, about, minutes });
 		const waited = await firstLine(id);
 		await jobFinished(clipJob(id));
 		const took = Math.round((Date.now() - begun) / 1000);
@@ -195,7 +197,7 @@ async function tryOut({ name, native, learning, level, ...given }: Case) {
 			? { script: '', problems: [] }
 			: await judge(name, facts, lines, asked);
 		const [settings] = await db.select().from(users).where(eq(users.id, user.id));
-		const plan = planFor(level, kind, settings!);
+		const plan = planFor(level, kind, settings!, minutes);
 		const wanted = countOf(plan);
 		const words = lines.reduce((sum, { text }) => sum + text.split(' ').length, 0);
 		const unread = lines.filter(({ text, spoken }) => /\p{N}/u.test(text) && !spoken).length;

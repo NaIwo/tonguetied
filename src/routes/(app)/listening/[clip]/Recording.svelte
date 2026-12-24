@@ -398,25 +398,27 @@
 				<div class="foot"><a class="button wide" href="?done">Done</a></div>
 			{/if}
 		{:else}
-			<h2 tabindex="-1">
-				{isFinished ? (right === answered.length ? 'All correct' : `${right} of ${answered.length} right`) : 'Done'}
-			</h2>
-			{#if words.length}
-				<section class="section" aria-labelledby="words-title">
-					<h2 id="words-title">Words to save</h2>
-					<Phrases phrases={words} {lang} from={{}} />
-					{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
-				</section>
-			{/if}
-			{#if form?.clipError}<p class="error" role="alert">{form.clipError}</p>{/if}
-			<Onward next={data.next}>
-				<Form action="?/another">
-					{#snippet children(pending)}
-						<button class="button quiet">{pending ? 'Starting…' : 'Another recording'}</button>
-					{/snippet}
-				</Form>
-				<TalkAbout kind="recording" id={data.id} />
-			</Onward>
+			<div class="end">
+				<h2 tabindex="-1">
+					{isFinished ? (right === answered.length ? 'All correct' : `${right} of ${answered.length} right`) : 'Done'}
+				</h2>
+				{#if words.length}
+					<section class="section" aria-labelledby="words-title">
+						<h2 id="words-title">Words to save</h2>
+						<Phrases phrases={words} {lang} from={{}} />
+						{#if form?.saveError}<p class="error" role="alert">{form.saveError}</p>{/if}
+					</section>
+				{/if}
+				{#if form?.clipError}<p class="error" role="alert">{form.clipError}</p>{/if}
+				<Onward next={data.next}>
+					<Form action="?/another">
+						{#snippet children(pending)}
+							<button class="button quiet">{pending ? 'Starting…' : 'Another recording'}</button>
+						{/snippet}
+					</Form>
+					<TalkAbout kind="recording" id={data.id} />
+				</Onward>
+			</div>
 		{/if}
 		<Meanwhile waiting={Boolean(data.writing) && !lines.length} />
 	{/if}
@@ -467,6 +469,13 @@
 		flex: 1;
 		flex-direction: column;
 		gap: 0.75rem;
+	}
+
+	.end {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.75rem;
+		padding-block: 0.75rem 2rem;
 	}
 
 	.count {
