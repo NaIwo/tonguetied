@@ -75,7 +75,7 @@ function withoutClozes(text: string) {
 	return result;
 }
 
-const decode = (text: string) =>
+export const decode = (text: string) =>
 	text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z][a-z\d]{1,9}));/gi, (whole, dec, hex, name) => {
 		if (name) return ENTITIES.get(name) ?? whole;
 		const code = dec ? Number(dec) : parseInt(hex, 16);

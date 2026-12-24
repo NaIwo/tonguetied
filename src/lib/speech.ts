@@ -1,6 +1,7 @@
 // Text that is read aloud: what can be, how it is cut, and where its sound is.
 import type { Voice } from './listening.ts';
 import type { Purpose } from './natural.ts';
+import { sentencesOf } from './sentences.ts';
 
 /** One line to read aloud. The same text always sounds the same, so its sound is kept. */
 export type Spoken = {
@@ -79,8 +80,7 @@ export function linesOf(text: string, language: string): string[] {
 		else lines.push(part);
 	};
 	for (const paragraph of text.split(/\n+/)) {
-		const sentences = new Intl.Segmenter(language, { granularity: 'sentence' }).segment(paragraph);
-		for (const { segment } of sentences) {
+		for (const { segment } of sentencesOf(paragraph, language)) {
 			if (segment.length <= SPEECH_MAX) add(segment);
 			else for (const part of segment.match(/.{1,200}(?:\s|$)|.{1,200}/gsu) ?? []) add(part);
 		}
@@ -107,7 +107,7 @@ export function sentencesIn(text: string, language: string) {
 				add(part, start + index);
 		start = end;
 	};
-	for (const { segment, index } of new Intl.Segmenter(language, { granularity: 'sentence' }).segment(text)) {
+	for (const { segment, index } of sentencesOf(text, language)) {
 		const end = index + segment.length;
 		const isShort = (from: number, to: number) => text.slice(from, to).trim().length < SENTENCE_MIN;
 		if (!isShort(start, end) && !(isShort(end, text.length) && end < text.length)) cut(end);
@@ -137,7 +137,7 @@ export function aloud(text: string, learning: string, explainedIn = learning, to
 		const parts = explainedIn === learning ? [paragraph.replaceAll('**', '')] : paragraph.split('**');
 		for (const [index, part] of parts.entries()) {
 			const language = index % 2 ? learning : explainedIn;
-			for (const line of sentencesOf(part, language)) {
+			for (const line of linesWithFirst(part, language)) {
 				// What follows a word in the other language may begin with a comma.
 				const text = speakable(line).replace(/^[\s,;:.)–-]+/, '');
 				if (!text) continue;
@@ -156,8 +156,8 @@ export function aloud(text: string, learning: string, explainedIn = learning, to
 }
 
 /** The first one on its own, so that nobody has to wait for the second. */
-function sentencesOf(text: string, language: string) {
-	const [first] = new Intl.Segmenter(language, { granularity: 'sentence' }).segment(text);
+function linesWithFirst(text: string, language: string) {
+	const [first] = sentencesOf(text, language);
 	if (!first) return [];
 	return [first.segment, text.slice(first.segment.length)].flatMap((part) => linesOf(part, language));
 }

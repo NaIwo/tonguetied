@@ -209,6 +209,39 @@ export async function speak(key: string, { text, language, voice, model }: Speec
 	}
 }
 
+export type Timed = {
+	sound: Buffer;
+	/** The characters that were read, and when each of them begins, in seconds. Empty if nobody knows. */
+	characters: string[];
+	starts: number[];
+};
+
+/** The same with the time of every character. Not every model can tell. */
+export async function speakWithTimes(key: string, { text: words, language, voice, model }: Speech): Promise<Timed> {
+	const leave = await takeTurn(key, 'speech');
+	try {
+		const query = new URLSearchParams({ output_format: 'mp3_44100_96' });
+		const answer = await json(
+			await call(key, `/v1/text-to-speech/${encodeURIComponent(voice)}/with-timestamps?${query}`, {
+				method: 'POST',
+				type: 'application/json',
+				body: JSON.stringify({ text: words, model_id: model, language_code: language }),
+				timeout: 60_000
+			})
+		);
+		const { characters, character_start_times_seconds: starts } = Object(answer.alignment);
+		const isKnown =
+			Array.isArray(characters) &&
+			Array.isArray(starts) &&
+			starts.length === characters.length &&
+			characters.every((one) => typeof one === 'string') &&
+			starts.every(Number.isFinite);
+		return { sound: Buffer.from(text(answer.audio_base64), 'base64'), ...(isKnown ? { characters, starts } : { characters: [], starts: [] }) };
+	} finally {
+		leave();
+	}
+}
+
 /** The same bytes, and a call once they have all been read or nobody wants them any more. */
 function whileReading(body: ReadableStream<Uint8Array>, onEnd: () => void) {
 	const reader = body.getReader();

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VOICES as ROLES } from '../src/lib/listening.ts';
 import { SPOKEN_LANGUAGES } from '../src/lib/speech.ts';
 import { pipeThrough } from './program.ts';
-import { createService, LANGUAGES, VOICES, type Wanted } from './service.ts';
+import { createService, LANGUAGES, partsOf, VOICES, type Wanted } from './service.ts';
 
 const hello: Wanted = { language: 'es', voice: 'woman', text: 'Hola' };
 let speak = vi.fn<(wanted: Wanted, onPart: () => void) => Promise<Uint8Array>>();
@@ -39,6 +39,10 @@ describe('the service', () => {
 		expect(response.headers.get('content-type')).toBe('audio/mpeg');
 		expect([response.status, await response.text()]).toEqual([200, 'Hola']);
 		expect(speak.mock.calls[0]?.[0]).toEqual(hello);
+	});
+
+	it('says every line of a text in one go', () => {
+		expect(partsOf('Sí.\n\nNo, dott. Rossi.\n')).toEqual(['Sí.', 'No, dott. Rossi.']);
 	});
 
 	it('refuses what it cannot read', async () => {

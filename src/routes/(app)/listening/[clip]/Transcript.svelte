@@ -1,5 +1,6 @@
 <script lang="ts">
 	// What is said, to be read: a tap plays a line, and what it means is behind the dots, beside "Say it".
+	import Following from '#lib/components/Following.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Phrases from '#lib/components/Phrases.svelte';
 	import SayIt from '#lib/components/SayIt.svelte';
@@ -29,6 +30,8 @@
 		const line = tape.isOn && list?.children[tape.at];
 		if (line) bringIntoView([line]);
 	});
+	/** Where what is said stands, line by line. */
+	const texts = $state<HTMLElement[]>([]);
 </script>
 
 <!-- As in a text that is read aloud: the rest steps back for the line one hears. -->
@@ -40,9 +43,10 @@
 			class={{ turn: !isAlone, other: sides[index], first: isFirst }}
 			aria-current={isNow || undefined}
 		>
-			{#snippet said()}<span {lang} dir="auto">{text}</span>{/snippet}
+			{#snippet said()}<span {lang} dir="auto" bind:this={texts[index]}>{text}</span>{/snippet}
 			{#if !isAlone && isFirst}<b class="who">{speaker}</b>{/if}
 			<div class={{ said: true, now: isNow }}>
+				{#if isNow}<Following {text} language={lang} inside={texts[index]} />{/if}
 				{#if canPlay}
 					<button type="button" class="line" onclick={() => tape.hear(index)}>{@render said()}</button>
 				{:else}

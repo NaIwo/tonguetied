@@ -657,6 +657,24 @@ it('imports texts', async () => {
 	const { html } = await browser.get(opened.location ?? '');
 	expect(html).toContain('Una carta');
 	expect(html).not.toContain('<script>alert');
+	// Nothing in the network of the server is ever asked.
+	let isAsked = false;
+	const inside = createServer(() => (isAsked = true)).listen(0, '127.0.0.1');
+	await once(inside, 'listening');
+	const { port } = inside.address() as AddressInfo;
+	for (const link of [`http://127.0.0.1:${port}/`, `http://localhost:${port}/`, 'http://127.0.0.1/', 'http://[::1]/'])
+		expect(await browser.post('/reading/own', { text: link })).toMatchObject({
+			status: 400,
+			html: expect.stringContaining('This link does not lead to a page on the web')
+		});
+	expect(isAsked).toBe(false);
+	inside.close();
+	// The text of a page that could not be opened, copied by hand.
+	const copy = await browser.post('/reading/own', { from: 'https://www.example.com/gato', text: 'El gato\n\nDuerme.' });
+	const { html: byHand } = await browser.get(copy.location ?? '');
+	expect(byHand).toContain('href="https://www.example.com/gato"');
+	expect(byHand).toContain('Make it easier');
+
 	const long = `${'Nuestro gato es gris. '.repeat(120)}\n\nEl constructor llegó tarde.`;
 	const paged = (await browser.post('/reading/own', { text: long })).location ?? '';
 	expect(await browser.get(paged)).toMatchObject({ status: 303, location: `${paged}?page=1` });
@@ -748,8 +766,11 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 
 	const hello = '/voice/es/woman?text=Una+voz+natural';
 	expect((await ola.get(hello, { 'sec-fetch-site': 'cross-site' })).html).toContain('woman: Una voz');
+	// Whoever only wants to know when its words are said does not buy it.
+	expect((await ola.get(hello, { 'sec-fetch-site': 'same-origin', 'x-kept': 'only' })).html).toContain('woman: Una voz');
 	const spoken = keep(await ola.get(hello, { 'sec-fetch-site': 'same-origin' }));
 	expect(spoken.html).toContain('Lucia: Una voz natural');
+	expect(spoken.headers.get('x-words')).toBe('0.00 0.40 0.80');
 	expect(spoken.headers.get('cache-control')).toContain('immutable');
 	expect((await ola.get(hello, { range: 'bytes=0-1' })).status).toBe(206);
 	expect(natural.said).toHaveLength(1);

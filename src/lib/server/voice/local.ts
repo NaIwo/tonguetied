@@ -1,6 +1,8 @@
 // Has lines read by the service in `voice/`. It does one at a time, so the order is decided here.
 import type { Spoken } from '../../speech.ts';
 import { describeError } from '../log.ts';
+import { toRead } from './parts.ts';
+import type { Kept } from './cache.ts';
 import { asSound } from './sound.ts';
 
 /** One line takes a few seconds, on a slow computer maybe a minute. */
@@ -17,7 +19,7 @@ type Task = {
 	people: Map<string, number>;
 	/** Made anyway, even if nobody waits for it any more. */
 	isPrepared: boolean;
-	sound: Promise<Buffer>;
+	sound: Promise<Kept>;
 	start: () => void;
 	drop: (reason: Error) => void;
 };
@@ -25,15 +27,15 @@ type Task = {
 const service = () => process.env.VOICE_URL ?? '';
 export const hasLocalVoice = () => Boolean(service());
 
-async function synthesise({ text, language, voice = 'woman' }: Spoken) {
+async function synthesise({ text, language, voice = 'woman' }: Spoken): Promise<Kept> {
 	try {
 		const response = await fetch(`${service()}/speak`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ text, language, voice }),
+			body: JSON.stringify({ text: toRead(text, language), language, voice }),
 			signal: AbortSignal.timeout(TIMEOUT)
 		});
-		if (response.ok) return asSound(Buffer.from(await response.arrayBuffer()));
+		if (response.ok) return { sound: asSound(Buffer.from(await response.arrayBuffer())), words: null };
 		await response.body?.cancel();
 		// It did not get anywhere with this line, and will not with the next one.
 		if (response.status === 504) isHanging = true;
@@ -109,7 +111,7 @@ function leave(task: Task, userId: string) {
 	task.drop(new Error('Something else was asked for since'));
 }
 
-type Keep = (sound: Buffer) => Promise<unknown>;
+type Keep = (kept: Kept) => Promise<unknown>;
 type Line = { key: string; line: Spoken };
 /** On the clock of `performance`: by the time a line gets here, others may have overtaken it. */
 type Tapped = Line & { tappedAt: number };
@@ -118,7 +120,7 @@ type Tapped = Line & { tappedAt: number };
 export const isInTheMaking = (key: string) => tasks.has(key);
 
 /** Has a line read that somebody waits for. */
-export function readNow(userId: string, { key, line, tappedAt }: Tapped, keep: Keep): Promise<Buffer> {
+export function readNow(userId: string, { key, line, tappedAt }: Tapped, keep: Keep): Promise<Kept> {
 	let task = tasks.get(key);
 	if (!task) {
 		task = addTask(key, line, false, keep);

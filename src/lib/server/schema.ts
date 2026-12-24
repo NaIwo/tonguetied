@@ -686,6 +686,8 @@ export const sounds = pgTable(
 		key: text().primaryKey(),
 		sound: bytes().notNull(),
 		size: integer().notNull(),
+		/** When each of its words begins, in seconds, if whoever made it has said so. */
+		words: real().array(),
 		/** Who has paid for it, if anybody. Then it is theirs alone, and goes last. */
 		userId: uuid().references(() => users.id, { onDelete: 'cascade' }),
 		/** Right to about a day. */

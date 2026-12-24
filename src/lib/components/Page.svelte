@@ -20,9 +20,11 @@
 		filled?: boolean;
 		/** What is below the title needs the room more. */
 		small?: boolean;
+		/** What is on the page brings its own `h1`, as the first page of a book does. */
+		untitled?: boolean;
 		children: Snippet;
 	};
-	let { title, titleLang, back, actions, narrow, centered, filled, small, children }: Props = $props();
+	let { title, titleLang, back, actions, narrow, centered, filled, small, untitled, children }: Props = $props();
 
 	const way = $derived(back && (trail.last ?? back));
 	/** A phone has these places not in its menu but on Today. */
@@ -31,14 +33,14 @@
 	);
 </script>
 
-<main class={{ narrow, centered, filled, small }}>
+<main class={{ narrow, centered, filled, small, untitled }}>
 	<div class="top">
 		{#if way}
 			<a class="round" href={way.href} aria-label={way.name}><Icon name="back" /></a>
 		{:else if isOffMenu}
 			<a class="round on-phone" href="/today" aria-label="Today"><Icon name="back" /></a>
 		{/if}
-		<h1 tabindex="-1" lang={titleLang} dir="auto">{title}</h1>
+		{#if !untitled}<h1 tabindex="-1" lang={titleLang} dir="auto">{title}</h1>{/if}
 		{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	</div>
 	{@render children()}
@@ -72,6 +74,10 @@
 		gap: 0.25rem 0.75rem;
 		min-height: 4.25rem;
 		padding-block: 0.6rem;
+	}
+
+	.untitled .top {
+		margin-bottom: -0.75rem;
 	}
 
 	/* The arrow hangs into the margin, so that titles start where the text does. */

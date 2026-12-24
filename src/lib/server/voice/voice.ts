@@ -4,13 +4,13 @@ import { createHash } from 'node:crypto';
 import { speakable, SPOKEN_LANGUAGES, type Spoken } from '../../speech.ts';
 import { voiceLimit } from '../limits.ts';
 import { describeError } from '../log.ts';
-import { SoundCache } from './cache.ts';
+import { SoundCache, type Kept } from './cache.ts';
 import { hasLocalVoice, isInTheMaking, isLocalUp, isWorthAsking, readLater, readNow } from './local.ts';
 import { narratorOf } from './cast.ts';
-import { buy, canHear, getNatural, learnLanguages, modelOf, offerFor, tagOf } from './natural.ts';
+import { buy, canHear, getNatural, isLate, learnLanguages, modelOf, offerFor, tagOf } from './natural.ts';
 
 /** Change it with anything in `voice/` that changes how a line sounds. */
-const MODEL = 'supertonic-3-int8/2';
+const MODEL = 'supertonic-3-int8/4';
 /** Nobody waits longer for a tap to be answered. The sound is still finished and kept. */
 const PATIENCE = 20_000;
 
@@ -23,17 +23,16 @@ const keyOf = ({ text, language, voice = 'woman' }: Spoken) =>
 	createHash('sha256').update(JSON.stringify([MODEL, language, voice, text])).digest('hex');
 
 /** What somebody has paid for goes with their account. */
-const keeper = (key: string, userId?: string) => (sound: Buffer) =>
+const keeper = (key: string, userId?: string) => (kept: Kept) =>
 	sounds
-		.write(key, sound, userId)
+		.write(key, kept, userId)
 		.catch((error) => console.error(`Sounds cannot be kept: ${describeError(error)}`));
 
 /** `busy` when this person has asked for too much, `silent` when nobody can read it now. */
 export type Unheard = 'busy' | 'silent';
-export type Sound = {
+export type Sound = Kept & {
 	/** The same key is always the same sound. */
 	key: string;
-	sound: Buffer;
 	/** This computer reads for ElevenLabs. The next time it may be different. */
 	isStandIn: boolean;
 };
@@ -47,24 +46,26 @@ export async function soundOf(userId: string, line: Spoken, mayBuy = true): Prom
 	const tappedAt = performance.now();
 	const offer = await offerFor(userId, line);
 	let isCounted = false;
-	if (offer && offer !== 'unknown') {
+	const key = keyOf(line);
+	// Players fetch a sound in several parts, and must not be given the rest of another one.
+	const goesOn = offer && offer !== 'unknown' && isLate(offer) && (await sounds.has(key));
+	if (offer && offer !== 'unknown' && !goesOn) {
 		const kept = await sounds.read(offer.key);
-		if (kept) return { key: offer.key, sound: kept, isStandIn: false };
+		if (kept) return { ...kept, key: offer.key, isStandIn: false };
 		if (mayBuy) {
 			if (!voiceLimit.hit(userId)) return 'busy';
 			isCounted = true;
-			const sound = await buy(offer, {
+			const bought = await buy(offer, {
 				read: () => sounds.read(offer.key),
 				keep: keeper(offer.key, userId)
 			});
-			if (sound) return { key: offer.key, sound, isStandIn: false };
+			if (bought) return { ...bought, key: offer.key, isStandIn: false };
 		}
 	}
 	// They want to know how one voice sounds, and not another one.
 	if (line.as || !SPOKEN_LANGUAGES.includes(line.language)) return 'silent';
 
-	const key = keyOf(line);
-	const heard = (sound: Buffer): Sound => ({ key, sound, isStandIn: offer !== null });
+	const heard = (kept: Kept): Sound => ({ ...kept, key, isStandIn: offer !== null });
 	const kept = await sounds.read(key);
 	if (kept) return heard(kept);
 	if (!isWorthAsking()) return 'silent';

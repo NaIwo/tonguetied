@@ -133,6 +133,14 @@ describe('the sentences of a text', () => {
 		expect(of('Lucía no mira abajo. Nunca.')).toEqual(['Lucía no mira abajo. Nunca.']);
 		expect(of('No.')).toEqual(['No.']);
 	});
+	it('are whole when somebody is quoted or a word is shortened', () => {
+		const it = (text: string) => sentencesIn(text, 'it').map(({ text }) => text);
+		expect(it('«Questo gatto è suo?» chiede. Anna dice di no.')).toEqual(['«Questo gatto è suo?» chiede.', 'Anna dice di no.']);
+		expect(it('«Buongiorno, dott. Bianchi!» dice. Il dottore tace.')).toEqual([
+			'«Buongiorno, dott. Bianchi!» dice.',
+			'Il dottore tace.'
+		]);
+	});
 	it('leave out what nobody can say', () => {
 		expect(of(' … ')).toEqual([]);
 		expect(of('')).toEqual([]);

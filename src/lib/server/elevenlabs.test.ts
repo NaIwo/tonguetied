@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { text } from 'node:stream/consumers';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { GOOD_KEY, startFakeElevenLabs, VOICES } from '../../test/fake-elevenlabs.ts';
-import { ElevenLabsError, getBalance, hear, isKey, listVoices, speak } from './elevenlabs.ts';
+import { ElevenLabsError, getBalance, hear, isKey, listVoices, speak, speakWithTimes } from './elevenlabs.ts';
 
 let fake: Awaited<ReturnType<typeof startFakeElevenLabs>>;
 beforeAll(async () => {
@@ -49,6 +49,17 @@ it('is not put off by voices that say little about themselves', async () => {
 it('reads aloud', async () => {
 	expect(await text(await speak(GOOD_KEY, line))).toContain('Lucia: ¿Qué tal?');
 	expect(fake.said).toEqual([{ ...line, key: GOOD_KEY }]);
+});
+
+it('reads aloud and says when', async () => {
+	const { sound, characters, starts } = await speakWithTimes(GOOD_KEY, line);
+	expect(String(sound)).toContain('Lucia: ¿Qué tal?');
+	expect(characters.join('')).toBe(line.text);
+	expect(starts.slice(0, 3)).toEqual([0, 0.1, 0.2]);
+	fake.tellsTimes = false;
+	const error = await failureOf(speakWithTimes(GOOD_KEY, line));
+	expect(error).toMatchObject({ failure: 'failed', mayBePaid: false });
+	fake.tellsTimes = true;
 });
 
 it('writes down what was said, and as it was said', async () => {

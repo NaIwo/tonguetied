@@ -691,12 +691,18 @@ test('reading a text', async ({ page }) => {
 	await expect(hint).toBeInViewport({ ratio: 1 });
 	const word = (text: string) => page.locator('.word').getByText(text, { exact: true }).first();
 	const sheet = page.getByRole('region', { name: 'Marked text' });
-	const place = await word('gato').boundingBox();
+	const placeOf = (one: Locator) => one.evaluate((element) => element.getBoundingClientRect().top + scrollY);
+	const place = await placeOf(word('gato'));
 	await word('gato').tap();
 	await expect(sheet.getByText('el gato')).toBeInViewport();
 	await expect(hint).toBeHidden();
-	// Nothing moves under the finger.
-	expect((await word('gato').boundingBox())?.y).toBe(place?.y);
+	// Nothing moves in the text. On a very small phone the page makes room, as the panel would cover the word.
+	expect(await placeOf(word('gato'))).toBeCloseTo(place, 0);
+	const isCovered = async () => {
+		const [marked, over] = [await word('gato').boundingBox(), await sheet.boundingBox()];
+		return !marked || !over || marked.y + marked.height > over.y;
+	};
+	await expect.poll(isCovered).toBe(false);
 	await expect(sheet.getByText('cat', { exact: true })).toBeInViewport();
 	await expect(word('gato')).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
@@ -790,8 +796,8 @@ test('a text that is read aloud', async ({ page }) => {
 	await page.goto('/reading/own');
 	const lines = ['El gato mira por la ventana.', 'Ana: Hola, Luis. ¿Y el gato?', 'Luis: Mira por la ventana.', 'Ana: Ya lo veo muy bien.'];
 	const padding = Array.from({ length: 60 }, (_, index) => `\n\nEl gato número ${index} mira por la ventana y no dice nada a nadie.`);
-	await page.getByLabel('Or paste it').fill(lines.join('\n') + padding.join(''));
-	await page.getByRole('button', { name: 'Open' }).tap();
+	await page.getByLabel('Paste a text or a link').fill(lines.join('\n') + padding.join(''));
+	await page.getByRole('button', { name: 'Open it' }).tap();
 	const player = page.getByRole('region', { name: 'Player' });
 	const play = player.getByRole('button', { name: 'Play', exact: true });
 	await expect(play).toBeInViewport({ ratio: 1 });
@@ -848,8 +854,8 @@ test('the end of a long text', async ({ page }) => {
 	const line = 'Llueve mucho sobre la ciudad y hoy nadie quiere salir de casa.';
 	const talk = ['Ana: Hola, Luis.', 'Luis: El gato mira.', ...Array(12).fill([`Ana: ${line}`, 'Luis: Ya lo veo.']).flat()];
 	await page.goto('/reading/own');
-	await page.getByLabel('Or paste it').fill(`${Array(240).fill(line).join('\n\n')}\n\n${talk.join('\n')}`);
-	await page.getByRole('button', { name: 'Open' }).tap();
+	await page.getByLabel('Paste a text or a link').fill(`${Array(240).fill(line).join('\n\n')}\n\n${talk.join('\n')}`);
+	await page.getByRole('button', { name: 'Open it' }).tap();
 	const player = page.getByRole('region', { name: 'Player' });
 	const pages = player.getByRole('navigation', { name: 'Pages' });
 	const count = Number(/of (\d+)/.exec((await pages.innerText()).replace(/\s+/g, ' '))?.[1]);
@@ -907,6 +913,81 @@ test('the end of a long text', async ({ page }) => {
 	await expectRoom();
 });
 
+test('the word that is read is marked, on paper', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/reading/own');
+	const line = 'Ana mira por la ventana de su casa y ve un gato muy grande.';
+	await page.getByLabel('Paste a text or a link').fill(`La ventana\n\n${Array(40).fill(line).join('\n\n')}`);
+	await page.getByRole('button', { name: 'Open it' }).tap();
+	const paper = page.locator('.paper');
+	await expect(paper.getByRole('heading', { level: 1 })).toHaveText('La ventana');
+	await expect(paper.getByText(/^1 of \d+$/)).toHaveCount(1);
+	// Dark letters on something light, with the dark app around it.
+	const brightness = (selector: string, property: 'color' | 'backgroundColor') =>
+		page.locator(selector).first().evaluate((element, name) => {
+			const [red = 0, green = 0, blue = 0] = getComputedStyle(element)[name].match(/[\d.]+/g)?.map(Number) ?? [];
+			return red + green + blue;
+		}, property);
+	expect(await brightness('.paper', 'backgroundColor')).toBeGreaterThan(600);
+	expect(await brightness('.paper .word', 'color')).toBeLessThan(200);
+	expect(await brightness('body', 'backgroundColor')).toBeLessThan(100);
+
+	const mark = page.locator('.text > i');
+	await expect(mark).toBeHidden();
+	const player = page.getByRole('region', { name: 'Player' });
+	/** The words the mark has been on. */
+	await page.evaluate(() => {
+		const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
+		const step = () => {
+			requestAnimationFrame(step);
+			const box = document.querySelector<HTMLElement>('.text > i:not([hidden])')?.getBoundingClientRect();
+			if (!box?.width) return;
+			const on = [...document.querySelectorAll('.text .word')].find((word) => {
+				const { left, top, height } = word.getBoundingClientRect();
+				return Math.abs(left - box.left) < 2 && Math.abs(top - box.top) < height / 2;
+			});
+			if (on?.textContent && seen.at(-1) !== on.textContent) seen.push(on.textContent);
+		};
+		step();
+	});
+	await player.getByRole('button', { name: 'Play', exact: true }).tap();
+	const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+	await expect.poll(async () => (await seen()).length).toBeGreaterThan(8);
+	// Nobody hears of it who has the page read to them.
+	await expect(mark).toHaveAttribute('aria-hidden', 'true');
+	const order = [...new Set(await seen())].map((word) => line.indexOf(word));
+	expect(order.filter((place) => place >= 0).length).toBeGreaterThan(3);
+	await expectComfortable(page);
+	// Tapping a word stops the voice and explains it, as ever.
+	await page.locator('.word').getByText('gato', { exact: true }).first().tap();
+	await expect(page.getByRole('region', { name: 'Marked text' }).getByText('el gato')).toBeVisible();
+	await expect(mark).toBeHidden();
+	await page.getByRole('region', { name: 'Marked text' }).getByRole('button', { name: 'Close' }).tap();
+
+	const last = Number(/of (\d+)/.exec(await paper.locator('footer').innerText())?.[1]);
+	await expect(paper.getByRole('img', { name: 'The end' })).toHaveCount(0);
+	await page.goto(`${page.url().replace(/\?.*/, '')}?page=${last}`);
+	await expect(paper.getByRole('img', { name: 'The end' })).toBeVisible();
+	await expectComfortable(page);
+});
+
+test('a link that does not open', async ({ page }) => {
+	await setUp(page);
+	await page.goto('/reading/own');
+	const field = page.getByLabel('Paste a text or a link');
+	await expect(page.getByRole('button', { name: 'Open it' })).toBeVisible();
+	// Nobody gets into the network of the server.
+	await field.fill('http://127.0.0.1/news/1');
+	await page.getByRole('button', { name: 'Fetch the text' }).tap();
+	await expect(page.getByText('does not lead to a page on the web')).toBeInViewport();
+	await expect(field).toHaveValue('http://127.0.0.1/news/1');
+	await expectComfortable(page);
+	// The way that always works is still there.
+	await field.fill('El gato mira por la ventana.');
+	await page.getByRole('button', { name: 'Open it' }).tap();
+	await expect(page.locator('.word').getByText('gato')).toBeVisible();
+});
+
 test('a text after a file that was refused', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/reading/own');
@@ -914,8 +995,8 @@ test('a text after a file that was refused', async ({ page }) => {
 	await file.setInputFiles({ name: 'a.docx', mimeType: '', buffer: Buffer.from('PK\0\0') });
 	await expect(page.getByRole('alert')).toContainText('not a text');
 	await expectComfortable(page);
-	await page.getByLabel('Or paste it').fill('El gato mira.');
-	await page.getByRole('button', { name: 'Open' }).tap();
+	await page.getByLabel('Paste a text or a link').fill('El gato mira.');
+	await page.getByRole('button', { name: 'Open it' }).tap();
 	await expect(page.locator('.word').getByText('gato')).toBeVisible();
 });
 
@@ -923,8 +1004,8 @@ test('a conversation to read', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/reading/own');
 	const lines = ['El gato mira.', 'Ana: Hola, Luis. ¿Y el gato?', 'Luis: El gato mira.', 'Ana: Ya.'];
-	await page.getByLabel('Or paste it').fill(lines.join('\n'));
-	await page.getByRole('button', { name: 'Open' }).tap();
+	await page.getByLabel('Paste a text or a link').fill(lines.join('\n'));
+	await page.getByRole('button', { name: 'Open it' }).tap();
 	const turns = page.locator('.text .turn');
 	await expect(turns).toHaveCount(3);
 	const [ana, luis] = [await turns.nth(0).boundingBox(), await turns.nth(1).boundingBox()];
@@ -972,8 +1053,8 @@ test('a conversation to read', async ({ page }) => {
 test('reading with the keyboard', async ({ page }) => {
 	await setUp(page);
 	await page.goto('/reading/own');
-	await page.getByLabel('Or paste it').fill('El gato mira. Ana se dio cuenta.');
-	await page.getByRole('button', { name: 'Open' }).tap();
+	await page.getByLabel('Paste a text or a link').fill('El gato mira. Ana se dio cuenta.');
+	await page.getByRole('button', { name: 'Open it' }).tap();
 	const reachable = page.locator('.text [tabindex="0"]');
 	await expect(reachable).toHaveText('El');
 	await reachable.focus();
