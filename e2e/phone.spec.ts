@@ -2066,7 +2066,7 @@ test('a whole day', async ({ page }) => {
 		await expect(first).toHaveCount(1);
 	};
 	/** Every way ends like this. */
-	const leadsTo = async (name: string, more = main.getByRole('button', { name: 'One more' })) => {
+	const leadsTo = async (name: string, more = main.getByRole('button', { name: /^(One more|Another recording)$/ })) => {
 		await expect(more).toBeVisible();
 		await expect(first).toHaveText(name);
 		await expectComfortable(page);
@@ -2148,6 +2148,8 @@ test('a whole day', async ({ page }) => {
 
 	// A text.
 	await expect(heading('El gato')).toBeVisible();
+	// Until all of it is written, there is nothing to go on with.
+	await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
 	await today();
 	await expect(first).toHaveText('Go on reading');
 	await first.tap();
