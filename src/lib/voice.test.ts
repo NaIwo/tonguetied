@@ -202,10 +202,10 @@ it('tells only voices that can act how something is said', () => {
 });
 
 it('knows what can be read', () => {
-	setUp({ voices: ['pl-PL', 'es-ES'] });
-	expect(['es', 'fr', 'pl', 'ja'].map((language) => player.can(language))).toEqual([true, true, true, false]);
-	setUp({ isUp: false, voices: ['pl-PL', 'es-ES'] });
-	expect(['es', 'fr', 'pl', 'ja'].map((language) => player.can(language))).toEqual([true, false, true, false]);
+	setUp({ voices: ['pt-PT', 'es-ES'] });
+	expect(['es', 'pl', 'pt', 'ja'].map((language) => player.can(language))).toEqual([true, true, true, false]);
+	setUp({ isUp: false, voices: ['pt-PT', 'es-ES'] });
+	expect(['es', 'pl', 'pt', 'ja'].map((language) => player.can(language))).toEqual([true, false, true, false]);
 	expect(player.can('es', 2)).toBe(false);
 });
 
@@ -259,8 +259,7 @@ it('plays what somebody has just said as it was', async () => {
 it('leaves out an explanation that nobody can read, but not the rest', () => {
 	vi.advanceTimersByTime(60_001);
 	setUp();
-	expect(player.can('pl')).toBe(false);
-	player.setUp({ speed: 100, isUp: true, isNatural: true });
+	expect(player.can('pt')).toBe(false);
 	expect(player.can('pl')).toBe(true);
 	player.play([{ text: 'Czyli', language: 'pl', by: 'es' }, { ...es('dos'), isJoined: true }]);
 	expect(FakeAudio.last.src).toContain('by=es');

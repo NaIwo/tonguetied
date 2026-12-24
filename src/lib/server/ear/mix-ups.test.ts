@@ -145,6 +145,10 @@ it('leaves out what nobody could tell apart, and what nobody would say', () => {
 	expect(kept('fr', 'dessert', 'désert', 'dessertt')).toBe('désert');
 	expect(kept('de', 'schön', 'schon', 'schän', 'Schoen')).toBe('schon schän Schoen');
 	expect(kept('pl', 'być', 'bić', 'być')).toBe('bić');
+	expect(kept('pl', 'morze', 'może', 'moze')).toBe('moze');
+	expect(kept('pl', 'kąt', 'kont', 'kąd', 'kot')).toBe('kot');
+	expect(kept('pl', 'dziękuję', 'dziękuje', 'dżękuję')).toBe('dżękuję');
+	expect(kept('pl', 'chleb', 'hlep', 'chlew')).toBe('chlew');
 	expect(kept('vi', 'má', 'ma', 'mà', 'mẹ')).toBe('ma mà mẹ');
 	expect(kept('ko', '딸', '달', '탈', 'dal')).toBe('달 탈');
 	expect(kept('ru', 'быть', 'бить', 'bit')).toBe('бить');

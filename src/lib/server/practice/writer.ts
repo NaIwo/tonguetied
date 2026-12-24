@@ -215,6 +215,7 @@ export const startRound = (round: Round) =>
 			try {
 				const { text } = await askClaude({
 					user: learner.userId,
+					belongsTo: [learner.courseId],
 					task: 'practice',
 					model: learner.helperModel,
 					effort: 'low',
@@ -319,6 +320,7 @@ export async function judgeAnswer(learner: Learner, round: Round, number: number
 	const { exercise, answer } = disputed;
 	const request: ClaudeRequest = {
 		user: learner.userId,
+		belongsTo: [learner.courseId],
 		task: 'verdict',
 		model: learner.helperModel,
 		effort: 'low',

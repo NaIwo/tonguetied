@@ -38,6 +38,7 @@ import {
 	cutLastReply,
 	getLesson,
 	getOpening,
+	firstOnPath,
 	lastAnswerAt,
 	lastSaid,
 	listAbandonedLessons,
@@ -187,12 +188,16 @@ async function begin(lessonId: string, userId: string, isAloud: boolean) {
 	if (!isGreeted && claudeLimit.hit(userId)) startReply(lessonId, { isAloud });
 }
 
+/** Not every lesson is spoken, and nobody would hear more than the words then either. */
+const ALOUD_GOAL = `You cannot hear what is marked (aloud). Give them something short for it and ask them to say it aloud a few times, wherever they are. Then ask how it went and what was hard, help with that, and take their word for it.`;
+
 /** What the lesson is for, if it is for a unit of the path. */
 async function describeGoal(learner: Learner, lesson: Lesson) {
 	const unit = findUnit(lesson.unit);
 	if (!unit) return '';
 	const { progress } = await getPath(learner);
-	return describeUnit(unit, learner.learning.code, progress.get(unit.id));
+	const goal = describeUnit(unit, learner.learning.code, progress.get(unit.id));
+	return unit.aloud ? `${goal}\n${ALOUD_GOAL}` : goal;
 }
 
 const BEGIN_ABOUT = `[They have just finished what this conversation is about and want to talk about it. You have not greeted them. No hello and no summary of it: give the <title>, and begin with one open question about something particular in it.]`;
@@ -460,8 +465,10 @@ async function review(lessonId: string) {
 		const mistake = openMistakes[number - 1];
 		if (mistake) await markFixed(mistake);
 	}
-	const shown = (result.shown ?? []).filter(({ words }) =>
-		saidThemselves(words, conversation, start)
+	const first = await firstOnPath(lessonId);
+	const from = conversation.findIndex(({ id }) => id === first);
+	const shown = (result.shown ?? []).filter(
+		({ words }) => from >= 0 && saidThemselves(words, conversation, Math.max(start, from))
 	);
 	if (unit && shown.length)
 		await recordEvidence(
@@ -484,6 +491,7 @@ async function prepareOpening(courseId: string) {
 	const { unit, guidance, text: path } = await pathFor(learner);
 	const { data } = await askClaude({
 		user: learner.userId,
+		belongsTo: [courseId],
 		task: 'opening',
 		model: learner.helperModel,
 		effort: 'low',

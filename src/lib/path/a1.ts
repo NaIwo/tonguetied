@@ -36,11 +36,11 @@ export const A1: ChapterDraft[] = [
 				words: 'names; countries; a few jobs; question words',
 				grammar: {
 					en: 'I’m, you’re, he’s, she’s, we’re, they’re; I’m not, Are you …?; What’s your name?; Where are you from?; I’m a teacher',
-					es: 'soy, eres, es, somos, son; yo, tú, él, ella, usted; me llamo …; soy de …; español / española',
-					de: 'ich bin, du bist, er / sie ist, wir sind, ihr seid, sie sind; ich heiße …, ich komme aus …; the verb comes second',
-					fr: 'je suis, tu es, il / elle est, nous sommes, vous êtes, ils sont; je m’appelle …; français / française; c’est …; tu es d’où ?',
-					it: 'sono, sei, è, siamo, siete, sono; mi chiamo …; sono di …, di dove sei?; italiano / italiana',
-					pl: 'jestem, jesteś, jest, jesteśmy, jesteście, są; mam na imię …, nazywam się …; jestem z … as a phrase; to jest …'
+					es: 'soy, eres, es, somos, sois, son; yo, tú, él, ella, usted, vosotros, ustedes; me llamo …, ¿cómo te llamas?; soy de …, ¿de dónde eres?; este es …, esta es …; español / española',
+					de: 'ich bin, du bist, er / sie ist, wir sind, ihr seid, sie sind; ich heiße …, Wie heißt du?; ich komme aus …, Woher kommst du?; das ist …; the verb comes second',
+					fr: 'je suis, tu es, il / elle est, nous sommes, vous êtes, ils sont; je m’appelle …, tu t’appelles comment ?; français / française; c’est …; tu es d’où ?',
+					it: 'sono, sei, è, siamo, siete, sono; mi chiamo …, come ti chiami?; sono di …, di dove sei?; lui è …, lei è …; italiano / italiana',
+					pl: 'jestem, jesteś, jest, jesteśmy, jesteście, są; mam na imię …, nazywam się …; jak masz na imię?, skąd jesteś?; jestem z … as a phrase; to jest …'
 				}
 			},
 			{
@@ -52,6 +52,8 @@ export const A1: ChapterDraft[] = [
 					'Can ask how a word is said or written',
 					'Can write down a simple word they hear'
 				],
+				understanding: [2],
+				aloud: [0],
 				words: 'letters; names of people and towns; words that are alike in many languages',
 				grammar: {
 					en: 'How do you say …?; How do you spell that?; the: the cat, the apple',
@@ -83,7 +85,7 @@ export const A1: ChapterDraft[] = [
 				grammar: {
 					en: 'numbers to 100; the alphabet; I’m thirty: be + age; How old are you?',
 					es: 'numbers to 100; the alphabet; tengo treinta años: tener + age; ¿cuál es tu número?',
-					de: 'numbers to 100, ones first: einundzwanzig; the alphabet; ich wohne, du wohnst, er wohnt',
+					de: 'numbers to 100, ones first: einundzwanzig; the alphabet; ich wohne, du wohnst, er wohnt; ich bin dreißig, Wie alt bist du?',
 					fr: 'numbers to 100, with 70 to 99; the alphabet; j’ai trente ans: avoir + age',
 					it: 'numbers to 100; the alphabet; ho trent’anni: avere + age; qual è il tuo numero?',
 					pl: 'numbers to 100; the alphabet; mam, masz, ma; rok, dwa lata, pięć lat'
@@ -144,10 +146,10 @@ export const A1: ChapterDraft[] = [
 				words: 'family; friends; what people are like',
 				grammar: {
 					en: 'have / has; my, your, his, her, our, their; Anna’s brother; he’s tall and funny',
-					es: 'tengo, tienes, tiene; mi / mis, tu / tus, su / sus; alto / alta, simpático / simpática',
+					es: 'tengo, tienes, tiene; mi / mis, tu / tus, su / sus, nuestro / nuestra, vuestro / vuestra; alto / alta, simpático / simpática',
 					de: 'ich habe, du hast, er hat; mein / meine, dein, sein, ihr; er ist nett',
-					fr: 'j’ai, tu as, il a; mon / ma / mes, ton / ta / tes, son / sa / ses, votre; mon amie; grand / grande, sympa',
-					it: 'ho, hai, ha; il mio amico, la tua amica, i suoi amici, but mia madre; alto / alta, simpatico / simpatica',
+					fr: 'j’ai, tu as, il a; mon / ma / mes, ton / ta / tes, son / sa / ses, notre / nos, votre / vos, leur / leurs; mon amie; grand / grande, sympa',
+					it: 'ho, hai, ha; il mio amico, la tua amica, i suoi amici, but mia madre; il nostro, il vostro, il loro; alto / alta, simpatico / simpatica',
 					pl: 'mój / moja / moje, twój, nasz; jego, jej, ich; miły / miła / miłe; mam brata, mam siostrę (accusative of people)'
 				}
 			},
@@ -163,11 +165,11 @@ export const A1: ChapterDraft[] = [
 				words: 'countries; nationalities; languages; town and country',
 				grammar: {
 					en: 'I speak, she speaks; Do you speak …? – Yes, I do, No, I don’t; a little, very well; I live in …',
-					es: 'hablo, hablas, habla, hablamos, hablan; ¿hablas …?; un poco, muy bien; vivo en …',
-					de: 'ich spreche, du sprichst, wir sprechen; Sprichst du …?: the verb first; in Polen, but in der Schweiz',
+					es: 'hablo, hablas, habla, hablamos, habláis, hablan; to friends habláis in Spain, hablan in America; ¿hablas …?; un poco, muy bien; vivo en …',
+					de: 'ich spreche, du sprichst, wir sprechen; Sprichst du …?: the verb first; ein bisschen, sehr gut; in Polen, but in der Schweiz',
 					fr: 'je parle, tu parles, nous parlons, vous parlez, ils parlent; un peu, très bien; j’habite en France, au Portugal, à Paris',
 					it: 'parlo, parli, parla, parliamo, parlate, parlano; parli …?; un po’, molto bene; in Italia, a Roma',
-					pl: 'mówię, mówisz, mówi po polsku; czy …?; Polak / Polka; mieszkam w … as a phrase'
+					pl: 'mówię, mówisz, mówi po polsku; trochę, bardzo dobrze; czy …?; Polak / Polka; mieszkam w … as a phrase'
 				}
 			},
 			{
@@ -181,7 +183,7 @@ export const A1: ChapterDraft[] = [
 				],
 				words: 'things in a bag and on a desk; colours',
 				grammar: {
-					en: 'this / these, that / those; a key, two keys; I don’t have …; Do you have …?; Whose is this? – It’s mine, yours',
+					en: 'this / these, that / those; a key, two keys, but men, women, children; I don’t have …; Do you have …?; Whose is this? – It’s mine, yours',
 					es: 'los / las; libro, libros, ciudad, ciudades; no tengo …; ¿qué es esto?',
 					de: 'plurals: Bücher, Taschen, Handys; ich habe einen Stift, ich habe keinen Stift: the accusative; Was ist das?',
 					fr: 'un livre, des livres; le / la / les; je n’ai pas de …; qu’est-ce que c’est ?',
@@ -256,11 +258,11 @@ export const A1: ChapterDraft[] = [
 				words: 'the clock; days and months; opening hours',
 				grammar: {
 					en: 'What time is it?; at three, on Monday, in May; from nine to five; the first of May',
-					es: 'es la una, son las dos; a las tres, el lunes, en mayo; de nueve a cinco',
-					de: 'um drei, am Montag, im Mai; halb vier is 3:30; Am Montag arbeite ich: the verb stays second; heute ist der dritte Mai',
-					fr: 'il est trois heures; à trois heures, lundi, en mai; de neuf heures à midi; quelle heure est-il ?, quel jour ?',
-					it: 'è l’una, sono le due; alle tre, lunedì, a maggio; dalle nove alle cinque',
-					pl: 'która jest godzina?; o trzeciej; w poniedziałek, w sobotę; od … do …; pierwszy, drugi, trzeci'
+					es: '¿qué hora es?, es la una, son las dos; ¿a qué hora …?, a las tres, el lunes, en mayo; de nueve a cinco; hoy es tres de mayo',
+					de: 'Wie spät ist es?; um drei, am Montag, im Mai; von neun bis fünf; halb vier is 3:30; Am Montag arbeite ich: the verb stays second; heute ist der dritte Mai',
+					fr: 'il est trois heures; à trois heures, lundi, en mai; de neuf heures à midi; quelle heure est-il ?, quel jour ?; on est le trois mai',
+					it: 'che ore sono?, è l’una, sono le due; a che ora …?, alle tre, lunedì, a maggio; dalle nove alle cinque; oggi è il tre maggio',
+					pl: 'która jest godzina?; o trzeciej; w poniedziałek, w sobotę; od … do …; pierwszy, drugi, trzeci; dziś jest trzeci maja'
 				}
 			},
 			{
@@ -388,12 +390,12 @@ export const A1: ChapterDraft[] = [
 				understanding: [2],
 				words: 'places in a town; shops; left and right; near and far',
 				grammar: {
-					en: 'there is, there are; next to, opposite, behind; Go straight on, turn left',
-					es: 'hay un banco, but el banco está …; al lado de, enfrente de; sigue recto, gira as phrases; la primera calle, el segundo piso',
-					de: 'es gibt einen Park; neben dem Hotel, am Markt as phrases; Gehen Sie geradeaus',
-					fr: 'il y a; à côté de, en face de; au, à la, à l’, aux; allez tout droit, tournez à gauche',
-					it: 'c’è, ci sono; vicino a, di fronte a; al, alla, in; vada dritto, giri a destra as phrases',
-					pl: 'gdzie jest …?; w parku, na ulicy, w banku (locative); obok, koło, blisko + genitive; proszę iść prosto, skręć w lewo'
+					en: 'Excuse me, where is …?, How do I get to …?; there is, there are; next to, opposite, behind; Go straight on, turn left',
+					es: '¿dónde está …?, ¿cómo llego a …?; hay un banco, but el banco está …; al lado de, enfrente de; sigue recto, gira as phrases; la primera calle, el segundo piso',
+					de: 'Wo ist …?, Wie komme ich zum Bahnhof? as a phrase; es gibt einen Park; neben dem Hotel, am Markt as phrases; Gehen Sie geradeaus',
+					fr: 'où est … ?, pour aller à … ?; il y a; à côté de, en face de; au, à la, à l’, aux; allez tout droit, tournez à gauche',
+					it: 'dov’è …?, come arrivo a …?; c’è, ci sono; vicino a, di fronte a; al, alla, in; vada dritto, giri a destra as phrases',
+					pl: 'gdzie jest …?; w parku, na ulicy, w banku (locative); obok, koło, blisko + genitive; proszę iść prosto, proszę skręcić w lewo'
 				}
 			},
 			{

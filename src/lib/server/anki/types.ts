@@ -15,6 +15,7 @@ export type AnkiNote = {
 	noteType: string;
 	/** As plain text, in the order of the fields of the note type. */
 	fields: string[];
+	tags: string[];
 	cards: AnkiCard[];
 };
 

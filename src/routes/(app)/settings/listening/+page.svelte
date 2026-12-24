@@ -30,7 +30,8 @@
 		es: 'Toma la segunda calle a la izquierda y sigue todo recto.',
 		de: 'Nimm die zweite Straße links und geh dann geradeaus.',
 		fr: 'Prends la deuxième rue à gauche et continue tout droit.',
-		it: 'Prendi la seconda strada a sinistra e vai sempre dritto.'
+		it: 'Prendi la seconda strada a sinistra e vai sempre dritto.',
+		pl: 'Skręć w drugą ulicę w lewo, a potem idź cały czas prosto.'
 	};
 	const lang = $derived(data.learning.code);
 	const sample = $derived(SAMPLES[lang] ?? data.learning.greeting);

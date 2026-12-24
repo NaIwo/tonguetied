@@ -187,6 +187,14 @@ describe('what Claude is told', () => {
 		expect(prompt).not.toMatch(/undefined|\[object/);
 	});
 
+	it('asks for other words where the order is free, if they are typed', () => {
+		const learner = (code: string) => ({ ...sam, learning: { ...sam.learning, code } });
+		const says = (code: string, mode: 'choose' | 'type') => roundPrompt(learner(code), ['say'], mode).includes('never another order');
+		expect(says('pl', 'type')).toBe(true);
+		expect(says('pl', 'choose')).toBe(false);
+		expect(says('es', 'type')).toBe(false);
+	});
+
 	it('gives every reason in the same language', () => {
 		const kinds = kindsFor('C1').map(({ kind }) => kind).filter(isWritten);
 		const reasons = (level: Learner['level']) =>

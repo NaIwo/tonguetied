@@ -58,6 +58,15 @@ it('ignores corrections it cannot use', () => {
 	log.mockRestore();
 });
 
+it('finds the corrections when the wrong tag closes them', () => {
+	const slip = whole.replace('</mistakes>', '</reply>');
+	const [header = '', reply = ''] = slip.split('\n<reply>');
+	expect(parseReply(slip, true)).toEqual(parseReply(whole, true));
+	expect(parseReply(`<reply>${reply}\n${header}`, true)).toEqual(parseReply(whole, true));
+	for (let end = 0; end <= slip.length; end++)
+		expect(parseReply(slip.slice(0, end)).text).not.toMatch(/title|wrong|reply/);
+});
+
 it('knows which mistakes matter less', () => {
 	const written = [{ ...correction, small: true }, { ...correction, small: 'no' }];
 	expect(parseReply(`<mistakes>${JSON.stringify(written)}</mistakes>`).corrections).toEqual([

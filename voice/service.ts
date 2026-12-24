@@ -2,7 +2,7 @@
 import { createServer, type IncomingMessage } from 'node:http';
 
 export const VOICES = ['woman', 'man', 'other-woman', 'other-man'] as const;
-export const LANGUAGES = ['en', 'es', 'de', 'fr', 'it'];
+export const LANGUAGES = ['en', 'es', 'de', 'fr', 'it', 'pl'];
 const TEXT_MAX = 1000;
 const WAITING_MAX = 20;
 /** Nothing that is still at work takes longer for a part of a line, not even on a slow computer. */

@@ -1,5 +1,5 @@
 // Vocabulary to Anki and back, with a real database and real packages.
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { readPackage } from '../anki/read.ts';
@@ -20,7 +20,7 @@ import {
 } from './import.ts';
 import { answerCard } from './reviews.ts';
 import { memoryOf } from './schedule.ts';
-import { addWords, listDecks, listWords, makeCards, mergeWords, setKnown, setTopic } from './store.ts';
+import { addWords, learn, listDecks, listWords, makeCards, mergeWords, setKnown, setTopic } from './store.ts';
 
 let sam: Learner;
 const NAMES = { learning: ['Spanish', 'español'], native: ['Polish', 'polski'] };
@@ -348,4 +348,44 @@ it('keeps the latest reviews of a card, however many come', async () => {
 	expect(readPackage(again.file).notes[0]!.cards[0]!.reviews.length).toBeLessThanOrEqual(1000);
 	await bring(sam, again.file);
 	expect(await db.select().from(reviews).where(eq(reviews.cardId, card!.id))).toHaveLength(1000);
+});
+
+it('saves everything for those who start from zero, and brings all of it back', async () => {
+	const { courseId } = sam;
+	const house = await addHouse();
+	await answer(sam, house, 4, 0);
+	// They knew it when it was proposed, so it has never had a card.
+	const [, table, cat] = await addWords(sam, [
+		{ term: 'el perro', meaning: 'pies', topic: 'Pets', known: true },
+		{ term: 'la mesa', meaning: 'stół', topic: 'My home', ankiGuid: 'from Anki' },
+		// Claude has not got round to it yet.
+		{ term: 'gato', draft: true }
+	]);
+	await makeCards(courseId, [table!.id, cat!.id], DIRECTIONS);
+	await answer(sam, table!.id, 4, 0);
+	await setKnown(courseId, [table!.id], true);
+	const saved = (await exportWords(sam, { ...OPTIONS, which: 'whole' }, at(1)))!;
+	expect(saved.words).toBe(4);
+	// Every note needs a card, or Anki would drop it.
+	expect(readPackage(saved.file).notes.every((note) => note.cards.length)).toBe(true);
+	// They have it for themselves, and Anki knows nothing of it.
+	expect(await countExports(courseId)).toEqual({ all: 2, mine: 1, changed: 1 });
+
+	const all = async () =>
+		(await listWords(courseId))
+			.map(({ term, meaning, topic, level, draft }) => ({ term, meaning, topic, level, draft }))
+			.sort((a, b) => a.term.localeCompare(b.term));
+	const before = await all();
+	await db.delete(words).where(eq(words.courseId, courseId));
+	expect(await bring(sam, saved.file)).toEqual({ added: 4, merged: 0, skipped: 0 });
+	expect(await all()).toEqual(before);
+	expect(await bring(sam, saved.file)).toEqual({ added: 0, merged: 4, skipped: 0 });
+	expect(await all()).toEqual(before);
+
+	// What they turn out not to know after all is asked, whether it had a card or not.
+	const back = (await listWords(courseId)).filter(({ level }) => level === 'known');
+	await learn(courseId, back.map(({ id }) => id), DIRECTIONS);
+	const asked = await db.select().from(cards).where(inArray(cards.wordId, back.map(({ id }) => id)));
+	expect(asked).toHaveLength(4);
+	expect(asked.some(({ suspended }) => suspended)).toBe(false);
 });

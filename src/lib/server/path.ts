@@ -1,11 +1,11 @@
 // Where a learner is on the path in path.ts. Every way of learning reports here what they have
 // shown they can do, and asks here what comes next.
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, isNotNull, ne, notExists, sql } from 'drizzle-orm';
 import type { Level } from '../levels.ts';
 import { findUnit, unitsOf, type Unit } from '../path.ts';
 import { db } from './db.ts';
 import type { Learner } from './learner.ts';
-import { canDos, courses, unitStates, users } from './schema.ts';
+import { asides, canDos, clips, courses, lessons, messages, rounds, texts, unitStates, users } from './schema.ts';
 
 export type UnitState = (typeof unitStates.$inferSelect)['state'];
 type CanDo = typeof canDos.$inferSelect;
@@ -130,7 +130,15 @@ export async function recordEvidence(courseId: string, evidence: Evidence[], now
 				});
 			const others = rows.filter((row) => row.can !== can && isShown(row));
 			if (isShown(after) && others.length === unit.can.length - 1)
-				await tx.insert(unitStates).values({ courseId, unit: id, state: 'done' }).onConflictDoNothing();
+				await tx
+					.insert(unitStates)
+					.values({ courseId, unit: id, state: 'done' })
+					.onConflictDoUpdate({
+						target: [unitStates.courseId, unitStates.unit],
+						// They had left it out, or said that they know it.
+						set: { state: 'done', at: new Date() },
+						setWhere: ne(unitStates.state, 'done')
+					});
 		}
 	});
 }
@@ -168,6 +176,48 @@ export const chooseUnit = (courseId: string, unit: Unit) =>
 	change(courseId, async (tx) => {
 		await open(tx, courseId, unit);
 		await tx.update(courses).set({ unit: unit.id }).where(eq(courses.id, courseId));
+	});
+
+/**
+ * Back to the first unit of their level, with nothing shown. What they made for a unit stays theirs and
+ * keeps its name, but is of no unit any more: otherwise it would count as done there already.
+ */
+export const startPathAgain = (courseId: string) =>
+	db.transaction(async (tx) => {
+		// First, so that whatever is being counted right now comes before it.
+		await tx
+			.update(courses)
+			.set({ unit: null, pathBegunAt: sql`now()`, ...NOTHING_PREPARED })
+			.where(eq(courses.id, courseId));
+		await tx.delete(canDos).where(eq(canDos.courseId, courseId));
+		await tx.delete(unitStates).where(eq(unitStates.courseId, courseId));
+
+		const ofUnit = and(eq(lessons.courseId, courseId), isNotNull(lessons.unit));
+		const answers = tx
+			.select({ id: messages.id })
+			.from(messages)
+			.where(and(eq(messages.lessonId, lessons.id), eq(messages.author, 'learner')));
+		const questions = tx.select({ id: asides.id }).from(asides).where(eq(asides.lessonId, lessons.id));
+		// Nobody has said anything there but the teacher.
+		await tx.delete(lessons).where(and(ofUnit, notExists(answers), notExists(questions)));
+		const isOfRounds = and(eq(rounds.courseId, courseId), isNotNull(rounds.unit));
+		const units = [
+			...(await tx.selectDistinct({ unit: lessons.unit }).from(lessons).where(ofUnit)),
+			...(await tx.selectDistinct({ unit: rounds.unit }).from(rounds).where(isOfRounds))
+		];
+		for (const id of new Set(units.map(({ unit }) => unit ?? ''))) {
+			const title = findUnit(id)?.title ?? '';
+			await tx
+				.update(lessons)
+				.set({ unit: null, title: sql`coalesce(${lessons.title}, nullif(${title}, ''))` })
+				.where(and(ofUnit, eq(lessons.unit, id)));
+			await tx
+				.update(rounds)
+				.set({ unit: null, about: sql`case when ${rounds.about} = '' then ${title} else ${rounds.about} end` })
+				.where(and(isOfRounds, eq(rounds.unit, id)));
+		}
+		await tx.update(texts).set({ unit: null }).where(eq(texts.courseId, courseId));
+		await tx.update(clips).set({ unit: null }).where(eq(clips.courseId, courseId));
 	});
 
 /** Whether the path decides what comes next, in every language they learn. */
@@ -229,6 +279,8 @@ export async function getPath({ courseId, level }: Pick<Learner, 'courseId' | 'l
 	const [due] = rows
 		.filter((row) => row.due && row.due.getTime() <= now && row.unit !== unit?.id)
 		.filter((row) => states.get(row.unit) !== 'skipped')
+		// Most ways of learning could do nothing for it. Words that are hard to say come back by themselves.
+		.filter((row) => !findUnit(row.unit)?.aloud?.includes(row.can))
 		.sort((a, b) => (a.due?.getTime() ?? 0) - (b.due?.getTime() ?? 0));
 	const dueUnit = due && findUnit(due.unit);
 	return {
@@ -252,7 +304,11 @@ export async function unitFor(learner: Learner, asked = '') {
 /** Numbered from 1. */
 export const listCanDos = (unit: Unit, shown: number[] = []) =>
 	unit.can
-		.map((can, index) => `${index + 1}. ${can}${shown.includes(index) ? ' (they can already)' : ''}`)
+		.map((can, index) => {
+			const isAloud = unit.aloud?.includes(index);
+			const notes = [isAloud && 'aloud', shown.includes(index) && 'they can already'].filter(Boolean);
+			return `${index + 1}. ${can}${notes.map((note) => ` (${note})`).join('')}`;
+		})
 		.join('\n');
 
 /** A unit as a prompt needs it. */

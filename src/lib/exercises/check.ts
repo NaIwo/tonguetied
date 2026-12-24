@@ -94,7 +94,7 @@ function partsOf(exercise: Exercise, answer: string, rules: Rules): Part[] {
 		}
 		case 'build':
 			if (exercise.isWord) return [spelled(answer, exercise.accepted[0] ?? '')];
-			return [compare(answer, exercise.accepted, rules, { isExact: true })];
+			return [compare(answer, exercise.accepted, rules, { isExact: true, canMove: true })];
 		case 'fix': {
 			const { words, wrong, options, accepted } = exercise;
 			const [first, second] = lines(answer);
@@ -118,7 +118,11 @@ function partsOf(exercise: Exercise, answer: string, rules: Rules): Part[] {
 			const given = exercise.kind === 'change' ? `${exercise.source} ${name}` : name;
 			const others = wordsOf(given, language).filter((word) => !meant.has(word));
 			const isExact = isFromTiles(answer, exercise.tiles);
-			return [compare(answer, exercise.accepted, rules, { others, isSentence: true, isExact })];
+			// With the same words as before, the order is all there is to change.
+			const inOrder = (text: string) => wordsOf(text, language).toSorted().join(' ');
+			const canMove =
+				exercise.kind === 'say' || !exercise.accepted.some((one) => inOrder(one) === inOrder(exercise.source));
+			return [compare(answer, exercise.accepted, rules, { others, isSentence: true, isExact, canMove })];
 		}
 		case 'guess': {
 			const others = exercise.options.filter((option) => !isRight(option));

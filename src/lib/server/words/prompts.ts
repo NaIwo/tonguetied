@@ -1,16 +1,17 @@
 import type { Level } from '../../levels.ts';
 import { explainedIn, type Learner } from '../learner.ts';
 import type { Guidance } from '../path.ts';
-import { NO_OWNER, notTheOwner, usageOf } from '../teacher/prompts.ts';
+import { listedOf, NO_OWNER, notTheOwner, usageOf } from '../teacher/prompts.ts';
 
 /** How an entry of the vocabulary looks, whatever it is written for. */
 function entryRules(learner: Learner) {
 	const { learning, native, level } = learner;
 	const [L, N] = [learning.name, native.name];
 	const topics = explainedIn(learner).name;
+	const listed = listedOf(learning.code);
 	return `# An entry
 
-"term": the ${L} word the way a good dictionary lists it: a noun in the singular, with its article if the article tells the gender, a verb in its basic form (reflexive if that is the meaning), an adjective in its basic form. A phrase stays the way people say it. No brackets, no variants with a slash, no pronunciation.
+"term": the ${L} word the way a good dictionary lists it: a noun in the singular, with its article if the article tells the gender, a verb in its basic form (reflexive if that is the meaning), an adjective in its basic form. A phrase stays the way people say it. No brackets, no variants with a slash, no pronunciation.${listed && ` ${listed} The meaning fits both verbs, and the sentence has the one that people need more often.`}
 "meaning": what it means, in ${N}: one word, or two or three separated by commas if each covers something the others do not. If a ${N} word has several meanings and only one fits, add which in brackets, in ${N}. It has to be clear enough that somebody who sees only the meaning knows which ${L} word is asked for.
 "kind": "noun", "verb", "adjective", "adverb", "phrase" or "other".
 "topic": the area of life it belongs to, one to three words in ${topics}, starting with a capital letter.

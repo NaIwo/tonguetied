@@ -16,7 +16,7 @@ import {
 	setSearchesWeb,
 	type Learner
 } from '../learner.ts';
-import { getPath, setFollowPath, setUnitState } from '../path.ts';
+import { getPath, setFollowPath, setUnitState, startPathAgain } from '../path.ts';
 import { canDos, lessons, messages, mistakes, users } from '../schema.ts';
 import {
 	createUser,
@@ -562,6 +562,58 @@ it('teaches for a unit and notes what they have shown in it', async () => {
 	const free = await newLesson(learner, '[debug] hola y adiós');
 	await finish(free);
 	expect((await getLesson(free)).summary).not.toContain('[Can-dos]');
+});
+
+it('takes their word for what it cannot hear', async () => {
+	const learner = await newLearner('Sounds');
+	const argsFor = async (unit: string) => {
+		const { id } = await createLesson(learner.courseId, unit);
+		await send(id, '[debug] hola');
+		return JSON.parse((await listMessages(id)).at(-1)!.text).args.join('\n');
+	};
+	expect(await argsFor('how-it-sounds')).toMatch(/new to them \(aloud\)\n.*You cannot hear what is marked/s);
+	expect(await argsFor('about-me')).not.toContain('(aloud)');
+});
+
+it('counts nothing for the path that was said before they started it again', async () => {
+	const learner = await newLearner('Again');
+	const { courseId } = learner;
+	await setModels(learner.userId, 'opus', 'half-a-second');
+	const { id: left } = await createLesson(courseId, 'first-words');
+	await send(left, 'hola y adiós');
+	const { id: reviewed } = await createLesson(courseId, 'about-me');
+	await send(reviewed, 'hola y adiós');
+	const shown = async () => {
+		const { progress, begunIn } = await getPath(learner);
+		return [...progress, ...begunIn];
+	};
+	const finish = async (lesson: string) => {
+		startReview(lesson, courseId);
+		await jobFinished(lessonJob(lesson));
+		await jobFinished(openingJob(courseId));
+	};
+
+	// One is being reviewed right then, the other one only later.
+	startReview(reviewed, courseId);
+	await new Promise((resolve) => setTimeout(resolve, 250));
+	await startPathAgain(courseId);
+	await jobFinished(lessonJob(reviewed));
+	await jobFinished(openingJob(courseId));
+	expect((await getLesson(reviewed)).summary).not.toBeNull();
+	await finish(left);
+	expect((await getLesson(left)).summary).not.toBeNull();
+	expect(await shown()).toEqual([]);
+
+	// They may go on with an old lesson, and what they say from then on counts.
+	const { id: open } = await createLesson(courseId, 'first-words');
+	await send(open, 'hola y adiós');
+	await startPathAgain(courseId);
+	await send(open, 'Me llamo Ana');
+	await finish(open);
+	expect(await shown()).toEqual([]);
+	await send(open, 'hola y adiós');
+	await finish(open);
+	expect(await shown()).toEqual([['first-words', [0]]]);
 });
 
 it('writes an opening again when the unit has changed in the meantime', async () => {

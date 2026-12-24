@@ -43,12 +43,12 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'holidays; transport; sights; people one meets',
 				grammar: {
-					en: 'past simple, regular and irregular: visited, saw, took; two years ago; Where did you stay?',
+					en: 'past simple, regular and irregular: visited, saw, took; two years ago; Where did you stay?, but Who paid?',
 					es: 'indefinido: viajé, comiste, fuimos, estuvo; hace dos años; en 2020, el verano pasado',
 					de: 'Perfekt with haben or sein: ich habe besucht, ich bin geflogen; vor zwei Jahren; nach Rom, ans Meer, in die Berge',
 					fr: 'passé composé: nous avons visité, elle est partie, ils sont restés, on s’est promenés; il y a deux ans, pendant une semaine',
 					it: 'passato prossimo: abbiamo visitato, sono partita, siamo rimasti, ci siamo riposati; due anni fa, per una settimana',
-					pl: 'zwiedzałem or zwiedziłem: going on or finished; dwa lata temu; nad morzem, w górach, na Mazurach; pojechaliśmy, pojechałyśmy; z przyjaciółmi, z rodzicami'
+					pl: 'zwiedzałem / zwiedzałam or zwiedziłem / zwiedziłam: going on or finished; dwa lata temu; nad morzem, w górach, na Mazurach; pojechaliśmy, pojechałyśmy; z przyjaciółmi, z rodzicami'
 				},
 				sounds: {
 					en: 'three ways to say -ed: worked, played, visited',
@@ -75,7 +75,7 @@ export const A2: ChapterDraft[] = [
 					de: 'schon einmal, noch nie, schon, noch nicht; ausprobiert, gegessen, gesehen; nur einmal',
 					fr: 'déjà, pas encore, jamais with the passé composé; vu, fait, pris, écrit; une fois',
 					it: 'già, non … ancora, non … mai with the passato prossimo; visto, fatto, preso, scritto; una volta',
-					pl: 'już, jeszcze nie, nigdy nie; jadłeś kiedyś …?, but zjadłem wszystko; raz, dwa razy, pięć razy'
+					pl: 'już, jeszcze nie, nigdy nie; jadłeś / jadłaś kiedyś …?, but zjadłem / zjadłam wszystko; raz, dwa razy, pięć razy'
 				}
 			},
 			{
@@ -145,7 +145,7 @@ export const A2: ChapterDraft[] = [
 				words: 'looks; character; relationships',
 				grammar: {
 					en: 'What’s she like?, What does she look like?; taller than, more patient than, as tall as; my friend who lives in …',
-					es: 'es alta, lleva gafas, tiene el pelo corto; más … que, menos … que, tan … como; mi amigo que vive en …',
+					es: 'es alta, lleva gafas, tiene el pelo corto; más … que, menos … que, tan … como; mi amigo que vive en …; conozco a Ana, but conozco Madrid: a before people',
 					de: 'ein netter Kollege, eine nette Kollegin, nette Kollegen; größer als, so groß wie; ähnlich',
 					fr: 'plus … que, moins … que, aussi … que; il a les cheveux courts; mon ami qui habite à …, que je connais',
 					it: 'più … di, meno … di; più alto di me, alto come me; ha i capelli corti, porta gli occhiali; il mio amico che abita a …',
@@ -167,7 +167,7 @@ export const A2: ChapterDraft[] = [
 					es: 'es de madera; sirve para + verb; una cosa redonda que …; algo, nada; el rojo, la grande',
 					de: 'aus Holz, aus Glas; zum Schreiben, zum Kochen; einen roten Stift, ein rundes Glas; etwas, nichts',
 					fr: 'en bois, en verre; ça sert à + verb; une petite chose ronde; quelque chose, ne … rien; celui-ci, celle-là',
-					it: 'di legno, di vetro; serve per + verb; una cosa rotonda che …; qualcosa, niente; quello rosso',
+					it: 'di legno, di vetro; serve per + verb; una cosa rotonda che …; qualcosa, niente; quello rosso, but quel libro, quei libri; un bel tavolo',
 					pl: 'z drewna, ze szkła (z + genitive); do krojenia, do chleba; taki okrągły, taka mała; coś małego, nic'
 				}
 			},
@@ -187,7 +187,7 @@ export const A2: ChapterDraft[] = [
 					de: 'billiger, am billigsten, der billigste; besser, lieber; gefallen, passen, gehören + dative; Welcher?',
 					fr: 'le moins cher, le meilleur; trop, assez; je le prends, je la change, je les rends; lequel ?, laquelle ?',
 					it: 'il più economico, il migliore; troppo, abbastanza; lo prendo, la cambio, li restituisco; l’ho presa, li ho già restituiti; quale?',
-					pl: 'tańszy, lepszy, najlepszy; podoba mi się (dative); który?; wymienić na większy, zwrócić'
+					pl: 'tańszy, lepszy, najlepszy; podoba mi się (dative); który?; wezmę go, ją, je: him, her, it and them in the accusative; wymienić na większy, zwrócić'
 				}
 			},
 			{
@@ -317,7 +317,7 @@ export const A2: ChapterDraft[] = [
 					en: 'Could you possibly …?, Would you mind turning it down?; lend me, borrow from; give it to her; a bit loud',
 					es: '¿podrías …?, ¿te importa …?; me lo prestas, se lo doy; un poco alto; perdona, es que …; ¿es tuyo?, no, es suyo',
 					de: 'Könntest du …?, Könnten Sie …?; ich leihe dir das Rad (dative, then accusative); wenn es geht; ein bisschen laut',
-					fr: 'tu pourrais … ?, vous pourriez … ?; me prêter, lui rendre; un peu fort; ça vous dérange si … ?',
+					fr: 'tu pourrais … ?, vous pourriez … ?; me prêter, lui rendre; un peu fort; c’est à vous ?, oui, c’est le mien; ça vous dérange si … ?',
 					it: 'potresti …?, potrebbe …?; mi presti …?, gli do …; un po’ forte; ti dispiace se …?',
 					pl: 'czy mógłbyś / mogłabyś …?, czy mógłby pan …?; pożyczyć coś komuś, but od kogoś; trochę za głośno; swój'
 				}
@@ -349,9 +349,8 @@ export const A2: ChapterDraft[] = [
 			can: [
 				'Can plan a dinner: whom to invite, what to buy, who does what',
 				'Can keep a talk at the table going',
-				'Can understand a message from a guest and answer it'
-			],
-			understanding: [2]
+				'Can answer a message from a guest'
+			]
 		}
 	},
 	{
@@ -598,8 +597,8 @@ export const A2: ChapterDraft[] = [
 					en: 'do the dishes, make the bed; I’ll do it: offers with will; You must …, Let’s not …',
 					es: 'ponlo, dámela, no lo hagas as a phrase; te toca a ti, me toca a mí; ya está; ¿te ayudo?',
 					de: 'legen or liegen, stellen or stehen: auf den Tisch, auf dem Tisch; Ich gebe es dir; Soll ich dir helfen?',
-					fr: 'donne-le-moi, ne le fais pas; je te le donne; ne … plus, ne … pas encore; à toi de + verb',
-					it: 'dammelo, non farlo; te lo do; non … più, niente, nessuno; tocca a te',
+					fr: 'aide-moi, ne le fais pas; donne-le-moi, je te le donne as phrases; ne … plus, ne … pas encore; à toi de + verb',
+					it: 'aiutami, non farlo; dammelo, te lo do as phrases; non … più, niente, nessuno; tocca a te',
 					pl: 'posprzątaj, but nie sprzątaj; pomogę ci, pomóż mi (dative); swój pokój; już nie, jeszcze nie; nikt, nic, nigdzie nie'
 				}
 			},
@@ -672,7 +671,7 @@ export const A2: ChapterDraft[] = [
 				],
 				words: 'films, books and music; good and bad; reasons',
 				grammar: {
-					en: 'It’s about …; I think that …; because, but, so; boring or bored; the film that …; So do I, me neither',
+					en: 'It’s about …; I think that …; because, but, so; boring or bored; life is short, people are …: no the for things in general; the film that …; So do I, me neither',
 					es: 'trata de …; creo que, me parece que …; porque, pero, por eso; la película que …; estoy de acuerdo; a mí tampoco',
 					de: 'es geht um …; ich finde, dass …; weil …; der Film, der …, das Buch, das …; das stimmt; ich auch nicht',
 					fr: 'ça parle de …; je trouve que, je pense que …; parce que, mais, donc; le film qui …, que …, où …; je suis d’accord; moi non plus',
@@ -692,11 +691,11 @@ export const A2: ChapterDraft[] = [
 				words: 'losing, breaking, being late; the police; repairs',
 				grammar: {
 					en: 'I was walking home when I fell; while, when, suddenly; It’s broken, it’s gone; Somebody has taken …',
-					es: 'iba a casa cuando …: imperfecto for the scene, indefinido for what happened; he perdido, se me ha roto as a phrase; de repente',
+					es: 'iba a casa cuando …: imperfecto for the scene, indefinido for what happened; he perdido, se me ha roto as a phrase; alguien, nadie; de repente',
 					de: 'kaputtgegangen, verloren, telefoniert, passiert; plötzlich, dann, danach; deshalb, trotzdem; jemand hat …',
 					fr: 'je rentrais quand …: imparfait for the scene, passé composé for what happened; j’ai perdu, on m’a volé …; tout à coup',
-					it: 'tornavo a casa quando …: imperfetto for the scene, passato prossimo for what happened; ho perso, mi hanno rubato …; all’improvviso',
-					pl: 'szedłem do domu, kiedy …: imperfective for the scene, perfective for what happened; zgubiłem, zepsuło się; nagle, wtedy; ktoś, coś'
+					it: 'tornavo a casa quando …: imperfetto for the scene, passato prossimo for what happened; ho perso, mi hanno rubato …; qualcuno, nessuno; all’improvviso',
+					pl: 'szedłem / szłam do domu, kiedy …: imperfective for the scene, perfective for what happened; zgubiłem / zgubiłam, zepsuło się; nagle, wtedy; ktoś, coś'
 				}
 			}
 		],

@@ -61,7 +61,7 @@ export type NewWord = Partial<WordDraft> & {
 };
 
 /** Finds words by any of their spellings, and by other forms they were saved as. */
-export class WordIndex<T extends WordKey & { forms?: string[] }> {
+export class WordIndex<T extends WordKey> {
 	#byKey = new Map<string, T[]>();
 	#byForm = new Map<string, T>();
 	constructor(entries: T[] = []) {
@@ -73,14 +73,19 @@ export class WordIndex<T extends WordKey & { forms?: string[] }> {
 		else this.#byKey.set(entry.key, [entry]);
 		for (const form of entry.forms ?? []) this.#byForm.set(form, entry);
 	}
-	find(key: WordKey) {
+	find(key: WordKey): T | undefined {
 		const candidates = this.#byKey.get(key.key) ?? [];
 		const same = candidates.filter((entry) => isSameWord(entry, key));
-		return (
+		const found =
 			same.find(({ article }) => article === key.article) ??
 			same[0] ??
-			this.#byForm.get(formOf(key))
-		);
+			this.#byForm.get(formOf(key));
+		if (found) return found;
+		// One verb of the pair is there already.
+		for (const form of key.forms ?? []) {
+			const one = this.find({ key: form, article: '', kind: key.kind });
+			if (one) return one;
+		}
 	}
 }
 
@@ -105,11 +110,11 @@ export function* chunks<T>(items: T[], size = 1000) {
 	for (let start = 0; start < items.length; start += size) yield items.slice(start, start + size);
 }
 
-type Entry = WordKey & { id: string; forms?: string[] };
+type Entry = WordKey & { id: string };
 
 /** Everything the course has, to see what is new to it. */
 export const indexWords = async (courseId: string) =>
-	new WordIndex<WordKey & { forms?: string[] }>(await keysOf(db, courseId));
+	new WordIndex<WordKey>(await keysOf(db, courseId));
 type Added = { id: string; isNew: boolean } | null;
 
 /**
@@ -150,7 +155,7 @@ export const addWords = (
 					.values(part)
 					.returning({
 						...{ id: words.id, key: words.key },
-						...{ article: words.article, kind: words.kind }
+						...{ article: words.article, kind: words.kind, forms: words.forms }
 					}))
 			);
 		const toLearn = await tx
@@ -282,7 +287,8 @@ export const completeWord = ({ courseId, learning }: Course, id: string, draft: 
 		const found = all.find((entry) => entry.id === id);
 		if (!key.key || !found || !now) return null;
 		// Another word may have been joined with it while it waited.
-		const forms = [...(found.forms ?? []), ...(found.key === key.key ? [] : [formOf(found)])];
+		const before = found.key === key.key ? [] : [formOf(found)];
+		const forms = [...new Set([...(found.forms ?? []), ...before, ...(key.forms ?? [])])];
 		const same = new WordIndex(all.filter((entry) => entry.id !== id)).find(key);
 		const done = { draft: false, context: '', updatedAt: new Date() };
 		if (same) {
@@ -307,6 +313,8 @@ export const completeWord = ({ courseId, learning }: Course, id: string, draft: 
 
 /** Tells notes in Anki that were made here from others. */
 export const GUID_PREFIX = 'tonguetied:';
+/** Tells that somebody knows a word, for when it comes back. Anki itself has nothing like it. */
+export const KNOWN_TAG = 'tonguetied::known';
 const guidOf = (id: string) => GUID_PREFIX + id;
 
 /** The words that these notes in Anki belong to, whatever has become of either text since. */
@@ -514,12 +522,14 @@ export const editWord = ({ courseId, learning }: Course, id: string, text: WordT
 		if (!isId(id)) return null;
 		const { related: _, ...clean } = cleanDraft(text);
 		const key = { ...wordKey(clean.term, learning.code), kind: clean.kind };
-		const others = (await keysOf(tx, courseId)).filter((entry) => entry.id !== id);
-		const same = new WordIndex(others).find(key);
+		const all = await keysOf(tx, courseId);
+		const same = new WordIndex(all.filter((entry) => entry.id !== id)).find(key);
 		if (same) return same.id;
+		const before = all.find((entry) => entry.id === id)?.forms ?? [];
+		const forms = [...new Set([...before, ...(key.forms ?? [])])];
 		await tx
 			.update(words)
-			.set({ ...clean, ...key, draft: false, updatedAt: new Date() })
+			.set({ ...clean, ...key, forms, draft: false, updatedAt: new Date() })
 			.where(and(eq(words.id, id), eq(words.courseId, courseId)));
 		return null;
 	});

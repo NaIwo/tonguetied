@@ -34,6 +34,7 @@ function requestFor(learner: Learner, { word, sounds, like }: Off): ClaudeReques
 	];
 	return {
 		user: learner.userId,
+		belongsTo: [learner.courseId],
 		task: 'tip',
 		model: learner.helperModel,
 		effort: 'low',

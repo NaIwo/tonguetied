@@ -44,6 +44,7 @@ const CASES: Case[] = [
 	{ name: 'german', native: 'en', learning: 'de', level: 'A2', mode: 'choose', interests: 'cooking' },
 	{ name: 'french', native: 'en', learning: 'fr', level: 'B1', mode: 'type', interests: 'cinema\ncycling' },
 	{ name: 'english', native: 'pl', learning: 'en', level: 'B2', mode: 'type' },
+	{ name: 'polish', native: 'en', learning: 'pl', level: 'A2', mode: 'type', interests: 'hiking' },
 	{ name: 'topic', native: 'en', learning: 'it', level: 'A2', mode: 'type', about: 'passato prossimo: essere or avere' },
 	{
 		...{ name: 'mistakes', native: 'pl', learning: 'es', level: 'B1', mode: 'type', about: YOUR_MISTAKES },

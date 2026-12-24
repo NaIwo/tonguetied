@@ -51,7 +51,7 @@ const LITERALS: [RegExp, (found: string[]) => Value | null][] = [
 		([all = '']) => ({ number: Number(all.replace(/\D/g, '')) })
 	],
 	[
-		/(?<![\d.,:])(\d{1,6})(?:[.,]|\s?(?:€|£|\$|euros?|eur)\s?)(\d{1,2})(?![\d]|[.,:]\d)/giu,
+		/(?<![\d.,:])(\d{1,6})(?:[.,]|\s?(?:€|£|\$|euros?|eur|zł)\s?)(\d{1,2})(?![\d]|[.,:]\d)/giu,
 		([, whole, part]) => ({ number: Number(`${whole}.${part}`) })
 	],
 	// 15th, 1º, 1er
@@ -147,9 +147,63 @@ function wordsFor(language: string): Words {
 			]);
 			return [...small, [1, 'un', 'una'], ...round, ...all, [100, 'cento']];
 		}
+		case 'pl': {
+			const small = listed(0, `
+				zero jeden dwa trzy cztery pięć sześć siedem osiem dziewięć dziesięć jedenaście
+				dwanaście trzynaście czternaście piętnaście szesnaście siedemnaście osiemnaście
+				dziewiętnaście
+			`);
+			// "dwóch braci", "z pięcioma kolegami"
+			const cases: Words = [
+				...([[1, 'jedna', 'jedno', 'jednego', 'jednej', 'jedną'], [2, 'dwie', 'dwaj', 'dwóch']] as Words),
+				...([[3, 'trzej', 'trzech'], [4, 'czterej', 'czterech']] as Words),
+				...listed(5, `
+					pięciu sześciu siedmiu ośmiu dziewięciu dziesięciu jedenastu dwunastu trzynastu
+					czternastu piętnastu szesnastu siedemnastu osiemnastu dziewiętnastu
+				`)
+			];
+			const round = tens(`
+				dwadzieścia trzydzieści czterdzieści pięćdziesiąt sześćdziesiąt siedemdziesiąt
+				osiemdziesiąt dziewięćdziesiąt
+			`);
+			const roundCases = tens(`
+				dwudziestu trzydziestu czterdziestu pięćdziesięciu sześćdziesięciu siedemdziesięciu
+				osiemdziesięciu dziewięćdziesięciu
+			`);
+			const put: Put = (ten, unit) => [`${ten} ${unit}`];
+			return [
+				...[...small, ...cases, ...round, ...roundCases, [100, 'sto', 'stu'] as Words[number]],
+				...composed(round, [...small.slice(1, 10), ...cases.slice(1, 4)], put),
+				...composed(roundCases, cases.slice(1, 9), put),
+				...ordinalsPl()
+			];
+		}
 		default:
 			return [];
 	}
+}
+
+/** Hours and days are counted like this: "o ósmej", "dwudziestego pierwszego maja". */
+function ordinalsPl(): Words {
+	const stems = `
+		pierwsz drug trzeci czwart piąt szóst siódm ósm dziewiąt dziesiąt jedenast dwunast trzynast
+		czternast piętnast szesnast siedemnast osiemnast dziewiętnast
+	`;
+	const forms = (stem: string) => {
+		const [y, soft] = [/[gi]$/.test(stem) ? '' : 'y', stem.endsWith('g') ? 'i' : ''];
+		return [`${stem}a`, `${stem}${soft}ej`, `${stem}${soft || y}`, `${stem}${soft}ego`];
+	};
+	const inForms = (words: Words): Words => words.map(([number, stem = '']) => [number, ...forms(stem)]);
+	const small = inForms(listed(1, stems));
+	const round = inForms(tens('dwudziest trzydziest'));
+	// "dwudziesta pierwsza", both in the same form.
+	const all = round.flatMap(([ten, ...tens]) =>
+		small.slice(0, 9).map(([unit, ...units]): Words[number] => [
+			ten + unit,
+			...units.map((one, index) => `${tens[index]} ${one}`)
+		])
+	);
+	return [...small, ...round, ...all];
 }
 
 const known = new Map<string, Map<string, number>>();
