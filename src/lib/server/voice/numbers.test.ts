@@ -78,6 +78,13 @@ it('is quick with anything', () => {
 		for (const language of Object.keys(LINES)) inWords(part.repeat(300), language);
 });
 
+it('spells the French numbers that the voice breaks in two', () => {
+	expect(toRead('Le train part à 18h30. Dix-sept ou soixante-dix-huit ? Dix-neuf.', 'fr').replaceAll('\n', ' ')).toBe(
+		'Le train part à di-zuit heures trente. Di-sept ou soixante-di-zuit ? Dix-neuf.'
+	);
+	expect(toRead('dix-huit', 'es')).toBe('dix-huit');
+});
+
 it('gives the voice its parts in words, unless that is more than it takes', () => {
 	expect(toRead('Sì. Il 25% di noi parte alle 18:30.', 'it')).toBe('Sì.\nIl venticinque per cento di noi parte alle diciotto e trenta.');
 	const many = '1974, 1975, '.repeat(12).trim();

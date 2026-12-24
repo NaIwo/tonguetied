@@ -26,10 +26,16 @@ export function partsOf(text: string, language: string) {
 /** What `voice/` takes at most. */
 const TEXT_MAX = 1000;
 
+/** "dix-huit" becomes "dix" or "dix, huit" in French, wherever it stands. Written like this it is said well. */
+function spelled(line: string, language: string) {
+	if (language !== 'fr') return line;
+	return line.replace(/(?<!\p{L})(d)ix-(?:s(ept)|huit)(?!\p{L})/giu, (_, d, ept) => `${d}i-${ept ? 'sept' : 'zuit'}`);
+}
+
 /** What a built-in voice is given to read: a part in each line, with the numbers in words. */
 export function toRead(text: string, language: string) {
 	const parts = partsOf(text, language);
-	const words = parts.map((part) => inWords(part, language)).join('\n');
+	const words = parts.map((part) => spelled(inWords(part, language), language)).join('\n');
 	// A line full of long numbers. They are said badly then, but they are said.
 	return words.length <= TEXT_MAX ? words : parts.join('\n');
 }

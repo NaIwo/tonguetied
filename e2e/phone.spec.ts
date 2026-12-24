@@ -691,12 +691,18 @@ test('reading a text', async ({ page }) => {
 	await expect(hint).toBeInViewport({ ratio: 1 });
 	const word = (text: string) => page.locator('.word').getByText(text, { exact: true }).first();
 	const sheet = page.getByRole('region', { name: 'Marked text' });
-	const place = await word('gato').boundingBox();
+	const placeOf = (one: Locator) => one.evaluate((element) => element.getBoundingClientRect().top + scrollY);
+	const place = await placeOf(word('gato'));
 	await word('gato').tap();
 	await expect(sheet.getByText('el gato')).toBeInViewport();
 	await expect(hint).toBeHidden();
-	// Nothing moves under the finger.
-	expect((await word('gato').boundingBox())?.y).toBe(place?.y);
+	// Nothing moves in the text. On a very small phone the page makes room, as the panel would cover the word.
+	expect(await placeOf(word('gato'))).toBeCloseTo(place, 0);
+	const isCovered = async () => {
+		const [marked, over] = [await word('gato').boundingBox(), await sheet.boundingBox()];
+		return !marked || !over || marked.y + marked.height > over.y;
+	};
+	await expect.poll(isCovered).toBe(false);
 	await expect(sheet.getByText('cat', { exact: true })).toBeInViewport();
 	await expect(word('gato')).toBeInViewport({ ratio: 1 });
 	await expectComfortable(page);
