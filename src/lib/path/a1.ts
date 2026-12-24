@@ -52,6 +52,8 @@ export const A1: ChapterDraft[] = [
 					'Can ask how a word is said or written',
 					'Can write down a simple word they hear'
 				],
+				understanding: [2],
+				aloud: [0],
 				words: 'letters; names of people and towns; words that are alike in many languages',
 				grammar: {
 					en: 'How do you say …?; How do you spell that?; the: the cat, the apple',

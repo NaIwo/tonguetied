@@ -9,6 +9,8 @@ export type Draft = {
 	can: string[];
 	/** The places of what is about understanding, so that understanding it is enough. */
 	understanding?: number[];
+	/** The places of what one has to hear: nothing that is written can show it. */
+	aloud?: number[];
 	/** What there is to talk about in it, so which words it brings. */
 	words: string;
 	/** The grammar it brings in, for each language that can be learned, in the order it is taught there. */

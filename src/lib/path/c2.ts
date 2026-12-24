@@ -273,6 +273,7 @@ export const C2: ChapterDraft[] = [
 					'Can write a few lines in which the sound matters'
 				],
 				understanding: [2],
+				aloud: [0],
 				words: 'verse; rhyme; image; mood',
 				grammar: {
 					en: 'into the night rode he: order bent for the rhyme; o’er, ne’er; words doing two jobs; what poems leave out',
@@ -323,6 +324,7 @@ export const C2: ChapterDraft[] = [
 					'Can review a performance'
 				],
 				understanding: [0],
+				aloud: [1],
 				words: 'theatre; roles; staging; pauses and gestures',
 				grammar: {
 					en: 'Will you, or won’t you?; Oh, do sit down; Enter Hamlet; half-sentences and silences; wherefore, prithee: to recognise',

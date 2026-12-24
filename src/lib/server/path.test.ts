@@ -53,6 +53,30 @@ it('goes on once everything in a unit has been shown twice', async () => {
 	expect((await getPath(learner, now + 4 * DAY)).due?.unit.id).toBe('first-words');
 });
 
+it('counts a unit as done once all of it is shown, though they had left it out', async () => {
+	const { courseId, ...learner } = await newLearner('path-after-all');
+	await setUnitState(courseId, 'first-words', 'skipped');
+	for (const at of [Date.now() - DAY, Date.now()]) {
+		expect((await getPath({ courseId, ...learner })).states.get('first-words')).toBe('skipped');
+		await recordEvidence(courseId, [wrote(0), wrote(1), wrote(2)], at);
+	}
+	expect((await getPath({ courseId, ...learner })).states.get('first-words')).toBe('done');
+});
+
+it('says what has to be heard, and does not ask others to come back to it', async () => {
+	const learner = await newLearner('path-aloud');
+	const unit = findUnit('how-it-sounds')!;
+	expect(describeUnit(unit, 'es', [0])).toMatch(/^1\. .* \(aloud\) \(they can already\)\n2\. [^(]*$/m);
+	const now = Date.now();
+	for (const at of [now - DAY, now])
+		await recordEvidence(
+			learner.courseId,
+			[0, 1].map((can) => ({ unit: unit.id, can, how: 'produced', right: true })),
+			at
+		);
+	expect((await getPath(learner, now + 9 * DAY)).due).toEqual({ unit, can: 1 });
+});
+
 it('waits longer every time, unless it goes wrong', async () => {
 	const learner = await newLearner('path-pauses');
 	const start = Date.now() - 200 * DAY;
@@ -252,6 +276,9 @@ it('leads on from what is over', async () => {
 		turn: { done: 'First words', next: 'About me' }
 	});
 	expect((await nextStep(learner, 'practice'))?.turn).toBeNull();
+	// The next one begins with its lesson, even after a lesson.
+	expect((await nextStep(learner, 'lesson', 'first-words'))?.way).toBe('lesson');
+	expect((await nextStep(learner, 'lesson', 'about-me'))?.way).toBe('practice');
 	await setUnitState(learner.courseId, 'numbers', 'skipped');
 	expect((await nextStep(learner, 'practice', 'numbers'))?.turn).toEqual({ done: null, next: 'About me' });
 });

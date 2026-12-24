@@ -56,6 +56,7 @@ export const C1: ChapterDraft[] = [
 					'Can notice what makes a well-known speech work'
 				],
 				understanding: [3],
+				aloud: [1],
 				words: 'beginnings and endings; contrast; repetition',
 				grammar: {
 					en: 'Never have I …, So great was …: inversion; This I can’t accept: moved to the front; It was not until … that …; groups of three',
@@ -801,6 +802,7 @@ export const C1: ChapterDraft[] = [
 					'Can perform a passage aloud, with expression'
 				],
 				understanding: [0],
+				aloud: [3],
 				words: 'narrators; eras; atmosphere; literary words',
 				grammar: {
 					en: 'Where was he now?: thoughts without quotation marks; his hands in his pockets, he …; whilst, upon: literary words; long past perfect stretches',

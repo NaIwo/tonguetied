@@ -327,7 +327,7 @@ it('goes with the course', async () => {
 });
 
 describe('what is said aloud', () => {
-	it('is right or wrong like everything else, and says nothing about the path', async () => {
+	it('is right or wrong like everything else, and says nothing about most of the path', async () => {
 		const round = await newRound([aloud('perro'), aloud('calle')]);
 		await answerExercise(round, 1, 'fine');
 		await answerExercise(round, 2, '0-5');
@@ -341,6 +341,19 @@ describe('what is said aloud', () => {
 		await settleDispute(round, 2, { isRight: true, why: '' });
 		expect(await results(round)).toEqual(['right', 'right']);
 		expect(await isFinished(round)).toBe(true);
+	});
+
+	it('shows the sounds where they are the point, which nothing written does', async () => {
+		const unit = 'how-it-sounds';
+		const round = await newRound([aloud('perro'), gap('soy', { can: 0 }), gap('soy', { can: 1 })], { unit });
+		await answerExercise(round, 2, 'soy');
+		expect(await progress()).toEqual([]);
+		await answerExercise(round, 1, 'fine');
+		await answerExercise(round, 3, 'soy');
+		expect((await progress()).toSorted((a, b) => a.can - b.can)).toMatchObject([
+			{ unit, can: 0, score: 1, produced: true },
+			{ unit, can: 1, score: 1, produced: true }
+		]);
 	});
 
 	it('goes when they cannot talk, and nothing counts as wrong', async () => {
