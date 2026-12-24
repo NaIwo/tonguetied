@@ -1,30 +1,32 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { isLevel, nextLevel } from '#lib/levels.ts';
-import { findUnit, type Unit } from '#lib/path.ts';
+import { chapterOf, chaptersOf, findUnit, type Unit } from '#lib/path.ts';
 import { getConnection } from '#lib/server/claude-login.ts';
 import { clockFor } from '#lib/server/day.ts';
 import { changeSettings, type Learner } from '#lib/server/learner.ts';
-import { chooseUnit, getPath, reopenUnit, setFollowPath, setUnitState } from '#lib/server/path.ts';
+import { chooseUnit, getPath, reopenUnits, setFollowPath, setUnitState } from '#lib/server/path.ts';
 import { readForm } from '#lib/server/request.ts';
-import { levelsOf, listTraces, stopsOf } from '#lib/server/road.ts';
+import { contentOf, levelsOf, listTraces, stopsOf } from '#lib/server/road.ts';
 import { listUnfinished } from '#lib/server/today.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getOwner, setLevel } from '#lib/server/users.ts';
-import { nextIn } from '#lib/server/ways.ts';
+import { listSteps, nextIn } from '#lib/server/ways.ts';
 import { field } from '#lib/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const learner = await requireLearner(locals);
-	const { courseId, followPath } = learner;
+	const { courseId, followPath, learning } = learner;
 	const path = await getPath(learner);
 	const current = followPath ? path.unit : null;
 	const asked = url.searchParams.get('level') ?? '';
 	const level = isLevel(asked) ? asked : (current?.level ?? learner.level);
-	const stops = stopsOf(path, learner, level);
+	const chapters = chaptersOf(level);
 	const isHere = current?.level === level;
-	const [traces, unfinished, { state }] = await Promise.all([
-		listTraces(courseId, stops.map(({ id }) => id)),
+	const ids = chapters.flatMap(({ units }) => units.map(({ id }) => id));
+	const [traces, steps, unfinished, { state }] = await Promise.all([
+		listTraces(courseId, ids),
+		listSteps(courseId, ids),
 		isHere ? listUnfinished(learner) : [],
 		getConnection()
 	]);
@@ -40,8 +42,10 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		/** Who has to connect Claude, unless it is this very person. */
 		owner: owner && owner.id !== learner.userId ? owner.name : null,
 		character: learner.teacherStyle,
-		learning: learner.learning.code,
+		learning: learning.code,
 		level,
+		/** The level they are on, whichever they look at. */
+		own: current?.level ?? learner.level,
 		levels: levelsOf(path),
 		/** Offered once nothing of their own level is left. */
 		nextLevel: path.unit || level !== learner.level ? null : nextLevel(learner.level),
@@ -49,7 +53,16 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		/** What to press first in the current unit. */
 		next,
 		begun: begun[0] ? { href: begun[0].href, way: begun[0].way } : null,
-		stops: stops.map((stop) => ({ ...stop, traces: (traces.get(stop.id) ?? []).map((trace) => ({ ...trace, day: dateOf(trace.at) })) }))
+		chapters: chapters.map(({ title, goal, units }) => ({
+			title,
+			goal,
+			stops: stopsOf(path, learner, units).map((stop, index) => ({
+				...stop,
+				...contentOf(units[index]!, learning.code),
+				...steps.get(stop.id)!,
+				traces: (traces.get(stop.id) ?? []).map((trace) => ({ ...trace, day: dateOf(trace.at) }))
+			}))
+		}))
 	};
 };
 
@@ -69,9 +82,14 @@ export const actions: Actions = {
 		if (!followPath) await setFollowPath(userId, true);
 		redirect(303, '/today');
 	}),
-	undo: withUnit(({ courseId }, unit) => reopenUnit(courseId, unit)),
+	undo: withUnit(({ courseId }, unit) => reopenUnits(courseId, [unit])),
 	know: withUnit(({ courseId }, { id }) => setUnitState(courseId, id, 'claimed')),
 	skip: withUnit(({ courseId }, { id }) => setUnitState(courseId, id, 'skipped')),
+	/** The whole chapter that the unit is in. */
+	knowAll: withUnit(({ courseId }, unit) =>
+		setUnitState(courseId, chapterOf(unit).units.map(({ id }) => id), 'claimed')
+	),
+	undoAll: withUnit(({ courseId }, unit) => reopenUnits(courseId, chapterOf(unit).units)),
 
 	follow: async ({ request, locals }) => {
 		const { userId } = await requireLearner(locals);

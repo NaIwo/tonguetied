@@ -112,6 +112,7 @@ if (options.model === 'no-such-model') fail('model_not_found', 'There is an issu
 if (options.model === 'signed-out') fail('authentication_failed', 'Not logged in');
 if (options.model === 'crash') process.exit(3);
 if (options.model === 'half-a-second') await wait(500);
+if (options.model === 'some-seconds') await wait(5000);
 if (options.model === 'slow') await wait(60_000);
 // Starts to answer, and does not get far.
 if (options.model === 'endless') {
@@ -322,7 +323,17 @@ async function search() {
 }
 if (options.tools === 'WebSearch' && /\[search( slowly| in vain)?\]/.test(prompt)) await search();
 if (options.model === 'no-reviews' && schema.includes('"summary"')) process.exit(3);
-if (schema.includes('"greeting"')) {
+if (schema.includes('"doubt"')) {
+	const notes = [...prompt.matchAll(/^(\d+)\. (.*)$/gm)].map(([, number, note = '']) => {
+		const doubt = note.includes('legend') ? 'It is a legend' : '';
+		return { number: Number(number), doubt, keep: !doubt };
+	});
+	print({ type: 'result', is_error: false, result: '', structured_output: { notes } });
+} else if (system.includes('they read one note')) {
+	const before = prompt.match(/^- .*\*\*/gm)?.length ?? 0;
+	const notes = Array.from({ length: 8 }, (_, index) => `**palabra${before + index + 1}** is a word.`);
+	write(['Here they are:\n', '**Olé** is from a legend.\n', ...notes.map((note, index) => `${index + 1}. ${note}\n`)]);
+} else if (schema.includes('"greeting"')) {
 	const opening = { greeting: '**Hola**, what shall we do?', ideas: ['Telling the time', 'Food'] };
 	print({ type: 'result', is_error: false, result: '', structured_output: opening });
 } else if (schema.includes('"summary"')) {
