@@ -2,7 +2,7 @@ import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { fetchLink, isPublic, LinkError } from './fetch.ts';
+import { fetchLink, fetchSound, isPublic, LinkError } from './fetch.ts';
 
 /** Every name leads here, as in a network where somebody else decides about them. */
 const names = vi.hoisted(() => ({ addresses: ['127.0.0.1'] }));
@@ -102,4 +102,23 @@ it('takes pages and PDFs, packed or not, up to a size', async () => {
 	for (const [status, failure] of [[401, 'refused'], [402, 'refused'], [403, 'refused'], [404, 'missing'], [500, 'unreachable']] as const)
 		expect([status, await failureOf(reply({ 'content-type': 'text/html' }, '', status))]).toEqual([status, failure]);
 	expect(await failureOf(fetchLink(new URL('http://127.0.0.1:1/'), { language: 'it', isTrusted: () => true }))).toBe('unreachable');
+});
+
+it('gets a sound, only encrypted, only from the world and never a long one', async () => {
+	names.addresses = ['127.0.0.1'];
+	const sound = (type: string, body: Buffer | string = 'x'): RequestListener => (_, response) =>
+		void response.writeHead(200, { 'Content-Type': type }).end(body);
+	answer = sound('audio/mpeg', 'la la');
+	expect(String(await fetchSound(at('/a.mp3'), how.isTrusted))).toBe('la la');
+	expect(asked.at(-1)?.headers).not.toHaveProperty('accept-language');
+	expect(await failureOf(fetchSound(at('/a.mp3')))).toBe('address');
+	names.addresses = ['93.184.216.34'];
+	expect(await failureOf(fetchSound(new URL('http://example.com/a.mp3')))).toBe('address');
+	answer = sound('text/html');
+	expect(await failureOf(fetchSound(at('/a.mp3'), how.isTrusted))).toBe('type');
+	answer = sound('audio/mpeg', Buffer.alloc(4 * 1024 * 1024));
+	expect(await failureOf(fetchSound(at('/a.mp3'), how.isTrusted))).toBe('size');
+	// A redirect does not lead anywhere else either.
+	answer = (_, response) => void response.writeHead(302, { Location: 'http://192.168.1.1/a.mp3' }).end();
+	expect(await failureOf(fetchSound(at('/a.mp3'), how.isTrusted))).toBe('address');
 });

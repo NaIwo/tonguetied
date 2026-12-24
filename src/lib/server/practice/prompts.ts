@@ -1,4 +1,5 @@
 import type { AnswerMode, Exercise, ExerciseKind } from '../../exercises/types.ts';
+import { knownRules, naturalRules, type Known } from '../beginner.ts';
 import { explainedIn, type Learner } from '../learner.ts';
 import { genderRules, listedOf, notTheOwner } from '../teacher/prompts.ts';
 
@@ -65,11 +66,13 @@ export function roundPrompt(learner: Learner, kinds: PracticeKind[], mode: Answe
 
 - It is for one thing, its target: a form, a word or a phrase. All the rest is easy at ${level}, so that only the target can go wrong.
 - It is a sentence that somebody would really say or write in the situation the round is about, in the standard language of today. It says something: a person, a place, a reason, a time. No sentences that only exist in textbooks, and nothing that needs knowledge about the world.
-- What is written in ${N} is what a native speaker of ${N} would say in that situation, and has the same meaning as the ${L} sentence, word by word where it matters: "this" is not "the".
+${level === 'A1' || level === 'A2' ? `${naturalRules(L)}
+` : ''}- What is written in ${N} is what a native speaker of ${N} would say in that situation, and has the same meaning as the ${L} sentence, word by word where it matters: "this" is not "the".
 - Exactly one answer is right, or you have listed all that are. Before you write it down, read the sentence without the answer, as a native speaker who wants to prove you wrong, and look for another word, form, order or tense that is correct too. If there is one, add what rules it out, such as a time word, or list it. When the learner speaks about themselves and ${L} shows a person's gender, list both forms.${(mode === 'type' && OTHER_WORDS[learning.code]) || ''}
 - The exercise does not contain its own answer, and neither does another exercise of the round.
 - "target": what is practised, in at most six words, in ${L}. If it is about telling two forms or words apart, name both: "hablo / habló".
 - "why": the reason, for somebody who got it wrong, in ${E}, at most 20 words. Name what in this sentence decides it, not only the rule: "**ayer** says that it is over, so **habló**, not **habla**." It is true for every answer that is listed as right, and no rule is made up: that **andare** takes **essere** has to be learned, and it is not because it is a verb of movement. No praise.
+- "rule" and "example" come right after "why", for whoever wants to do better next time. "rule": the one general rule behind it, in ${E}, in plain words and at most 25 of them, so that they can say the next one themselves. No term of grammar without an everyday word next to it. "example": [a short new ${L} sentence that shows the same, what it means in ${E}]. Where there is no rule, as for a word that just has to be known, "rule" is "" and the example shows it once more.
 - ${L} words inside of ${E === L ? 'explanations' : `${E} text`} are in **bold**, and nothing else is.
 - Two exercises for the same target are still different sentences, with other verbs, persons and situations. Mix statements, questions and negations.
 - Easy and useful things first, the hardest last.
@@ -94,6 +97,8 @@ ${notTheOwner(learner)}`;
 
 export type RoundRequest = {
 	kinds: PracticeKind[];
+	/** What they can know, at the beginning, and how far the exercises may go beyond that. */
+	known?: string;
 	/** The unit as text, with numbered can-dos. */
 	unit?: string;
 	about?: string;
@@ -108,10 +113,22 @@ export type RoundRequest = {
 	had: string[];
 };
 
+/** One new word in two exercises is enough next to what they have to think about. */
+export const knownFor = (known: Known, learner: Learner, exercises: number) =>
+	[
+		known.text,
+		`[How far the exercises go]`,
+		knownRules(known, learner, Math.max(1, Math.round(exercises / 2))),
+		known.isNew &&
+			'- Sentences of 2 to 6 words, also where a kind asks for more. What is wrong in an exercise is made of what they know too. The words they are learning and the mistakes they have made count as known.'
+	]
+		.filter(Boolean)
+		.join('\n');
+
 const list = (items: string[]) => items.map((item) => `- ${item}`).join('\n');
 
 export function roundRequest(given: RoundRequest) {
-	const { kinds, unit, about, mistakes, forMistakes = 0, onlyWords, weak, words, interests, had } = given;
+	const { kinds, known, unit, about, mistakes, forMistakes = 0, onlyWords, weak, words, interests, had } = given;
 	const isFilledUp = forMistakes > 0 && forMistakes < kinds.length;
 	const howOften = !forMistakes
 		? 'in one exercise each'
@@ -119,6 +136,7 @@ export function roundRequest(given: RoundRequest) {
 			? `in each of the first ${forMistakes} exercises. The others are about ${unit ? 'the unit' : 'something else'}`
 			: 'in every exercise';
 	return [
+		known,
 		unit && `[The unit they are on, which the ${isFilledUp ? 'rest of the ' : ''}round is about]\n${unit}`,
 		about && `[What they want to practise]\n${about}`,
 		weak.length && `[What they get wrong]\n${list(weak)}`,

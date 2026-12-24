@@ -1,0 +1,131 @@
+// What somebody can know at the beginning of a language, and what may be written for them. At A1 a level
+// says too little: between hello and the past tense there are thirty topics. `knownSoFar` in path.ts
+// finds out which of them are behind somebody.
+import { FIRST_WORDS } from '../path/words.ts';
+import { chaptersOf, unitsOf, type Unit } from '../path.ts';
+import type { Learner } from './learner.ts';
+
+export type Known = {
+	/** The topics behind them and the one they are on, in the order of the path. */
+	units: Unit[];
+	/** In the first two chapters there is hardly anything but phrases to build on. */
+	isNew: boolean;
+	/** How far they have come to where a text can be as long as A1 allows, from 0 to 1. */
+	grown: number;
+	/** All of it, for a prompt. */
+	text: string;
+	/** The phrases they were shown, topic by topic, where that is known. */
+	shown: Shown[];
+};
+
+/** What they have seen of a topic in the app itself, in place of what is usual there. */
+export type Shown = { unit: string; phrases: { text: string }[] };
+
+/** After so many chapters there is enough to say to fill a page. */
+const GROWN_AFTER = chaptersOf('A1').slice(0, 3).flatMap(({ units }) => units).length;
+const FIRST = new Set(
+	chaptersOf('A1').slice(0, 2).flatMap(({ units }) => units).map(({ id }) => id)
+);
+
+/** `behind`: the topics before `unit`, which is the one they are on or read about. */
+export function describeKnown(behind: Unit[], unit: Unit | null, language: string, shown: Shown[] = []): Known {
+	const all = [...behind.filter((one) => one !== unit), ...(unit ? [unit] : [])];
+	const order = unitsOf('A1');
+	const units = all.toSorted((a, b) => order.indexOf(a) - order.indexOf(b));
+	const lines = units.flatMap(({ id, title, words, grammar, reviews }) => {
+		// Nothing in it is new.
+		if (reviews) return [];
+		const said = [FIRST_WORDS[id]?.[language] ?? `ordinary words for ${words}`, grammar?.[language]].filter(Boolean);
+		const phrases = shown.find((one) => one.unit === id)?.phrases.map(({ text }) => text) ?? [];
+		const seen = phrases.length ? `. They were shown these phrases, so use them first: ${phrases.join(' ')}` : '';
+		return `- ${title}: ${said.join('. Grammar: ')}${seen}`;
+	});
+	return {
+		units,
+		isNew: behind.every(({ id }) => FIRST.has(id)) && (!unit || FIRST.has(unit.id)),
+		grown: Math.min(1, behind.length / GROWN_AFTER),
+		text: `[What they know. This is all they have had, topic by topic]\n${lines.join('\n')}`,
+		shown
+	};
+}
+
+/** How to stay within that, for whoever writes. `news`: how many words may be new. */
+export function knownRules({ isNew }: Known, { learning, native }: Pick<Learner, 'learning' | 'native'>, news: number) {
+	const [L, N] = [learning.name, native.name];
+	return `${
+		isNew
+			? `- They know what stands under [What they know] and not one word more. So all of the ${L} is made of these very phrases and words, in the forms that stand there, of names, and of words that somebody who speaks ${N} knows at sight, such as "hotel". Another name, town or thing can take the place of the one in a phrase.
+- At most ${news} words in all are new, and never two in one sentence: plain, useful ones that this really needs, whose meaning one sees from what is going on. With fewer it is better.`
+			: `- They know what stands under [What they know]: these phrases, and the most ordinary words of these topics. At most ${news} words in all are new, never two in one sentence, and what is going on shows what they mean.`
+	}
+- No tense, case, pronoun or way to build a sentence that is not there, not even a small one. What cannot be said with that is not said.`;
+}
+
+/** Simple is no excuse for what nobody says. */
+export const naturalRules = (language: string) =>
+	`- Natural before simple. For every sentence think first of what a native speaker of ${language} would really say or write at this moment, and then take the simplest way in which it is still said like that. Never a sentence that is only there because its words are easy: no things in a row that do not belong together ("He has a small backpack and an address"), no verb that does not go with its object, no thought cut in half to make it short, no answer to something nobody has asked. A thought that cannot be said both simply and naturally is left out.`;
+
+/** Where people say to each other what the first topics are about. Left to Claude, it is always the same party. */
+const MOMENTS = [
+	'two neighbours on the stairs, of whom one has just moved in',
+	'two colleagues in the morning, one of them on the first day',
+	'two guests at a dinner of a friend of both',
+	'a guest from abroad and whoever is at the desk of a small hotel',
+	'a call between two who do not know each other, on a bad line',
+	'two parents who wait in front of a school',
+	'two who sit next to each other in a course, before it begins',
+	'two on a train who share a table',
+	'a new flatmate at the door and the one who opens',
+	'two friends who run into each other in the street',
+	'somebody who is waiting for a person they have never seen, and the wrong person',
+	'a patient or a visitor and the one at the reception of a doctor'
+];
+/** For when they have not said what it should be about. */
+export const pickMoment = () =>
+	`${MOMENTS[Math.floor(Math.random() * MOMENTS.length)]!}, unless people would not talk about the topic there; then another everyday moment of two people today`;
+
+/** What makes a few phrases into something that two people would say to each other. */
+export const FIRST_SCENE = `- It is one small whole, and something comes of it: two find out that they are from the same town, that she is the doctor he is here to see, that he is at the wrong door, that they will see each other again tomorrow. One notices from what they say who they are to each other. No drama, and no joke that needs explaining.
+- Each line answers the one before it and takes up what it says. Nobody asks the same thing twice, nobody asks back before they have answered, and not every line ends with "And you?".
+- If somebody does not understand, one sees why: they come from abroad and have a name from there, or the line is bad. It is never a greeting that they do not understand.
+- A greeting is one that such people give each other there: nobody asks a stranger in a shop how they are. Greetings come only at the beginning and a goodbye only at the very end.
+- Only the two of them are there. They can talk about somebody else, but nobody speaks to a third person.
+- People speak to each other as they would: friends and family informally, strangers formally, from the first line to the last. Nobody has the name of the learner.`;
+
+const IS_CAPITAL = /^\p{Lu}/u;
+/** Behind this a capital says nothing. */
+const IS_START = /(^|[\n.!?…:]\s*["“”«»„')\]–—-]*|[¿¡"“«„]|[–—]\s*)$/u;
+const plain = (word: string) => word.normalize('NFC').toLocaleLowerCase();
+const partsOf = (text: string) => text.match(/[\p{L}\p{M}]+/gu) ?? [];
+
+/** Whether two words are forms of the same one, as far as the letters tell. */
+function isAlike(one: string, other: string) {
+	const shorter = Math.min(one.length, other.length);
+	if (shorter < 4 || Math.abs(one.length - other.length) > 3) return one === other;
+	let same = 0;
+	while (same < shorter && one[same] === other[same]) same++;
+	return same >= Math.max(3, shorter - 2);
+}
+
+/** The words of a text that no topic so far has had, each once. Names in the middle of a sentence do not count. */
+export function newIn(text: string, { units, shown }: Pick<Known, 'units' | 'shown'>, language: string) {
+	const had = new Set([
+		...shown.flatMap(({ phrases }) => phrases.flatMap(({ text }) => partsOf(text).map(plain))),
+		...units.flatMap(({ id, grammar }) =>
+			partsOf(`${FIRST_WORDS[id]?.[language] ?? ''} ${grammar?.[language] ?? ''}`).map(plain)
+		)
+	]);
+	const speakers = new Set(
+		[...text.matchAll(/^([^\n:]{1,40}):/gm)].flatMap(([, name = '']) => partsOf(name).map(plain))
+	);
+	const found = [...text.matchAll(/[\p{L}\p{M}]+/gu)].map(({ 0: word, index }) => ({
+		word: plain(word),
+		// In German every noun has one.
+		isName: language !== 'de' && IS_CAPITAL.test(word) && !IS_START.test(text.slice(Math.max(0, index - 8), index))
+	}));
+	const names = new Set([...speakers, ...found.filter(({ isName }) => isName).map(({ word }) => word)]);
+	const news = found.flatMap(({ word }) =>
+		names.has(word) || [...had].some((one) => isAlike(one, word)) ? [] : [word]
+	);
+	return [...new Set(news)];
+}

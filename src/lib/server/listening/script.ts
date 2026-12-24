@@ -48,7 +48,8 @@ const contentWords = (line: string) =>
 
 const HAS_DIGITS = /\p{N}/u;
 /** Whether the whole line can be kept in mind and written down. */
-const isWritable = ({ text }: Line) => !HAS_DIGITS.test(text) && count(text) >= 4 && count(text) <= 12;
+const isWritable = ({ text }: Line, least = 3) =>
+	!HAS_DIGITS.test(text) && count(text) >= least && count(text) <= 12;
 
 /**
  * The voices of the people, by name. Two women do not get the same one. A third person is not asked
@@ -63,6 +64,24 @@ function voicesOf(speakers: unknown) {
 		if (name) voices.set(name, [...voices.values()].includes(voice) ? `other-${voice}` : voice);
 	}
 	return voices;
+}
+
+/**
+ * Who says a line. A name that is written a little differently is still theirs, and one that was not
+ * announced is somebody else: with everything given to the first one, two people would become one who talks
+ * to themselves.
+ */
+function speakerOf(who: string, voices: Map<string, Voice>) {
+	const [first = ''] = voices.keys();
+	if (!who || voices.has(who)) return who || first;
+	const parts = bare(who).split(' ');
+	const known = [...voices.keys()].find((name) => bare(name).split(' ').some((part) => parts.includes(part)));
+	if (known) return known;
+	const taken = new Set(voices.values());
+	// Whoever is alone so far talks to somebody who sounds different.
+	const others: Voice[] = taken.has('woman') ? ['man', 'other-woman', 'other-man'] : ['woman', 'other-man', 'other-woman'];
+	voices.set(who, others.find((voice) => !taken.has(voice)) ?? 'man');
+	return who;
 }
 
 function readOptions({ right, wrong }: Data): Option[] | null {
@@ -154,6 +173,15 @@ function readQuestions({ three, why, ask, part, can }: Data, { lines, numbers, c
 		const read: Question = { kind: 'question', target, why: '', ...said, ...(again && { part: again }) };
 		return sticksOut(read) || givesAway(read, lines) ? [] : [read];
 	});
+}
+
+/** Reads a question of its own, about one line, as beginners get them. */
+function readQuestion(data: Data, { numbers, cans }: Known): Question[] {
+	const [question, options, line] = [text(data.question), readOptions(data), numbers.indexOf(Number(data.line))];
+	if (!question || !options || line < 0) return [];
+	const target = targetOf(data.can, cans);
+	const read: Question = { kind: 'question', target, why: '', question, options: shuffled(options), line, part: [line, line] };
+	return sticksOut(read) ? [] : [read];
 }
 
 const targetOf = (can: unknown, cans: number, name = ''): Target => {
@@ -263,9 +291,7 @@ export function readScript(written: string, asker: Asker): Script {
 		} else if ('n' in data && !script.isTold && script.lines.length < LINES_MAX) {
 			const said = spokenOnly(text(data.text));
 			if (!bare(said)) continue;
-			const [first = ''] = voices.keys();
-			const who = text(data.who, 60);
-			const speaker = voices.has(who) ? who : first;
+			const speaker = speakerOf(text(data.who, 60), voices);
 			const spoken = spokenOnly(text(data.spoken));
 			known.numbers.push(Number(data.n));
 			const meaning = text(data.meaning);
@@ -280,6 +306,10 @@ export function readScript(written: string, asker: Asker): Script {
 			script.isTold = true;
 			if ('three' in data) {
 				script.questions.push(readQuestions(data, known));
+				continue;
+			}
+			if ('question' in data) {
+				script.questions.push(readQuestion(data, known));
 				continue;
 			}
 			const exercise = readExercise(data, known);
@@ -380,7 +410,7 @@ export function complete(script: Script, plan: Plan): Exercise[] {
 	const numbers = lines.map((_, index) => index);
 	const known: Known = { lines, numbers, taken: new Set(shown), cans: 0 };
 	const kinds = (['dictation', 'missing'] as const).filter((kind) => plan.exercises[kind]);
-	const free = shuffled(numbers.slice(1, -1).filter((place) => isWritable(lines[place]!)));
+	const free = shuffled(numbers.slice(1, -1).filter((place) => isWritable(lines[place]!, plan.leastWords)));
 	for (const [index, place] of free.entries()) {
 		const kind = kinds[index % kinds.length];
 		if (chosen.length >= total || !kind) break;

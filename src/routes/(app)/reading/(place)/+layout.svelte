@@ -8,7 +8,7 @@
 	import Menu from '#lib/components/Menu.svelte';
 	import News from '#lib/components/News.svelte';
 	import Page from '#lib/components/Page.svelte';
-	import { EASES, KIND_NAMES, LENGTHS, type Idea } from '#lib/reading.ts';
+	import { EASES, KIND_NAMES, minutesOf, type Idea } from '#lib/reading.ts';
 	import type { LayoutProps } from './$types';
 	import Cover from './Cover.svelte';
 	import Paper from './Paper.svelte';
@@ -16,7 +16,7 @@
 	let { data, children }: LayoutProps = $props();
 
 	const { open, topic, first } = $derived(data);
-	const minutes = $derived(LENGTHS[data.usual.length]);
+	const minutes = $derived(minutesOf(data.usual.length, data.level, data.grown));
 	const story = $derived(`${KIND_NAMES.story} · ${minutes} min`);
 	/** What Claude has thought of is not always in the language of the interface. */
 	const langOf = (idea: Idea) => (idea.isOurs ? undefined : data.explainedIn);

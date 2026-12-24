@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { and, eq, sql } from 'drizzle-orm';
+import type { Voice } from '../../listening.ts';
 import type { Cast, Problem, Purpose, Quality } from '../../natural.ts';
 import type { Spoken } from '../../speech.ts';
 import { wordsIn } from '../../timing.ts';
@@ -22,7 +23,7 @@ import { Memory } from '../memory.ts';
 import { apiKeys, naturalVoices } from '../schema.ts';
 import { isStamp, seal, stampOf, unseal } from '../secrets.ts';
 import type { Kept } from './cache.ts';
-import { castFor } from './cast.ts';
+import { castFor, withoutAccents } from './cast.ts';
 import { giveBack, reserve } from './costs.ts';
 import { asSound } from './sound.ts';
 
@@ -39,7 +40,11 @@ export type Natural = Omit<typeof naturalVoices.$inferSelect, 'userId'> & {
 	/** Null if it has to be entered again, as it cannot be read any more. */
 	key: string | null;
 	since: Date;
+	/** Who had a voice with an accent that nobody has picked, by language. It is not in `casts`. */
+	lost: Record<string, Voice[]>;
 };
+
+const rolesOf = (cast: Cast) => Object.keys(cast) as Voice[];
 
 const placeOf = (userId: string) => ({ userId, purpose: PROVIDER });
 
@@ -52,7 +57,12 @@ export async function getNatural(userId: string): Promise<Natural | null> {
 		.where(and(eq(apiKeys.userId, userId), eq(apiKeys.provider, PROVIDER)));
 	if (!row) return null;
 	const { userId: _, ...settings } = row.settings;
-	return { ...settings, since: row.since, key: unseal(row.sealed, placeOf(userId)) };
+	const all = Object.entries(settings.casts);
+	const casts = Object.fromEntries(all.map(([language, cast]) => [language, withoutAccents(cast, language)]));
+	const lost = Object.fromEntries(
+		all.map(([language, cast]) => [language, rolesOf(cast).filter((role) => !casts[language]?.[role])])
+	);
+	return { ...settings, casts, lost, since: row.since, key: unseal(row.sealed, placeOf(userId)) };
 }
 
 /** These stay until something about the key has changed. */
@@ -226,22 +236,37 @@ async function findCast(userId: string, natural: Natural, language: string) {
 	return cast;
 }
 
+/** What they have just added to their account, which its list may not have yet. */
+export function joinAccount(userId: string, voice: AccountVoice) {
+	const account = accounts.get(userId);
+	if (account) accounts.set(userId, { ...account, voices: [voice, ...account.voices] }, 60 * SECOND);
+	resting.forget(userId);
+}
+
 /** How long a page waits for that, once. Until it is known, words may be read with an accent. */
 const PAGE_WAITS = 2 * SECOND;
 
-/** The cast, also when it is from before the app knew whose language is whose. */
+/**
+ * The cast, also when it is from before the app knew whose language is whose. Who had somebody with an accent
+ * gets another voice of the account, if there is one.
+ */
 export async function learnLanguages(userId: string, natural: Natural, language: string): Promise<Cast> {
 	const cast = natural.casts[language] ?? {};
-	if (Object.values(cast).every((one) => one.language !== undefined) || resting.get(userId)) return cast;
+	const lost = natural.lost[language] ?? [];
+	const isKnown = Object.values(cast).every((one) => one.language !== undefined);
+	if ((isKnown && !lost.length) || resting.get(userId)) return cast;
 	const learnt = getAccount(userId, natural)
 		.then(async (account) => {
 			if (!account) return cast;
-			const known: Cast = Object.fromEntries(
+			const all: Cast = Object.fromEntries(
 				Object.entries(cast).map(([role, one]) => {
 					const found = account.voices.find(({ id }) => id === one.id);
 					return [role, { ...one, language: found?.language.split('-')[0] ?? '' }];
 				})
 			);
+			const kept = withoutAccents(all, language);
+			const empty = [...lost, ...rolesOf(all).filter((role) => !kept[role])];
+			const known = { ...castFor(account.voices, language, kept, empty), ...kept };
 			await db
 				.update(naturalVoices)
 				.set({ casts: withCast(language, known) })

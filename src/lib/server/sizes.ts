@@ -3,14 +3,16 @@ import { countExercises } from '../begun.ts';
 import { minutesFor } from '../exercises/types.ts';
 import { minutesToLearn } from '../learn.ts';
 import { MINUTES_TO_TALK, minutesToListen, minutesToRead } from '../minutes.ts';
-import { LENGTHS } from '../reading.ts';
+import { wordsFor } from '../reading.ts';
 import type { Learner } from './learner.ts';
-import { planFor } from './listening/plan.ts';
+import { countOf, planFor } from './listening/plan.ts';
+import { knownSoFar } from './path.ts';
 import { getPracticeSettings } from './users.ts';
 import type { Way } from './ways.ts';
 
-export async function sizeOf({ userId, level }: Learner, way: Way) {
-	const settings = await getPracticeSettings(userId);
+export async function sizeOf(learner: Learner, way: Way) {
+	const { userId, level } = learner;
+	const [settings, known] = await Promise.all([getPracticeSettings(userId), knownSoFar(learner)]);
 	switch (way) {
 		case 'learn':
 			return { what: '', minutes: minutesToLearn() };
@@ -21,11 +23,10 @@ export async function sizeOf({ userId, level }: Learner, way: Way) {
 			return { what: countExercises(roundLength), minutes: minutesFor(roundLength) };
 		}
 		case 'listening': {
-			const { words, exercises } = planFor(level, null, settings);
-			const questions = Object.values(exercises).reduce((sum, one) => sum + one, 0);
-			return { what: '', minutes: minutesToListen(words, questions) };
+			const plan = planFor(level, null, settings, undefined, known);
+			return { what: '', minutes: minutesToListen(plan.words, countOf(plan)) };
 		}
 		case 'reading':
-			return { what: '', minutes: minutesToRead(LENGTHS.medium, level) };
+			return { what: '', minutes: minutesToRead(wordsFor('medium', level, known?.grown), level) };
 	}
 }

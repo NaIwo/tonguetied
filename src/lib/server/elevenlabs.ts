@@ -188,6 +188,68 @@ export async function listVoices(key: string): Promise<AccountVoice[]> {
 	return voices;
 }
 
+/** One of the library, which people have made for others. What it says about itself is by strangers. */
+export type LibraryVoice = {
+	id: string;
+	/** Who has made it, as the library calls them. */
+	owner: string;
+	name: string;
+	gender: 'female' | 'male';
+	language: string;
+	/** "calm, standard" */
+	about: string;
+	/** One hears where in the country they are from. */
+	isRegional: boolean;
+	/** Where a sample is. That is somewhere else, and the key must not go there. */
+	preview: URL;
+};
+
+const isOwnerId = (text: string) => /^[A-Za-z0-9]{8,128}$/.test(text);
+const wordOf = (value: unknown) => text(value).replaceAll('_', ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+
+/** Whether that is where the voices come from, so that it is as safe as they are. */
+export const isElevenLabs = (url: URL) => url.origin === new URL(address()).origin;
+
+/**
+ * What the library has in a language, by people who speak it at home, the most used ones first. Costs nothing.
+ * https://elevenlabs.io/docs/api-reference/voices/voice-library/get-shared
+ */
+export async function listLibrary(
+	key: string,
+	{ language, gender }: Pick<LibraryVoice, 'language' | 'gender'>
+): Promise<LibraryVoice[]> {
+	const query = new URLSearchParams({
+		...{ page_size: '30', language, gender, sort: 'usage_character_count_1y', include_custom_rates: 'false' }
+	});
+	const answer = await json(await call(key, `/v1/shared-voices?${query}`, { timeout: 8000 }));
+	return list(answer.voices).flatMap((one): LibraryVoice[] => {
+		const [id, owner, preview] = [text(one.voice_id), text(one.public_owner_id), URL.parse(text(one.preview_url))];
+		if (!isVoiceId(id) || !isOwnerId(owner) || !preview) return [];
+		if (preview.protocol !== 'https:' && !isElevenLabs(preview)) return [];
+		// Whatever it was asked for, and nothing that costs more than usual or cannot be had.
+		const isOurs = text(one.language).toLowerCase() === language && text(one.gender).toLowerCase() === gender;
+		const isDear = Number(one.rate ?? 1) > 1 || typeof one.fiat_rate === 'number';
+		if (!isOurs || isDear || one.is_added_by_user === true || one.add_blocked_reason) return [];
+		const about = [wordOf(one.descriptive), wordOf(one.accent)].filter(Boolean).join(', ');
+		const isRegional = !['', 'standard'].includes(text(one.accent).toLowerCase());
+		return [{ id, owner, name: text(one.name).trim().slice(0, 80) || id, gender, language, about, isRegional, preview }];
+	});
+}
+
+/** Puts a voice of the library into the account, and gives its id there. */
+export async function addVoice(key: string, { owner, id, name }: Pick<LibraryVoice, 'owner' | 'id' | 'name'>) {
+	const answer = await json(
+		await call(key, `/v1/voices/add/${encodeURIComponent(owner)}/${encodeURIComponent(id)}`, {
+			method: 'POST',
+			type: 'application/json',
+			body: JSON.stringify({ new_name: name }),
+			timeout: 15_000
+		})
+	);
+	const added = text(answer.voice_id);
+	return isVoiceId(added) ? added : id;
+}
+
 export type Speech = { text: string; language: string; voice: string; model: string };
 
 /** Reads a text aloud, as an MP3. It is paid for as soon as there is an answer. */

@@ -58,6 +58,19 @@ describe('gap', () => {
 	});
 });
 
+it('keeps the rule behind it with an example, and does without', () => {
+	const gap = { kind: 'gap', sentence: 'Yo ___ Ana.', meaning: 'I am Ana.', right: ['soy'], wrong: ['es'] };
+	const more = (written: object) => read({ ...gap, ...written })?.more;
+	expect(more({ rule: 'Each person has a form.', example: ['Soy Eva.', 'I am Eva.'] })).toEqual({
+		...{ rule: 'Each person has a form.', said: 'Soy Eva.', meaning: 'I am Eva.' }
+	});
+	expect(more({ rule: '', example: ['Soy Eva.', 'I am Eva.'] })).toMatchObject({ rule: '' });
+	expect(read(gap)).not.toHaveProperty('more');
+	expect(more({ rule: 'Each person has a form.' })).toBeUndefined();
+	expect(more({ rule: 'x', example: ['Soy Eva.'] })).toBeUndefined();
+	expect(more({ rule: 'x', example: 'Soy Eva.' })).toBeUndefined();
+});
+
 it('builds sentences from their own words only', () => {
 	const build = { kind: 'build', meaning: 'Do you want a coffee?' };
 	const right = ['¿Quieres un café?', 'un café quieres', 'quieres café', 'quieres un té'];

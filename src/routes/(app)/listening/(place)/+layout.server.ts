@@ -1,12 +1,13 @@
 import { waitingFor } from '#lib/begun.ts';
 import { LISTENING_KINDS } from '#lib/exercises/types.ts';
 import { LEVELS } from '#lib/levels.ts';
-import { minutesWith } from '#lib/listening.ts';
+import { CLIP_LENGTHS, type ClipLength } from '#lib/listening.ts';
+import { minutesToListen } from '#lib/minutes.ts';
 import { fewOf, listBegun } from '#lib/server/begun.ts';
 import { clockFor } from '#lib/server/day.ts';
 import { countOf, lengthFor, planFor } from '#lib/server/listening/plan.ts';
 import { lastLength } from '#lib/server/listening/store.ts';
-import { unitFor } from '#lib/server/path.ts';
+import { knownSoFar, unitFor } from '#lib/server/path.ts';
 import { requireLearner } from '#lib/server/user.ts';
 import { getPracticeSettings } from '#lib/server/users.ts';
 import { listSteps } from '#lib/server/ways.ts';
@@ -17,22 +18,27 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 	depends('app:begun');
 	const learner = await requireLearner(locals);
 	const { courseId, level, userId } = learner;
-	const [settings, unit, begun, last] = await Promise.all([
+	const [settings, unit, begun, last, known] = await Promise.all([
 		getPracticeSettings(userId),
 		unitFor(learner),
 		listBegun(learner, clockFor(cookies), 'listening'),
-		lastLength(courseId)
+		lastLength(courseId),
+		knownSoFar(learner)
 	]);
 	const steps = unit && (await listSteps(courseId, [unit.id])).get(unit.id)!.steps;
 	const length = lengthFor(level, last);
-	const questions = countOf(planFor(level, null, settings, length));
+	const planOf = (minutes: ClipLength) => planFor(level, null, settings, minutes, known);
+	const plan = planOf(length);
+	const questions = countOf(plan);
 	const kinds = LISTENING_KINDS.filter(({ from }) => LEVELS.indexOf(from) <= LEVELS.indexOf(level));
 	const open = begun.find((one) => one.state.is === 'begun' && one.unit === (unit?.id ?? null));
 	return {
 		/** In minutes. */
 		length,
 		questions,
-		minutes: minutesWith(length, questions),
+		minutes: minutesToListen(plan.words, questions),
+		/** What the lengths come to in the first topics, when there is no filling a minute. */
+		words: known?.isNew ? CLIP_LENGTHS.map((one) => planOf(one).words) : null,
 		topic: unit &&
 			steps && {
 				...{ id: unit.id, title: unit.title, goal: unit.goal },

@@ -261,7 +261,11 @@ function writeClip() {
 		'not a line\n',
 		...Object.entries(exercises).flatMap(([kind, exercise]) =>
 			asked.includes(`× ${kind === 'question' ? 'three' : kind}`) ? [`${JSON.stringify(exercise)}\n`] : []
-		)
+		),
+		// Beginners are asked about one line at a time.
+		...(asked.includes('× question')
+			? [`${JSON.stringify({ question: 'What does Ana want?', right: 'A table', wrong: [['A menu', 'She wants a table'], ['The bill', 'She wants a table']], line: 2 })}\n`]
+			: [])
 	];
 	write(parts, about === 'slowly' ? 4 : undefined);
 }
@@ -304,7 +308,10 @@ function writeGuide() {
 
 /** One of each kind that is asked for, and one in between that cannot be used. */
 function writeExercises() {
-	const base = { target: 'ser', can: 1, mistake: 1, why: '**Yo** goes with **soy**.' };
+	const base = {
+		...{ target: 'ser', can: 1, mistake: 1, why: '**Yo** goes with **soy**.' },
+		...{ rule: 'Each person has a form of its own.', example: ['Soy Eva.', 'I am Eva.'] }
+	};
 	const others: Record<string, object> = {
 		build: { meaning: 'I want a coffee', right: ['quiero un café'], extra: ['una'] },
 		reply: {
@@ -398,7 +405,7 @@ if (schema.includes('"doubt"')) {
 } else if (schema.includes('"topics"')) {
 	const topics = ['At the market', 'Climbing'];
 	print({ type: 'result', is_error: false, result: '', structured_output: { topics } });
-} else if (system.includes('You write something to listen to')) {
+} else if (/You write something (very short )?to listen to/.test(system)) {
 	writeClip();
 } else if (schema.includes('"isRight"')) {
 	const isRight = prompt.includes('vale');
@@ -425,7 +432,10 @@ if (schema.includes('"doubt"')) {
 					drawing: index ? 'key' : 'cat'
 				}));
 	print({ type: 'result', is_error: false, result: '', structured_output: { ideas } });
-} else if (system.includes('You write something to read')) {
+} else if (system.includes('edit very simple texts')) {
+	if (options.model === 'no-second-look') process.exit(3);
+	write([prompt.includes('algo raro') ? '{"was":"El gato mira.","now":"El gato nos mira."}' : 'OK']);
+} else if (/You write something (very short )?to read/.test(system)) {
 	const asked = prompt.includes('[The story so far]\n# ')
 		? 'the story so far'
 		: prompt.split('[What they want to read]\n')[1]?.split('\n')[0];

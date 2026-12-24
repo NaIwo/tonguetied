@@ -11,6 +11,7 @@ import {
 	describeUnit,
 	reopenUnits,
 	getPath,
+	knownSoFar,
 	pathFor,
 	recordEvidence,
 	setFollowPath,
@@ -53,6 +54,22 @@ it('goes on once everything in a unit has been shown twice', async () => {
 	expect(states.get('first-words')).toBe('done');
 	expect(due).toBeNull();
 	expect((await getPath(learner, now + 4 * DAY)).due?.unit.id).toBe('first-words');
+});
+
+it('knows what somebody has had, and only at the beginning', async () => {
+	const learner = await newLearner('path-known');
+	const idsOf = async (id?: string) =>
+		(await knownSoFar(learner, id ? findUnit(id)! : null))?.units.map((one) => one.id);
+	expect(await idsOf()).toEqual(['first-words']);
+	// A text about a later topic may have the words of that one too.
+	expect(await idsOf('at-the-cafe')).toEqual(['first-words', 'at-the-cafe']);
+	await setUnitState(learner.courseId, 'first-words', 'done');
+	expect(await idsOf()).toEqual(['first-words', 'about-me']);
+	// Whoever has left something out has not learned it here.
+	await setUnitState(learner.courseId, 'about-me', 'skipped');
+	expect(await idsOf()).toEqual(['first-words', 'how-it-sounds']);
+	expect(await knownSoFar({ ...learner, level: 'A2' })).toBeNull();
+	expect(await knownSoFar({ ...learner, followPath: false })).toBeNull();
 });
 
 it('counts a unit as done once all of it is shown, though they had left it out', async () => {

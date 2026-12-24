@@ -140,9 +140,9 @@ it('keeps strangers out of everything behind the sign-in', async () => {
 	const lesson = '/lessons/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const clip = '/listening/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
 	const practice = '/practice/01a29ee7-6456-7a1f-ae02-a97d0eeb5820';
-	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/lessons/speak', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/new', '/settings/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/listening', '/listening/new?form=story', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/progress', '/settings/path', '/settings/account', '/settings/language/delete', '/settings/start-over', '/settings/start-over/path', '/settings/start-over/zero'])
+	for (const path of ['/settings', '/settings/native', '/settings/you', '/settings/teacher', '/settings/claude', '/today', '/lessons', '/lessons/speak', '/today/events', lesson, `${lesson}/events`, '/words', '/words/new', '/words/own', '/reading', '/reading/new', '/settings/reading', '/reading/own', '/words/review', '/words/anki', '/words/events', '/settings/words', '/settings/listening', '/settings/listening/add/woman', '/voice/library/Carmen0000000000', '/listening', '/listening/new?form=story', clip, `${clip}/events`, `${clip}/sound/0`, '/voice/es/woman?text=Hola', '/practice', practice, `${practice}/events`, '/settings/practice', '/path', '/progress', '/settings/path', '/settings/account', '/settings/language/delete', '/settings/start-over', '/settings/start-over/path', '/settings/start-over/zero'])
 		expect(await stranger.get(path)).toMatchObject(signIn);
-	for (const action of ['/say', `${lesson}?/putRight`, '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/learn?/start', '/learn/first-words?/write', '/learn/first-words?/pass', '/learn/first-words?/answer', '/learn/first-words?/save', '/learn/first-words?/again', '/lessons?/start', '/lessons?/how', '/lessons?/quiet', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/rename`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/settings/start-over/path', '/settings/start-over/zero', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/other', '/reading?/marks', '/reading/new?/start', '/settings/reading', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', '/listening/new?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/meanwhile', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/path', '/path?/start', '/path?/undo', '/path?/knowAll', '/path?/undoAll', '/path?/next'])
+	for (const action of ['/say', `${lesson}?/putRight`, '/settings/level', '/settings/you', '/settings/password', '/settings/teacher?/style', '/settings/teacher?/corrections', '/settings/claude?/connect', '/settings/claude?/code', '/learn?/start', '/learn/first-words?/write', '/learn/first-words?/pass', '/learn/first-words?/answer', '/learn/first-words?/save', '/learn/first-words?/again', '/lessons?/start', '/lessons?/how', '/lessons?/quiet', `${lesson}?/send`, `${lesson}?/ask`, `${lesson}?/rename`, `${lesson}?/delete`, '/settings/account', '/settings/language/delete', '/settings/start-over/path', '/settings/start-over/zero', '/words?/delete', '/words/new?/start', '/words/own', '/reading?/start', '/reading?/other', '/reading?/marks', '/reading/new?/start', '/settings/reading', '/reading/own', '/words/anki/export', '/settings/words?/design', '/listening?/start', '/listening/new?/start', `${clip}?/answer`, `${clip}?/delete`, '/practice?/start', `${practice}?/answer`, `${practice}?/dispute`, `${practice}?/later`, '/pronunciation', '/pronunciation/right', '/pronunciation/soon', '/pronunciation/tip', '/meanwhile', '/settings/practice', '/settings/listening?/connect', '/settings/listening?/speed', '/settings/listening?/voices', '/settings/listening?/limit', '/settings/claude?/web', '/settings/words?/direction', '/settings/listening?/remove', '/settings/listening?/judge', '/settings/listening?/connectAzure', '/settings/listening?/removeAzure', '/settings/listening?/told', '/settings/listening/add/woman', '/settings/path', '/path?/start', '/path?/undo', '/path?/knowAll', '/path?/undoAll', '/path?/next'])
 		expect(await stranger.post(action, {})).toMatchObject(signIn);
 });
 
@@ -675,7 +675,7 @@ it('picks something to read without JavaScript, and says how long and how hard',
 	for (const name of ['Stories', 'Good to know', 'Letters and messages', 'Bring your own text', 'Name a topic'])
 		expect(html).toContain(name);
 	const asked = '/reading/new?idea=A%20cat%20at%20the%20market';
-	expect((await browser.get(asked)).html).toMatch(/Stories[^]*A cat at the market[^]*2 min[^]*120 words[^]*few new words/);
+	expect((await browser.get(asked)).html).toMatch(/Stories[^]*A cat at the market[^]*Short[^]*40 words[^]*few new words/);
 	const sheet = { idea: 'A cat at the market', kind: 'story', drawing: 'cat', length: 'short', ease: 'easier', remember: 'yes' };
 	const text = (await browser.post(`${asked}&/start`, sheet)).location ?? '';
 	expect(text).toMatch(/^\/reading\/[0-9a-f-]{36}$/);
@@ -706,6 +706,8 @@ it('picks something to read without JavaScript, and says how long and how hard',
 it('reads a text without JavaScript', async () => {
 	const browser = await setUp();
 	expect((await browser.get('/reading')).html).toContain('First words');
+	// In the first topics every word of a text is explained at once.
+	await browser.post('/settings/path', { follow: 'off' });
 	expect((await browser.post('/reading?/start', { about: 'x'.repeat(301) })).status).toBe(400);
 	const written = await browser.post('/reading?/start', { about: 'cats', length: 'short' });
 	expect(written.status).toBe(303);
@@ -945,6 +947,47 @@ it('reads with a key of somebody’s own, which nobody ever sees again', async (
 	expect(bought.html).toMatch(/Marta|Pablo|Lucia|Adam/);
 	expect(bought.headers.get('cache-control')).toBe('private, no-cache');
 	expect(natural.said).toHaveLength(1);
+});
+
+it('adds a voice of the library that they have heard, and says which ones have an accent', async () => {
+	const ola = await setUp();
+	const [settings, add] = ['/settings/listening', '/settings/listening/add/other-woman'];
+	const carmen = '/voice/library/Carmen0000000000';
+	expect((await ola.get(add)).location).toBe(`${settings}#voices`);
+	await ola.post(`${settings}?/connect`, { key: GOOD_KEY });
+	const before = (await ola.get(settings)).html;
+	// There is a woman and a man in the account, and for the others nobody.
+	expect(before.match(/href="\/settings\/listening\/add\/[\w-]+"/g)).toEqual([
+		...['other-woman', 'other-man'].map((role) => `href="/settings/listening/add/${role}"`)
+	]);
+	expect(before).toMatch(/Rachel \(accent\)/);
+	expect(before).not.toMatch(/Lucía \(accent\)/);
+
+	expect((await ola.get(carmen)).status).toBe(404);
+	const { html, status } = await ola.get(add);
+	expect(status).toBe(200);
+	expect(html).toContain('Add a Spanish voice');
+	expect(html.match(/name="voice"/g)).toHaveLength(6);
+	// Neither where the samples are nor who has made the voices is any of the browser's business.
+	expect(html).not.toMatch(/samples\/|ownerCarmen/);
+	const sample = await ola.get(carmen);
+	expect(sample.html).toContain('sample of Carmen');
+	expect(sample.headers.get('content-type')).toBe('audio/mpeg');
+	expect((await ola.get('/voice/library/Olga0000000000')).status).toBe(503);
+	expect((await ola.get('/settings/listening/add/nobody')).status).toBe(404);
+	expect(natural.leaked).toEqual([]);
+	expect(natural.added).toEqual([]);
+
+	expect((await ola.post(add, { voice: 'Nobody00000000' })).html).toContain('no longer there');
+	expect((await ola.post(add, { voice: 'Carmen0000000000' })).location).toBe(`${settings}#voices`);
+	expect(natural.added).toHaveLength(1);
+	expect((await ola.get(settings)).html).toMatch(/<option value="Carmen0000000000" selected[^>]*>Carmen</);
+
+	const jan = await setUp();
+	await jan.post(`${settings}?/connect`, { key: 'sk_test_no_adding__' });
+	await jan.get(add);
+	expect((await jan.post(add, { voice: 'Elena0000000000' })).html).toContain('may not add voices');
+	expect(natural.added).toHaveLength(1);
 });
 
 it('has a lesson in which one talks', async () => {
@@ -1414,6 +1457,9 @@ it('has something to listen to, with exercises', async () => {
 	expect((await browser.get('/settings/practice')).html).toMatch(/After a recording.*value="dictation"[^>]* checked/s);
 	await browser.post('/settings/practice', settings);
 	expect((await browser.get('/listening')).html).toContain('First words');
+	expect((await browser.get('/listening/new?form=story')).html).toMatch(/Short[^]*35 words/);
+	// In the first topics there would be fewer questions, and easier ones.
+	await browser.post('/settings/path', { follow: 'off' });
 	const tooLong = await browser.post('/listening?/start', { about: 'x'.repeat(201), form: 'story' });
 	expect(tooLong.status).toBe(400);
 	expect(tooLong.html).toContain('at most 200 characters');
@@ -1432,7 +1478,7 @@ it('has something to listen to, with exercises', async () => {
 	await settles(browser, clip, 'Go to the questions');
 	const heard = (await browser.get(clip)).html;
 	expect(heard).toContain('About a &lt;b>table&lt;/b>');
-	expect(heard).toContain('Two people talking · about 2 min');
+	expect(heard).toContain('Two people talking · about 1 min');
 	expect(heard).toContain(`<audio controls="" preload="none" src="${clip}/sound/6"`);
 	expect(heard).not.toContain('Question 1 of 6');
 	// Then they are asked, and hear only what a question is about.
@@ -1474,6 +1520,7 @@ it('has something to listen to, with exercises', async () => {
 	expect((await browser.get(clip)).html).toContain('Dictation');
 	expect((await answer({ number: '4', answer: 'vale vale' })).html).toContain('Mine is right too');
 	expect((await browser.post(`${clip}?/dispute`, { number: '4' })).html).toContain('People say both.');
+	await browser.post('/settings/path', { follow: 'on' });
 	const home = (await browser.get('/listening')).html;
 	expect(home).toContain('2 questions left');
 

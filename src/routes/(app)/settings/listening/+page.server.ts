@@ -7,7 +7,7 @@ import { readForm } from '#lib/server/request.ts';
 import { canKeepSecrets } from '#lib/server/secrets.ts';
 import { requireLearner, requireUser } from '#lib/server/user.ts';
 import { getListeningSpeed, setListeningSpeed } from '#lib/server/users.ts';
-import { byLanguage, castFor, isNative } from '#lib/server/voice/cast.ts';
+import { byLanguage, castFor, hasAccent, isNative } from '#lib/server/voice/cast.ts';
 import { spentThisMonth } from '#lib/server/voice/costs.ts';
 import { costOfAnHour } from '#lib/server/voice/hearing.ts';
 import {
@@ -44,7 +44,8 @@ async function describe(userId: string, language: string) {
 		/** Null when ElevenLabs does not answer. */
 		voices: voices?.map((one) => ({
 			...{ id: one.id, name: one.name, gender: one.gender },
-			isNative: isNative(one, language)
+			isNative: isNative(one, language),
+			hasAccent: hasAccent(one, language)
 		})) ?? null,
 		balance: account?.balance ?? null
 	};
@@ -95,7 +96,9 @@ export const actions: Actions = {
 				const before = natural.casts[learning.code]?.[role];
 				const voice = account?.voices.find((one) => one.id === id) ?? (before?.id === id ? before : null);
 				if (!voice) return fail(400, { voicesError: 'This voice is no longer there. Pick another one.' });
-				cast[role] = { id, name: voice.name, language: voice.language?.split('-')[0] ?? '' };
+				const own = (voice.language || (before?.id === id && before.language) || '').split('-')[0]!;
+				// None with an accent is ever suggested, so this is what they want.
+				cast[role] = { id, name: voice.name, language: own, ...(hasAccent(voice, learning.code) && { picked: true }) };
 			}
 		}
 		await setNatural(userId, {

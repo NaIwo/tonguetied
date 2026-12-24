@@ -7,8 +7,11 @@ import { answerExercise, exercisesOf, readRound } from '../practice/rounds.ts';
 import { users } from '../schema.ts';
 import { createUser, setLearningLanguage, setLevel, setNativeLanguage } from '../users.ts';
 import { findWork } from '../works.ts';
+import * as prompts from './prompts.ts';
 import { deleteClip, fillClip, findClip, lastLength, listClips, openTranscript, roundOf, sameTopic } from './store.ts';
 import { askForClip, clipJob, spokenOf, startAgain, unseen } from './writer.ts';
+
+vi.mock('./prompts.ts', { spy: true });
 
 let sam: Learner;
 const ANYTHING = { about: '', form: null, unit: null, kind: null };
@@ -49,6 +52,21 @@ describe('a recording', () => {
 		const kinds = exercises.map((one) => (one.result ? '' : one.asked.kind));
 		expect(kinds).toEqual(['question', 'details', 'missing', 'spot', 'dictation', 'reply']);
 		expect(await listClips(sam.courseId)).toMatchObject([{ title: 'Una mesa', total: 6, answered: 0 }]);
+	});
+
+	it('has two people and easy questions in the first topics, unless they ask for something else', async () => {
+		await setLevel(sam.userId, 'es', 'A1');
+		sam = (await currentLearner(sam.userId))!;
+		const asked = vi.spyOn(prompts, 'clipRequest');
+		const { exercises } = await newClip();
+		expect(asked.mock.lastCall?.[0]).toMatchObject({ form: 'conversation', known: { isNew: true } });
+		expect(asked.mock.results.at(-1)?.value).toMatch(/^\[What they know\./);
+		const kinds = exercises.map((one) => (one.result ? '' : one.asked.kind));
+		expect(kinds[0]).toBe('question');
+		expect(new Set(kinds)).toEqual(new Set(['question', 'missing', 'dictation']));
+		await newClip({ form: 'story' });
+		expect(asked.mock.lastCall?.[0]).toMatchObject({ form: 'story' });
+		asked.mockRestore();
 	});
 
 	it('is saved together with its exercises, or not at all', async () => {

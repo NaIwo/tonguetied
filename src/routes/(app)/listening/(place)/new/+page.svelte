@@ -13,6 +13,14 @@
 	/** With what is asked for, as an error leads back to this page. */
 	const action = $derived(`/listening/new?${data.form ? `form=${data.form}` : 'about=topic'}&/start`);
 	let length = $derived<number>(data.length);
+	const NAMES = ['Short', 'Medium', 'Long'];
+	const lengths = $derived(
+		CLIP_LENGTHS.map((one, index) =>
+			data.words
+				? ([String(one), NAMES[index] ?? '', `${data.words[index]} words`] as const)
+				: ([String(one), `${one} min`] as const)
+		)
+	);
 	const takes = $derived(data.takes[CLIP_LENGTHS.findIndex((one) => one === length)] ?? 0);
 </script>
 
@@ -35,7 +43,7 @@
 			<Segments
 				name="length"
 				label="How long?"
-				options={CLIP_LENGTHS.map((one) => [String(one), `${one} min`] as const)}
+				options={lengths}
 				value={String(length)}
 				onpick={(value) => (length = Number(value))}
 				wide

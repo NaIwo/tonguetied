@@ -126,6 +126,38 @@ it('keeps how something is said beside the text, for a voice that can act', asyn
 	}
 });
 
+describe('a simple text', () => {
+	const bodyOf = async (about: string) => (await getPage(await write({ about, length: 'short' }), 1))?.body;
+
+	it('is looked over once more before anybody reads it', async () => {
+		const id = await addText(sam.courseId, { about: 'algo raro', length: 'short' });
+		startWriting({ id, courseId: sam.courseId, request: { about: 'algo raro', length: 'short' } });
+		// Nobody sees a sentence that is another one in a moment.
+		expect(await followJob(textJob(id)).text()).not.toContain('El gato mira');
+		expect((await getPage(id, 1))?.body).toMatch(/^El gato nos mira\. Ana/);
+	});
+
+	it('is there as it was written if that does not work', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await useHelper('no-second-look');
+		expect(await bodyOf('algo raro')).toMatch(/^El gato mira\./);
+		vi.restoreAllMocks();
+	});
+
+	it('is only looked over for those who read simple ones', async () => {
+		await setLevel(sam.userId, 'es', 'B1');
+		expect(await bodyOf('algo raro')).toMatch(/^El gato mira\./);
+	});
+
+	it('says what every word means at once in the first topics', async () => {
+		await setLevel(sam.userId, 'es', 'A1');
+		sam = (await currentLearner(sam.userId))!;
+		const id = await write({ about: '', length: 'short' });
+		await jobFinished(glossJob((await getPage(id, 1))!.id));
+		expect((await getPage(id, 1))?.glosses).toEqual(expect.arrayContaining([expect.objectContaining({ base: 'el gato' })]));
+	});
+});
+
 it('keeps the request when it fails, and can try again', async () => {
 	await setModels(sam.userId, 'crash', 'sonnet');
 	const id = await write({ about: 'cats', length: 'short' });
@@ -259,7 +291,8 @@ it('asks nothing again that was asked before: a passage, a question, an easier t
 		await about(['', '']);
 		expect(calls).toBe(5);
 		const easier = [await write({ easier: id }), await write({ easier: id })];
-		expect(calls).toBe(6);
+		// The text, and somebody who looks it over.
+		expect(calls).toBe(7);
 		expect(await getPage(easier[1]!, 1)).toMatchObject({ body: (await getPage(easier[0]!, 1))!.body });
 		// With the texts go the answers that have something of them.
 		for (const { id } of await listTexts(sam.courseId)) await deleteText(sam.courseId, id);

@@ -7,7 +7,7 @@ import { SPOKEN_LANGUAGES, type Spoken } from '../../speech.ts';
 import { askClaude, ClaudeError, explainFailure } from '../claude.ts';
 import { learnerOfCourse } from '../learner.ts';
 import { describeError } from '../log.ts';
-import { describeUnit, getPath } from '../path.ts';
+import { describeUnit, getPath, knownSoFar } from '../path.ts';
 import { createRound } from '../practice/rounds.ts';
 import { getPracticeSettings } from '../users.ts';
 import { takesTones } from '../voice/natural.ts';
@@ -63,20 +63,22 @@ async function describe(clip: Clip, minutes: ClipLength) {
 	const { courseId, about, form } = clip;
 	const learner = await learnerOfCourse(courseId);
 	const unit = findUnit(clip.unit);
-	const [round, settings, heard, before, words, path] = await Promise.all([
+	const [round, settings, heard, before, words, path, known] = await Promise.all([
 		roundOf(clip.id),
 		getPracticeSettings(learner.userId),
 		clipsBefore(clip, HEARD),
 		sameTopic(clip),
 		wordsInProgress(courseId, WORDS),
-		getPath(learner)
+		getPath(learner),
+		knownSoFar(learner, unit)
 	]);
 	const kind = round ? (round.kind as Exclude<ClipKind, 'none'> | null) : 'none';
 	const isAnywhere = !about && Math.random() < INTERESTS;
-	const plan = planFor(learner.level, kind, settings, minutes);
+	const plan = planFor(learner.level, kind, settings, minutes, known);
 	const request = clipRequest({
-		...{ about, form, before, plan },
-
+		...{ about, before, plan, known },
+		// Two who answer each other are easier to follow than one who goes on and on.
+		form: form ?? (known?.isNew ? 'conversation' : null),
 		path: unit
 			? `[The unit they are on]\n${describeUnit(unit, learner.learning.code, path.progress.get(unit.id))}`
 			: '',
@@ -85,11 +87,11 @@ async function describe(clip: Clip, minutes: ClipLength) {
 		heard: heard.map((one) => `${one.title} (${one.form}): ${one.situation}`)
 	});
 	const asker = { cans: unit?.can.length ?? 0 };
-	return { learner, round, request, asker, plan };
+	return { learner, round, request, asker, plan, known };
 }
 
 async function writeClip(clip: Clip, minutes: ClipLength, report: (progress: ClipSoFar) => void) {
-	const { learner, round, request, asker, plan } = await describe(clip, minutes);
+	const { learner, round, request, asker, plan, known } = await describe(clip, minutes);
 	const { isUp } = await getVoice(learner.userId);
 	let prepared = 0;
 	let reported = '';
@@ -99,10 +101,11 @@ async function writeClip(clip: Clip, minutes: ClipLength, report: (progress: Cli
 		user: learner.userId,
 		belongsTo: [learner.courseId],
 		task: 'listening',
-		model: learner.helperModel,
+		// With so few words every one has to be the right one, and there are not many to pay for.
+		model: known?.isNew ? learner.teacherModel : learner.helperModel,
 		effort: 'low',
 		once: true,
-		system: clipPrompt(learner, web, await takesTones(learner.userId)),
+		system: clipPrompt(learner, { web, known, words: plan.words, hasTones: await takesTones(learner.userId) }),
 		prompt: request,
 		web,
 		onSearch: () => {

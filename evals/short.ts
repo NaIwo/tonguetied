@@ -3,7 +3,7 @@
 // several names, without knowing which is which. About fifty requests each time. In Docker:
 //   docker compose -f compose.dev.yaml run --rm app node evals/short.ts …
 //   … write NAME [kinds…] [--cases=beginner,german] [--helper=haiku] [--teacher=sonnet]
-//   … judge NAME,NAME [kinds…]
+//   … judge NAME,NAME [kinds…] [--cases=…] [--judge=sonnet]
 import { eq } from 'drizzle-orm';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +16,12 @@ import { findUnit } from '../src/lib/path.ts';
 import { SECTIONS } from '../src/lib/reading.ts';
 import { currentLearner, describeLearner, saveSkills, type Learner } from '../src/lib/server/learner.ts';
 import { writeNotes } from '../src/lib/server/meanwhile.ts';
-import { chooseUnit, getPath, pathFor, setFollowPath } from '../src/lib/server/path.ts';
+import { newIn } from '../src/lib/server/beginner.ts';
+import { chooseUnit, getPath, knownSoFar, pathFor, setFollowPath } from '../src/lib/server/path.ts';
+import { askForClip, clipJob } from '../src/lib/server/listening/writer.ts';
+import { findClip, roundOf } from '../src/lib/server/listening/store.ts';
+import { describeExercise } from '../src/lib/server/practice/prompts.ts';
+import { exercisesOf } from '../src/lib/server/practice/rounds.ts';
 import { ensureIdeas, getShelves, ideasJob } from '../src/lib/server/reading/ideas.ts';
 import {
 	addNote,
@@ -74,7 +79,15 @@ type Case = Pick<Persona, 'native' | 'learning' | 'level' | 'interests' | 'skill
 	/** What they want to read. */
 	about: string;
 	asks: { quote: string; kind: NoteKind; question?: string }[];
+	/** The kinds it is for, if not for all. */
+	only?: string[];
 };
+
+/** Somebody in one of the first topics, who has nothing but its phrases. */
+const newcomer = (native: string, learning: string, unit: string): Case => ({
+	...{ native, learning, unit, level: 'A1', style: 'warm', interests: 'cooking\ncycling', called: 'Alex' },
+	...{ topic: '', found: [], about: '', asks: [], only: ['text', 'clip'] }
+});
 
 function persona(name: string) {
 	const found = PERSONAS.find((one) => one.name === name);
@@ -83,6 +96,10 @@ function persona(name: string) {
 }
 
 const CASES: Record<string, Case> = {
+	'first-italian': newcomer('en', 'it', 'first-words'),
+	'first-polish': newcomer('en', 'pl', 'first-words'),
+	'me-italian': newcomer('pl', 'it', 'about-me'),
+	'me-polish': newcomer('en', 'pl', 'about-me'),
 	beginner: {
 		...persona('beginner'),
 		called: 'Ola',
@@ -395,10 +412,10 @@ const KINDS: Record<string, Kind> = {
 		}
 	},
 	text: {
-		task: 'A text of about 100 words to read, for pleasure and to pick up the language.',
+		task: 'A text of about 100 words to read, for pleasure and to pick up the language. In the first topics it is much shorter, as they have only a few phrases. Of those learners it says what they know and which words of the text the app does not find there; names and words that are alike in both languages do not matter.',
 		criteria: [
-			'Faultless, natural language, as an educated native speaker would write it.',
-			'Right for the level: at most one word in thirty is new, sentences as long as this learner can follow.',
+			'Faultless, natural language: every sentence is what a native speaker would really say or write at this moment. Serious: a sentence nobody would say, such as "He has a small backpack and an address", a verb that does not go with its object, an answer that does not fit.',
+			'Right for the level: at most one word in thirty is new, sentences as long as this learner can follow. Where it says what they know, a handful of new words that explain themselves and no other grammar: somebody with only that can follow every line. Serious: they could not follow it.',
 			'It is what they asked for and keeps what that promises. If they asked for nothing and are on a unit, people in it do what the unit is for, several times.',
 			'One wants to know how it goes on: concrete, with a point and a good ending, and it makes sense.',
 			'No stock phrases, no moral, no filler, nothing false.',
@@ -412,7 +429,39 @@ const KINDS: Record<string, Kind> = {
 			startWriting({ id, courseId, request, unit: unit ?? null });
 			await done(textJob(id));
 			const text = await findText(courseId, id);
-			return { asked: about || 'nothing in particular', written: `# ${text?.title}\n\n${await getBody(id)}` };
+			const known = await knownSoFar(learner, findUnit(unit ?? null));
+			const news = known && newIn(await getBody(id), known, learner.learning.code);
+			if (news) console.log(`${learner.name}, ${learner.learning.code}, ${unit}: ${news.length} words outside what they know: ${news.join(', ')}`);
+			return { asked: [about || 'nothing in particular', known?.text].filter(Boolean).join('\n\n'), written: `# ${text?.title}\n\n${await getBody(id)}` };
+		}
+	},
+	clip: {
+		task: 'Something to listen to, read out by voices, and a few exercises about it. Who listens does not see it. It is for one of the first topics, so they have only a few phrases: it says what they know, and which words the app does not find there; names and words that are alike in both languages do not matter.',
+		criteria: [
+			'Every line is what a native speaker would really say at this moment. Serious: a sentence nobody would say, a verb that does not go with its object, an answer that does not fit the question.',
+			'Somebody with only what they know can follow every line by ear: hardly a new word, no other grammar, short lines, and not many. Serious: they could not follow it.',
+			'Two people really talk with each other: they take turns, both ask and both answer, and nobody answers themselves or asks what the other has just said.',
+			'It is one small whole that makes sense, and one hears who they are to each other.',
+			'The topic comes up several times in the way it is really used.',
+			'The questions are easy for whoever has understood one line, have one right answer, and cannot be answered without listening. Right answers are right.',
+			'The meanings of the lines are natural and say the same.',
+			PRIVATE
+		],
+		async write(learner, { unit = null }) {
+			const { courseId } = learner;
+			const id = await askForClip(learner, { about: '', unit, form: null });
+			await done(clipJob(id));
+			const [clip, round] = [await findClip(courseId, id), await roundOf(id)];
+			if (!clip || !round) throw new Error('No recording');
+			const said = clip.lines.map(({ speaker, text }) => `${speaker}: ${text}`).join('\n');
+			const known = await knownSoFar(learner, findUnit(unit));
+			const news = known && newIn(said, known, learner.learning.code);
+			if (news) console.log(`${learner.name}, ${learner.learning.code}, ${unit}: ${news.length} words outside what they know: ${news.join(', ')}`);
+			const asked = (await exercisesOf(round.id)).map(describeExercise);
+			return {
+				asked: known?.text,
+				written: `# ${clip.title} (${clip.form})\n${clip.situation}\n\n${clip.lines.map(({ speaker, text, meaning }) => `${speaker}: ${text} (${meaning})`).join('\n')}\n\nExercises:\n${asked.join('\n')}`
+			};
 		}
 	},
 	gloss: {
@@ -529,7 +578,10 @@ async function write(label: string) {
 		});
 	});
 	const wanted = option('cases', EVERY.join(',')).split(',');
-	const jobs = chosen.flatMap((kind) => wanted.map((name) => ({ kind, name })));
+	const isFor = (kind: string, name: string) => CASES[name]?.only?.includes(kind) ?? true;
+	const jobs = chosen.flatMap((kind) =>
+		wanted.filter((name) => isFor(kind, name)).map((name) => ({ kind, name }))
+	);
 	await Promise.all(
 		jobs.map(async ({ kind, name }) => {
 			const one = CASES[name];
@@ -617,8 +669,9 @@ async function judge(labels: string[]) {
 		(JSON.parse(readFileSync(fileOf(label), 'utf8')) as Output[]).map((output) => ({ ...output, label }))
 	);
 	const lines: { kind: string; label: string; verdict: Verdict; cost: Output }[] = [];
+	const wanted = option('cases', EVERY.join(',')).split(',');
 	const rounds = chosen.flatMap((kind) =>
-		kindOf(kind).isLong ? EVERY.map((name) => ({ kind, names: [name] })) : [{ kind, names: EVERY }]
+		kindOf(kind).isLong ? wanted.map((name) => ({ kind, names: [name] })) : [{ kind, names: wanted }]
 	);
 	await Promise.all(
 		rounds.map(async ({ kind, names }, index) => {
@@ -633,7 +686,7 @@ async function judge(labels: string[]) {
 			const { data } = await askClaude({
 				user: `judge ${index}`,
 				task: 'eval',
-				model: 'opus',
+				model: option('judge', 'opus'),
 				effort: 'medium',
 				timeout: 10 * 60_000,
 				system: `You are an experienced language teacher, a demanding editor and a native speaker of the languages in question. You get what several versions of an app have written for the same learners, and judge each by itself, strictly.

@@ -4,7 +4,7 @@ import { fewOf, listBegun } from '#lib/server/begun.ts';
 import { clockFor } from '#lib/server/day.ts';
 import { currentJob, hasJustFailed } from '#lib/server/jobs.ts';
 import { explainedIn } from '#lib/server/learner.ts';
-import { unitFor } from '#lib/server/path.ts';
+import { knownSoFar, unitFor } from '#lib/server/path.ts';
 import { shorten } from '#lib/server/reading/layout.ts';
 import { ASKED, ensureIdeas, ideasJob, listIdeas, SHOWN } from '#lib/server/reading/ideas.ts';
 import { areMarked, usualText } from '#lib/server/reading/usual.ts';
@@ -28,11 +28,12 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 	const learner = await requireLearner(locals);
 	const { courseId, level, learning, interests } = learner;
 	await ensureIdeas(learner);
-	const [usual, unit, begun, ideas] = await Promise.all([
+	const [usual, unit, begun, ideas, known] = await Promise.all([
 		usualText(cookies, courseId),
 		unitFor(learner),
 		listBegun(learner, clockFor(cookies), 'reading'),
-		listIdeas(learner)
+		listIdeas(learner),
+		knownSoFar(learner)
 	]);
 	const steps = unit && (await listSteps(courseId, [unit.id])).get(unit.id)!.steps;
 	const topic = unit && steps && {
@@ -53,6 +54,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 	};
 	return {
 		level,
+		grown: known?.grown ?? 1,
 		explainedIn: explainedIn(learner).code,
 		usual,
 		areMarked: areMarked(cookies),

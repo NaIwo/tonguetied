@@ -2,7 +2,7 @@ import type { Voice } from '../../listening.ts';
 import type { Cast } from '../../natural.ts';
 import type { AccountVoice } from '../elevenlabs.ts';
 
-const GENDERS: Record<Voice, AccountVoice['gender']> = {
+export const GENDERS: Record<Voice, AccountVoice['gender']> = {
 	woman: 'female',
 	man: 'male',
 	'other-woman': 'female',
@@ -16,7 +16,18 @@ function suits({ language: own, verified, isLeaving }: AccountVoice, language: s
 }
 
 const codeOf = (language: string) => language.split('-')[0] ?? '';
-const read = ({ id, name, language }: AccountVoice) => ({ id, name, language: codeOf(language) });
+export const read = ({ id, name, language }: Pick<AccountVoice, 'id' | 'name' | 'language'>) => ({
+	...{ id, name, language: codeOf(language) }
+});
+
+type Member = NonNullable<Cast[Voice]>;
+/** Whether a voice reads a language with the accent of another one. Of some nobody knows it. */
+export const hasAccent = ({ language: own }: Pick<Member, 'language'>, language: string) =>
+	Boolean(own) && codeOf(own!) !== language;
+
+/** Without the voices that have an accent, unless somebody wanted that one: whoever listens takes it over. */
+export const withoutAccents = (cast: Cast, language: string): Cast =>
+	Object.fromEntries(Object.entries(cast).filter(([, one]) => one.picked || !hasAccent(one, language)));
 
 /**
  * Who reads what nobody in particular says, such as a word: somebody whose own language it is, as
@@ -32,18 +43,25 @@ export const byLanguage = (voices: AccountVoice[], language: string) =>
 export const isNative = ({ language: own }: AccountVoice, language: string) => codeOf(own) === language;
 
 /**
- * Finds a voice for everybody, all of them different. What was chosen stays as long as it is in the
- * account. Nobody is given a voice whose own language is another one: an English one says "come" in
- * Italian as in English, whatever it is told. For whom there is nobody left, this computer reads.
+ * Finds a voice for all of `roles`, all of them different. What was chosen stays as long as it is in the
+ * account, and one with an accent only if they have picked it. Nobody is given a voice whose own language
+ * is another one: an English one says "come" in Italian as in English, whatever it is told. For whom there
+ * is nobody left, this computer reads.
  */
-export function castFor(voices: AccountVoice[], language: string, chosen: Cast = {}): Cast {
-	const cast: Cast = {};
+export function castFor(
+	voices: AccountVoice[],
+	language: string,
+	chosen: Cast = {},
+	roles = Object.keys(GENDERS) as Voice[]
+): Cast {
+	let cast: Cast = {};
 	const isTaken = (id: string) => Object.values(cast).some((one) => one.id === id);
-	const roles = Object.keys(GENDERS) as Voice[];
-	for (const role of roles) {
-		const kept = voices.find(({ id }) => id === chosen[role]?.id);
-		if (kept) cast[role] = read(kept);
+	for (const [role, { id, picked, language: said = '' }] of Object.entries(chosen) as [Voice, Member][]) {
+		const kept = voices.find((one) => one.id === id);
+		// Where the account does not say, what the library has said about a voice counts.
+		if (kept) cast[role] = { ...read({ ...kept, language: kept.language || said }), ...(picked && { picked }) };
 	}
+	cast = withoutAccents(cast, language);
 	for (const role of roles) {
 		if (cast[role]) continue;
 		const found = byLanguage(voices, language).find((one) =>

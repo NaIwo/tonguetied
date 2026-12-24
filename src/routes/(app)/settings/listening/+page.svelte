@@ -47,11 +47,12 @@
 	);
 
 	const voices = $derived(natural?.voices ?? []);
-	/** Somebody is read by this computer, as nobody left in the account speaks the language at home. */
-	const lacksNatives = $derived(
-		VOICES.some((role) => !cast[role]) &&
-			!voices.some(({ id, isNative }) => isNative && !Object.values(cast).includes(id))
-	);
+	const GENDERS: Record<Voice, string> = { woman: 'female', man: 'male', 'other-woman': 'female', 'other-man': 'male' };
+	/** Whether nobody left in the account speaks the language at home and could read this. */
+	const lacksNative = (role: Voice) =>
+		!voices.find(({ id }) => id === cast[role])?.isNative &&
+		!voices.some(({ id, gender, isNative }) => isNative && gender === GENDERS[role] && !Object.values(cast).includes(id));
+	const addName = $derived(`Add ${/^[AEIOU]/.test(data.learning.name) ? 'an' : 'a'} ${data.learning.name} voice`);
 	const groups = $derived(
 		[
 			{ name: 'Women', voices: voices.filter(({ gender }) => gender === 'female') },
@@ -143,7 +144,7 @@
 						onpick={(picked) => (quality = picked as Quality)}
 					/>
 					{#if quality !== 'off'}
-						{#if natural.voices?.length}
+						{#if natural.voices}
 							<div class="cast">
 								{#each VOICES as role (role)}
 									{const chosen = $derived(voices.find(({ id }) => id === cast[role]))}
@@ -156,7 +157,9 @@
 									>
 										{#each groups as { name, voices } (name)}
 											<optgroup label={name}>
-												{#each voices as { id, name } (id)}<option value={id}>{name}</option>{/each}
+												{#each voices as { id, name, hasAccent } (id)}
+													<option value={id}>{name}{hasAccent ? ' (accent)' : ''}</option>
+												{/each}
 											</optgroup>
 										{/each}
 										<option value="">{BUILT_IN}</option>
@@ -168,21 +171,18 @@
 											as={{ id: chosen.id, name: `${ROLE_NAMES[role]}, ${chosen.name}` }}
 										/>
 									{:else}<span></span>{/if}
+									{#if chosen?.hasAccent || lacksNative(role)}
+										<p class="add">
+											{#if chosen?.hasAccent}<span class="muted">Has a foreign accent.</span>{/if}
+											{#if lacksNative(role)}
+												<a class="link" href="/settings/listening/add/{role}" aria-label="{addName}: {ROLE_NAMES[role]}">
+													{addName}
+												</a>
+											{/if}
+										</p>
+									{/if}
 								{/each}
 							</div>
-							{#if lacksNatives}
-								<p>
-									Other voices in your account would have an accent.
-									<a class="link" href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noreferrer">
-										Add {data.learning.name} ones
-									</a>
-								</p>
-							{/if}
-						{:else if natural.voices}
-							<p>There are no voices in your account.</p>
-							<a class="link" href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noreferrer">
-								Add some
-							</a>
 						{:else}
 							<p>ElevenLabs does not answer, so its voices cannot be changed now.</p>
 						{/if}
@@ -260,6 +260,16 @@
 		font-weight: 650;
 	}
 
+	/* Under the voice it could take the place of. */
+	.cast .add {
+		grid-column: 2 / -1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0.6rem;
+		margin-block: -0.35rem 0;
+	}
+
 	.more {
 		display: grid;
 		gap: 1.1rem;
@@ -280,6 +290,10 @@
 		.cast label {
 			grid-column: 1 / -1;
 			margin-bottom: -0.3rem;
+		}
+
+		.cast .add {
+			grid-column: 1 / -1;
 		}
 	}
 </style>
